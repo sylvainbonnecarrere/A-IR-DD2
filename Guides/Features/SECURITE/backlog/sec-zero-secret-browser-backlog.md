@@ -490,7 +490,8 @@ Exception modèles locaux (LMStudio / Ollama) :
 - 0 appel direct fournisseur cloud côté front (grep CI) ; 410 sur get-api-key ; README à jour ;
 - rapport `insight-10-securite-audit.md` déposé, 0 CRITIQUE/HIGH ouvert ; gate §9 signé ;
 - **aucun déchiffrement de clé hors `CredentialVaultService`** (ex. `llm-configs.routes.ts` masque sans déchiffrer — insight-03 §1) ;
-- sourcemaps `dist/**/*.map` exclues du déploiement prod (insight-04 §3).
+- sourcemaps `dist/**/*.map` exclues du déploiement prod (insight-04 §3) ;
+- **purge des clés résiduelles en `localStorage` côté front**, notamment `arc_llm_api_key` lu encore par `services/arcLLMService.ts:120` (relevé en revue PR #51, 2026-11-30) → migrer Arc-LLM côté `POST /credentials` write-only comme les autres, ou sessionStorage en guest (US-SEC-08).
 
 **État d'avancement :** …
 
@@ -547,3 +548,4 @@ Le backlog est exécuté quand :
 | 2026-11-30 | `insight-03` US-SEC-04 §6 : préambule `fileContent` (Mistral) non représentable dans le contrat figé | mapping front | **INTÉGRÉ** : US-SEC-05 vague 1 fusionne `fileContent` dans `content` |
 | 2026-11-30 | `insight-03` US-SEC-04 §4 : `reasoning_content` DeepSeek ignoré (idem front) | piste canal thinking | **REPORTÉ** J9-LLM (mapper sur `thinking`) |
 | 2026-11-30 | `insight-03` US-SEC-04 §1/§3/§5/§7 : deux familles de transport, import dynamique SDK ESM, `include_usage`, `validateKey` réel via registre | patterns retenus et testés | **VALIDÉS** tels quels |
+| 2026-11-30 | Revue PR #51 : reliquat `localStorage['arc_llm_api_key']` lu par `services/arcLLMService.ts:120` | fuite résiduelle zero-secret | **INTÉGRÉ** → critère US-SEC-10 (purge clés localStorage, Arc-LLM write-only) |

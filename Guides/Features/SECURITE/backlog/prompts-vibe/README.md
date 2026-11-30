@@ -46,6 +46,7 @@ Historique des sessions : `vibe` puis `/sessions` (ou `~/.vibe/logs/`).
 2. Session Vibe n°1 : `us-sec-02.prompt.md` → branche `feat/j8-sec-02` → PR.
 3. Quand US-SEC-02 est livrée : session Vibe n°2 : `us-sec-03.prompt.md` → branche `feat/j8-sec-03` partant de `feat/j8-sec-02`.
 4. US-SEC-04 (autres providers) : `us-sec-04.prompt.md`, un pilote par commit.
-5. US-SEC-05 : `us-sec-05.prompt.md` — **branche `feat/j8-sec-05` depuis `main` après merge de US-SEC-04** — `LLMProxyClient` SSE front + migration des appels cloud en 3 vagues (chat+config write-only → média/grounding → prototypes Archi + boutons des nodes) ; locaux inchangés (US-SEC-06). Inventaire complet des fenêtres dans le backlog US-SEC-05.
+5. US-SEC-05 : `us-sec-05.prompt.md` — **livré : PR #51 mergée** — `LLMProxyClient` SSE front + migration des appels cloud en 3 vagues (chat+config write-only → média/grounding → prototypes Archi + boutons des nodes) ; locaux inchangés (US-SEC-06). Inventaire complet des fenêtres dans le backlog US-SEC-05.
+6. US-SEC-06 (`us-sec-06.prompt.md`) et US-SEC-07 (`us-sec-07.prompt.md`) sont **indépendantes** → lancer en **2 sessions parallèles**, branches `feat/j8-sec-06` / `feat/j8-sec-07` depuis `main` (après merge de PR #51) : règle locaux loopback sans clé (06) ; CSP Report-Only + DOMPurify 100 % surfaces LLM (07).
 
 **Avant chaque merge sur `main`** : le responsable fait la revue (checklist dans `SECURITE/README.md` §3) **et évalue les `insight/insight-*.md` déposés depuis le dernier merge** (décisions consignées dans `backlog/sec-zero-secret-browser-backlog.md` §10).
