@@ -1,3 +1,11 @@
-active_model = "mistral-large-4"
+# Agent 01 — Architecte BDD (A-IR-DD2)
+# Le system_prompt_id est résolu d'abord dans .vibe/prompts/ (project-local), puis ~/.vibe/prompts/.
 agent_type = "agent"
+display_name = "Architecte BDD"
+description = "Définit les contrats, le modèle de données MongoDB, les états, les transitions et les migrations V1→V2."
+active_model = "mistral-large-4"
 system_prompt_id = "01-architecte-bdd"
+
+# Sécurité : toute commande shell demande une approbation explicite.
+[tools.bash]
+permission = "ask"

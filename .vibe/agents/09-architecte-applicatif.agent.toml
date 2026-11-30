@@ -1,3 +1,9 @@
-active_model = "mistral-large-4"
+# Agent 09 — Architecte applicatif principal (A-IR-DD2)
 agent_type = "agent"
+display_name = "Architecte applicatif"
+description = "Architecte logiciel principal & expert plateformes agentiques : DDD, SOLID, graphes d'orchestration (DAG/cycles), sandboxes Docker/Firecracker, MCP, RAG, routage multi-LLM. Arbitre les choix techniques et fait respecter les invariants V2."
+active_model = "mistral-large-4"
 system_prompt_id = "09-architecte-applicatif"
+
+[tools.bash]
+permission = "ask"

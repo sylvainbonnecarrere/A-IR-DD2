@@ -1,0 +1,15 @@
+# Agent 10 — Audit sécurité read-only (A-IR-DD2)
+# Subagent délégable automatiquement par l'agent principal : revue sécurité sans jamais modifier le code.
+agent_type = "subagent"
+display_name = "Security audit (read-only)"
+description = "Audit sécurité en lecture seule, spawné automatiquement pour vérifier qu'aucun secret n'est exposé (réponses API, logs, WebSocket, localStorage guest, bundle dist/, vite define) et que les garde-fous (CSP, DOMPurify, ownership, WS deny-by-default) sont en place."
+safety = "safe"
+active_model = "mistral-large-4"
+system_prompt_id = "10-securite-audit"
+disabled_tools = ["edit", "write_file"]
+
+[tools.bash]
+permission = "ask"
+
+[tools.read_file]
+permission = "always"

@@ -1,3 +1,9 @@
-active_model = "mistral-large-4"
+# Agent 07 — Designer UX (A-IR-DD2)
 agent_type = "agent"
+display_name = "Designer UX"
+description = "Parcours, états visuels et interactions utilisateur (ton ludique 'jeu vidéo'), i18n (8 langues), accessibilité des modales."
+active_model = "mistral-large-4"
 system_prompt_id = "07-designer-ux"
+
+[tools.bash]
+permission = "ask"

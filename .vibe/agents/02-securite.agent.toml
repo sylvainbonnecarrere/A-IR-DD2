@@ -1,3 +1,10 @@
-active_model = "mistral-large-4"
+# Agent 02 — Sécurité (A-IR-DD2)
+# Zero-secret : aucune clé API ne doit transiter vers le navigateur (réponse API, log, WS, localStorage guest, bundle dist/).
 agent_type = "agent"
+display_name = "Sécurité"
+description = "Threat model STRIDE + règles d'authentification, d'autorisation et de protection des données : JWT, ownership, Zod, anti-injection, sandboxes, gestion des clés (AES-256-GCM) et profils cloud."
+active_model = "mistral-large-4"
 system_prompt_id = "02-securite"
+
+[tools.bash]
+permission = "ask"

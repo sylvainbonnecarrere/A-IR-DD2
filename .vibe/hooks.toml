@@ -1,0 +1,14 @@
+# A-IR-DD2 — hooks Mistral Vibe (chargés depuis ./.vibe/hooks.toml si dossier trust)
+# Doc: https://docs.mistral.ai/vibe/code/cli/hooks
+# Format: [[hooks]] name / type / match / command / timeout / strict / description
+
+# Gate anti-secret : après chaque tour de l'agent, scanne les fichiers modifiés
+# (git diff vs HEAD) à la recherche de patterns de clés/secrets.
+# strict = true -> le hook qui échoue bloque/avertit et force une nouvelle passe.
+[[hooks]]
+name = "anti-secret-scan"
+type = "post_agent"
+command = "bash .vibe/hooks/anti-secret-scan.sh"
+timeout = 30.0
+strict = true
+description = "Bloque si un pattern de secret (clé API, clé privée) apparaît dans les fichiers modifiés de la session."

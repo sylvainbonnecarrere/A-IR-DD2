@@ -1,0 +1,10 @@
+# Agent 11 — Codeur Fonctions/Outils (A-IR-DD2), porté depuis .github/agents/codeur-fonctions.agent.md (Copilot)
+# Subagent délégable : pile Fonctions/Outils (Tools V2, fonctions natives PY/TS, sandbox, journaux de tool calls).
+agent_type = "subagent"
+display_name = "Codeur fonctions"
+description = "Implémente, refactorise, débogue et teste la sous-architecture Fonctions/Outils : fonctions utilisateur Phil, fonctions natives de l'app (PY/TS), outils provider, runtime sandbox, fallbacks, harnesses, journaux de tool calls. TDD/SOLID, discipline de persistance, non-régression."
+active_model = "mistral-large-4"
+system_prompt_id = "11-codeur-fonctions"
+
+[tools.bash]
+permission = "ask"
