@@ -1,0 +1,41 @@
+/**
+ * @file keyValidator.port.ts
+ * @description Port DIP `KeyValidatorPort` pour POST /api/llm/credentials/test
+ * (J8-SEC / US-SEC-02). Implémentation par défaut : check de FORMAT par provider
+ * (aucun appel réseau) ; remplacée par l'adapter réel du provider (registry)
+ * en US-SEC-03. La clé n'est jamais loggée ni stockée.
+ */
+import type { ValidateKeyResult } from '../../domain/llm/llmProviderRegistry.types';
+import { normalizeCredentialProvider } from '../../utils/providerUtils';
+
+export interface KeyValidatorPort {
+  validate(provider: string, apiKey: string): Promise<ValidateKeyResult>;
+}
+
+const KEY_FORMAT_PATTERNS: Record<string, RegExp> = {
+  OpenAI: /^sk-(?:proj-)?[A-Za-z0-9_-]{20,}$/,
+  Anthropic: /^sk-ant-[A-Za-z0-9_-]{20,}$/,
+  Gemini: /^AIza[A-Za-z0-9_-]{30,}$/,
+  Grok: /^xai-[A-Za-z0-9_-]{20,}$/,
+  Mistral: /^[A-Za-z0-9]{32}$/,
+  Perplexity: /^pplx-[A-Za-z0-9_-]{20,}$/,
+  Qwen: /^sk-[A-Za-z0-9_-]{20,}$/,
+  'Kimi K2': /^sk-[A-Za-z0-9_-]{20,}$/,
+  DeepSeek: /^sk-[A-Za-z0-9_-]{20,}$/,
+};
+
+const GENERIC_KEY_PATTERN = /^[A-Za-z0-9_-]{8,512}$/;
+
+/**
+ * Validateur par défaut (US-SEC-02) : check de format uniquement.
+ * Un provider inconnu retombe sur le pattern générique (longueur + charset).
+ */
+export function createFormatKeyValidator(): KeyValidatorPort {
+  return {
+    async validate(provider: string, apiKey: string): Promise<ValidateKeyResult> {
+      const normalized = normalizeCredentialProvider(provider) ?? provider;
+      const pattern = KEY_FORMAT_PATTERNS[normalized] ?? GENERIC_KEY_PATTERN;
+      return { valid: pattern.test(apiKey), capabilities: [] };
+    },
+  };
+}

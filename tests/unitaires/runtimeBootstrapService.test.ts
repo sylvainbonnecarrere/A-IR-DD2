@@ -1,11 +1,15 @@
 import apiClient from '../../utils/apiClient';
 import * as localLLMProfileService from '../../services/localLLMProfileService';
-import { loadAuthenticatedRuntimeBootstrap, resetRuntimeBootstrapLoadCacheForTests } from '../../services/runtimeBootstrapService';
+import {
+  loadAuthenticatedRuntimeBootstrap,
+  resetRuntimeBootstrapLoadCacheForTests,
+  type CredentialStatusItem,
+} from '../../services/runtimeBootstrapService';
 
 jest.mock('../../utils/apiClient', () => ({
   __esModule: true,
   default: {
-    post: jest.fn(),
+    get: jest.fn(),
   },
 }));
 
@@ -31,21 +35,27 @@ describe('runtimeBootstrapService', () => {
     resetRuntimeBootstrapLoadCacheForTests();
   });
 
-  test('deduplicates concurrent authenticated bootstrap loads for the same token', async () => {
-    const keysDeferred = createDeferred<{ data: Array<{ provider: string; enabled: boolean; apiKey: string }> }>();
+  test('deduplicates concurrent authenticated bootstrap loads for the same token and calls /credentials/status (write-only, no apiKey)', async () => {
+    const statusesDeferred = createDeferred<{ data: CredentialStatusItem[] }>();
     const profilesDeferred = createDeferred<Array<{ id: string; name: string; provider: string; endpoint: string }>>();
 
-    jest.spyOn(apiClient, 'post').mockImplementationOnce(() => keysDeferred.promise as never);
+    jest.spyOn(apiClient, 'get').mockImplementationOnce(() => statusesDeferred.promise as never);
     jest.spyOn(localLLMProfileService, 'getAllProfiles').mockImplementationOnce(() => profilesDeferred.promise as never);
 
     const firstLoadPromise = loadAuthenticatedRuntimeBootstrap('shared-token');
     const secondLoadPromise = loadAuthenticatedRuntimeBootstrap('shared-token');
 
-    expect(apiClient.post).toHaveBeenCalledTimes(1);
+    expect(apiClient.get).toHaveBeenCalledTimes(1);
+    expect(apiClient.get).toHaveBeenCalledWith(
+      '/api/llm/credentials/status',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: 'Bearer shared-token' }),
+      }),
+    );
     expect(localLLMProfileService.getAllProfiles).toHaveBeenCalledTimes(1);
 
-    keysDeferred.resolve({
-      data: [{ provider: 'openai', enabled: true, apiKey: 'secret' }],
+    statusesDeferred.resolve({
+      data: [{ provider: 'OpenAI', hasKey: true, maskedHint: 'sk-…aaaa', isValid: true, capabilities: ['chat'] }],
     });
     profilesDeferred.resolve([{ id: 'profile-1', name: 'Local profile', provider: 'ollama', endpoint: 'http://127.0.0.1:11434' }]);
 
@@ -53,6 +63,26 @@ describe('runtimeBootstrapService', () => {
 
     expect(firstState).toEqual(secondState);
     expect(firstState.llmApiKeys).toHaveLength(1);
+    expect(firstState.llmApiKeys?.[0]).toMatchObject({
+      provider: 'OpenAI',
+      hasApiKey: true,
+      enabled: true,
+      maskedHint: 'sk-…aaaa',
+      isValid: true,
+      capabilities: { chat: true },
+    });
+    expect(firstState.llmApiKeys?.[0].apiKey).toBeUndefined();
+    expect(firstState.runtimeLLMConfigs.find((config) => config.provider === 'OpenAI')?.hasApiKey).toBe(true);
+    expect(firstState.runtimeLLMConfigs.find((config) => config.provider === 'OpenAI')?.apiKey).toBeFalsy();
     expect(firstState.localLLMProfiles).toHaveLength(1);
+  });
+
+  test('returns an empty key list when the status endpoint answers a non-array payload', async () => {
+    jest.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: {} } as never);
+    jest.spyOn(localLLMProfileService, 'getAllProfiles').mockResolvedValueOnce([]);
+
+    const state = await loadAuthenticatedRuntimeBootstrap('token-non-array');
+
+    expect(state.llmApiKeys).toEqual([]);
   });
 });

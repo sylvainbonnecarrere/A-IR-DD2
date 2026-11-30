@@ -41,32 +41,69 @@ const agentInstances = prototypes.map((prototype, index) => {
 
 test('minimize, move and restore avoids overlap with another node', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('auth_data_v1', JSON.stringify({
-      user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
-      accessToken: 'token',
-      refreshToken: 'refresh',
-    }));
+    localStorage.setItem(
+      'auth_data_v1',
+      JSON.stringify({
+        user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
+        accessToken: 'token',
+        refreshToken: 'refresh',
+      }),
+    );
   });
-  const fulfill = (route: Route, body: unknown) => route.fulfill({
-    status: 200,
-    contentType: 'application/json',
-    body: JSON.stringify(body),
-    headers: { 'access-control-allow-origin': '*' },
-  });
+  const fulfill = (route: Route, body: unknown) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+      headers: { 'access-control-allow-origin': '*' },
+    });
   await page.route('**/api/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
     if (pathname === '/api/user/workspace' && method === 'GET') {
       return fulfill(route, {
-        workflow: { id: workflowId, _id: workflowId, name: 'Workflow restore', isActive: true, isDefault: true, isDirty: false, canvasState: { zoom: 1, panX: 0, panY: 0 }, createdAt: now, updatedAt: now },
-        nodes: [], edges: [], agentInstances, agentPrototypes: prototypes, llmConfigs: [], toolRuns: [],
+        workflow: {
+          id: workflowId,
+          _id: workflowId,
+          name: 'Workflow restore',
+          isActive: true,
+          isDefault: true,
+          isDirty: false,
+          canvasState: { zoom: 1, panX: 0, panY: 0 },
+          createdAt: now,
+          updatedAt: now,
+        },
+        nodes: [],
+        edges: [],
+        agentInstances,
+        agentPrototypes: prototypes,
+        llmConfigs: [],
+        toolRuns: [],
         metadata: { userId: 'user-reentry', source: 'api', loadedAt: now, hasWorkflow: true },
       });
     }
     if (pathname === '/api/workflows' && method === 'GET') {
-      return fulfill(route, { workflows: [{ _id: workflowId, userId: 'user-reentry', name: 'Workflow restore', isActive: true, isDefault: true, createdAt: now, updatedAt: now }] });
+      return fulfill(route, {
+        workflows: [
+          {
+            _id: workflowId,
+            userId: 'user-reentry',
+            name: 'Workflow restore',
+            isActive: true,
+            isDefault: true,
+            createdAt: now,
+            updatedAt: now,
+          },
+        ],
+      });
     }
-    if (pathname === '/api/llm/get-all-api-keys' || pathname === '/api/local-llm-profiles') return fulfill(route, []);
+    if (pathname === '/api/llm/get-all-api-keys')
+      return route.fulfill({
+        status: 410,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'CREDENTIALS_ENDPOINT_REMOVED' }),
+      });
+    if (pathname === '/api/llm/credentials/status' || pathname === '/api/local-llm-profiles') return fulfill(route, []);
     if (pathname === '/api/tools') return fulfill(route, { items: [] });
     return fulfill(route, {});
   });
@@ -84,9 +121,14 @@ test('minimize, move and restore avoids overlap with another node', async ({ pag
     let previous = await locator.boundingBox();
     for (let attempt = 0; attempt < 25; attempt += 1) {
       const current = await locator.boundingBox();
-      if (current && previous
-        && current.x === previous.x && current.y === previous.y
-        && current.width === previous.width && current.height === previous.height) {
+      if (
+        current &&
+        previous &&
+        current.x === previous.x &&
+        current.y === previous.y &&
+        current.width === previous.width &&
+        current.height === previous.height
+      ) {
         return current;
       }
       previous = current;
@@ -118,10 +160,12 @@ test('minimize, move and restore avoids overlap with another node', async ({ pag
   expect(minimized.x + stationary.width).toBeGreaterThan(stationary.x);
   await second.getByRole('button', { name: 'Taille normale' }).click();
   await expect(second.getByRole('button', { name: 'Réduire' })).toBeVisible();
-  await expect.poll(async () => {
-    const a = await first.boundingBox();
-    const b = await second.boundingBox();
-    if (!a || !b) return true;
-    return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
-  }).toBe(false);
+  await expect
+    .poll(async () => {
+      const a = await first.boundingBox();
+      const b = await second.boundingBox();
+      if (!a || !b) return true;
+      return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+    })
+    .toBe(false);
 });

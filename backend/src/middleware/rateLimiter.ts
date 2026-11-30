@@ -39,6 +39,30 @@ export const lmstudioRateLimiter = rateLimit({
 });
 
 /**
+ * Rate limiter pour les routes credentials LLM (J8-SEC / US-SEC-02)
+ * Limite : 60 requêtes par minute par IP
+ */
+export const llmCredentialsRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  message: {
+    error: 'Too many credentials requests',
+    details: 'Maximum 60 credentials requests per minute allowed',
+    retryAfter: '60 seconds',
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    logger.warn(`[LLM Credentials] Rate limit exceeded for IP: ${req.ip}`);
+    res.status(429).json({
+      error: 'Too many requests',
+      details: 'Maximum 60 credentials requests per minute allowed',
+      retryAfter: '60 seconds',
+    });
+  },
+});
+
+/**
  * Rate limiter strict pour les endpoints coûteux (chat/completions)
  * Limite : 30 requêtes par minute (plus strict)
  */

@@ -1,12 +1,12 @@
 /**
  * @fileoverview Index des modèles Mongoose - Export centralisé
- * 
+ *
  * Ce fichier exporte tous les modèles pour simplifier les imports.
- * 
+ *
  * Convention de nommage:
  * - Modèles V1 (legacy): AgentInstance, WorkflowNode
  * - Modèles V2 (nouvelle architecture): AgentInstanceV2, WorkflowNodeV2
- * 
+ *
  * @example
  * import { AgentInstanceV2, AgentJournal, WorkflowNodeV2 } from '../models';
  */
@@ -35,11 +35,7 @@ export type { IWorkflowNode } from './WorkflowNode.model';
 
 // Nouvelle architecture (V2)
 export { WorkflowNodeV2 } from './WorkflowNodeV2.model';
-export type { 
-    IWorkflowNodeV2, 
-    IWorkflowNodeUIConfig,
-    WorkflowNodeType 
-} from './WorkflowNodeV2.model';
+export type { IWorkflowNodeV2, IWorkflowNodeUIConfig, WorkflowNodeType } from './WorkflowNodeV2.model';
 
 // ============================================
 // MODÈLES AGENT
@@ -47,14 +43,14 @@ export type {
 
 // Legacy (V1) - Conservé pour rétrocompatibilité
 export { AgentInstance } from './AgentInstance.model';
-export type { 
-    IAgentInstance,
-    IAgentInstanceChatContent,
-    IAgentInstanceImageContent,
-    IAgentInstanceVideoContent,
-    IAgentInstanceErrorContent,
-    IAgentInstanceContent,
-    IAgentInstanceMetrics
+export type {
+  IAgentInstance,
+  IAgentInstanceChatContent,
+  IAgentInstanceImageContent,
+  IAgentInstanceVideoContent,
+  IAgentInstanceErrorContent,
+  IAgentInstanceContent,
+  IAgentInstanceMetrics,
 } from './AgentInstance.model';
 
 // ✅ ÉTAPE 1: AgentInstanceV2 commenté - à supprimer en ÉTAPE 4
@@ -85,51 +81,47 @@ export type { IAgentTemplate, ITemplate } from './AgentTemplate.model';
 
 export { Workspace } from './Workspace.model';
 export type {
-    IWorkspace,
-    IWorkspaceRuntimeRoots,
-    IWorkspaceManifests,
-    IWorkspaceQuotas,
-    WorkspaceScopeType,
-    WorkspaceStatus,
-    WorkspaceHealthStatus
+  IWorkspace,
+  IWorkspaceRuntimeRoots,
+  IWorkspaceManifests,
+  IWorkspaceQuotas,
+  WorkspaceScopeType,
+  WorkspaceStatus,
+  WorkspaceHealthStatus,
 } from './Workspace.model';
 export { UserTool } from './UserTool.model';
 export type {
-    IUserTool,
-    IUserToolVersion,
-    IUserToolDependencies,
-    IUserToolPolicy,
-    UserToolScopeType,
-    UserToolRuntime,
-    UserToolStatus,
-    UserToolTrustLevel,
-    UserToolSourceMode,
-    UserToolBuildStatus,
-    UserToolValidationStatus,
-    UserToolNetworkMode
+  IUserTool,
+  IUserToolVersion,
+  IUserToolDependencies,
+  IUserToolPolicy,
+  UserToolScopeType,
+  UserToolRuntime,
+  UserToolStatus,
+  UserToolTrustLevel,
+  UserToolSourceMode,
+  UserToolBuildStatus,
+  UserToolValidationStatus,
+  UserToolNetworkMode,
 } from './UserTool.model';
 export { UserToolRun } from './UserToolRun.model';
 export type {
-    IUserToolRun,
-    IUserToolRunArtifact,
-    IUserToolRunOutputs,
-    IUserToolRunPolicySnapshot,
-    IUserToolRunTiming,
-    IUserToolRunResourceUsage,
-    IUserToolRunError,
-    UserToolRunLaunchContext,
-    UserToolRunStatus,
-    UserToolRunRuntime,
-    UserToolRunRunner,
-    UserToolRunNetworkMode,
-    UserToolRunArtifactKind
+  IUserToolRun,
+  IUserToolRunArtifact,
+  IUserToolRunOutputs,
+  IUserToolRunPolicySnapshot,
+  IUserToolRunTiming,
+  IUserToolRunResourceUsage,
+  IUserToolRunError,
+  UserToolRunLaunchContext,
+  UserToolRunStatus,
+  UserToolRunRuntime,
+  UserToolRunRunner,
+  UserToolRunNetworkMode,
+  UserToolRunArtifactKind,
 } from './UserToolRun.model';
 export { SecretMetadata } from './SecretMetadata.model';
-export type {
-    ISecretMetadata,
-    SecretMetadataScopeType,
-    SecretMetadataStatus
-} from './SecretMetadata.model';
+export type { ISecretMetadata, SecretMetadataScopeType, SecretMetadataStatus } from './SecretMetadata.model';
 
 // ============================================
 // MODÈLES CONFIGURATION LLM
@@ -137,6 +129,8 @@ export type {
 
 export { LLMConfig } from './LLMConfig.model';
 export type { ILLMConfig } from './LLMConfig.model';
+export { CredentialAccessAudit } from './CredentialAccessAudit.model';
+export type { ICredentialAccessAudit } from './CredentialAccessAudit.model';
 export { CloudConnectionProfile } from './CloudConnectionProfile.model';
 export type { ICloudConnectionProfile } from './CloudConnectionProfile.model';
 

@@ -12,6 +12,19 @@ export interface RuntimeBootstrapState {
   localLLMProfiles: LocalLLMProfile[];
 }
 
+/**
+ * GET /api/llm/credentials/status (J8-SEC / US-SEC-02, write-only) :
+ * statut masqué des credentials — AUCUNE clé API n'est jamais reçue ici.
+ */
+export interface CredentialStatusItem {
+  provider: string;
+  hasKey: boolean;
+  maskedHint?: string;
+  isValid?: boolean;
+  capabilities?: string[];
+  updatedAt?: string;
+}
+
 const authenticatedBootstrapLoads = new Map<string, Promise<RuntimeBootstrapState>>();
 let guestBootstrapLoad: Promise<RuntimeBootstrapState> | null = null;
 
@@ -54,38 +67,48 @@ export function resetRuntimeBootstrapLoadCacheForTests(): void {
   guestBootstrapLoad = null;
 }
 
-async function fetchLLMApiKeys(token: string, retryCount = 0): Promise<LLMApiKey[]> {
+async function fetchCredentialStatuses(token: string, retryCount = 0): Promise<CredentialStatusItem[]> {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 5000);
 
   try {
-    const { data: keys } = await apiClient.post<LLMApiKey[]>(
-      '/api/llm/get-all-api-keys',
-      {},
-      {
-        signal: controller.signal,
-        headers: { Authorization: `Bearer ${token}` },
-      },
-    );
+    const { data } = await apiClient.get<CredentialStatusItem[]>('/api/llm/credentials/status', {
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-    return keys;
+    return Array.isArray(data) ? data : [];
   } catch (err: unknown) {
     const e = err as { name?: string; code?: string; response?: { status?: number } };
     if (e.name === 'AbortError' || e.code === 'ERR_CANCELED') {
-      console.warn('[runtimeBootstrapService] Runtime key fetch timeout');
+      console.warn('[runtimeBootstrapService] Runtime credential status fetch timeout');
     } else if (e.response?.status === 401 && retryCount < 2) {
       clearTimeout(timeoutId);
       await new Promise((resolve) => setTimeout(resolve, 500));
-      return fetchLLMApiKeys(token, retryCount + 1);
+      return fetchCredentialStatuses(token, retryCount + 1);
     } else {
       const log = isTransientNetworkError(err) ? console.warn : console.error;
-      log('[runtimeBootstrapService] Runtime key fetch failed:', getErrorMessage(err));
+      log('[runtimeBootstrapService] Runtime credential status fetch failed:', getErrorMessage(err));
     }
 
     return [];
   } finally {
     clearTimeout(timeoutId);
   }
+}
+
+function credentialStatusToLLMApiKey(status: CredentialStatusItem): LLMApiKey {
+  return {
+    provider: status.provider,
+    enabled: status.hasKey,
+    hasApiKey: status.hasKey,
+    capabilities: (status.capabilities ?? []).reduce<Record<string, boolean>>((acc, capability) => {
+      acc[capability] = true;
+      return acc;
+    }, {}),
+    maskedHint: status.maskedHint,
+    isValid: status.isValid,
+  };
 }
 
 async function loadLocalLLMProfiles(token?: string): Promise<LocalLLMProfile[]> {
@@ -103,11 +126,12 @@ async function loadLocalLLMProfiles(token?: string): Promise<LocalLLMProfile[]> 
 
 export async function loadAuthenticatedRuntimeBootstrap(token: string): Promise<RuntimeBootstrapState> {
   return trackAuthenticatedBootstrap(token, async () => {
-    const [keys, profiles] = await Promise.all([fetchLLMApiKeys(token), loadLocalLLMProfiles(token)]);
+    const [statuses, profiles] = await Promise.all([fetchCredentialStatuses(token), loadLocalLLMProfiles(token)]);
+    const llmApiKeys = statuses.map(credentialStatusToLLMApiKey);
 
     return {
-      llmApiKeys: keys,
-      runtimeLLMConfigs: buildRuntimeConfigsFromApiKeys(keys),
+      llmApiKeys,
+      runtimeLLMConfigs: buildRuntimeConfigsFromApiKeys(llmApiKeys),
       localLLMProfiles: profiles,
     };
   });

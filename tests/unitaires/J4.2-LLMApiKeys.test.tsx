@@ -4,7 +4,8 @@
  * @domain Design Domain - Authentication & LLM Configuration
  *
  * SCOPE:
- * - API keys fetched from /api/llm/get-all-api-keys after successful login
+ * - Credential statuses fetched from GET /api/llm/credentials/status after successful login
+ *   (J8-SEC / US-SEC-02, write-only : AUCUNE cle API n'est recue ni stockee en memoire front)
  * - API keys stored ONLY in memory (React state), NOT in localStorage
  * - API keys cleared on logout
  * - Non-blocking: fetch failure doesn't prevent login success
@@ -16,12 +17,12 @@ import { AuthProvider, useAuth } from '../../contexts';
 
 const TEST_ONLY_PASSWORD = 'test-only-password-123';
 
-const mockApiPost = jest.fn();
+const mockApiGet = jest.fn();
 
 jest.mock('../../utils/apiClient', () => ({
   __esModule: true,
   default: {
-    post: (...args: unknown[]) => mockApiPost(...args),
+    get: (...args: unknown[]) => mockApiGet(...args),
   },
 }));
 
@@ -64,7 +65,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
-    mockApiPost.mockResolvedValue({ data: [] });
+    mockApiGet.mockResolvedValue({ data: [] });
   });
 
   describe('API Key Fetch on Login', () => {
@@ -78,15 +79,17 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
       const mockApiKeysResponse = [
         {
           provider: 'OpenAI',
-          apiKey: 'openai-test-key-placeholder',
-          enabled: true,
-          capabilities: { Chat: true },
+          hasKey: true,
+          maskedHint: 'sk-\u2026aaaa',
+          isValid: true,
+          capabilities: ['Chat'],
         },
         {
           provider: 'Anthropic',
-          apiKey: 'anthropic-test-key-placeholder',
-          enabled: true,
-          capabilities: { Chat: true },
+          hasKey: true,
+          maskedHint: 'sk-ant-\u2026bbbb',
+          isValid: true,
+          capabilities: ['Chat'],
         },
       ];
 
@@ -96,7 +99,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         ok: true,
         json: async () => mockLoginResponse,
       });
-      mockApiPost.mockResolvedValue({ data: mockApiKeysResponse });
+      mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       const { getByTestId } = render(
         <AuthProvider>
@@ -125,6 +128,10 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
       // Verify keys are set
       expect(getByTestId('authenticated')).toHaveTextContent('Yes');
       expect(getByTestId('user')).toHaveTextContent('user@test.com');
+
+      // J8-SEC / US-SEC-02 (zero-secret) : aucune cle API en memoire front
+      expect(authState.llmApiKeys?.every((key) => key.apiKey === undefined)).toBe(true);
+      expect(JSON.stringify(authState.llmApiKeys ?? [])).not.toContain('test-key-placeholder');
     });
 
     test('should handle API key fetch failure gracefully (non-blocking)', async () => {
@@ -140,7 +147,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         ok: true,
         json: async () => mockLoginResponse,
       });
-      mockApiPost.mockRejectedValueOnce(new Error('Network Error'));
+      mockApiGet.mockRejectedValueOnce(new Error('Network Error'));
 
       const { getByTestId } = render(
         <AuthProvider>
@@ -177,8 +184,9 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
       const mockApiKeysResponse = [
         {
           provider: 'OpenAI',
-          apiKey: 'openai-test-key-placeholder',
-          enabled: true,
+          hasKey: true,
+          maskedHint: 'sk-\u2026aaaa',
+          isValid: true,
         },
       ];
 
@@ -188,7 +196,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         ok: true,
         json: async () => mockLoginResponse,
       });
-      mockApiPost.mockResolvedValue({ data: mockApiKeysResponse });
+      mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       render(
         <AuthProvider>
@@ -223,8 +231,9 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
       const mockApiKeysResponse = [
         {
           provider: 'OpenAI',
-          apiKey: 'openai-test-key-placeholder',
-          enabled: true,
+          hasKey: true,
+          maskedHint: 'sk-\u2026aaaa',
+          isValid: true,
         },
       ];
 
@@ -234,7 +243,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         ok: true,
         json: async () => mockLoginResponse,
       });
-      mockApiPost.mockResolvedValue({ data: mockApiKeysResponse });
+      mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       const { getByTestId } = render(
         <AuthProvider>
@@ -305,9 +314,8 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
       });
 
       await waitFor(() => {
-        expect(mockApiPost).toHaveBeenCalledWith(
-          '/api/llm/get-all-api-keys',
-          {},
+        expect(mockApiGet).toHaveBeenCalledWith(
+          '/api/llm/credentials/status',
           expect.objectContaining({
             headers: expect.objectContaining({
               Authorization: 'Bearer mock-access-token-xyz',
@@ -316,9 +324,8 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         );
       });
 
-      expect(mockApiPost).toHaveBeenCalledWith(
-        '/api/llm/get-all-api-keys',
-        {},
+      expect(mockApiGet).toHaveBeenCalledWith(
+        '/api/llm/credentials/status',
         expect.objectContaining({
           headers: expect.objectContaining({
             Authorization: 'Bearer mock-access-token-xyz',
@@ -344,7 +351,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         ok: true,
         json: async () => mockRegisterResponse,
       });
-      mockApiPost.mockResolvedValue({ data: mockApiKeysResponse });
+      mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       const { getByTestId } = render(
         <AuthProvider>

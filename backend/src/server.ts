@@ -21,6 +21,7 @@ import llmConfigsRoutes from './routes/llm-configs.routes';
 import cloudConnectionProfilesRoutes from './routes/cloud-connection-profiles.routes';
 import localLLMProfilesRoutes from './routes/local-llm-profiles.routes';
 import llmProxyRoutes from './routes/llm-proxy.routes';
+import llmCredentialsRoutes from './routes/llm-credentials.routes';
 import userSettingsRoutes from './routes/user-settings.routes';
 import userWorkspaceRoutes from './routes/user-workspace.routes';
 import workspacesTransitionRoutes from './routes/workspaces.routes';
@@ -156,6 +157,7 @@ app.use('/api/agent-templates', agentTemplatesRoutes);
 app.use('/api/llm-configs', llmConfigsRoutes);
 app.use('/api/cloud-connection-profiles', cloudConnectionProfilesRoutes);
 app.use('/api/local-llm-profiles', localLLMProfilesRoutes);
+app.use('/api/llm/credentials', llmCredentialsRoutes);
 app.use('/api/llm', llmProxyRoutes);
 
 // Local LLM detection routes (new architecture - Option C Hybrid)
