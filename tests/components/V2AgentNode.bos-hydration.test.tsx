@@ -30,6 +30,7 @@ jest.mock('../../components/Icons', () => ({
   ErrorIcon: () => null,
   ExpandIcon: () => null,
   MaximizeIcon: () => null,
+  StopIcon: () => null,
 }));
 
 jest.mock('../../components/modals/ConfirmationModal', () => ({

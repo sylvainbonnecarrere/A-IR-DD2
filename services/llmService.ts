@@ -1,27 +1,18 @@
 // services/llmService.ts
-// This service acts as a dispatcher to the correct LLM provider service.
+// Dispatcher LLM (J8-SEC / US-SEC-05, zero-secret browser) :
+// - providers CLOUD → thin mapper vers `services/llmProxyClient.ts`
+//   (`POST /api/llm/completions`, SSE) : aucune clé API côté client, seul le JWT
+//   de session est envoyé. Le paramètre `apiKey` est conservé pour compatibilité
+//   de signature mais IGNORÉ pour les cloud (jamais lu, jamais transmis) ;
+// - provider LOCAL (LMStudio) → appel direct navigateur inchangé (US-SEC-06),
+//   sans clé, via `lmStudioService` ;
+// - Arc-LLM (mock) → `arcLLMService`, sans clé.
 
 import { LLMProvider, Tool, ChatMessage, OutputConfig } from '../types';
-import * as geminiService from './geminiService';
-import * as openAIService from './openAIService';
-import * as mistralService from './mistralService';
-import * as anthropicService from './anthropicService';
-import * as grokService from './grokService';
-import * as qwenService from './qwenService';
-import * as perplexityService from './perplexityService';
-import * as kimiService from './kimiService';
-import * as deepSeekService from './deepSeekService';
 import * as lmStudioService from './lmStudioService';
 import * as arcLLMService from './arcLLMService';
-import type {
-  VideoGenerationOptions,
-  VideoGenerationStatus,
-  MapsGroundingResponse,
-  WebSearchGroundingResponse,
-  ToolCall,
-  MapSource,
-  WebSearchSource,
-} from '../types';
+import { buildProxyRequest, completeChat, streamChat, LlmProxyClientError, type ProxyStreamHandle } from './llmProxyClient';
+import type { VideoGenerationOptions, VideoGenerationStatus, MapsGroundingResponse, WebSearchGroundingResponse, ToolCall } from '../types';
 
 /** Forme des chunks émis par les streams des providers (consommés via chunk.response / chunk.error). */
 export interface LLMStreamChunk {
@@ -33,54 +24,87 @@ export interface LLMStreamChunk {
   error?: string;
 }
 
+const isCloudProvider = (provider: LLMProvider): boolean => provider !== LLMProvider.LMStudio && provider !== LLMProvider.ArcLLM;
+
 /**
- * Contrat commun (méthodes optionnelles) des modules providers dispatchés ici.
- * Les signatures réelles varient par provider ; on ne type que ce que le dispatcher invoque.
+ * Mappe le flux unifié du proxy vers le contrat de chunks existant (`LLMStreamChunk`).
+ * - `delta` → texte ; `thinking` → ignoré par défaut (affichage étendu en J9-LLM) ;
+ * - `tool_call_*` → `ToolCall[]` (arguments sérialisés en string JSON, comme avant) ;
+ * - `error` → `chunk.error` puis fin ; `done`/fin de stream → fin propre (Qwen : pas de `[DONE]`).
  */
-interface ProviderServiceDispatch {
-  generateContentStream?: (...args: unknown[]) => AsyncIterable<LLMStreamChunk>;
-  generateContent?: (...args: unknown[]) => Promise<{ text: string }>;
-  generateContentWithSearch?: (...args: unknown[]) => Promise<{ text: string; citations: { title: string; uri: string }[] }>;
-  generateImage?: (...args: unknown[]) => Promise<{ image: string; error?: undefined } | { error: string; image?: undefined }>;
-  generateVideo?: (...args: unknown[]) => Promise<VideoGenerationStatus>;
-  pollVideoOperation?: (...args: unknown[]) => Promise<VideoGenerationStatus>;
-  editImage?: (...args: unknown[]) => Promise<{ image?: string; text?: string; error?: string }>;
+async function* proxyStreamToLlmChunks(handle: ProxyStreamHandle): AsyncIterable<LLMStreamChunk> {
+  const pending = new Map<string, { id: string; name: string; argsDelta: string }>();
+  const toolCalls: ToolCall[] = [];
+
+  const flushToolCall = (entry: { id: string; name: string; argsDelta: string }, finalArgs?: Record<string, unknown>) => {
+    const argsString = finalArgs ? JSON.stringify(finalArgs) : entry.argsDelta;
+    toolCalls.push({ id: entry.id, name: entry.name, arguments: argsString });
+  };
+
+  try {
+    for await (const chunk of handle.stream) {
+      switch (chunk.type) {
+        case 'delta':
+          if (chunk.text) yield { response: { text: chunk.text } };
+          break;
+        case 'thinking':
+          // handler par défaut = ignorer (J9-LLM)
+          break;
+        case 'tool_call_start':
+          pending.set(chunk.id, { id: chunk.id, name: chunk.name, argsDelta: '' });
+          break;
+        case 'tool_call_delta': {
+          const entry = pending.get(chunk.id);
+          if (entry) entry.argsDelta += chunk.argumentsDelta;
+          break;
+        }
+        case 'tool_call_end': {
+          const entry = pending.get(chunk.id) ?? { id: chunk.id, name: '', argsDelta: '' };
+          pending.delete(chunk.id);
+          flushToolCall(entry, chunk.arguments);
+          yield { response: { toolCalls: [...toolCalls] } };
+          break;
+        }
+        case 'usage':
+          break;
+        case 'error':
+          yield { error: `[${chunk.code}] ${chunk.message}` };
+          return;
+        case 'done':
+          break;
+      }
+      if (chunk.type === 'done') break;
+    }
+  } catch (error) {
+    if (error instanceof LlmProxyClientError && error.code === 'STREAM_ABORTED') return;
+    throw error;
+  }
+
+  // Fin de stream sans `tool_call_end` (providers incrémentaux) : flush des tool calls en attente
+  for (const entry of pending.values()) {
+    flushToolCall(entry);
+  }
+  if (toolCalls.length > 0) {
+    yield { response: { toolCalls: [...toolCalls] } };
+  }
 }
 
-const asDispatchableService = (service: unknown): ProviderServiceDispatch => service as ProviderServiceDispatch;
-
-const getServiceProvider = (provider: LLMProvider) => {
-  switch (provider) {
-    case LLMProvider.Gemini:
-      return geminiService;
-    case LLMProvider.OpenAI:
-      return openAIService;
-    case LLMProvider.Mistral:
-      return mistralService;
-    case LLMProvider.Anthropic:
-      return anthropicService;
-    case LLMProvider.Grok:
-      return grokService;
-    case LLMProvider.Qwen:
-      return qwenService;
-    case LLMProvider.Perplexity:
-      return perplexityService;
-    case LLMProvider.Kimi:
-      return kimiService;
-    case LLMProvider.DeepSeek:
-      return deepSeekService;
-    case LLMProvider.LMStudio:
-      return lmStudioService;
-    case LLMProvider.ArcLLM:
-      throw new Error('ArcLLM requires specialized methods (generateVideo, generateContentWithMaps, etc.)');
-    default:
-      throw new Error(`Unknown LLM provider: ${provider}`);
+const toProxyErrorMessage = (error: unknown): string => {
+  if (error instanceof LlmProxyClientError) {
+    return `[${error.code}] ${error.message}`;
   }
+  return error instanceof Error ? error.message : String(error);
 };
 
+/**
+ * Stream de complétion chat.
+ * - cloud → proxy SSE (aucune clé envoyée) ;
+ * - LMStudio → direct navigateur (endpoint local, sans clé) ;
+ * - ArcLLM → non supporté (voir generateVideo / generateContentWithMaps / generateContentWithWebSearch).
+ */
 export const generateContentStream = async function* (
   provider: LLMProvider,
-  apiKey: string,
+  _apiKey: string, // J8-SEC : ignoré pour les cloud (zero-secret) ; inutilisé pour les locaux (pas de clé)
   model: string,
   systemInstruction?: string,
   history?: ChatMessage[],
@@ -89,38 +113,47 @@ export const generateContentStream = async function* (
   endpoint?: string, // For LMStudio local endpoint
   nativeToolsConfig?: { webFetch?: boolean; webSearch?: boolean }, // For Anthropic native tools
   authToken?: string,
-) {
+  signal?: AbortSignal,
+): AsyncIterable<LLMStreamChunk> {
   if (provider === LLMProvider.ArcLLM) {
     throw new Error(
       'ArcLLM does not support generateContentStream. Use generateVideo, generateContentWithMaps, or generateContentWithWebSearch.',
     );
   }
 
-  const service = asDispatchableService(getServiceProvider(provider));
-
-  // Handle LMStudio special case with endpoint parameter
   if (provider === LLMProvider.LMStudio) {
-    yield* service.generateContentStream(
+    // Local inchangé (US-SEC-06) : direct navigateur, sans clé
+    yield* lmStudioService.generateContentStream(
       endpoint || 'http://localhost:3928',
       model,
       systemInstruction,
       history,
       tools,
       outputConfig,
-      apiKey,
+      '',
       authToken,
     );
-  } else if (provider === LLMProvider.Anthropic && nativeToolsConfig) {
-    // Pass native tools config to Anthropic service
-    yield* service.generateContentStream(apiKey, model, systemInstruction, history, tools, outputConfig, nativeToolsConfig);
-  } else {
-    yield* service.generateContentStream(apiKey, model, systemInstruction, history, tools, outputConfig);
+    return;
   }
+
+  const request = buildProxyRequest({
+    provider,
+    model,
+    systemPrompt: systemInstruction,
+    messages: history ?? [],
+    tools,
+    outputConfig,
+    nativeToolsConfig: provider === LLMProvider.Anthropic ? nativeToolsConfig : undefined,
+    stream: true,
+  });
+
+  const handle = await streamChat(request, { signal });
+  yield* proxyStreamToLlmChunks(handle);
 };
 
 export const generateContent = (
   provider: LLMProvider,
-  apiKey: string,
+  _apiKey: string, // J8-SEC : ignoré pour les cloud (zero-secret)
   model: string,
   systemInstruction?: string,
   history?: ChatMessage[],
@@ -135,28 +168,39 @@ export const generateContent = (
     );
   }
 
-  const service = asDispatchableService(getServiceProvider(provider));
-
-  // Handle LMStudio special case with endpoint parameter
   if (provider === LLMProvider.LMStudio) {
-    return service.generateContent(
+    return lmStudioService.generateContent(
       endpoint || 'http://localhost:3928',
       model,
       systemInstruction,
       history,
       tools,
       outputConfig,
-      apiKey,
+      '',
       authToken,
     );
-  } else {
-    return service.generateContent(apiKey, model, systemInstruction, history, tools, outputConfig);
   }
+
+  const request = buildProxyRequest({
+    provider,
+    model,
+    systemPrompt: systemInstruction,
+    messages: history ?? [],
+    tools,
+    outputConfig,
+    stream: false,
+  });
+
+  return completeChat(request).then((response) => ({ text: response.text }));
 };
 
-export const generateContentWithSearch = (
+/**
+ * Recherche web (grounding) : via le proxy pour les cloud (contrat text-only :
+ * pas de canal citations → `citations: []`, grounding natif en J9-LLM).
+ */
+export const generateContentWithSearch = async (
   provider: LLMProvider,
-  apiKey: string,
+  _apiKey: string, // J8-SEC : ignoré pour les cloud
   model: string,
   prompt: string,
   systemInstruction?: string,
@@ -165,123 +209,120 @@ export const generateContentWithSearch = (
     throw new Error('ArcLLM does not support generateContentWithSearch. Use generateContentWithWebSearch instead.');
   }
 
-  const service = asDispatchableService(getServiceProvider(provider));
-  if (!service.generateContentWithSearch) {
-    return Promise.resolve({ text: `Error: ${provider} does not support Web Search.`, citations: [] });
+  if (!isCloudProvider(provider)) {
+    return { text: `Error: ${provider} does not support Web Search.`, citations: [] };
   }
-  return service.generateContentWithSearch(apiKey, model, prompt, systemInstruction);
-};
 
-export const generateImage = (
-  provider: LLMProvider,
-  apiKey: string,
-  prompt: string,
-  model?: string,
-): Promise<{ image: string; error?: undefined } | { error: string; image?: undefined }> => {
-  const service = asDispatchableService(getServiceProvider(provider));
-  if (!service.generateImage) {
-    return Promise.resolve({ error: `Image generation is not supported by ${provider}.` });
+  const request = buildProxyRequest({
+    provider,
+    model,
+    systemPrompt: systemInstruction,
+    messages: [{ id: `search-${Date.now()}`, sender: 'user', text: prompt, timestamp: new Date() }],
+    stream: false,
+  });
+
+  try {
+    const response = await completeChat(request);
+    return { text: response.text, citations: [] };
+  } catch (error) {
+    return { text: `Error: ${toProxyErrorMessage(error)}`, citations: [] };
   }
-  return service.generateImage(apiKey, prompt, model);
 };
-
-// ===========================
-// ARC-LLM SPECIFIC FUNCTIONS
-// ===========================
 
 /**
- * Génère une vidéo avec Gemini Veo 3.1 ou Arc-LLM
- * @param provider LLM Provider (Gemini ou ArcLLM)
- * @param apiKey Clé API (saisie manuelle via SettingsModal, jamais via process.env côté front — voir US-SEC-01)
- * @param options Options de génération vidéo
- * @returns Statut d'opération avec operationId pour polling
+ * Génération d'image : NON représentable dans le contrat du proxy (multimodal →
+ * J9-LLM). Les cloud passent par le proxy text-only → erreur claire ; LMStudio
+ * (local) et Arc-LLM (mock) conservent leur chemin.
  */
+export const generateImage = (
+  provider: LLMProvider,
+  _apiKey: string, // J8-SEC : ignoré pour les cloud
+  _prompt: string,
+  _model?: string,
+): Promise<{ image: string; error?: undefined } | { error: string; image?: undefined }> => {
+  if (isCloudProvider(provider)) {
+    return Promise.resolve({
+      error: `Génération d'image non disponible via le proxy LLM pour ${provider} (multimodal reporté en J9-LLM).`,
+    });
+  }
+  return Promise.resolve({ error: `Image generation is not supported by ${provider}.` });
+};
+
+// ===========================
+// ARC-LLM SPECIFIC FUNCTIONS (mock, sans clé)
+// ===========================
+
 export const generateVideo = (
   provider: LLMProvider,
-  apiKey: string,
+  _apiKey: string, // J8-SEC : ignoré (mock Arc-LLM sans clé ; cloud non supporté)
   options: VideoGenerationOptions,
-  model?: string,
+  _model?: string, // inutilisé : le mock Arc-LLM ne prend pas de modèle ; cloud non supporté via proxy
 ): Promise<VideoGenerationStatus> => {
-  const service = asDispatchableService(getServiceProvider(provider));
-  if (!service.generateVideo) {
+  if (provider === LLMProvider.ArcLLM) {
+    return arcLLMService.generateVideo('', options);
+  }
+  if (isCloudProvider(provider)) {
     return Promise.resolve({
       operationId: '',
       status: 'FAILED',
-      error: `Video generation is not supported by ${provider}.`,
+      error: `Génération vidéo non disponible via le proxy LLM pour ${provider} (reporté en J9-LLM).`,
     });
   }
-  return service.generateVideo(apiKey, options, model);
+  return Promise.resolve({
+    operationId: '',
+    status: 'FAILED',
+    error: `Video generation is not supported by ${provider}.`,
+  });
 };
 
-/**
- * Polle le statut d'une génération vidéo
- * @param provider LLM Provider (Gemini ou ArcLLM)
- * @param apiKey Clé API (saisie manuelle via SettingsModal, jamais via process.env côté front — voir US-SEC-01)
- * @param operationId ID de l'opération retourné par generateVideo
- * @returns Statut actuel de la génération
- */
-export const pollVideoOperation = (provider: LLMProvider, apiKey: string, operationId: string): Promise<VideoGenerationStatus> => {
-  const service = asDispatchableService(getServiceProvider(provider));
-  if (!service.pollVideoOperation) {
+export const pollVideoOperation = (provider: LLMProvider, _apiKey: string, operationId: string): Promise<VideoGenerationStatus> => {
+  if (provider === LLMProvider.ArcLLM) {
+    return arcLLMService.pollVideoStatus('', operationId);
+  }
+  if (isCloudProvider(provider)) {
     return Promise.resolve({
       operationId,
       status: 'FAILED',
-      error: `Video polling not supported by ${provider}.`,
+      error: `Video polling not available via the proxy LLM for ${provider}.`,
     });
   }
-  return service.pollVideoOperation(apiKey, operationId);
+  return Promise.resolve({
+    operationId,
+    status: 'FAILED',
+    error: `Video polling not supported by ${provider}.`,
+  });
 };
 
 /**
- * Génère du contenu avec Maps Grounding
- * Pour Gemini : utilise googleSearch tools
- * Pour Arc-LLM : utilise Maps Grounding API (mock)
- *
- * @param provider LLM Provider
- * @param apiKey Clé API
- * @param model Modèle LLM
- * @param prompt Requête utilisateur
- * @param systemInstruction Instruction système optionnelle
- * @param userLocation Géolocalisation utilisateur optionnelle
- * @returns Texte de réponse + sources cartographiques
+ * Maps Grounding : cloud → complétion texte via le proxy (pas de canal mapSources
+ * dans le contrat → `mapSources: []`, grounding natif J9-LLM) ; Arc-LLM mock inchangé.
  */
 export const generateContentWithMaps = async (
   provider: LLMProvider,
-  apiKey: string,
+  _apiKey: string, // J8-SEC : ignoré pour les cloud
   model: string,
   prompt: string,
   systemInstruction?: string,
   userLocation?: { lat: number; lng: number },
 ): Promise<MapsGroundingResponse> => {
-  // Gemini supporte googleSearch
-  if (provider === LLMProvider.Gemini) {
-    try {
-      const result = await geminiService.generateContentWithSearch(apiKey, model, prompt, systemInstruction);
-
-      // Mapper citations vers mapSources
-      const mapSources: MapSource[] = result.citations.slice(0, 5).map((citation, index) => ({
-        uri: citation.uri,
-        placeTitle: citation.title,
-        placeId: `place-${index}`,
-        coordinates: {
-          latitude: 48.8566 + (Math.random() - 0.5) * 0.1,
-          longitude: 2.3522 + (Math.random() - 0.5) * 0.1,
-        },
-        reviewExcerpts: [],
-      }));
-
-      return { text: result.text, mapSources };
-    } catch (error) {
-      return {
-        text: `Error: ${error instanceof Error ? error.message : 'Maps search failed'}`,
-        mapSources: [],
-      };
-    }
+  if (provider === LLMProvider.ArcLLM) {
+    return arcLLMService.generateContentWithMaps('', model, prompt, systemInstruction, userLocation);
   }
 
-  // Arc-LLM (mock)
-  if (provider === LLMProvider.ArcLLM) {
-    return arcLLMService.generateContentWithMaps(apiKey, model, prompt, systemInstruction, userLocation);
+  if (isCloudProvider(provider)) {
+    const request = buildProxyRequest({
+      provider,
+      model,
+      systemPrompt: systemInstruction,
+      messages: [{ id: `maps-${Date.now()}`, sender: 'user', text: prompt, timestamp: new Date() }],
+      stream: false,
+    });
+    try {
+      const response = await completeChat(request);
+      return { text: response.text, mapSources: [] };
+    } catch (error) {
+      return { text: `Error: ${toProxyErrorMessage(error)}`, mapSources: [] };
+    }
   }
 
   return Promise.resolve({
@@ -291,53 +332,34 @@ export const generateContentWithMaps = async (
 };
 
 /**
- * Génère du contenu avec Web Search Grounding
- * Pour Gemini : utilise googleSearch tools
- * Pour Arc-LLM : utilise Web Search Grounding API (mock)
- * Distinct de generateContentWithSearch basique
- *
- * @param provider LLM Provider
- * @param apiKey Clé API
- * @param model Modèle LLM
- * @param prompt Requête utilisateur
- * @param systemInstruction Instruction système optionnelle
- * @returns Texte de réponse + sources web
+ * Web Search Grounding : cloud → complétion texte via le proxy (`webSources: []`,
+ * pas de canal sources dans le contrat → J9-LLM) ; Arc-LLM mock inchangé.
  */
 export const generateContentWithWebSearchGrounding = async (
   provider: LLMProvider,
-  apiKey: string,
+  _apiKey: string, // J8-SEC : ignoré pour les cloud
   model: string,
   prompt: string,
   systemInstruction?: string,
 ): Promise<WebSearchGroundingResponse> => {
-  // Gemini supporte googleSearch nativement
-  if (provider === LLMProvider.Gemini) {
-    try {
-      const result = await geminiService.generateContentWithSearch(apiKey, model, prompt, systemInstruction);
-
-      // Mapper citations vers webSources
-      const webSources: WebSearchSource[] = result.citations.map((citation) => ({
-        uri: citation.uri,
-        webTitle: citation.title,
-        snippet: '', // Gemini ne retourne pas de snippet dans citations
-      }));
-
-      return {
-        text: result.text,
-        webSources,
-      };
-    } catch (error) {
-      console.error('Gemini Web Search Grounding failed:', error);
-      return {
-        text: `Error: ${error instanceof Error ? error.message : 'Web search failed'}`,
-        webSources: [],
-      };
-    }
+  if (provider === LLMProvider.ArcLLM) {
+    return arcLLMService.generateContentWithWebSearch('', model, prompt, systemInstruction);
   }
 
-  // Arc-LLM (mock)
-  if (provider === LLMProvider.ArcLLM) {
-    return arcLLMService.generateContentWithWebSearch(apiKey, model, prompt, systemInstruction);
+  if (isCloudProvider(provider)) {
+    const request = buildProxyRequest({
+      provider,
+      model,
+      systemPrompt: systemInstruction,
+      messages: [{ id: `websearch-${Date.now()}`, sender: 'user', text: prompt, timestamp: new Date() }],
+      stream: false,
+    });
+    try {
+      const response = await completeChat(request);
+      return { text: response.text, webSources: [] };
+    } catch (error) {
+      return { text: `Error: ${toProxyErrorMessage(error)}`, webSources: [] };
+    }
   }
 
   return Promise.resolve({
@@ -346,23 +368,20 @@ export const generateContentWithWebSearchGrounding = async (
   });
 };
 
-/**
- * Obtient la géolocalisation de l'utilisateur
- * Helper pour Maps Grounding
- */
 export const getUserLocation = (): Promise<{ lat: number; lng: number }> => {
   return arcLLMService.getUserLocation();
 };
 
 export const editImage = (
   provider: LLMProvider,
-  apiKey: string,
-  prompt: string,
-  image: { mimeType: string; data: string },
+  _apiKey: string, // J8-SEC : ignoré pour les cloud
+  _prompt: string,
+  _image: { mimeType: string; data: string },
 ): Promise<{ image?: string; text?: string; error?: string }> => {
-  const service = asDispatchableService(getServiceProvider(provider));
-  if (!service.editImage) {
-    return Promise.resolve({ error: `Image modification is not supported by ${provider}.` });
+  if (isCloudProvider(provider)) {
+    return Promise.resolve({
+      error: `Modification d'image non disponible via le proxy LLM pour ${provider} (multimodal reporté en J9-LLM).`,
+    });
   }
-  return service.editImage(apiKey, prompt, image);
+  return Promise.resolve({ error: `Image modification is not supported by ${provider}.` });
 };

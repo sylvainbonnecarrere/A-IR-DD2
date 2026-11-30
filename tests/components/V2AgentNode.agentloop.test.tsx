@@ -59,6 +59,7 @@ jest.mock('../../components/Icons', () => ({
   ExpandIcon: () => null,
   HistorySynthesisIcon: (props: React.HTMLAttributes<HTMLDivElement>) => <div data-testid="history-synthesis-icon" {...props} />,
   MaximizeIcon: () => null,
+  StopIcon: () => null,
 }));
 
 jest.mock('../../components/modals/ConfirmationModal', () => ({

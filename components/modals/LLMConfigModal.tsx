@@ -12,6 +12,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLLMConfigs } from '../../hooks/useLLMConfigs';
 import { useLocalization } from '../../hooks/useLocalization';
+import { useAuth } from '../../hooks/useAuth';
 
 interface LLMConfigModalProps {
   provider: string;
@@ -34,17 +35,22 @@ const _LLM_PROVIDERS = [
 
 export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClose, onSuccess }) => {
   // 📌 DIRECTIVE SOLID: Utiliser le hook
-  const { getConfig, updateConfig, deleteConfig, loading, error, clearError } = useLLMConfigs();
+  const { getConfig, updateConfig, deleteConfig, loading, error, clearError, testCredential, deleteCredential } = useLLMConfigs();
   const { t } = useLocalization();
+  const { isAuthenticated } = useAuth();
 
-  // Form state
+  // Form state — J8-SEC / US-SEC-05 : la clé saisie est WRITE-ONLY (jamais réaffichée,
+  // jamais persistée côté front en mode authentifié : POST /api/llm/credentials)
   const [formData, setFormData] = useState({
     apiKey: '',
     apiKeyConfirm: '',
     enabled: true,
     capabilities: {} as Record<string, boolean>,
   });
+  const [existingStatus, setExistingStatus] = useState<{ hasApiKey: boolean; maskedHint?: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
+  const [testResult, setTestResult] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   // Charger la config existante (si modification)
@@ -54,11 +60,13 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
         const config = await getConfig(provider);
         if (config) {
           setFormData({
-            apiKey: '', // ⚠️ Ne jamais afficher l'API key existante
+            apiKey: '', // ⚠️ Ne jamais afficher l'API key existante (write-only)
             apiKeyConfirm: '',
             enabled: config.enabled,
             capabilities: config.capabilities,
           });
+          // J8-SEC : statut masqué uniquement (jamais la clé)
+          setExistingStatus({ hasApiKey: !!config.hasApiKey, maskedHint: config.maskedHint });
         }
       } catch (err) {
         setFormError(err instanceof Error ? err.message : 'Erreur chargement config');
@@ -68,8 +76,12 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
     loadConfig();
   }, [provider, getConfig]);
 
-  // Validation
+  // Validation — J8-SEC : en mode authentifié avec une clé déjà enregistrée, la saisie
+  // est optionnelle (on conserve la clé serveur si le champ est vide)
   const validateForm = (): boolean => {
+    if (isAuthenticated && existingStatus?.hasApiKey && !formData.apiKey.trim()) {
+      return true;
+    }
     if (!formData.apiKey.trim()) {
       setFormError('API key requise');
       return false;
@@ -100,20 +112,23 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
     setIsLoading(true);
 
     try {
-      // 📌 DIRECTIVE SOLID: Appeler l'action du hook (JAMAIS fetch direct)
+      // 📌 DIRECTIVE SOLID: Appeler l'action du hook (JAMAIS fetch direct).
+      // J8-SEC / US-SEC-05 : en mode API, la clé est envoyée write-only à
+      // POST /api/llm/credentials par le service (jamais renvoyée ni stockée ici).
       await updateConfig(provider, {
-        apiKey: formData.apiKey,
+        apiKey: formData.apiKey.trim() || undefined,
         enabled: formData.enabled,
         capabilities: formData.capabilities,
       });
 
-      // Succès
+      // Succès — la clé saisie est effacée du state (write-only)
       setFormData({
         apiKey: '',
         apiKeyConfirm: '',
         enabled: true,
         capabilities: {},
       });
+      setTestResult(null);
 
       onSuccess?.();
       onClose();
@@ -121,6 +136,30 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
       setFormError(err instanceof Error ? err.message : 'Erreur sauvegarde config');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  // J8-SEC / US-SEC-05 : test write-only de la clé côté serveur (POST /api/llm/credentials/test)
+  const handleTestKey = async () => {
+    setFormError(null);
+    setTestResult(null);
+    const apiKey = formData.apiKey.trim();
+    if (isAuthenticated && !apiKey && !existingStatus?.hasApiKey) {
+      setFormError("Saisissez une clé à tester (ou sauvegardez d'abord).");
+      return;
+    }
+    setIsTesting(true);
+    try {
+      const result = await testCredential(provider, apiKey && !apiKey.includes('•') ? apiKey : undefined);
+      setTestResult(
+        result.valid
+          ? `✅ Clé valide côté serveur${result.maskedHint ? ` (${result.maskedHint})` : ''}`
+          : `❌ Clé invalide côté serveur${result.maskedHint ? ` (${result.maskedHint})` : ''}`,
+      );
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Test impossible');
+    } finally {
+      setIsTesting(false);
     }
   };
 
@@ -135,6 +174,10 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
     try {
       // 📌 DIRECTIVE SOLID: Appeler l'action du hook
       await deleteConfig(provider);
+      // J8-SEC / US-SEC-05 : supprimer aussi la credential côté serveur (write-only)
+      if (isAuthenticated) {
+        await deleteCredential(provider).catch(() => undefined);
+      }
       onSuccess?.();
       onClose();
     } catch (err) {
@@ -170,17 +213,35 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* API Key Input */}
+          {/* API Key Input — J8-SEC write-only : jamais réaffichée, jamais en localStorage (mode auth) */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Clé API</label>
             <input
               type="password"
               value={formData.apiKey}
               onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
-              placeholder="sk-..."
+              placeholder={
+                existingStatus?.hasApiKey ? `Clé enregistrée (${existingStatus.maskedHint ?? '••••'}) — saisir pour remplacer` : 'sk-...'
+              }
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
               disabled={combinedLoading}
             />
+            {isAuthenticated && existingStatus?.hasApiKey && (
+              <p className="text-xs text-green-600 mt-1">
+                🔒 Clé chiffrée côté serveur ({existingStatus.maskedHint ?? 'enregistrée'}) — jamais renvoyée.
+              </p>
+            )}
+            {isAuthenticated && (
+              <button
+                type="button"
+                onClick={handleTestKey}
+                disabled={combinedLoading || isTesting}
+                className="mt-2 w-full bg-indigo-600 text-white py-1.5 rounded-md hover:bg-indigo-700 disabled:bg-gray-400 text-sm"
+              >
+                {isTesting ? 'Test en cours…' : 'Tester la clé (côté serveur)'}
+              </button>
+            )}
+            {testResult && <p className="text-xs mt-1">{testResult}</p>}
           </div>
 
           {/* API Key Confirmation */}
@@ -243,7 +304,7 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
 
         {/* Info */}
         <div className="mt-4 p-3 bg-blue-50 rounded text-sm text-blue-700">
-          <p>🔒 Votre clé API est chiffrée côté serveur (AES-256-GCM).</p>
+          <p>🔒 Votre clé API est chiffrée côté serveur (AES-256-GCM) et n'est jamais renvoyée au navigateur (write-only, J8-SEC).</p>
         </div>
       </div>
     </div>

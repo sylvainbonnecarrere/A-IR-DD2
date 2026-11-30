@@ -37,6 +37,7 @@ export interface LLMApiKey {
   needsReconfig?: boolean; // True when decryption failed (encryption key mismatch)
   maskedHint?: string; // J8-SEC: masked hint from /credentials/status (ex. "sk-…4f2a"), never the key
   isValid?: boolean; // J8-SEC: last server-side validation result from /credentials/status
+  serverCapabilities?: string[]; // J8-SEC / US-SEC-05: raw capabilities declared by the server adapter (KNOWN_PROVIDER_CAPABILITIES)
 }
 
 /**

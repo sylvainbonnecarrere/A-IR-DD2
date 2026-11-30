@@ -1,17 +1,17 @@
 /**
  * 🪝 CUSTOM HOOK: useLLMConfigs
- * 
+ *
  * Pattern: Abstraction layer pour les composants React
- * Responsabilité: 
+ * Responsabilité:
  *   - Consommer AuthContext pour connaître l'état d'authentification
  *   - Appeler llmConfigService avec les options appropriées
  *   - Gérer l'état local (loading, error)
  *   - Fournir une API simple aux composants
- * 
+ *
  * Principe Dependency Inversion:
  *   Les composants dépendent de cette interface abstraite (le hook)
  *   Pas de dépendance directe sur fetch, localStorage, ou llmConfigService
- * 
+ *
  * Usage:
  *   const { configs, updateConfig, loading } = useLLMConfigs();
  *   await updateConfig('OpenAI', { apiKey: '...', enabled: true });
@@ -26,11 +26,11 @@ import { mapRuntimeConfigsToUiConfigs } from '../services/runtimeConfigRepositor
 interface UseLLMConfigsReturn {
   // Data
   configs: ILLMConfigUI[];
-  
+
   // State
   loading: boolean;
   error: string | null;
-  
+
   // Actions (all async)
   loadConfigs: () => Promise<void>;
   getConfig: (provider: string) => Promise<ILLMConfigUI | null>;
@@ -42,7 +42,7 @@ interface UseLLMConfigsReturn {
       enabled: boolean;
       capabilities?: Record<string, boolean>;
     },
-    syncAfterWrite?: boolean
+    syncAfterWrite?: boolean,
   ) => Promise<ILLMConfigUI>;
   deleteConfig: (provider: string, syncAfterWrite?: boolean) => Promise<void>;
   validateProvider: (provider: string) => Promise<{
@@ -52,7 +52,17 @@ interface UseLLMConfigsReturn {
     hasLocalEndpoint?: boolean; // Flag for local endpoint existence
     capabilities: Record<string, boolean>;
   }>;
-  
+  // J8-SEC / US-SEC-05 — credentials write-only (aucune clé jamais renvoyée/stockée côté front)
+  saveCredential: (provider: string, apiKey: string) => Promise<void>;
+  testCredential: (
+    provider: string,
+    apiKey?: string,
+  ) => Promise<{ valid: boolean; provider: string; maskedHint?: string; capabilities?: string[] }>;
+  getCredentialStatuses: () => Promise<
+    Array<{ provider: string; hasKey: boolean; maskedHint?: string; isValid?: boolean; capabilities?: string[] }>
+  >;
+  deleteCredential: (provider: string) => Promise<void>;
+
   // Clear error
   clearError: () => void;
 }
@@ -60,22 +70,19 @@ interface UseLLMConfigsReturn {
 export function useLLMConfigs(): UseLLMConfigsReturn {
   const auth = useAuth();
   const { isAuthenticated, accessToken, runtimeLLMConfigs, refreshRuntimeConfigState } = auth;
-  
+
   // State
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const configs = useMemo(
-    () => mapRuntimeConfigsToUiConfigs(runtimeLLMConfigs),
-    [runtimeLLMConfigs]
-  );
+  const configs = useMemo(() => mapRuntimeConfigsToUiConfigs(runtimeLLMConfigs), [runtimeLLMConfigs]);
 
   // Options para le service
   const serviceOptions = useMemo(
     () => ({
       useApi: isAuthenticated,
-      token: accessToken || undefined
+      token: accessToken || undefined,
     }),
-    [isAuthenticated, accessToken]
+    [isAuthenticated, accessToken],
   );
 
   // Monitor auth state changes
@@ -101,14 +108,14 @@ export function useLLMConfigs(): UseLLMConfigsReturn {
   const getConfig = useCallback(
     async (provider: string): Promise<ILLMConfigUI | null> => {
       try {
-        return configs.find(c => c.provider === provider) || null;
+        return configs.find((c) => c.provider === provider) || null;
       } catch (err) {
         const errorMsg = err instanceof Error ? err.message : 'Erreur inconnue';
         setError(errorMsg);
         return null;
       }
     },
-    [configs]
+    [configs],
   );
 
   /**
@@ -123,17 +130,13 @@ export function useLLMConfigs(): UseLLMConfigsReturn {
         enabled: boolean;
         capabilities?: Record<string, boolean>;
       },
-      syncAfterWrite = true
+      syncAfterWrite = true,
     ): Promise<ILLMConfigUI> => {
       setLoading(true);
       setError(null);
-      
+
       try {
-        const result = await llmConfigService.upsertLLMConfig(
-          provider,
-          data,
-          serviceOptions
-        );
+        const result = await llmConfigService.upsertLLMConfig(provider, data, serviceOptions);
 
         if (syncAfterWrite) {
           await refreshRuntimeConfigState();
@@ -148,7 +151,7 @@ export function useLLMConfigs(): UseLLMConfigsReturn {
         setLoading(false);
       }
     },
-    [refreshRuntimeConfigState, serviceOptions]
+    [refreshRuntimeConfigState, serviceOptions],
   );
 
   /**
@@ -171,7 +174,7 @@ export function useLLMConfigs(): UseLLMConfigsReturn {
         setLoading(false);
       }
     },
-    [refreshRuntimeConfigState, serviceOptions]
+    [refreshRuntimeConfigState, serviceOptions],
   );
 
   /**
@@ -187,7 +190,80 @@ export function useLLMConfigs(): UseLLMConfigsReturn {
         throw err;
       }
     },
-    [serviceOptions]
+    [serviceOptions],
+  );
+
+  /**
+   * J8-SEC / US-SEC-05 — enregistre une clé en write-only (POST /api/llm/credentials).
+   * La clé n'est jamais renvoyée ni conservée en state.
+   */
+  const saveCredential = useCallback(
+    async (provider: string, apiKey: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        await llmConfigService.saveCredential(provider, apiKey, serviceOptions);
+        await refreshRuntimeConfigState();
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Erreur inconnue';
+        setError(errorMsg);
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [refreshRuntimeConfigState, serviceOptions],
+  );
+
+  /**
+   * J8-SEC / US-SEC-05 — teste une clé côté serveur (POST /api/llm/credentials/test).
+   */
+  const testCredential = useCallback(
+    async (provider: string, apiKey?: string) => {
+      setError(null);
+      try {
+        return await llmConfigService.testCredential(provider, apiKey, serviceOptions);
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Erreur inconnue';
+        setError(errorMsg);
+        throw err;
+      }
+    },
+    [serviceOptions],
+  );
+
+  /**
+   * J8-SEC / US-SEC-05 — statut masqué des credentials (GET /api/llm/credentials/status).
+   */
+  const getCredentialStatuses = useCallback(async () => {
+    try {
+      return await llmConfigService.getCredentialStatuses(serviceOptions);
+    } catch (err) {
+      const errorMsg = err instanceof Error ? err.message : 'Erreur inconnue';
+      setError(errorMsg);
+      throw err;
+    }
+  }, [serviceOptions]);
+
+  /**
+   * J8-SEC / US-SEC-05 — supprime la credential côté serveur (DELETE /api/llm/credentials/:provider).
+   */
+  const deleteCredential = useCallback(
+    async (provider: string) => {
+      setLoading(true);
+      setError(null);
+      try {
+        await llmConfigService.deleteCredential(provider, serviceOptions);
+        await refreshRuntimeConfigState();
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : 'Erreur inconnue';
+        setError(errorMsg);
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [refreshRuntimeConfigState, serviceOptions],
   );
 
   /**
@@ -206,6 +282,10 @@ export function useLLMConfigs(): UseLLMConfigsReturn {
     updateConfig,
     deleteConfig,
     validateProvider,
-    clearError
+    saveCredential,
+    testCredential,
+    getCredentialStatuses,
+    deleteCredential,
+    clearError,
   };
 }

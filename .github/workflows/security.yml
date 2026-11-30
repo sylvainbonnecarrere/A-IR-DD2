@@ -102,6 +102,28 @@ jobs:
       - name: Gate anti-secret (scan dist/ + vite.config.ts + sources front)
         run: node scripts/ci/anti-secret-bundle.mjs
 
+  no-provider-fetch:
+    name: No Direct Provider Fetch (zero-secret browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate US-SEC-05 : grep bloquant — aucun domaine fournisseur LLM hors
+      # services/llmProxyClient.ts (proxy /api/llm/*) et hors la règle locaux
+      # (loopback, sans clé). Self-test : un hit contrôlé doit faire échouer.
+      - name: Gate — aucun fetch direct fournisseur dans le front
+        run: node scripts/ci/guard-no-provider-fetch.mjs
+
+      - name: Self-test du gate (hit contrôlé -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-no-provider-fetch.mjs --self-test; then
+            echo "self-test FAILED: le hit contrôlé n'a pas été bloqué" >&2
+            exit 1
+          fi
+
   codeql:
     name: CodeQL
     runs-on: ubuntu-latest

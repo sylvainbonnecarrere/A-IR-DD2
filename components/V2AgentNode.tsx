@@ -15,7 +15,18 @@ import {
   WebSearchSource,
 } from '../types';
 import { Button } from './UI';
-import { CloseIcon, EditIcon, SendIcon, UploadIcon, ImageIcon, ErrorIcon, ExpandIcon, HistorySynthesisIcon, MaximizeIcon } from './Icons';
+import {
+  CloseIcon,
+  EditIcon,
+  SendIcon,
+  UploadIcon,
+  ImageIcon,
+  ErrorIcon,
+  ExpandIcon,
+  HistorySynthesisIcon,
+  MaximizeIcon,
+  StopIcon,
+} from './Icons';
 import { ConfirmationModal } from './modals/ConfirmationModal';
 import { WebSearchParamsModal } from './modals/WebSearchParamsModal';
 
@@ -500,6 +511,12 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   const bosHydrationFingerprintRef = useRef<string>('');
   const hydrationControlsReadyRef = useRef(false);
   const pendingLocalToolMessageIdsRef = useRef<Record<string, string>>({});
+  // ⬛ J8-SEC / US-SEC-05 : abort mid-stream (bouton Stop) → reader.cancel()/abort() côté
+  // llmProxyClient → le serveur coupe le flux fournisseur (res.on('close') → abort amont)
+  const generationAbortRef = useRef<AbortController | null>(null);
+  const stopGeneration = useCallback(() => {
+    generationAbortRef.current?.abort();
+  }, []);
   const journalWorkflowId = data.workflowId || agentInstance?.workflowId;
   const { persistJournalEntry, persistToolInvocation, resetToolInvocationDedup } = useAgentJournalPersistence({
     workflowId: journalWorkflowId,
@@ -793,6 +810,8 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
     setLoadingMessage('Recherche web...');
 
     try {
+      // ⬛ J8-SEC / US-SEC-05 : plus de clé côté client pour les cloud (getEffectiveCredential
+      // renvoie '' pour les cloud) — le proxy déchiffre la clé côté serveur
       const credential = getEffectiveCredential(agentConfig, agent.llmProvider);
       const result = await llmService.generateContentWithWebSearchGrounding(
         agent.llmProvider,
@@ -825,6 +844,8 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
 
     resetToolInvocationDedup();
     setNodeExecuting(id, true);
+    generationAbortRef.current?.abort();
+    generationAbortRef.current = new AbortController();
 
     const userMessage: ChatMessage = {
       id: generateMessageId('user'),
@@ -1067,9 +1088,11 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
         }
       } else {
         // ─── Standard streaming path (native providers — zero regression) ────────
+        // ⬛ J8-SEC / US-SEC-05 : chat cloud via le proxy (aucune clé envoyée — `credential`
+        // vaut '' pour les cloud depuis le resolver zero-secret ; les locaux passent par l'adapter)
         const stream = llmService.generateContentStream(
           effectiveAgent.llmProvider,
-          credential, // Use getEffectiveCredential (works for both apiKey and localEndpoint)
+          credential, // endpoint local (LMStudio) ; '' pour les cloud (jamais de clé)
           effectiveAgent.model,
           effectiveAgent.systemPrompt,
           conversationHistoryForAPI, // Use computed history based on config
@@ -1078,6 +1101,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
           credential, // For endpoints (will be used for LMStudio, ignored for cloud)
           { webFetch: webFetchEnabled, webSearch: webSearchEnabled }, // Native tools config
           accessToken ?? undefined,
+          generationAbortRef.current?.signal,
         );
 
         let currentResponse = '';
@@ -1277,6 +1301,9 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
             providerTools,
             effectiveAgent.outputConfig,
             credential, // endpoint for LMStudio — same agent-specific credential
+            undefined,
+            undefined,
+            generationAbortRef.current?.signal,
           );
 
           let followUpResponse = '';
@@ -2092,6 +2119,19 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                       }
                     >
                       🔍
+                    </Button>
+                  )}
+
+                  {/* ⬛ Stop mid-stream (J8-SEC / US-SEC-05) : abort → coupe le flux amont côté serveur */}
+                  {isLoading && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="p-2 h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-500/20 transition-all duration-200 rounded-md hover:scale-110 active:scale-95"
+                      onClick={stopGeneration}
+                      title="Stopper la génération"
+                    >
+                      <StopIcon className="w-3.5 h-3.5" />
                     </Button>
                   )}
 

@@ -13,10 +13,18 @@
 import { ILLMConfigUI } from '../types';
 import { getBackendUrl } from '../config/api.config';
 import { GUEST_STORAGE_KEYS } from '../utils/guestDataUtils';
+import {
+  deleteCredential as proxyDeleteCredential,
+  getCredentialStatuses as proxyGetCredentialStatuses,
+  saveCredential as proxySaveCredential,
+  testCredential as proxyTestCredential,
+  type CredentialStatus,
+  type TestCredentialResult,
+} from './llmProxyClient';
 
 export interface LLMConfigServiceOptions {
   useApi?: boolean; // true = backend, false = localStorage
-  token?: string; // JWT token si useApi=true
+  token?: string; // JWT token si useApi=true (le client proxy lit la session courante)
 }
 
 // ============================================================================
@@ -128,11 +136,17 @@ export async function getLLMConfig(provider: string, options: LLMConfigServiceOp
 /**
  * Crée ou met à jour une config LLM
  * Supports both cloud providers (apiKey) and local providers (localEndpoint)
+ *
+ * J8-SEC / US-SEC-05 (zero-secret browser, mode authentifié) : une clé API fournie
+ * est envoyée en WRITE-ONLY à `POST /api/llm/credentials` (chiffrée AES-256-GCM
+ * côté serveur, jamais renvoyée) et N'EST PAS transmise à `/api/llm-configs`.
+ * En mode guest (localStorage), le comportement local historique est conservé
+ * (US-SEC-08 déplacera ces secrets vers sessionStorage).
  */
 export async function upsertLLMConfig(
   provider: string,
   data: {
-    apiKey?: string; // For cloud providers
+    apiKey?: string; // For cloud providers (write-only en mode API)
     localEndpoint?: string; // For local providers
     enabled: boolean;
     capabilities?: Record<string, boolean>;
@@ -142,11 +156,28 @@ export async function upsertLLMConfig(
   if (options.useApi && options.token) {
     // Backend API
     try {
+      let credentialResult: { hasKey: boolean; maskedHint?: string } | null = null;
+      const apiKey = data.apiKey?.trim();
+      if (apiKey && !apiKey.includes('•')) {
+        // Write-only : la clé part uniquement vers /api/llm/credentials (jamais renvoyée)
+        const saved = await proxySaveCredential(provider, apiKey);
+        credentialResult = { hasKey: saved.hasKey, maskedHint: saved.maskedHint };
+      }
+
       const response = await apiRequest<ILLMConfigUI>('/api/llm-configs', 'POST', options.token, {
         provider,
-        ...data,
+        enabled: data.enabled,
+        capabilities: data.capabilities,
+        ...(data.localEndpoint !== undefined ? { localEndpoint: data.localEndpoint } : {}),
+        // J8-SEC : aucun apiKey dans ce payload (write-only via /credentials)
       });
-      return response;
+
+      return {
+        ...response,
+        apiKey: '',
+        hasApiKey: credentialResult?.hasKey ?? response.hasApiKey ?? false,
+        ...(credentialResult?.maskedHint ? { maskedHint: credentialResult.maskedHint } : {}),
+      };
     } catch (error) {
       console.error('[LLMConfigService] upsertLLMConfig API failed:', error);
       throw error;
@@ -236,47 +267,57 @@ export async function validateProvider(
   }
 }
 
-/**
- * Récupère une API key déchiffrée (Backend only)
- * ⚠️ IMPORTANT: Cette fonction ne fonctionne QUE en mode authentifié
- * Elle n'est pas disponible en mode localStorage (guest)
- */
-export async function getDecryptedApiKey(provider: string, token: string): Promise<string> {
-  if (!token) {
-    throw new Error('getDecryptedApiKey requires authentication');
-  }
+// ── J8-SEC / US-SEC-05 : credentials write-only (aucune clé jamais renvoyée) ──
+// Les anciens endpoints `POST /api/llm/get-api-key*` répondent 410
+// CREDENTIALS_ENDPOINT_REMOVED depuis US-SEC-02 : plus aucun appel ici.
 
-  try {
-    const response = await apiRequest<{ apiKey: string }>('/api/llm/get-api-key', 'POST', token, { provider });
-    return response.apiKey;
-  } catch (error) {
-    console.error('[LLMConfigService] getDecryptedApiKey failed:', error);
-    throw error;
+/**
+ * Enregistre une clé API en write-only (`POST /api/llm/credentials`) — mode API uniquement.
+ * La clé n'est jamais stockée côté front ni renvoyée.
+ */
+export async function saveCredential(provider: string, apiKey: string, options: LLMConfigServiceOptions): Promise<CredentialStatus> {
+  if (options.useApi && options.token) {
+    const result = await proxySaveCredential(provider, apiKey);
+    return { provider: result.provider, hasKey: result.hasKey, maskedHint: result.maskedHint, updatedAt: result.updatedAt };
   }
+  throw new Error('saveCredential requiert le mode API authentifié (write-only)');
 }
 
 /**
- * Récupère TOUTES les API keys déchiffrées des providers actifs
- * ⚠️ IMPORTANT: Backend only - Appelé une fois au login
+ * Teste une clé côté serveur (`POST /api/llm/credentials/test`) — mode API.
+ * Si `apiKey` absent, teste la clé déjà stockée. En guest : pas de test serveur.
  */
-export async function getAllDecryptedApiKeys(token: string): Promise<
-  Array<{
-    provider: string;
-    apiKey: string;
-    capabilities: Record<string, boolean>;
-    enabled: boolean;
-  }>
-> {
-  if (!token) {
-    throw new Error('getAllDecryptedApiKeys requires authentication');
+export async function testCredential(
+  provider: string,
+  apiKey: string | undefined,
+  options: LLMConfigServiceOptions,
+): Promise<TestCredentialResult> {
+  if (options.useApi && options.token) {
+    return proxyTestCredential(provider, apiKey);
   }
+  const config = getLocalConfigs().find((c) => c.provider === provider);
+  return { valid: !!config?.hasApiKey, provider };
+}
 
-  try {
-    return await apiRequest('/api/llm/get-all-api-keys', 'POST', token);
-  } catch (error) {
-    console.error('[LLMConfigService] getAllDecryptedApiKeys failed:', error);
-    throw error;
+/** Statut masqué de tous les providers (`GET /api/llm/credentials/status`) — mode API. */
+export async function getCredentialStatuses(options: LLMConfigServiceOptions): Promise<CredentialStatus[]> {
+  if (options.useApi && options.token) {
+    return proxyGetCredentialStatuses();
   }
+  return getLocalConfigs().map((c) => ({
+    provider: c.provider,
+    hasKey: !!c.hasApiKey,
+    capabilities: c.capabilities ? Object.keys(c.capabilities).filter((k) => c.capabilities[k]) : undefined,
+  }));
+}
+
+/** Supprime la credential côté serveur (`DELETE /api/llm/credentials/:provider`) — mode API. */
+export async function deleteCredential(provider: string, options: LLMConfigServiceOptions): Promise<void> {
+  if (options.useApi && options.token) {
+    await proxyDeleteCredential(provider);
+    return;
+  }
+  // guest : la suppression de config retirera aussi la clé locale
 }
 
 /**

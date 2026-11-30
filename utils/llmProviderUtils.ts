@@ -59,7 +59,9 @@ export const getProviderHelperText = (provider: string): string => {
  * Validates if an LLM config is properly configured
  * - Config must be enabled
  * - Local providers: must have non-empty, non-masked localEndpoint
- * - Cloud providers: must have non-empty, non-masked apiKey
+ * - Cloud providers (J8-SEC / US-SEC-05, zero-secret browser): la clé n'existe plus
+ *   côté client — on se fie au flag `hasApiKey` (statut `/api/llm/credentials/status`,
+ *   jamais de valeur de clé en state). Compat guest: apiKey non vide et non masquée.
  */
 export const isLLMConfigured = (config: LLMConfig | null | undefined, provider: string): boolean => {
   if (!config || !config.enabled) return false;
@@ -68,6 +70,7 @@ export const isLLMConfigured = (config: LLMConfig | null | undefined, provider: 
     const endpoint = config.localEndpoint || '';
     return endpoint.length > 0 && !endpoint.includes('•');
   } else {
+    if (config.hasApiKey === true) return true;
     const apiKey = config.apiKey || '';
     return apiKey.length > 0 && !apiKey.includes('•');
   }
@@ -75,10 +78,29 @@ export const isLLMConfigured = (config: LLMConfig | null | undefined, provider: 
 
 /**
  * Gets the effective credential for a provider
- * - Local: returns localEndpoint
- * - Cloud: returns apiKey
+ * - Local: returns localEndpoint (URL loopback, pas un secret)
+ * - Cloud: retourne '' — J8-SEC zero-secret : aucune clé API côté client, le proxy
+ *   la déchiffre côté serveur par requête.
  */
 export const getEffectiveCredential = (config: LLMConfig | null | undefined, provider: string): string => {
   if (!config) return '';
-  return isLocalProvider(provider) ? config.localEndpoint || '' : config.apiKey || '';
+  return isLocalProvider(provider) ? config.localEndpoint || '' : '';
+};
+
+/**
+ * J8-SEC : un provider cloud est "utilisable" s'il a une clé enregistrée côté serveur
+ * (`hasApiKey` depuis `/credentials/status`) — jamais via une valeur de clé locale.
+ */
+export const isCloudProviderUsable = (config: LLMConfig | null | undefined, provider: string): boolean => {
+  if (isLocalProvider(provider)) return isLLMConfigured(config, provider);
+  return isLLMConfigured(config, provider);
+};
+
+/**
+ * J8-SEC : capability effective d'un provider = capabilities du `/credentials/status`
+ * (runtimeLLMConfigs) quand disponibles, sinon defaults du provider.
+ */
+export const providerSupportsCapability = (config: LLMConfig | null | undefined, capability: string): boolean => {
+  if (!config) return false;
+  return config.capabilities?.[capability as keyof typeof config.capabilities] === true;
 };
