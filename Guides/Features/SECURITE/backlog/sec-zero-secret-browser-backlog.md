@@ -27,6 +27,8 @@ Le navigateur ne doit plus **jamais posséder, recevoir ni manipuler** un secret
 - **Rapport + handoff obligatoires** : quand un agent termine une US, il renseigne la section `État d'avancement` de l'US dans ce fichier (résultat, preuves, validations) **et prépare un bloc `Handoff US-SEC-XX (agent suivant)`** si l'agent de l'US suivante est différent (périmètre, pièges connus, commandes exactes).
 - **Insight** : à la clôture d'une US, l'agent peut déposer une piste d'amélioration dans `insight/insight-<agent>.md` (fichier à son nom).
 - **Erreurs** : toute erreur rencontrée (CI, tests, merge, comportement inattendu) est déposée dans `erreurs/` (par un agent, le responsable ou l'architecte), avec contexte et résolution si connue.
+- **Revue des insights avant merge (ajout 2026-11-30, décision responsable)** : avant chaque merge sur `main`, le responsable lit tous les `insight/insight-*.md` déposés depuis le dernier merge, les évalue (**intégrer au backlog / reporter / rejeter avec raison**) et consigne la décision dans la section `## 10. Historique des revues d'insights` de ce fichier. Si un insight est retenu, le backlog est modifié **avant** le merge.
+- **Checklist de revue standardisée avant merge** : checks CI verts (Hygiene Gate, audits, anti-secret bundle, tests front+back) ; contrat figé `backend/src/domain/llm/` non modifié (sauf extension `list()` autorisée US-SEC-03) ; tests anti-leak verts ; `tsc` front+back 0 erreur, eslint 0 erreur, `format:changed` vert ; rapport `État d'avancement` + `Handoff` renseignés dans ce fichier ; insights évalués ; aucun secret committé (hook + gate).
 - Ne jamais désactiver une protection existante pour faire passer un test. Ne jamais committer de secret (garde-fous actifs : `.vibe/config.toml` `sensitive_patterns`, hook `.vibe/hooks/anti-secret-scan.sh`, gate CI anti-secret US-SEC-01/09).
 - Ne pas inventer de contrat local frontend si le backend n'est pas stabilisé (règle REFONTE).
 
@@ -222,7 +224,11 @@ Exception modèles locaux (LMStudio / Ollama) :
 **Critères d'acceptation :**
 - `POST /api/llm/completions` streame un chat Anthropic de bout en bout (test avec clé factice mockée + test réel opt-in) ; chunks conformes au contrat ; `usage` présent ;
 - abort client → flux fournisseur interrompu (vérifié côté mock) ; aucune clé dans les logs ;
-- 401 sans JWT, 403 provider non configuré, 429 rate-limit ; `tsc` 0, nouvelles suites vertes, `audit:strict` OK.
+- 401 sans JWT, 403 provider non configuré, 429 rate-limit ; `tsc` 0, nouvelles suites vertes, `audit:strict` OK ;
+- golden tests dès le pilote : mêmes fixtures → comparaison des `UnifiedStreamChunk` entre l'ancien service front (mocké) et le nouvel adapter (insight-09 §3) ;
+- `LLMProviderRegistry` expose aussi `list(): ILLMProviderAdapter[]` (insight-09 §5 — ajout rétrocompatible au contrat, autorisé ici) ;
+- mapping explicite ids logiques du registre (`anthropic`) ↔ noms affichés persistés (`Anthropic`) via `normalizeCredentialProvider` (insight-03 §4) ;
+- garde-fou `hasForbiddenSecretKey(body)` → 400 `INVALID_REQUEST` sur `/completions` (insight-09 §1).
 
 **État d'avancement :** … **Handoff US-SEC-04 (`03-backend`) :** …
 
@@ -324,7 +330,8 @@ Exception modèles locaux (LMStudio / Ollama) :
 - rate-limit mal dimensionné bloque les démos → limites par défaut généreuses, env ajustable, 429 avec `Retry-After`.
 **Impacts codebase et tests :** `backend/src/__tests__/anti-leak.routes.test.ts`, `tests/fonctionnels/SEC.no-secret-in-browser.semi-e2e.spec.ts`, `models/LlmUsageMetric.model.ts`, métrique dans le proxy, rate-limit, tests.
 **Critères d'acceptation :**
-- suite anti-leak verte en CI (HTTP + navigateur + bundle) ; métriques visibles côté Bos (read model) ; 429 testé.
+- suite anti-leak verte en CI (HTTP + navigateur + bundle) ; métriques visibles côté Bos (read model) ; 429 testé ;
+- le **coût** est calculé côté métrique Bos à partir de `usage` + grille tarifaire — aucun champ `cost` dans le chunk `usage` (insight-09 §4).
 
 **État d'avancement :** … **Handoff US-SEC-10 (`09-architecte-applicatif`) :** …
 
@@ -341,7 +348,9 @@ Exception modèles locaux (LMStudio / Ollama) :
 **Impacts codebase et tests :** nettoyage, README, rapport d'audit, gate de clôture §9.
 **Critères d'acceptation :**
 - 0 appel direct fournisseur cloud côté front (grep CI) ; 410 sur get-api-key ; README à jour ;
-- rapport `insight-10-securite-audit.md` déposé, 0 CRITIQUE/HIGH ouvert ; gate §9 signé.
+- rapport `insight-10-securite-audit.md` déposé, 0 CRITIQUE/HIGH ouvert ; gate §9 signé ;
+- **aucun déchiffrement de clé hors `CredentialVaultService`** (ex. `llm-configs.routes.ts` masque sans déchiffrer — insight-03 §1) ;
+- sourcemaps `dist/**/*.map` exclues du déploiement prod (insight-04 §3).
 
 **État d'avancement :** …
 
@@ -373,3 +382,21 @@ Le backlog est exécuté quand :
 ## 9. Gate de clôture J8-SEC
 
 **Trigger :** après US-SEC-10. **Décision GO** si DoD §8 entièrement validée avec preuves rejouées (commandes exactes consignées dans les rapports d'US), et si le rapport d'audit ne contient aucun CRITIQUE/HIGH ouvert. Toute réserve est tracée avec owner + date dans `insight/recommandations-architecte.md`.
+
+## 10. Historique des revues d'insights avant merge
+
+| Date | Insight | Évaluation | Décision |
+|---|---|---|---|
+| 2026-11-30 | `insight-09` §1 garde-fou 400 sur routes sensibles | souhaitable | **INTÉGRÉ** US-SEC-03 (critère `hasForbiddenSecretKey` → 400) |
+| 2026-11-30 | `insight-09` §3 golden tests dès le pilote | souhaitable | **INTÉGRÉ** US-SEC-03 |
+| 2026-11-30 | `insight-09` §5 `registry.list()` | souhaitable, rétrocompatible | **INTÉGRÉ** US-SEC-03 (extension de contrat autorisée) |
+| 2026-11-30 | `insight-09` §4 pas de `cost` dans le chunk `usage` | bon arbitrage | **INTÉGRÉ** US-SEC-09 (coût calculé côté métrique Bos) |
+| 2026-11-30 | `insight-09` §2 `contentParts` multimodal | risqué en lift & shift (contrat figé) | **REPORTÉ** J9-LLM (Zod strip tolère les champs futurs) |
+| 2026-11-30 | `insight-09` §6 npm≥11 sous Node 24 | env sandbox | **DOCUMENTÉ** dans `erreurs/` (déjà) |
+| 2026-11-30 | `insight-04` exclusions scan dist / extension gate HTTP | déjà en place / = US-SEC-09 | **PRIS EN COMPTE** (US-SEC-09 couvre les réponses HTTP) |
+| 2026-11-30 | `insight-04` §3 sourcemaps prod | souhaitable | **INTÉGRÉ** US-SEC-10 (exclusion déploiement prod) |
+| 2026-11-30 | `insight-03` §1 déchiffrement hors vault dans `llm-configs.routes.ts` | souhaitable | **INTÉGRÉ** US-SEC-10 (vault = seul déchiffreur) |
+| 2026-11-30 | `insight-03` §2 cache Map multi-instance | conforme invariant, à documenter si scale-out | **NOTÉ** (README §2 si scale-out) |
+| 2026-11-30 | `insight-03` §3 maskedHint stocké au setCredential | à arbitrer (hint valide après rotation externe) | **REPORTÉ** revue de jalon J9-LLM |
+| 2026-11-30 | `insight-03` §4 mapping registre↔persistance | souhaitable | **INTÉGRÉ** US-SEC-03 |
+| 2026-11-30 | `insight-03` §5 410 sans requireAuth + log optionnel | choix posé, OK | **VALIDÉ** tel quel |

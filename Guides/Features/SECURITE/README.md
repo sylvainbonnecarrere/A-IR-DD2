@@ -43,6 +43,8 @@ Patterns SOLID imposés : SRP `CredentialVaultService` · OCP/LSP `ILLMProviderA
 - **Erreurs** : toute erreur rencontrée (CI, tests, merge, comportement inattendu) est déposée dans `erreurs/` par n'importe quel agent, le responsable ou l'architecte, avec contexte + résolution si connue.
 - **Garde-fous actifs** : `.vibe/config.toml` (`sensitive_patterns` `.env`/`secrets`), hook `.vibe/hooks/anti-secret-scan.sh` (bloque si un pattern de clé apparaît dans les fichiers modifiés), gate CI anti-secret bundle (US-SEC-01), `npm run audit:all`, `audit:workflow-architecture:strict`.
 - **Validation avant chaque US suivante** : `tsc --noEmit` front+back 0 erreur, eslint 0 erreur, suites ciblées vertes, tests anti-leak (US-SEC-09), `npm run ci:node25:runtime`.
+- **Revue des insights avant chaque merge sur `main`** (décision responsable 2026-11-30) : le responsable lit tous les `insight/insight-*.md` déposés depuis le dernier merge, les évalue (intégrer / reporter / rejeter avec raison), consigne la décision dans `backlog/sec-zero-secret-browser-backlog.md` §10, et modifie le backlog **avant** le merge si un insight est retenu.
+- **Checklist de revue avant merge** : checks CI verts (Hygiene Gate, audits, anti-secret bundle, tests) ; contrat figé `backend/src/domain/llm/` non modifié ; tests anti-leak verts ; `tsc` 0 erreur, eslint 0, `format:changed` vert ; rapport + handoff renseignés dans le backlog ; insights évalués ; aucun secret committé.
 
 ## 4. Hors périmètre (reportés)
 
