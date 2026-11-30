@@ -1,0 +1,305 @@
+# Backlog J8-SEC — « Zero-Secret Browser » (BFF / proxy LLM unifié)
+
+**Feature :** `SECURITE` — éliminer toute exposition des clés API fournisseurs au navigateur et poser l'architecture BFF (Backend-for-Frontend) SOLID, **en lift & shift** (comportement des providers inchangé), par pilotes du plus complexe au plus simple.
+**Auteur :** `09-architecte-applicatif` (`.vibe/agents/09-architecte-applicatif.agent.toml`)
+**Date :** 2026-11-27
+**Branche :** `main`
+**Statut :** OUVERT — jalon unique `J8-SEC`, US `US-SEC-00` → `US-SEC-10` à exécuter dans l'ordre strict.
+**Sources de l'arbitrage :** proposition « conseiller expert » (Zero-Secret Browser, squads 1–4) + revue critique `09-architecte-applicatif` (fichiers de session). Verdict retenu : **J8-SEC = transport/sécurité pure (lift & shift, aucun changement de fonctionnalité provider) ; la mise à jour sémantique des providers (GLM, gpt-5.x/gemini-3/grok-4, structured outputs, catalogue dynamique `/models`) est reportée à la feature suivante `J9-LLM`**, où le registre d'adapters rend chaque mise à jour incrémentale.
+
+---
+
+## 1. Objectif du backlog
+
+Le navigateur ne doit plus **jamais posséder, recevoir ni manipuler** un secret de fournisseur LLM. Il ne manipule que son jeton de session (JWT Bearer) et des identifiants logiques (`providerId`, `modelId`). Les clés restent chiffrées AES-256-GCM en MongoDB et ne sont déchiffrées que côté serveur, le temps d'une requête, par un service unique.
+
+**Preuves du constat actuel (vérifiées dans le code @ main) :**
+- `backend/src/routes/llm-proxy.routes.ts:87-93` — `POST /api/llm/get-api-key` renvoie la clé **déchiffrée** au navigateur (stockée ensuite en mémoire React) → annule le bénéfice du chiffrement at-rest ; un XSS (contenu LLM rendu en Markdown/HTML) peut l'exfiltrer.
+- `vite.config.ts:51-53` — `define: { 'process.env.API_KEY': env.GEMINI_API_KEY, ... }` grave la clé **en clair dans le bundle `dist/`** si elle est dans `.env` racine ; `services/llmService.ts` confirme que Gemini lit `process.env.API_KEY` côté client.
+- Guest : clés en clair dans `localStorage` (`llm_configs_guest`, `arc_llm_api_key` — `utils/guestDataUtils.ts`), wipe seulement au login/logout (`contexts/AuthContext.tsx`), **aucun handler `pagehide`** → les clés survivent à la fermeture de l'onglet.
+- JWT de session aussi en `localStorage` (`auth_data_v1`, `utils/authSessionStorage.ts`) — chantier séparé (hors périmètre, voir §7).
+
+## 2. Règles d'exécution (méthodologie REFONTE)
+
+- **Ordre chronologique strict** des US (`US-SEC-00` → `US-SEC-10`) ; un commit par US, historique propre, revert facile. Ne pas réordonner sans justification architecturale documentée.
+- **Lift & shift uniquement** : aucun nouveau modèle, nouveau tool natif, structured output ou changement de comportement provider dans ce backlog (c'est `J9-LLM`).
+- Toute US touchant contrats, sécurité ou persistance doit être validée par **tests ciblés verts** avant passage à l'US suivante.
+- **Rapport + handoff obligatoires** : quand un agent termine une US, il renseigne la section `État d'avancement` de l'US dans ce fichier (résultat, preuves, validations) **et prépare un bloc `Handoff US-SEC-XX (agent suivant)`** si l'agent de l'US suivante est différent (périmètre, pièges connus, commandes exactes).
+- **Insight** : à la clôture d'une US, l'agent peut déposer une piste d'amélioration dans `insight/insight-<agent>.md` (fichier à son nom).
+- **Erreurs** : toute erreur rencontrée (CI, tests, merge, comportement inattendu) est déposée dans `erreurs/` (par un agent, le responsable ou l'architecte), avec contexte et résolution si connue.
+- Ne jamais désactiver une protection existante pour faire passer un test. Ne jamais committer de secret (garde-fous actifs : `.vibe/config.toml` `sensitive_patterns`, hook `.vibe/hooks/anti-secret-scan.sh`, gate CI anti-secret US-SEC-01/09).
+- Ne pas inventer de contrat local frontend si le backend n'est pas stabilisé (règle REFONTE).
+
+## 3. Niveaux de criticité
+
+- **Critique** : bloque la feature, menace la sécurité (exposition de secret) ou la capacité à livrer sans régression majeure.
+- **Haute** : impact direct sur les parcours principaux (chat agent) ou les contrats sécurité.
+- **Moyenne** : nécessaire à la clarté/sûreté, risque fonctionnel indirect.
+- **Basse** : optimisation non bloquante.
+
+## 4. Ancrage codebase — garde-fous existants à respecter et renforcer
+
+- Auth : `backend/src/middleware/auth.middleware.ts` (Passport JWT), `utils/jwt.ts`, `utils/encryption.ts` (AES-256-GCM + PBKDF2 + sel par user), `models/LLMConfig.model.ts` (`getDecryptedApiKey`).
+- Protections HTTP : helmet, `express-mongo-sanitize`, `express-rate-limit` (`middleware/rateLimiter.ts`), validation Zod (`middleware/validation.middleware.ts`), ownership (`middleware/ownership.middleware.ts`).
+- WebSocket : deny-by-default JWT strict, ownership sur `workspace:join` (`middleware/socketAuth.middleware.ts`, `WebSocketManager.ts` — US-J7-12). **Convention retenue : SSE pour le flux LLM** (requête→réponse, annulation, comptage tokens), **le WS existant reste le canal des événements runtime** — pas de troisième canal.
+- SSRF : `backend/src/services/urlValidator.ts` (à réutiliser pour la règle locaux).
+- Prod Docker : gateway Unix socket (`DOCKER_GATEWAY_REQUIRED=true`), backend hors groupe docker.
+- Frontend : `services/*Service.ts` (appels directs `fetch` aux providers), `services/llmService.ts` (dispatcher), `services/adapters/` + `services/llm/AgentLoop.ts` (contrat `ILLMAdapter` existant pour les locaux — à étendre), `config/api.config.ts`, `utils/apiClient.ts`, `utils/SettingsStorage.ts` + `utils/guestDataUtils.ts` (guest), `contexts/AuthContext.tsx` (`refreshRuntimeConfigState` récupère les clés au login).
+- CI : `.github/workflows/security.yml`, `scripts/ci/audit-gate.mjs` (allowlist tracée) ; à compléter par le gate anti-secret bundle (US-SEC-01).
+- Outillage Vibe : `.vibe/config.toml` (`sensitive_patterns` `.env`), `.vibe/hooks.toml` + `anti-secret-scan.sh`, subagent `@10-securite-audit` (read-only).
+
+## 5. Architecture cible (BFF / Zero-Secret Browser)
+
+```text
+Navigateur (AUCUN secret)
+  │  JWT Bearer (session) + { providerId, modelId, messages, tools, outputConfig }
+  │  SSE ◄── POST /api/llm/completions ──
+  ▼
+Backend Express
+  POST /api/llm/completions ──► LLMOrchestrationProxy ──► LLMProviderRegistry ──► ILLMProviderAdapter (1 classe par provider, lift & shift des services front actuels)
+                                        │                                             ▲ apiKey injectée pour la durée de la requête
+                                        ▼                                             │
+                              CredentialVaultService ──déchiffre──► LLMConfig (Mongo, AES-256-GCM)
+                              cache scopé (userId, provider), TTL 60 s ; audit des ACCÈS (user, provider, ts, tokens) — jamais la valeur de la clé
+  AbortController sur req.on('close') → coupe le flux fournisseur (bouton Stop = stop facturation)
+  Rate-limit par user sur /completions ; métriques usage (tokens in/out, provider, run) persistées → read model pour Bos
+
+Credentials (write-only côté client) :
+  POST /api/llm/credentials        → chiffre (AES-256-GCM) + stocke ; ne renvoie JAMAIS la clé
+  POST /api/llm/credentials/test   → validateKey côté serveur (bouton « Tester la clé »)
+  GET  /api/llm/credentials/status → { provider, hasKey, maskedHint: "sk-…4f2a", isValid }
+  POST /api/llm/get-api-key, /get-all-api-keys → SUPPRIMÉS (410 CREDENTIALS_ENDPOINT_REMOVED)
+
+Exception modèles locaux (LMStudio / Ollama) :
+  navigateur ──direct──► http://localhost:1234 / :11434   (AUCUNE clé attachée, URL validée strictement localhost/127.0.0.1/[::1], schéma http(s))
+```
+
+**Design patterns imposés (SOLID, repris de la proposition validée) :** SRP `CredentialVaultService` (seul habilité à déchiffrer) · OCP/LSP `ILLMProviderAdapter` (`streamChat(UnifiedChatRequest, apiKey): AsyncIterable<UnifiedStreamChunk>`, `validateKey(apiKey)`) · DIP `LLMProviderRegistry` + `LLMOrchestrationProxy` (la route ne connaît que le proxy) · ISP flux SSE unifié `data: {"delta"|"toolCall"|"toolResult"|"usage"|"error"}` quel que soit le provider. `OpenAICompatibleAdapter` paramétré par `baseURL` pour Grok/DeepSeek/Qwen/Kimi/Perplexity (+ futurs GLM en J9-LLM) afin d'éviter la duplication.
+
+---
+
+## 6. User stories (ordre d'exécution imposé)
+
+### US-SEC-00 — Spécification et contrats partagés du proxy LLM
+
+**Agent responsable :** `09-architecte-applicatif` (avec `01-architecte-bdd` pour les contrats de persistance)
+**Criticité :** Critique
+**Description :** définir et livrer les contrats purs côté backend : `UnifiedChatRequest` (messages normalisés `ChatMessage[]`, tools, systemPrompt, outputConfig, providerId, modelId, stream options), `UnifiedStreamChunk` (`delta` texte, `toolCall`, `toolResult`, `usage` {tokensIn, tokensOut, cost?}, `error`, `done`), contrat d'erreurs proxy (codes stables : `PROVIDER_NOT_CONFIGURED`, `PROVIDER_KEY_INVALID`, `RATE_LIMITED`, `PROVIDER_UPSTREAM_ERROR`, `STREAM_ABORTED`), et le contrat des endpoints credentials (write-only/test/status). Aucun code provider dans cette US.
+**Dépendances :** aucune.
+**Risques et conséquences :**
+- des contrats trop riches (multimodal, images) livrés « plus tard » casseraient les adapters déjà écrits → inclure dès maintenant les champs multimodal/vision même si un provider les ignore (champ optionnel + capability déclarée par adapter) ;
+- oublier `usage` dans le chunk empêcherait la métrique Bos (bénéfice collatéral acté) → inclure dès le contrat v1 ;
+- ambiguïté sur qui possède la clé (adapter vs proxy) → règle écrite : la clé n'existe que dans l'appel `adapter.streamChat(req, apiKey)` et n'est jamais stockée dans l'adapter.
+**Impacts codebase et tests :** nouveaux fichiers `backend/src/domain/llm/` (contrats purs, Zod) + tests de contrat ; doc dans `Guides/Features/SECURITE/README.md` §architecture.
+**Critères d'acceptation :**
+- contrats Zod compilés, `tsc` backend 0 erreur, tests de contrat verts ;
+- doc de l'architecture cible à jour dans le README SECURITE ;
+- revue `01-architecte-bdd` OK (cohérence avec `backend/docker/init-collections.js` si une collection métriques est ajoutée).
+
+**État d'avancement :** À RÉDIGER par l'agent à la clôture (résultat + preuves + validations). **Handoff US-SEC-01 (`04-cicd-installation`) :** …
+
+### US-SEC-01 — Purge des secrets du build + gate CI anti-secret dans `dist/`
+
+**Agent responsable :** `04-cicd-installation` (revue `02-securite`, subagent `@10-securite-audit` en fin d'US)
+**Criticité :** Critique (fuite avérée dans le bundle)
+**Description :** supprimer de `vite.config.ts` les `define` `process.env.API_KEY` / `process.env.GEMINI_API_KEY` (lignes 51-53) ; supprimer toute lecture de `process.env.*KEY` côté frontend (`services/geminiService.ts`, `services/llmService.ts` commentaires) ; nettoyer `.env.example` racine (aucune clé fournisseur dedans) ; ajouter `scripts/ci/anti-secret-bundle.mjs` (scan de `dist/` pour patterns `sk-[A-Za-z0-9_-]{20,}`, `AIza…`, `xai-…`, `ghp_…`, `BEGIN … PRIVATE KEY`, plus check qu'aucun `define` secret n'existe dans `vite.config.ts`) + job dans `.github/workflows/security.yml` ; règle ESLint/CI : échec si `process.env.*_KEY` référencé dans le code front.
+**Dépendances :** aucune (indépendante, peut précéder US-SEC-02).
+**Risques et conséquences :**
+- supprimer le `define` casse le chat Gemini en mode « clé via env racine » tant que le proxy n'existe pas → mitigé par US-SEC-03/05 (pilote) et par la règle : en attendant, Gemini passe par saisie manuelle comme les autres (comportement transitoire documenté) ;
+- le scan de `dist/` peut faux-positiver sur des fixtures embarquées → exclure `tests/`, `fixtures`, et patterns de test explicites, documenter la liste d'exclusion ;
+- `vite.config.ts` peut être régénéré par un template → ajouter un commentaire d'avertissement + le check CI le bloque.
+**Impacts codebase et tests :** `vite.config.ts`, `services/geminiService.ts`, `services/llmService.ts`, `.env.example`, `scripts/ci/anti-secret-bundle.mjs` (avec `--self-test` façon `audit-gate.mjs`), `.github/workflows/security.yml`, tests du script.
+**Critères d'acceptation :**
+- `npm run build` produit un `dist/` scanné 0 hit ; le script échoue (exit 1) sur un `dist/` contenant une fausse clé (self-test) ;
+- plus aucune référence `process.env.API_KEY`/`GEMINI_API_KEY` côté front ; `tsc` front 0 erreur ; suites front non impactées verdes ;
+- job CI `security.yml` vert sur la PR.
+
+**État d'avancement :** … **Handoff US-SEC-02 (`03-backend`) :** …
+
+### US-SEC-02 — CredentialVaultService + API credentials (write-only / test / status) + suppression de `get-api-key`
+
+**Agent responsable :** `03-backend` (revue `02-securite`)
+**Criticité :** Critique
+**Description :** livrer `CredentialVaultService` (SRP : seul service qui lit/déchiffre `LLMConfig`, cache en mémoire scopé `(userId, provider)` TTL 60 s, audit des accès dans une collection `credential_access_audit` : userId, provider, timestamp, tokens — **jamais la valeur**), les routes `POST /api/llm/credentials` (reçoit la clé en clair sur TLS, chiffre AES-256-GCM, stocke, ne renvoie jamais la clé), `POST /api/llm/credentials/test` (appelle `adapter.validateKey` côté serveur), `GET /api/llm/credentials/status` (`{ provider, hasKey, maskedHint: "sk-…4f2a", isValid }`), et la suppression de `POST /api/llm/get-api-key` + `/get-all-api-keys` (réponse **410** `{"code":"CREDENTIALS_ENDPOINT_REMOVED","migration":"USE /api/llm/credentials/status + /api/llm/completions"}`).
+**Dépendances :** US-SEC-00 (contrats).
+**Risques et conséquences :**
+- supprimer `get-api-key` casse le front (`AuthContext.refreshRuntimeConfigState`) tant que US-SEC-05 n'est pas livrée → livrer sur la même branche feature, ou guard par feature flag `VITE_LLM_PROXY_ENABLED` ; ne jamais laisser un état où le front récupère la clé « par défaut » ;
+- le cache du vault peut divulger une clé d'un user à un autre si la clé de cache n'inclut pas `userId` → test explicite de scoping ; TTL court ; invalidation au changement de clé (update/delete purge l'entrée) ;
+- `maskedHint` ne doit jamais dériver d'une fuite partielle (ex. 8 derniers chars) → 4 derniers chars max, constant ;
+- 410 sur get-api-key : des vieux clients peuvent crasher → réponse avec `code` stable + doc de migration dans le README.
+**Impacts codebase et tests :** `backend/src/services/credentialVault.service.ts` (nouveau), `backend/src/routes/llm-credentials.routes.ts` (nouveau), `llm-proxy.routes.ts` (routes supprimées → 410), `models/LLMConfig.model.ts` (inchangé, `getDecryptedApiKey` reste privé au vault), `models/CredentialAccessAudit.model.ts` (nouveau), middleware auth/ownership/rate-limit sur les nouvelles routes, tests unitaires + intégration (supertest) : jamais de clé dans les réponses, scoping du cache, 410, audit.
+**Critères d'acceptation :**
+- aucune réponse HTTP des nouvelles routes ne contient de clé (test anti-leak automatisé) ;
+- `get-api-key` → 410 avec code stable ; tests existants adaptés explicitement ;
+- audit : chaque accès loggé sans valeur ; test de scoping cache (user A ne voit pas la clé de user B) ;
+- `tsc` backend 0, suites `auth`/`llm-proxy` vertes, `audit:workflow-architecture:strict` OK.
+
+**État d'avancement :** … **Handoff US-SEC-03 (`03-backend`) :** …
+
+### US-SEC-03 — Registre d'adapters + `POST /api/llm/completions` (SSE) — **pilote 1 : Anthropic** (le plus complexe : tools natifs web_search/web_fetch)
+
+**Agent responsable :** `03-backend`
+**Criticité :** Critique
+**Description :** livrer `ILLMProviderAdapter` (`streamChat(UnifiedChatRequest, apiKey): AsyncIterable<UnifiedStreamChunk>`, `validateKey(apiKey)`), `LLMProviderRegistry`, `LLMOrchestrationProxy`, et la route `POST /api/llm/completions` en **SSE** (`text/event-stream`, chunks `data: {"type":"delta"|"toolCall"|"toolResult"|"usage"|"error"|"done", ...}`), avec `AbortController` relié à `req.on('close')` (bouton Stop = coupe le flux fournisseur = stop facturation), rate-limit par user, injection de la clé via `CredentialVaultService` par requête. **Pilote unique : Anthropic** en lift & shift depuis `services/anthropicService.ts` (y compris `nativeToolsConfig` web_search/web_fetch), mapping fidèle vers `UnifiedStreamChunk`. Le front n'appelle pas encore la route (US-SEC-05).
+**Dépendances :** US-SEC-00, US-SEC-02.
+**Risques et conséquences :**
+- SSE + proxies/load balancers : buffering qui casserait le streaming → `X-Accel-Buffering: no`, `Cache-Control: no-cache`, flush par chunk ; test avec un proxy local si dispo ;
+- `req.on('close')` se déclenche aussi sur fin normale → distinguer abort client vs fin upstream (ne pas logger d'erreur sur fin normale) ;
+- la clé ne doit exister que dans la portée de `adapter.streamChat` → test mémoire : aucune référence persistante (audit + revue) ;
+- tool calls Anthropic natifs (web_search) ont un format de chunk spécifique → mapping testé avec fixtures réelles (captures) ;
+- rate-limit trop agressif bloque les tests d'intégration → limites env (`LLM_PROXY_RATE_LIMIT_PER_MIN`) avec valeurs test basses en `NODE_ENV=test`.
+**Impacts codebase et tests :** `backend/src/services/llm/` (nouveau dossier : registry, proxy, vault déjà US-SEC-02, `adapters/anthropic.adapter.ts`), `backend/src/routes/llm-completions.routes.ts`, `execution.types`-like contrat, tests d'intégration SSE (supertest + lecture du stream, abort, usage, erreur upstream 502 `PROVIDER_UPSTREAM_ERROR`).
+**Critères d'acceptation :**
+- `POST /api/llm/completions` streame un chat Anthropic de bout en bout (test avec clé factice mockée + test réel opt-in) ; chunks conformes au contrat ; `usage` présent ;
+- abort client → flux fournisseur interrompu (vérifié côté mock) ; aucune clé dans les logs ;
+- 401 sans JWT, 403 provider non configuré, 429 rate-limit ; `tsc` 0, nouvelles suites vertes, `audit:strict` OK.
+
+**État d'avancement :** … **Handoff US-SEC-04 (`03-backend`) :** …
+
+### US-SEC-04 — Pilotes suivants, par complexité décroissante : OpenAI → Gemini → Mistral → Grok/Qwen/Kimi/Perplexity/DeepSeek (via `OpenAICompatibleAdapter` paramétré par baseURL)
+
+**Agent responsable :** `03-backend`
+**Criticité :** Haute
+**Description :** un adapter + un commit par provider, dans l'ordre : OpenAI (SDK officiel `openai` côté serveur en pilote), Gemini (`@google/genai` côté serveur, monté à la dernière version stable), Mistral, puis Grok/DeepSeek/Qwen/Kimi/Perplexity via `OpenAICompatibleAdapter(baseURL, headers)`. Lift & shift fidèle des `services/*Service.ts` existants (mêmes endpoints, mêmes payloads, mêmes parsing) — **aucun nouveau modèle ni nouveau tool** (J9-LLM). Chaque adapter déclare ses `capabilities` (vision, tools natifs, etc.) pour le statut `/credentials/status`.
+**Dépendances :** US-SEC-03 (pattern posé par le pilote Anthropic).
+**Risques et conséquences :**
+- chaque provider a ses quirks de streaming (SSE vs NDJSON vs SDK) → un wrapper par format de transport, testé ; ne pas forcer un seul format ;
+- OpenAI-compatible ≠ identique (headers auth, chemins `/chat/completions`, gestion erreurs) → un test par provider avec fixtures, pas de « ça doit marcher pareil » ;
+- régression silencieuse d'un provider si on ne compare pas avant/après → golden tests : mêmes fixtures d'entrée → comparaison des `UnifiedStreamChunk` produits par l'ancien service front (mock) et le nouvel adapter.
+**Impacts codebase et tests :** `backend/src/services/llm/adapters/*.ts`, registry, tests par provider (mock upstream) + golden.
+**Critères d'acceptation :**
+- les 9 providers cloud passent par `/api/llm/completions` avec chunks conformes ; aborts et erreurs mappés ;
+- `validateKey` fonctionne pour chaque provider (test bouton « Tester la clé ») ;
+- `tsc` 0, suites llm vertes, audit strict OK.
+
+**État d'avancement :** … **Handoff US-SEC-05 (`06-frontend`) :** …
+
+### US-SEC-05 — `LLMProxyClient` front unique + migration des appels directs + SettingsModal (write-only)
+
+**Agent responsable :** `06-frontend`
+**Criticité :** Critique
+**Description :** créer `services/llmProxyClient.ts` (unique client SSE : `fetch` + `ReadableStream`, parsing des chunks, abort via AbortController, reconnexion/retry avec backoff, mapping vers les événements UI existants) et migrer tous les appels directs cloud (`services/llmService.ts` dispatcher, `services/*Service.ts`, appels depuis `V2AgentNode` / `useAgentChat` / `AgentLoop` via un adapter front `ILLMAdapter`-compatible qui consomme le proxy) pour n'envoyer que `{ providerId, modelId, messages, tools }` — **plus aucune clé côté client**. SettingsModal : saisie de clé → `POST /api/llm/credentials` (jamais renvoyée), bouton Tester → `/credentials/test`, statut → `/status` (maskedHint) ; `AuthContext.refreshRuntimeConfigState` ne récupère plus les clés au login. Les stores gardent uniquement `{ provider, hasKey, isValid, capabilities }`.
+**Dépendances :** US-SEC-03, US-SEC-04, US-SEC-02.
+**Risques et conséquences :**
+- c'est l'US à plus gros risque de régression UX (chat, streaming, tool calls) → migrer provider par provider derrière un flag, garder les tests existants (`AgentLoop.test.ts`, `V2AgentNode.*.test.tsx`) verts en mockant `LLMProxyClient` au même contrat ;
+- SSE ne passe pas partout (certains environnements bloquent) → fallback : POST non-stream + réponse complète (mode dégradé documenté, `stream: false` dans la requête) ;
+- le token JWT expiré pendant un long stream → erreur `401` mappée en reconnexion + refresh token puis reprise manuelle (pas de retry infini) ;
+- fuite résiduelle si un ancien service appelle encore directement un provider → grep de garde-fou CI : aucun `fetch(` vers un domaine fournisseur hors `llmProxyClient` et hors règle locaux (US-SEC-06).
+**Impacts codebase et tests :** `services/llmProxyClient.ts`, `services/llmService.ts` (devient un thin mapper providerId→proxy), `services/adapters/ProxyLLMAdapter.ts`, `components/modals/SettingsModal.tsx`, `contexts/AuthContext.tsx`, `utils/SettingsStorage.ts` (plus de clés), tests composant + intégration (msw) + semi-e2e login→config clé→chat.
+**Critères d'acceptation :**
+- aucune clé API dans le state front, localStorage, sessionStorage (auth), ni les requêtes (hors `POST /credentials` write-only) — prouvé par test e2e qui inspecte le trafic réseau ;
+- chat + tool-calling fonctionnent via le proxy pour le pilote Anthropic puis tous les providers (tests existants adaptés) ;
+- SettingsModal : save/test/status sans jamais afficher la clé ; `tsc` front 0 erreur, eslint 0 erreur, suites front vertes.
+
+**État d'avancement :** … **Handoff US-SEC-06 (`02-securite` + `06-frontend`) :** …
+
+### US-SEC-06 — Règle modèles locaux : direct navigateur, sans clé, URL validée
+
+**Agent responsable :** `02-securite` + `06-frontend`
+**Criticité :** Moyenne
+**Description :** formaliser l'exception locaux : LMStudio/Ollama restent appelés **directement depuis le navigateur** (le backend prod ne voit pas le localhost du client), **sans aucune clé**, avec validation stricte côté client de l'URL : schéma `http(s)`, hôte ∈ {`localhost`, `127.0.0.1`, `[::1]`} (résolution DNS non résoluble hors loopback), port explicite ; réutiliser le pattern de `backend/src/services/urlValidator.ts`. Le proxy `/completions` reste utilisable pour les locaux en dev co-localisé (backend local) via `LocalLLMProfile`.
+**Dépendances :** US-SEC-05 (pour ne pas casser le chat local pendant la migration).
+**Risques et conséquences :**
+- un attaquant pourrait faire appeler par le navigateur de la victime une URL « locale » piégée (DNS rebinding) → validation après résolution DNS si possible, et jamais de credentials attachés à ces appels ;
+- confondre « local » et « cloud sans clé » → un provider cloud sans clé ne doit JAMAIS passer en direct (sinon fuite de prompts) : la règle ne s'applique qu'aux profils marqués `isLocalEndpoint === true` ;
+- CORS Ollama/LMStudio : documenter la config (`OLLAMA_ORIGINS`) dans le README.
+**Impacts codebase et tests :** `utils/localEndpointValidation.ts` (front, testé), `services/lmStudioService.ts` / `localLLMProfileService.ts` (marquage `isLocalEndpoint`), tests unitaires (URL valides/invalides : `http://evil.com`, `http://localhost.evil.com`, `http://[::1]:11434` OK, schéma `file:` refusé…).
+**Critères d'acceptation :**
+- validation loopback testée (positif/négatif) ; aucun appel local ne transporte de clé ; doc README à jour.
+
+**État d'avancement :** … **Handoff US-SEC-07 (`02-securite` + `07-designer-ux`) :** …
+
+### US-SEC-07 — CSP Report-Only + audit DOMPurify sur toutes les surfaces de rendu LLM
+
+**Agent responsable :** `02-securite` + `07-designer-ux`
+**Criticité :** Haute
+**Description :** poser une CSP en `Content-Security-Policy-Report-Only` (helmet côté backend pour le front servi, ou meta dans `index.html` en dev) avec rapport des violations ; auditer **toutes** les surfaces qui rendent du contenu généré par LLM (Markdown/HTML) — `V2AgentNode`, `FullscreenChatModal`, `JsonResultViewer`, `JsonTreeViewer`, `ResultViewer`, `ResultExtractor`, `ToolCallBlock`, panels (image/vidéo/maps/websearch) — et passer systématiquement par DOMPurify (déjà en `overrides`) ; durcissement progressif ensuite (suppression du Report-Only) en US séparée si le rapport est propre.
+**Dépendances :** aucune (indépendante).
+**Risques et conséquences :**
+- CSP trop stricte casse Monaco (workers, wasm) et les rendu inline → Report-Only d'abord, puis `script-src 'self' 'wasm-unsafe-eval'`, `worker-src blob:` etc. ajustés au rapport ;
+- une surface oubliée = XSS résiduel (le contenu LLM est le vecteur n°1) → le garde-fou est le grep CI : tout rendu de `dangerouslySetInnerHTML`/markdown doit être dans une liste allowlistée de composants sanitizés ;
+- DOMPurify mal configuré (allowlist trop large) → config stricte : pas de `on*` handlers, pas de `javascript:` URLs, SVG sanitisé.
+**Impacts codebase et tests :** config helmet CSP, `utils/sanitizeHtml.ts` (wrapper DOMPurify partagé), audit des composants, tests (payloads XSS classiques rejetés), job CI grep.
+**Critères d'acceptation :**
+- CSP Report-Only active, 0 violation inattendue au démarrage (rapport documenté) ;
+- 100 % des surfaces LLM passent par le wrapper sanitizé (grep CI) ; tests XSS verts.
+
+**État d'avancement :** … **Handoff US-SEC-08 (`06-frontend`) :** …
+
+### US-SEC-08 — Guest : secrets en `sessionStorage` + wipe on `pagehide`
+
+**Agent responsable :** `06-frontend`
+**Criticité :** Haute (quick win)
+**Description :** en mode guest (pas de compte), déplacer les secrets (clés LLM `llm_configs_guest`, `arc_llm_api_key`, profils locaux avec éventuels tokens) de `localStorage` vers `sessionStorage`, et ajouter un handler `pagehide`/`beforeunload` qui wipe les clés guest à la fermeture de l'onglet (les données non secrètes du workflow peuvent rester en localStorage pour la reprise de session, selon la règle produit « données effacées à la fermeture » pour les secrets uniquement). `wipeGuestData()` au login/logout reste (défense en profondeur).
+**Dépendances :** aucune.
+**Risques et conséquences :**
+- `sessionStorage` est scopé à l'onglet : un workflow guest repris dans un autre onglet perd ses clés → acceptable (secret) mais documenter le comportement et prévoir un avertissement UI (« rouvrir dans le même onglet ») ;
+- `pagehide` n'est pas fiable à 100 % (kill process) → sessionStorage reste la garantie principale, le handler est un plus ;
+- ne pas casser la détection `checkGuestDataExists` (migrer les clés connues).
+**Impacts codebase et tests :** `utils/SettingsStorage.ts`, `utils/guestDataUtils.ts`, `services/persistenceService.ts` (clés guest), `services/llmConfigService.ts`, `App.tsx` (pose du handler), tests unitaires + e2e (fermeture onglet → sessionStorage vidé).
+**Critères d'acceptation :**
+- plus aucune clé en clair dans `localStorage` en guest (test e2e) ; sessionStorage vidé à la fermeture ; login/logout wipe inchangé ; suites front vertes.
+
+**État d'avancement :** … **Handoff US-SEC-09 (`05-testeur-domaine` + `08-testeur-e2e`) :** …
+
+### US-SEC-09 — Tests anti-leak + métriques usage (tokens) + rate-limit du proxy
+
+**Agent responsable :** `05-testeur-domaine` + `08-testeur-e2e` (métriques/rate-limit : `03-backend`)
+**Criticité :** Haute
+**Description :** livrer la suite anti-leak : (a) tests d'intégration qui scannent **toutes les réponses HTTP** des routes sensibles pour des patterns de clés factices (`sk-…`, `AIza…`…) ; (b) test e2e Playwright qui inspecte le trafic réseau et le stockage (localStorage/sessionStorage) pendant login → config clé → chat : aucune clé ne doit apparaître hors `POST /api/llm/credentials` ; (c) gate CI anti-secret bundle (US-SEC-01) relié au workflow security. Côté backend : persistance des métriques `usage` (tokens in/out par user/provider/run → collection dédiée, read model pour Bos) et rate-limit par user sur `/api/llm/completions` (env-configurable).
+**Dépendances :** US-SEC-02, US-SEC-03/04, US-SEC-05, US-SEC-08.
+**Risques et conséquences :**
+- faux positifs du scan (fixtures de test avec fausses clés) → exclure les routes de test et documenter ;
+- les métriques ne doivent pas logger de contenu de prompt (RGPD) → uniquement compteurs et métadonnées ;
+- rate-limit mal dimensionné bloque les démos → limites par défaut généreuses, env ajustable, 429 avec `Retry-After`.
+**Impacts codebase et tests :** `backend/src/__tests__/anti-leak.routes.test.ts`, `tests/fonctionnels/SEC.no-secret-in-browser.semi-e2e.spec.ts`, `models/LlmUsageMetric.model.ts`, métrique dans le proxy, rate-limit, tests.
+**Critères d'acceptation :**
+- suite anti-leak verte en CI (HTTP + navigateur + bundle) ; métriques visibles côté Bos (read model) ; 429 testé.
+
+**État d'avancement :** … **Handoff US-SEC-10 (`09-architecte-applicatif`) :** …
+
+### US-SEC-10 — Cutover final, nettoyage et revue sécurité read-only
+
+**Agent responsable :** `09-architecte-applicatif` + `02-securite` ; revue finale par le subagent `@10-securite-audit` (read-only)
+**Criticité :** Critique
+**Description :** cutover final : suppression des anciens chemins d'appel direct cloud côté front (services providers legacy), `get-api-key*` → 410 définitif, nettoyage des TODO, mise à jour du README (section Security model) et de `Guides/Features/SECURITE/README.md` (état final, preuves). Revue read-only par `@10-securite-audit` : rapport déposé dans `insight/insight-10-securite-audit.md` avec constats fichier:ligne et sévérités ; aucun CRITIQUE/HIGH ouvert à la clôture.
+**Dépendances :** toutes les US-SEC-00…09.
+**Risques et conséquences :**
+- reliquat d'appel direct = fuite résiduelle → grep CI bloquant (US-SEC-05) + revue audit ;
+- 410 trop tôt casse des clients anciens → période de grâce documentée (date de retrait) ;
+- la revue read-only peut trouver des HIGH tardifs → les traiter avant clôture ou les tracer explicitement avec owner et date.
+**Impacts codebase et tests :** nettoyage, README, rapport d'audit, gate de clôture §9.
+**Critères d'acceptation :**
+- 0 appel direct fournisseur cloud côté front (grep CI) ; 410 sur get-api-key ; README à jour ;
+- rapport `insight-10-securite-audit.md` déposé, 0 CRITIQUE/HIGH ouvert ; gate §9 signé.
+
+**État d'avancement :** …
+
+---
+
+## 7. Hors périmètre de ce backlog (reportés, tracés)
+
+| Sujet | Feature cible | Pourquoi reporté |
+|---|---|---|
+| Mise à jour sémantique des providers (GLM, gpt-5.x, gemini-3, grok-4, structured outputs, tools natifs, catalogue dynamique `/models`) | `J9-LLM` | arbitrage acté : transport d'abord (ce backlog), sémantique ensuite sur le registre d'adapters |
+| Session JWT en cookie HttpOnly (+ rotation) | feature auth dédiée | `localStorage` `auth_data_v1` exposé au XSS, mais chantier séparé pour limiter le churn |
+| Agentique autonome côté serveur (Tim : cron/webhook lancent des agents LLM sans navigateur) | volet D (J8-D) | dépend de ce proxy + déplacement de l'AgentLoop côté worker |
+| Durcissement CSP (hors Report-Only) | suite de US-SEC-07 | après un rapport de violations propre |
+
+## 8. Définition de Done du backlog SECURITE
+
+Le backlog est exécuté quand :
+
+1. aucune clé API fournisseur n'est lisible depuis le navigateur (preuves : tests anti-leak HTTP + e2e + bundle CI) ;
+2. `POST /api/llm/completions` (SSE) sert tous les providers cloud en lift & shift, avec abort, rate-limit, métriques usage ;
+3. les credentials sont write-only côté client (`/credentials`, `/test`, `/status` masqué) et `get-api-key*` supprimé (410) ;
+4. les modèles locaux restent en direct navigateur sans clé, URL loopback validée ;
+5. guest : secrets en `sessionStorage` + wipe `pagehide` ;
+6. CSP Report-Only en place + 100 % des surfaces LLM sanitizées (DOMPurify) ;
+7. `CredentialVaultService` : cache scopé `(userId, provider)` TTL 60 s, audit des accès sans valeur ;
+8. gates au vert : `tsc` front+back 0 erreur, eslint 0 erreur, suites ciblées + anti-leak vertes, `audit:workflow-architecture:strict` OK, `ci:node25:runtime` OK, `audit:all` OK, semi-e2e verts ;
+9. revue `@10-securite-audit` déposée, 0 CRITIQUE/HIGH ouvert.
+
+## 9. Gate de clôture J8-SEC
+
+**Trigger :** après US-SEC-10. **Décision GO** si DoD §8 entièrement validée avec preuves rejouées (commandes exactes consignées dans les rapports d'US), et si le rapport d'audit ne contient aucun CRITIQUE/HIGH ouvert. Toute réserve est tracée avec owner + date dans `insight/recommandations-architecte.md`.
