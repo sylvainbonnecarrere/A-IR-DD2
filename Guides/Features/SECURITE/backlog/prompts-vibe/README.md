@@ -32,6 +32,15 @@ Historique des sessions : `vibe` puis `/sessions` (ou `~/.vibe/logs/`).
 
 ## Fichiers
 
-- `us-sec-00.prompt.md` — contrats purs du proxy LLM (agents `@09-architecte-applicatif` + `@01-architecte-bdd`)
-- `us-sec-01.prompt.md` — purge secrets build + gate CI anti-secret `dist/` (agents `@04-cicd-installation` + `@02-securite` + `@10-securite-audit`)
-- `us-sec-00-spec-contrats-llm-proxy.md` (dans `backlog/`) — spec détaillée référencée par le prompt US-SEC-00
+- `us-sec-00.prompt.md` — contrats purs du proxy LLM (agents `@09-architecte-applicatif` + `@01-architecte-bdd`) — **livré : PR #45**
+- `us-sec-01.prompt.md` — purge secrets build + gate CI anti-secret `dist/` (agents `@04-cicd-installation` + `@02-securite` + `@10-securite-audit`) — **livré : PR #46**
+- `us-sec-02.prompt.md` — CredentialVaultService + credentials write-only/test/status + 410 (agent `@03-backend`, revue `@02-securite`/`@10-securite-audit`) — **branche `feat/j8-sec-02`, PREREQUIS : merger #45 et #46 sur `main` d'abord** (sinon partir de `origin/feat/j8-sec-00-01`)
+- `us-sec-03.prompt.md` — proxy SSE `POST /api/llm/completions`, pilote Anthropic (agent `@03-backend`) — **branche `feat/j8-sec-03`, part de `feat/j8-sec-02`** (ou de `main` après merge de US-SEC-02)
+- Specs : `backlog/us-sec-00-spec-contrats-llm-proxy.md`, `backlog/us-sec-02-spec-vault-credentials.md`
+
+## Ordre de lancement conseillé
+
+1. Merger PR #45 (US-SEC-00) et #46 (US-SEC-01) sur `main` (CI verte requise — le Hygiene Gate bloque sur le format Prettier).
+2. Session Vibe n°1 : `us-sec-02.prompt.md` → branche `feat/j8-sec-02` → PR.
+3. Quand US-SEC-02 est livrée : session Vibe n°2 : `us-sec-03.prompt.md` → branche `feat/j8-sec-03` partant de `feat/j8-sec-02`.
+4. US-SEC-04+ (autres providers) : même pattern, un pilote par session, un commit par provider.
