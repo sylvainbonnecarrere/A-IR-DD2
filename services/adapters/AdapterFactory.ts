@@ -19,6 +19,7 @@ import { LLMProvider } from '../../types';
 import type { LLMConfig } from '../../types';
 import { LocalLLMAdapter } from './LocalLLMAdapter';
 import type { ILLMAdapter } from './ILLMAdapter';
+import { validateLocalEndpoint } from '../../utils/localEndpointValidation';
 
 /** Providers handled via text-based emulated function calling. */
 const LOCAL_PROVIDERS: LLMProvider[] = [LLMProvider.LMStudio];
@@ -38,16 +39,29 @@ const LOCAL_PROVIDERS: LLMProvider[] = [LLMProvider.LMStudio];
  */
 export function createAdapter(provider: LLMProvider, config: LLMConfig | null, model: string, authToken?: string): ILLMAdapter | null {
   if (!LOCAL_PROVIDERS.includes(provider)) {
-    // Native function-calling provider — use existing streaming path
+    // Native function-calling provider — use existing streaming path.
+    // J8-SEC / US-SEC-06 : un provider cloud ne passe JAMAIS en direct (même
+    // sans clé — fuite de prompts) ; seuls les providers locaux (loopback)
+    // empruntent l'adapter direct.
     return null;
   }
 
   const endpoint: string = config?.localEndpoint || config?.apiKey || 'http://localhost:1234';
 
+  // US-SEC-06 : validation loopback STRICTE côté client avant tout appel direct
+  // (http(s), hôte localhost/127.0.0.1/[::1], port explicite, aucun credential).
+  const validation = validateLocalEndpoint(endpoint);
+  if (!validation.valid) {
+    throw new Error(
+      `Endpoint local invalide — ${validation.reason ?? 'URL illisible'} ("${endpoint}"). ` +
+        'Seuls http(s)://localhost|127.0.0.1|[::1]:<port> sont autorisés en direct navigateur, sans clé.',
+    );
+  }
+
   return new LocalLLMAdapter(provider, {
     endpoint,
     model,
-    apiKey: config?.apiKey,
+    // US-SEC-06 : aucun credential transmis à un appel local (pas de clé, jamais)
     authToken,
   });
 }

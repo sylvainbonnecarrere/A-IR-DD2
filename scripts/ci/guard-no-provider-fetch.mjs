@@ -19,12 +19,20 @@
  * dans les fichiers de la règle locaux (lmStudioService, localLLMProfileService,
  * routeDetectionService, LocalLLMProfileCard, etc.).
  *
+ * Règle US-SEC-06 (modèles locaux) : un `fetch` DIRECT vers une URL loopback
+ * (littéral `localhost:`/`127.0.0.1:`/`[::1]:` dans l'appel, ou template
+ * `${...endpoint...}` non construite depuis `config/api.config.ts`) n'est
+ * autorisé que dans LOCAL_RULE_FILES, et ces fichiers doivent importer
+ * `utils/localEndpointValidation` (validation loopback stricte côté client :
+ * http(s), hôte localhost/127.0.0.1/[::1], port explicite, aucun credential).
+ * Un provider cloud sans clé ne passe JAMAIS en direct (fuite de prompts).
+ *
  * Usage :
  *   node scripts/ci/guard-no-provider-fetch.mjs                # scan -> exit 0 PASS / 1 FAIL
  *   node scripts/ci/guard-no-provider-fetch.mjs --root .       # racine explicite
  *   node scripts/ci/guard-no-provider-fetch.mjs --self-test    # hit contrôlé -> exit 1 attendu
  *
- * Codes de sortie : 0 = PASS, 1 = domaine fournisseur détecté (FAIL), 2 = erreur d'usage.
+ * Codes de sortie : 0 = PASS, 1 = domaine fournisseur ou fetch loopback non conforme détecté (FAIL), 2 = erreur d'usage.
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -51,6 +59,54 @@ const PROVIDER_DOMAIN_PATTERNS = [
 const FRONT_SOURCE_DIRS = ['services', 'components', 'hooks', 'utils', 'stores', 'contexts', 'config', 'scripts'];
 const FRONT_SOURCE_FILES = ['App.tsx', 'index.tsx', 'vite.config.ts'];
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
+
+/**
+ * Règle US-SEC-06 : fichiers autorisés à effectuer un fetch DIRECT loopback
+ * (ils doivent importer utils/localEndpointValidation pour valider l'URL).
+ */
+const LOCAL_RULE_FILES = new Set([
+  'services/lmStudioService.ts',
+  'services/adapters/LocalLLMAdapter.ts',
+  'utils/localEndpointValidation.ts',
+]);
+
+/** fetch('http://localhost:1234/...') / fetch(`http://[::1]:${port}`) — littéral loopback dans l'appel. */
+const DIRECT_LOOPBACK_FETCH_LITERAL_RES = [
+  { name: 'fetch-loopback-literal', re: /fetch\s*\(\s*[`'"]\s*(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|\[::1\]):(?:\d|\$\{)/i },
+];
+
+/** fetch(`${endpoint}/v1/...`) — template contenant une variable endpoint, hors builders backend connus. */
+const FETCH_TEMPLATE_RE = /fetch\s*\(\s*`([^`]*)`/g;
+const BACKEND_URL_BUILDER_RE = /getBackendUrl|API_BASE_URL|BACKEND_URL|buildBackendUrl|buildLMStudioProxyUrl|api\.config/i;
+
+function localRuleHits(rel, content) {
+  const hits = [];
+  for (const { name, re } of DIRECT_LOOPBACK_FETCH_LITERAL_RES) {
+    re.lastIndex = 0;
+    if (re.test(content)) {
+      hits.push({ pattern: name });
+    }
+  }
+  FETCH_TEMPLATE_RE.lastIndex = 0;
+  let m;
+  while ((m = FETCH_TEMPLATE_RE.exec(content)) !== null) {
+    const tpl = m[1];
+    if (/\$\{[^}]*endpoint/i.test(tpl) && !BACKEND_URL_BUILDER_RE.test(tpl)) {
+      hits.push({ pattern: 'fetch-endpoint-template' });
+    }
+  }
+  return hits
+    .map(({ pattern }) => {
+      if (!LOCAL_RULE_FILES.has(rel)) {
+        return { file: rel, pattern: `${pattern} hors fichiers de la règle locaux (US-SEC-06)` };
+      }
+      if (rel !== 'utils/localEndpointValidation.ts' && !/localEndpointValidation/.test(content)) {
+        return { file: rel, pattern: `${pattern} sans import de utils/localEndpointValidation (US-SEC-06)` };
+      }
+      return null;
+    })
+    .filter(Boolean);
+}
 
 function isExcludedPath(relPath) {
   const normalized = relPath.split(path.sep).join('/');
@@ -117,6 +173,7 @@ function scanRoot(root) {
         hits.push({ file: rel, pattern: name });
       }
     }
+    hits.push(...localRuleHits(rel, content));
   }
   return hits;
 }
@@ -134,14 +191,27 @@ function main() {
       writeFileSync(path.join(tmp, 'package.json'), '{}');
       mkdirSync(dir, { recursive: true });
       writeFileSync(path.join(dir, 'leak.ts'), "export const URL = 'https://api.openai.com/v1/chat/completions';\n");
+      // US-SEC-06 : fetch direct loopback hors fichiers de la règle locaux
+      writeFileSync(
+        path.join(dir, 'direct-loopback.ts'),
+        "export const call = () => fetch('http://127.0.0.1:9999/v1/chat/completions');\n",
+      );
+      // US-SEC-06 : fetch direct loopback dans un fichier de la règle locale SANS importer le validateur
+      writeFileSync(
+        path.join(dir, 'lmStudioService.ts'),
+        'export const call = (endpoint: string) => fetch(`${endpoint}/v1/chat/completions`);\n',
+      );
       const hits = scanRoot(tmp);
-      if (hits.length > 0) {
+      const patterns = hits.map((h) => h.pattern);
+      const expected = ['openai', 'fetch-loopback-literal', 'fetch-endpoint-template'];
+      const missing = expected.filter((e) => !patterns.some((p) => p.includes(e)));
+      if (hits.length > 0 && missing.length === 0) {
         console.log(
-          `[guard-no-provider-fetch] SELF-TEST OK: hit contrôlé détecté (${hits[0].pattern} dans ${hits[0].file}) -> exit 1 attendu`,
+          `[guard-no-provider-fetch] SELF-TEST OK: hits contrôlés détectés (${hits.map((h) => `${h.pattern} dans ${h.file}`).join(' | ')}) -> exit 1 attendu`,
         );
         process.exit(1);
       }
-      console.error("[guard-no-provider-fetch] SELF-TEST FAILED: le hit contrôlé n'a pas été détecté");
+      console.error(`[guard-no-provider-fetch] SELF-TEST FAILED: hits=${JSON.stringify(hits)} attendus=${JSON.stringify(expected)}`);
       process.exit(2);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
@@ -150,16 +220,18 @@ function main() {
 
   const hits = scanRoot(root);
   if (hits.length > 0) {
-    console.error(`[guard-no-provider-fetch] FAIL: ${hits.length} domaine(s) fournisseur détecté(s) hors client proxy :`);
+    console.error(`[guard-no-provider-fetch] FAIL: ${hits.length} dérive(s) détectée(s) hors client proxy / règle locaux :`);
     for (const hit of hits) {
       console.error(`  - ${hit.file}: pattern '${hit.pattern}'`);
     }
     console.error(
-      '[guard-no-provider-fetch] Règle J8-SEC : aucun fetch vers un domaine fournisseur hors services/llmProxyClient.ts et hors la règle locaux (loopback, sans clé).',
+      '[guard-no-provider-fetch] Règle J8-SEC : aucun fetch vers un domaine fournisseur hors services/llmProxyClient.ts ; règle US-SEC-06 : tout fetch direct loopback doit passer par utils/localEndpointValidation dans un fichier de la règle locaux (loopback strict, sans clé).',
     );
     process.exit(1);
   }
-  console.log('[guard-no-provider-fetch] PASS: aucun domaine fournisseur LLM dans les sources front (hors tests/docs).');
+  console.log(
+    '[guard-no-provider-fetch] PASS: aucun domaine fournisseur LLM ni fetch direct loopback non conforme dans les sources front (hors tests/docs).',
+  );
   process.exit(0);
 }
 

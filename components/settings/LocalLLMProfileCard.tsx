@@ -4,6 +4,7 @@ import { ToggleSwitch } from '../UI';
 import { TrashIcon } from '../Icons';
 import { API_BASE_URL } from '../../config/api.config';
 import { useAuth } from '../../hooks/useAuth';
+import { localEndpointRejectionReason } from '../../utils/localEndpointValidation';
 
 interface LocalLLMProfileCardProps {
   profile: LocalLLMProfile;
@@ -17,8 +18,17 @@ export const LocalLLMProfileCard: React.FC<LocalLLMProfileCardProps> = ({ profil
   const [detectionError, setDetectionError] = useState<string | null>(null);
   const [detectionProgress, setDetectionProgress] = useState(0);
   const [detectionResult, setDetectionResult] = useState<{ modelId: string; capabilities: string[]; detectedAt: string } | null>(null);
+  // J8-SEC / US-SEC-06 : validation loopback stricte de l'endpoint (http(s),
+  // hôte localhost/127.0.0.1/[::1], port explicite, aucun credential)
+  const [endpointError, setEndpointError] = useState<string | null>(() => localEndpointRejectionReason(profile.endpoint));
 
   const handleFieldChange = (field: keyof LocalLLMProfile, value: unknown) => {
+    if (field === 'endpoint' && typeof value === 'string') {
+      const reason = localEndpointRejectionReason(value);
+      setEndpointError(reason ? `Endpoint local invalide — ${reason}` : null);
+      onChange({ ...profile, endpoint: value, isLocalEndpoint: reason === null } as LocalLLMProfile);
+      return;
+    }
     onChange({ ...profile, [field]: value } as LocalLLMProfile);
   };
 
@@ -32,6 +42,13 @@ export const LocalLLMProfileCard: React.FC<LocalLLMProfileCardProps> = ({ profil
   const handleDetect = async () => {
     if (!profile.endpoint) {
       setDetectionError('Veuillez entrer un endpoint');
+      return;
+    }
+
+    // US-SEC-06 : aucun appel « local » hors loopback validé — refusé côté client
+    const endpointRejection = localEndpointRejectionReason(profile.endpoint);
+    if (endpointRejection) {
+      setDetectionError(`Endpoint local invalide — ${endpointRejection}`);
       return;
     }
 
@@ -123,19 +140,28 @@ export const LocalLLMProfileCard: React.FC<LocalLLMProfileCardProps> = ({ profil
           placeholder="http://localhost:11434"
           className="w-full p-2 text-sm bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 text-gray-200"
         />
+        {endpointError ? (
+          <p className="mt-1 text-xs text-red-400">⛔ {endpointError}</p>
+        ) : (
+          profile.endpoint.trim() !== '' && (
+            <p className="mt-1 text-xs text-green-400">
+              ✅ Endpoint loopback validé — appel direct navigateur sans clé (profil <code>isLocalEndpoint</code>)
+            </p>
+          )
+        )}
       </div>
 
       {/* Detect capabilities button */}
       <button
         onClick={handleDetect}
-        disabled={isDetecting || !profile.endpoint}
+        disabled={isDetecting || !profile.endpoint || !!endpointError}
         className="px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-300"
         style={{
           background: isDetecting
             ? 'linear-gradient(90deg, rgba(6, 182, 212, 0.3), rgba(59, 130, 246, 0.3))'
             : 'linear-gradient(90deg, #06b6d4, #3b82f6)',
-          cursor: isDetecting || !profile.endpoint ? 'not-allowed' : 'pointer',
-          opacity: isDetecting || !profile.endpoint ? 0.6 : 1,
+          cursor: isDetecting || !profile.endpoint || endpointError ? 'not-allowed' : 'pointer',
+          opacity: isDetecting || !profile.endpoint || endpointError ? 0.6 : 1,
         }}
       >
         {isDetecting ? '🔍 Détection...' : '🔍 Détecter capacités'}

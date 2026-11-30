@@ -423,7 +423,26 @@ Exception modèles locaux (LMStudio / Ollama) :
 **Critères d'acceptation :**
 - validation loopback testée (positif/négatif) ; aucun appel local ne transporte de clé ; doc README à jour.
 
-**État d'avancement :** … **Handoff US-SEC-07 (`02-securite` + `07-designer-ux`) :** …
+**État d'avancement :** ✅ LIVRÉE (2026-12-01) — branche `feat/j8-sec-06` depuis `main` (après merge PR #51 US-SEC-05), **1 commit**, PR vers `main`. Agents `02-securite` + `06-frontend`.
+
+**Réalisé :**
+- `utils/localEndpointValidation.ts` (nouveau) : validation loopback STRICTE côté client, sans résolution DNS (comparaison sur l'hôte brut, pas le hostname normalisé par `URL` — `2130706433`/`0x7f000001`/`[0:0::1]` refusés) : schéma `http(s)` uniquement, hôte ∈ {`localhost`, `127.0.0.1`, `[::1]`} exact, port explicite 1–65535 (y compris `:80`/`:443` écrits), aucun credential (`user:pass@` KO). Exports : `validateLocalEndpoint`, `isLocalEndpointUrl`, `assertValidLocalEndpoint`, `normalizeLocalEndpoint`, `canUseDirectLocalEndpoint`, `localEndpointRejectionReason`, `LOCAL_LOOPBACK_HOSTS`.
+- Marquage `isLocalEndpoint` : type `LocalLLMProfile.isLocalEndpoint?` (`types.ts`) ; `localLLMProfileService` refuse à l'écriture (create/update) tout endpoint non loopback et marque `true` en guest, recalcule le flag à chaque lecture (`getAllProfiles`) — le backend ne persiste pas le champ (inchangé, hors périmètre) ; `LocalLLMProfileCard` valide l'endpoint à la saisie (erreur inline + badge « loopback validé — direct sans clé », bouton détection désactivé si invalide).
+- Gate « direct » : `runtimeConfigResolver` n'utilise l'endpoint du profil que si `canUseDirectLocalEndpoint(profile)` (flag `=== true` + URL loopback valide) et écarte aussi les fallbacks `localEndpoint`/`apiKey` non loopback (une clé cloud posée là ne fuira jamais en direct) ; `AdapterFactory.createAdapter` re-valide (throw) et ne crée un adapter direct que pour les providers locaux ; `LocalLLMAdapter` valide à la construction et ne transmet **jamais** d'`apiKey` (7e arg `undefined`) ; `lmStudioService` assert l'endpoint loopback avant tout appel local (stream/non-stream/détection).
+- Garde-fou CI : `scripts/ci/guard-no-provider-fetch.mjs` gagne la règle US-SEC-06 — tout `fetch` direct loopback (littéral ou template `${endpoint}` hors builders `api.config`) doit vivre dans un fichier de la règle locaux (`lmStudioService`, `LocalLLMAdapter`, `utils/localEndpointValidation.ts`) et importer le validateur ; `--self-test` couvre les 3 hits (domaine fournisseur, littéral loopback hors allowlist, template endpoint sans import).
+- Doc : `Guides/Features/SECURITE/README.md` §5 — règle locaux + CORS Ollama (`OLLAMA_ORIGINS="http://127.0.0.1:4000,http://localhost:4000" ollama serve`, override systemd) + CORS LMStudio.
+- Tests : `tests/utils/localEndpointValidation.test.ts` (positifs/négatifs mission : `http://evil.com` KO, `http://localhost.evil.com` KO, `http://[::1]:11434` OK, `file:///etc/passwd` KO, `http://127.0.0.1:1234` OK + credentials/ports/IP déguisées), `tests/services/localLLMProfileService.test.ts` (marquage + rejet écriture), `LocalLLMAdapter.test.ts` (+3 tests US-SEC-06 : endpoints refusés, aucun credential transmis), `lmStudioService.test.ts` (rejet client-side avant tout fetch d'un hôte externe), `runtimeConfigResolver.TNR` + `QA03` (fixtures marqués + tests négatifs profil non loopback/non marqué).
+
+**Preuves (commandes exécutées sur la branche, sandbox Node v22.23.5) :**
+- `npx tsc --noEmit` → 0 erreur (exit 0).
+- `npx jest tests/utils tests/services --runInBand` → **30 suites, 196 tests OK** (dont `localEndpointValidation`).
+- `npx jest --runInBand` (front global) → **98 suites, 666 tests OK**.
+- `npm run format:changed` → vert (prettier appliqué aux fichiers modifiés) ; `npm run audit:workflow-architecture:strict` → OK ; `node scripts/ci/anti-secret-bundle.mjs --skip-dist` → PASS ; `node scripts/ci/guard-no-provider-fetch.mjs` → PASS (exit 0) ; `--self-test` → exit 1 attendu (3 hits contrôlés détectés).
+- `git diff main...HEAD --stat -- backend/` → **0 ligne** (`backend/src/` et `domain/llm/` non touchés).
+
+**Pièges constatés (à retenir) :** `new URL()` normalise les IPv4 déguisées (`0x7f000001`, `2130706433` → `127.0.0.1`) et les IPv6 longues — d'où la comparaison sur l'hôte brut ; `url.port` est vide pour `:80`/`:443` écrits explicitement — d'où l'extraction du port sur la chaîne brute ; le schéma Zod/Mongoose backend strippe silencieusement un champ `isLocalEndpoint` envoyé — d'où le recalcul systématique à la lecture côté front.
+
+**Handoff US-SEC-07 (`02-securite` + `07-designer-ux`) :** US indépendante, branche `feat/j8-sec-07` depuis `main`. Périmètre : CSP Report-Only + audit DOMPurify des surfaces LLM (voir US-SEC-07 ci-dessous). Pièges : ne PAS toucher à la règle locaux (US-SEC-06 livrée) ni au proxy cloud ; ne jamais désactiver une protection pour un test ; commandes exactes : `npx tsc --noEmit`, `npx jest --runInBand`, `npm run format:changed`, `npm run audit:workflow-architecture:strict`, `node scripts/ci/anti-secret-bundle.mjs --skip-dist`, `node scripts/ci/guard-no-provider-fetch.mjs` (+ `--self-test`, exit 1 attendu), `bash .vibe/hooks/anti-secret-scan.sh`.
 
 ### US-SEC-07 — CSP Report-Only + audit DOMPurify sur toutes les surfaces de rendu LLM
 

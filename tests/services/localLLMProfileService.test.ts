@@ -1,0 +1,70 @@
+import { createProfile, getAllProfiles, updateProfile } from '../../services/localLLMProfileService';
+import { GUEST_STORAGE_KEYS } from '../../utils/guestDataUtils';
+import type { LocalLLMProfile } from '../../types';
+
+const GUEST_OPTIONS = { useApi: false };
+
+describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + validation loopback)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('crée un profil local valide avec isLocalEndpoint === true (persisté en guest)', async () => {
+    const created = await createProfile(
+      { name: 'Ollama', endpoint: 'http://localhost:11434', capabilities: {}, enabled: true },
+      GUEST_OPTIONS,
+    );
+
+    expect(created.isLocalEndpoint).toBe(true);
+    expect(created.endpoint).toBe('http://localhost:11434');
+
+    const stored = JSON.parse(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES) || '[]') as LocalLLMProfile[];
+    expect(stored).toHaveLength(1);
+    expect(stored[0].isLocalEndpoint).toBe(true);
+  });
+
+  it('rejette à la création tout endpoint non loopback (evil.com, sous-domaine, file:, sans port, avec credential)', async () => {
+    const invalidEndpoints = [
+      'http://evil.com:1234',
+      'http://localhost.evil.com:1234',
+      'file:///etc/passwd',
+      'http://localhost',
+      'http://user:pass@localhost:1234',
+      'https://192.168.1.10:11434',
+    ];
+
+    for (const endpoint of invalidEndpoints) {
+      await expect(createProfile({ name: 'X', endpoint }, GUEST_OPTIONS)).rejects.toThrow(/Endpoint local invalide/);
+    }
+
+    expect(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
+  });
+
+  it('rejette à la mise à jour un endpoint devenu non loopback', async () => {
+    const created = await createProfile({ name: 'LMStudio', endpoint: 'http://127.0.0.1:1234' }, GUEST_OPTIONS);
+
+    await expect(updateProfile(created.id, { name: 'LMStudio', endpoint: 'http://evil.com:1234' }, GUEST_OPTIONS)).rejects.toThrow(
+      /Endpoint local invalide/,
+    );
+
+    const all = await getAllProfiles(GUEST_OPTIONS);
+    expect(all[0].endpoint).toBe('http://127.0.0.1:1234');
+    expect(all[0].isLocalEndpoint).toBe(true);
+  });
+
+  it('recalcule isLocalEndpoint à la lecture : un profil stocké avec un endpoint externe est marqué false (jamais en direct)', async () => {
+    localStorage.setItem(
+      GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES,
+      JSON.stringify([{ id: 'p1', name: 'Hostile', endpoint: 'http://evil.com:1234', capabilities: {}, enabled: true }]),
+    );
+
+    const all = await getAllProfiles(GUEST_OPTIONS);
+    expect(all).toHaveLength(1);
+    expect(all[0].isLocalEndpoint).toBe(false);
+  });
+
+  it('accepte [::1] avec port explicite', async () => {
+    const created = await createProfile({ name: 'IPv6', endpoint: 'http://[::1]:11434' }, GUEST_OPTIONS);
+    expect(created.isLocalEndpoint).toBe(true);
+  });
+});
