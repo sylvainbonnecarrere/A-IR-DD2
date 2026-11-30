@@ -235,7 +235,7 @@ export const pollVideoStatus = async (apiKey: string, operationId: string): Prom
 
   try {
     // TODO: [Arc-LLM] Implémenter appel réel API polling
-    // const response = await fetch(`https://arc-llm-api.com/v1/video/status/${operationId}`, {
+    // const response = await fetch(`https://<arc-llm-endpoint>/v1/video/status/${operationId}`, {
     //   headers: { 'Authorization': `Bearer ${apiKey}` }
     // });
     // const data = await response.json();
@@ -306,7 +306,7 @@ export const generateContentWithMaps = async (
 
   try {
     // TODO: [Arc-LLM] Implémenter appel réel API Maps Grounding
-    // const response = await fetch('https://arc-llm-api.com/v1/grounding/maps', {
+    // const response = await fetch('https://<arc-llm-endpoint>/v1/grounding/maps', {
     //   method: 'POST',
     //   headers: {
     //     'Authorization': `Bearer ${apiKey}`,
@@ -411,7 +411,7 @@ export const generateContentWithWebSearch = async (
 
   try {
     // TODO: [Arc-LLM] Implémenter appel réel API Web Search Grounding
-    // const response = await fetch('https://arc-llm-api.com/v1/grounding/web', {
+    // const response = await fetch('https://<arc-llm-endpoint>/v1/grounding/web', {
     //   method: 'POST',
     //   headers: {
     //     'Authorization': `Bearer ${apiKey}`,

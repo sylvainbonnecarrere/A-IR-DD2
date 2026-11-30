@@ -47,13 +47,15 @@ export enum LLMCapability {
 export interface LLMConfig {
   provider: LLMProvider;
   enabled: boolean;
-  apiKey?: string; // For cloud providers (encrypted on backend)
+  apiKey?: string; // For cloud providers (encrypted on backend) — J8-SEC: jamais rempli côté client en mode authentifié (zero-secret)
   localEndpoint?: string; // For local providers (plaintext URL, not encrypted)
   capabilities: { [key in LLMCapability]?: boolean };
-  hasApiKey?: boolean; // Flag: API key exists
+  hasApiKey?: boolean; // Flag: API key exists (J8-SEC: statut /api/llm/credentials/status, jamais la valeur)
   hasLocalEndpoint?: boolean; // Flag: local endpoint exists
   isLocalProvider?: boolean; // Flag: provider is local (not cloud)
   needsReconfig?: boolean; // True when backend decryption failed (encryption key mismatch)
+  serverCapabilities?: string[]; // J8-SEC / US-SEC-05: capabilities brutes déclarées par l'adapter serveur (/credentials/status, ex. ['chat','tools','web_search'])
+  maskedHint?: string; // J8-SEC / US-SEC-05: empreinte masquée de la clé stockée côté serveur (jamais la clé)
 }
 
 export type HistoryLimitKey = 'char' | 'word' | 'token' | 'sentence' | 'message';
@@ -933,8 +935,9 @@ export interface ILLMConfigUI {
   // Optional fields for compatibility with SettingsModal state
   // In guest mode: contains actual API key or endpoint
   // In auth mode: empty/undefined (data stored server-side)
-  apiKey?: string; // API key (cloud providers)
+  apiKey?: string; // API key (cloud providers) — J8-SEC: jamais rempli en mode auth (zero-secret)
   localEndpoint?: string; // Endpoint URL (local providers, not encrypted)
+  maskedHint?: string; // J8-SEC: empreinte masquée renvoyée par /credentials (ex. "sk-…4f2a"), jamais la clé
 }
 
 /**

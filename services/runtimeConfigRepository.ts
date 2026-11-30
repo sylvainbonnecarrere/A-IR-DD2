@@ -1,11 +1,39 @@
 import { ILLMConfigUI, LLMCapability, LLMConfig, LLMProvider } from '../types';
 
+/**
+ * J8-SEC / US-SEC-05 : mapping des capabilities déclarées par les adapters serveur
+ * (`/api/llm/credentials/status` → `capabilities: ['chat','tools','web_search',…]`,
+ * contrat `KNOWN_PROVIDER_CAPABILITIES`) vers l'enum front `LLMCapability`.
+ */
+export const SERVER_CAPABILITY_TO_LLM_CAPABILITY: Record<string, LLMCapability> = {
+  chat: LLMCapability.Chat,
+  stream: LLMCapability.Chat,
+  tools: LLMCapability.FunctionCalling,
+  vision: LLMCapability.FileUpload,
+  web_search: LLMCapability.WebSearch,
+  web_fetch: LLMCapability.WebFetchTool,
+  json_schema: LLMCapability.StructuredOutputs,
+};
+
+/** Convertit la liste `capabilities` du statut serveur en record `LLMCapability → boolean`. */
+export function mapServerCapabilities(capabilities?: string[]): Record<string, boolean> | undefined {
+  if (!capabilities || capabilities.length === 0) return undefined;
+  const mapped: Record<string, boolean> = {};
+  for (const capability of capabilities) {
+    const frontCapability = SERVER_CAPABILITY_TO_LLM_CAPABILITY[capability.trim().toLowerCase()];
+    if (frontCapability) mapped[frontCapability] = true;
+  }
+  return mapped;
+}
+
 interface RuntimeConfigSource {
   provider: string;
   enabled?: boolean;
   apiKey?: string;
   localEndpoint?: string;
   capabilities?: Record<string, boolean>;
+  serverCapabilities?: string[];
+  maskedHint?: string;
   hasApiKey?: boolean;
   hasLocalEndpoint?: boolean;
   isLocalProvider?: boolean;
@@ -168,6 +196,8 @@ function mergeSourceIntoDefaults(sources: RuntimeConfigSource[]): LLMConfig[] {
       hasLocalEndpoint: source.hasLocalEndpoint ?? !!source.localEndpoint,
       isLocalProvider: source.isLocalProvider ?? initialConfig.isLocalProvider,
       needsReconfig: source.needsReconfig ?? false,
+      ...(source.serverCapabilities ? { serverCapabilities: source.serverCapabilities } : {}),
+      ...(source.maskedHint ? { maskedHint: source.maskedHint } : {}),
       capabilities: mergeCapabilities(initialConfig.capabilities, source.capabilities),
     };
   });
@@ -214,5 +244,6 @@ export function mapRuntimeConfigsToUiConfigs(configs: LLMConfig[]): ILLMConfigUI
     updatedAt: now,
     apiKey: config.apiKey,
     localEndpoint: config.localEndpoint,
+    ...(config.maskedHint ? { maskedHint: config.maskedHint } : {}),
   }));
 }

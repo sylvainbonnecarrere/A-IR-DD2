@@ -148,7 +148,7 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
   const { t, locale, setLocale } = useLocalization();
   const { addNotification } = useNotifications();
   const { user, isAuthenticated, refreshRuntimeConfigState } = useAuth();
-  const { configs: hookConfigs, loading: hookLoading, updateConfig, deleteConfig: _deleteConfig } = useLLMConfigs();
+  const { configs: hookConfigs, loading: hookLoading, updateConfig, deleteConfig: _deleteConfig, testCredential } = useLLMConfigs();
   const { saveMode, setSaveMode, isLoading: saveModeLoading } = useSaveMode();
   const {
     profiles: hookProfiles,
@@ -176,6 +176,8 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
 
   const [activeTab, setActiveTab] = useState<'llms' | 'cloud' | 'save' | 'language'>('llms');
   const [isSaving, setIsSaving] = useState(false);
+  // J8-SEC / US-SEC-05 : test write-only d'une clé côté serveur (jamais de clé en state)
+  const [testingProvider, setTestingProvider] = useState<string | null>(null);
 
   const notifyError = (title: string, message: string) => {
     addNotification({
@@ -203,12 +205,13 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
 
         return {
           provider: defaultConfig.provider,
-          enabled: userConfig.enabled,
+          // J8-SEC : en mode authentifié, aucune clé n'est jamais en state (write-only)
           apiKey: userConfig.apiKey || '',
           localEndpoint: userConfig.localEndpoint || '',
           capabilities: userConfig.capabilities || defaultConfig.capabilities,
           hasApiKey: userConfig.hasApiKey,
           hasLocalEndpoint: userConfig.hasLocalEndpoint,
+          maskedHint: userConfig.maskedHint,
         } as LLMConfigWithHasKey;
       });
 
@@ -359,6 +362,26 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
     setCurrentLLMConfigs((prev) => prev.map((c) => (c.provider === provider ? { ...c, apiKey } : c)));
   };
 
+  // J8-SEC / US-SEC-05 : test write-only de la clé saisie (ou stockée) côté serveur
+  const handleTestApiKey = async (provider: LLMProvider, typedKey: string) => {
+    if (!isAuthenticated) return;
+    setTestingProvider(provider);
+    try {
+      const apiKey = typedKey.trim();
+      const result = await testCredential(provider, apiKey && !apiKey.includes('•') ? apiKey : undefined);
+      addNotification({
+        type: result.valid ? 'success' : 'error',
+        title: result.valid ? `Clé ${provider} valide` : `Clé ${provider} invalide`,
+        message: result.maskedHint ? `Empreinte: ${result.maskedHint}` : "Test effectué côté serveur (la clé n'est jamais renvoyée).",
+        duration: 5000,
+      });
+    } catch (err) {
+      notifyError(`Test de la clé ${provider}`, err instanceof Error ? err.message : 'Test impossible');
+    } finally {
+      setTestingProvider(null);
+    }
+  };
+
   const handleSave = async () => {
     setIsSaving(true);
     let finalConfigs = currentLLMConfigs;
@@ -414,9 +437,11 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
               enabled: savedResponse.enabled,
               capabilities: savedResponse.capabilities as LLMConfigWithHasKey['capabilities'],
               localEndpoint: savedResponse.localEndpoint || '',
-              apiKey: savedResponse.apiKey || '',
+              // J8-SEC / US-SEC-05 : la clé n'est jamais conservée en state (write-only)
+              apiKey: '',
               hasApiKey: savedResponse.hasApiKey,
               hasLocalEndpoint: savedResponse.hasLocalEndpoint,
+              maskedHint: savedResponse.maskedHint,
             };
           }
           return config;
@@ -739,7 +764,7 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                     <p className="text-sm text-amber-400">{t('settings_guest_mode_warning')}</p>
                   </div>
                 )}
-                {currentLLMConfigs.map(({ provider, enabled, capabilities, apiKey }) => (
+                {currentLLMConfigs.map(({ provider, enabled, capabilities, apiKey, hasApiKey, maskedHint }) => (
                   <div key={provider}>
                     <div className="flex items-center justify-between">
                       <h3 className="text-lg font-semibold text-gray-200">{provider}</h3>
@@ -749,7 +774,8 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                       <div className="pl-4 mt-4 space-y-4 border-l-2 border-gray-700">
                         {!isLocalProvider(provider) ? (
                           <>
-                            {/* Cloud provider: credentials input */}
+                            {/* Cloud provider: saisie WRITE-ONLY (J8-SEC) — la clé part à
+                                POST /api/llm/credentials, n'est jamais renvoyée ni conservée en state */}
                             <div>
                               <label htmlFor={`${provider}-credentials`} className="block text-sm font-medium text-gray-400 mb-1">
                                 {getInputLabel(provider)}
@@ -759,11 +785,30 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                                 type={getInputType(provider)}
                                 value={apiKey || ''}
                                 onChange={(e) => handleApiKeyChange(provider as LLMProvider, e.target.value)}
-                                placeholder={getInputPlaceholder(provider)}
+                                placeholder={
+                                  hasApiKey && maskedHint
+                                    ? `Clé enregistrée (${maskedHint}) — saisir pour remplacer`
+                                    : getInputPlaceholder(provider)
+                                }
                                 className="w-full p-2 text-sm bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                               />
+                              {isAuthenticated && hasApiKey && (
+                                <p className="text-xs text-green-500 mt-1">
+                                  🔒 Clé chiffrée côté serveur ({maskedHint ?? 'enregistrée'}) — jamais renvoyée au navigateur.
+                                </p>
+                              )}
                               {getProviderHelperText(provider) && (
                                 <p className="text-xs text-gray-500 mt-1">{getProviderHelperText(provider)}</p>
+                              )}
+                              {isAuthenticated && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleTestApiKey(provider as LLMProvider, apiKey || '')}
+                                  disabled={testingProvider === provider}
+                                  className="mt-2 px-3 py-1.5 text-xs text-indigo-300 border border-indigo-600/50 rounded-md hover:bg-indigo-900/40 disabled:opacity-50"
+                                >
+                                  {testingProvider === provider ? 'Test en cours…' : 'Tester la clé (côté serveur)'}
+                                </button>
                               )}
                             </div>
 

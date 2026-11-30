@@ -1,7 +1,12 @@
 import apiClient from '../utils/apiClient';
 import * as llmConfigService from './llmConfigService';
 import * as localLLMProfileService from './localLLMProfileService';
-import { INITIAL_RUNTIME_LLM_CONFIGS, buildRuntimeConfigsFromApiKeys, buildRuntimeConfigsFromUiConfigs } from './runtimeConfigRepository';
+import {
+  INITIAL_RUNTIME_LLM_CONFIGS,
+  buildRuntimeConfigsFromApiKeys,
+  buildRuntimeConfigsFromUiConfigs,
+  mapServerCapabilities,
+} from './runtimeConfigRepository';
 import { getErrorMessage, isTransientNetworkError } from '../utils/transientNetworkError';
 import type { LLMConfig, LocalLLMProfile } from '../types';
 import type { LLMApiKey } from '../contexts/types/auth.types';
@@ -102,10 +107,10 @@ function credentialStatusToLLMApiKey(status: CredentialStatusItem): LLMApiKey {
     provider: status.provider,
     enabled: status.hasKey,
     hasApiKey: status.hasKey,
-    capabilities: (status.capabilities ?? []).reduce<Record<string, boolean>>((acc, capability) => {
-      acc[capability] = true;
-      return acc;
-    }, {}),
+    // J8-SEC / US-SEC-05 : capabilities déclarées par l'adapter serveur (contrat
+    // `KNOWN_PROVIDER_CAPABILITIES`) mappées vers l'enum front `LLMCapability`.
+    capabilities: mapServerCapabilities(status.capabilities),
+    serverCapabilities: status.capabilities,
     maskedHint: status.maskedHint,
     isValid: status.isValid,
   };

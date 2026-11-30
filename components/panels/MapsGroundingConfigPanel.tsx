@@ -5,6 +5,7 @@ import { useRuntimeStore } from '../../stores/useRuntimeStore';
 import * as llmService from '../../services/llmService';
 import { resolveAgentRuntimeConfig } from '../../services/runtimeConfigResolver';
 import { usePanelNodeContext } from './usePanelNodeContext';
+import { isLLMConfigured } from '../../utils/llmProviderUtils';
 
 interface MapsGroundingConfigPanelProps {
   isOpen: boolean;
@@ -213,7 +214,8 @@ export const MapsGroundingConfigPanel: React.FC<MapsGroundingConfigPanelProps> =
   };
 
   const handleSubmit = async () => {
-    if (!query.trim() || !normalizedNodeId || !agent || !agentConfig?.enabled || !agentConfig?.apiKey) {
+    // J8-SEC / US-SEC-05 : garde zero-secret — cloud configuré = hasApiKey (jamais de clé côté client)
+    if (!query.trim() || !normalizedNodeId || !agent || !isLLMConfigured(agentConfig, agent.llmProvider)) {
       return;
     }
 
@@ -229,6 +231,7 @@ export const MapsGroundingConfigPanel: React.FC<MapsGroundingConfigPanelProps> =
         : undefined;
 
       // Call Maps API
+      // J8-SEC / US-SEC-05 : `credential` vaut '' pour les cloud (proxy côté serveur) — jamais de clé envoyée
       const result = await llmService.generateContentWithMaps(
         agent.llmProvider,
         agentRuntime.credential,

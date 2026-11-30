@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Agent, ChatMessage, LLMConfig, LLMCapability, LLMProvider, ToolCall, ToolCallRecord } from '../types';
 import { useRuntimeStore } from '../stores/useRuntimeStore';
 import * as llmService from '../services/llmService';
@@ -37,6 +37,8 @@ interface UseAgentChatReturn {
   handleSendMessage: (userInput: string, attachedFile: File | null) => Promise<void>;
   loadingMessage: string;
   isHistorySynthesisActive: boolean;
+  /** J8-SEC / US-SEC-05 : stop mid-stream → abort() côté client → coupe le flux amont côté serveur. */
+  stopGeneration: () => void;
 }
 
 /**
@@ -77,6 +79,12 @@ export const useAgentChat = ({
 
   const [loadingMessage, setLoadingMessage] = useState('');
   const [isHistorySynthesisActive, setIsHistorySynthesisActive] = useState(false);
+  // J8-SEC / US-SEC-05 : AbortController par envoi — le stop fait reader.cancel()/abort()
+  // côté llmProxyClient, le serveur coupe le flux fournisseur (res.on('close') → abort amont)
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const stopGeneration = () => {
+    abortControllerRef.current?.abort();
+  };
   const { persistJournalEntry, persistToolInvocation, resetToolInvocationDedup } = useAgentJournalPersistence({
     workflowId,
     instanceId,
@@ -135,6 +143,8 @@ export const useAgentChat = ({
 
     resetToolInvocationDedup();
     setNodeExecuting(nodeId, true);
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = new AbortController();
     const visibleMessagesBeforeSend = getNodeMessages(nodeId);
 
     const userMessage: ChatMessage = {
@@ -325,6 +335,8 @@ export const useAgentChat = ({
         return;
       }
 
+      // J8-SEC / US-SEC-05 : chat cloud via le proxy (aucune clé envoyée — `credential`
+      // vaut '' pour les cloud depuis le resolver zero-secret ; les locaux passent par l'adapter)
       const stream = llmService.generateContentStream(
         agent.llmProvider,
         credential,
@@ -335,6 +347,8 @@ export const useAgentChat = ({
         agent.outputConfig,
         credential,
         nativeToolsConfig,
+        undefined,
+        abortControllerRef.current?.signal,
       );
 
       let currentResponse = '';
@@ -579,6 +593,8 @@ export const useAgentChat = ({
             agent.outputConfig,
             credential,
             nativeToolsConfig,
+            undefined,
+            abortControllerRef.current?.signal,
           );
 
           let followUpResponse = '';
@@ -659,5 +675,6 @@ export const useAgentChat = ({
     handleSendMessage,
     loadingMessage,
     isHistorySynthesisActive,
+    stopGeneration,
   };
 };

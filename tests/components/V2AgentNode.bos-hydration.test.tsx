@@ -30,6 +30,7 @@ jest.mock('../../components/Icons', () => ({
   ErrorIcon: () => null,
   ExpandIcon: () => null,
   MaximizeIcon: () => null,
+  StopIcon: () => null,
 }));
 
 jest.mock('../../components/modals/ConfirmationModal', () => ({
@@ -107,6 +108,11 @@ jest.mock('../../utils/textUtils', () => ({
 jest.mock('../../utils/llmProviderUtils', () => ({
   isLLMConfigured: jest.fn(() => true),
   isLocalProvider: jest.fn(() => false),
+  // J8-SEC / US-SEC-05 : helpers capabilities provider (mockés au contrat)
+  isProviderUsable: jest.fn(() => true),
+  serverDeclaresCapability: jest.fn(() => false),
+  isCloudProxiedProvider: jest.fn(() => false),
+  getEffectiveCredential: jest.fn(() => ''),
 }));
 jest.mock('../../services/runtimeConfigResolver', () => ({
   resolveAgentRuntimeConfig: jest.fn(() => ({ isConfigured: true })),

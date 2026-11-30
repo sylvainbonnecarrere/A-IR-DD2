@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AgentTemplate, AGENT_TEMPLATES } from '../../data/agentTemplates';
+import { isProviderUsable } from '../../utils/llmProviderUtils';
 import { RobotId, LLMConfig, LLMCapability } from '../../types';
 import { Button } from '../UI';
 import { CloseIcon } from '../Icons';
@@ -65,7 +66,8 @@ export const TemplateSelectionModal: React.FC<TemplateSelectionModalProps> = ({
 
   // Local helper functions using props instead of localStorage
   const getLocalCompatibleTemplates = (): AgentTemplate[] => {
-    const enabledProviders = llmConfigs.filter((c) => c.enabled).map((c) => c.provider);
+    // J8-SEC / US-SEC-05 : providers utilisables (hasApiKey côté serveur pour les cloud, jamais de clé locale)
+    const enabledProviders = llmConfigs.filter((c) => isProviderUsable(c)).map((c) => c.provider);
 
     // Si aucun provider n'est activé, afficher tous les templates
     if (enabledProviders.length === 0) {

@@ -69,7 +69,9 @@ describe('runtimeBootstrapService', () => {
       enabled: true,
       maskedHint: 'sk-…aaaa',
       isValid: true,
-      capabilities: { chat: true },
+      // J8-SEC / US-SEC-05 : capabilities serveur mappées vers l'enum front LLMCapability
+      capabilities: { Chat: true },
+      serverCapabilities: ['chat'],
     });
     expect(firstState.llmApiKeys?.[0].apiKey).toBeUndefined();
     expect(firstState.runtimeLLMConfigs.find((config) => config.provider === 'OpenAI')?.hasApiKey).toBe(true);

@@ -1,5 +1,6 @@
 import * as llmService from './llmService';
 import { resolveHistoryRuntimeConfig } from './runtimeConfigResolver';
+import { isLocalProvider } from '../utils/llmProviderUtils';
 import { computeHistoryLimitStats, getTriggeredHistoryLimits, type HistoryLimitStats } from './historySynthesisPolicy';
 import {
   ChatMessage,
@@ -164,15 +165,18 @@ export async function prepareConversationHistoryForAPI({
       },
     ];
 
+    // J8-SEC / US-SEC-05 : aucun credential cloud côté client — le proxy déchiffre la
+    // clé côté serveur. `credential` ne transporte que l'endpoint des providers locaux.
+    const summarizationCredential = isLocalProvider(summarizationConfig.provider) ? summarizationRuntime.credential : '';
     const { text: summaryText } = await llmService.generateContent(
       summarizationConfig.provider,
-      summarizationRuntime.credential,
+      summarizationCredential,
       effectiveHistoryConfig.model,
       effectiveHistoryConfig.systemPrompt,
       summarizationHistory,
       undefined,
       undefined,
-      summarizationRuntime.credential,
+      summarizationCredential,
       accessToken ?? undefined,
     );
 

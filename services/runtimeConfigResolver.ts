@@ -40,7 +40,9 @@ export function resolveRuntimeConfigByIdentity({
     return {
       provider,
       config: baseConfig,
-      credential: baseConfig?.apiKey || '',
+      // J8-SEC / US-SEC-05 (zero-secret) : aucune clé API côté client pour les cloud —
+      // le proxy la déchiffre côté serveur. `credential` ne vaut que pour les locaux.
+      credential: '',
       localProfile: null,
       identityKey: provider,
     };

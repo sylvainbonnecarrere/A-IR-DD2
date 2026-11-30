@@ -515,7 +515,8 @@ describe('QA-03 TNR - Runtime isolation multi-agents et panels', () => {
     await waitFor(() => {
       expect(mockedGenerateContentWithMaps).toHaveBeenCalledWith(
         LLMProvider.Gemini,
-        'gemini-test-key-placeholder',
+        // J8-SEC / US-SEC-05 (zero-secret) : plus de clé côté client pour les cloud
+        '',
         'gemini-2.5-pro',
         'restaurants in Paris',
         'System prompt',

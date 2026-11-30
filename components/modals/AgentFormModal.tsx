@@ -21,7 +21,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { validateAgentCapabilities, type CapabilityValidationResult } from '../../utils/lmStudioCapabilityValidator';
 import { useLMStudioDetection } from '../../hooks/useLMStudioDetection';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
-import { isLocalProvider, isLMStudio } from '../../utils/llmProviderUtils';
+import { isLocalProvider, isLMStudio, isProviderUsable } from '../../utils/llmProviderUtils';
 import * as localLLMProfileService from '../../services/localLLMProfileService';
 import { API_BASE_URL } from '../../config/api.config';
 import { FunctionSelector } from '../FunctionSelector';
@@ -86,7 +86,8 @@ export const AgentFormModal = ({
 
   // Detect reconfiguration issues and usable providers
   const hasReconfigNeeded = llmConfigs.some((c) => c.enabled && c.needsReconfig);
-  const enabledAndUsable = llmConfigs.filter((c) => c.enabled && !c.needsReconfig && c.apiKey);
+  // J8-SEC / US-SEC-05 : utilisable = configuré côté serveur (hasApiKey, jamais de clé en local) — ou local avec profils
+  const enabledAndUsable = llmConfigs.filter((c) => isProviderUsable(c));
   // Local providers have no apiKey — check enabled profiles separately
   const noUsableLLM = enabledAndUsable.length === 0 && !localLLMProfiles.some((p) => p.enabled);
 

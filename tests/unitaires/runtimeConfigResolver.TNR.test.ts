@@ -78,7 +78,9 @@ describe('BC-03 runtime identity resolver', () => {
       localLLMProfileId: 'profile-a',
     });
 
-    expect(resolution.credential).toBe('openai-test-key-placeholder');
+    // J8-SEC / US-SEC-05 (zero-secret) : aucune clé API côté client pour les cloud —
+    // le proxy la déchiffre côté serveur. `credential` ne vaut que pour les locaux.
+    expect(resolution.credential).toBe('');
     expect(resolution.localProfile).toBeNull();
     expect(resolution.identityKey).toBe(LLMProvider.OpenAI);
   });

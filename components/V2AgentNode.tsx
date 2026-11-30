@@ -15,7 +15,18 @@ import {
   WebSearchSource,
 } from '../types';
 import { Button } from './UI';
-import { CloseIcon, EditIcon, SendIcon, UploadIcon, ImageIcon, ErrorIcon, ExpandIcon, HistorySynthesisIcon, MaximizeIcon } from './Icons';
+import {
+  CloseIcon,
+  EditIcon,
+  SendIcon,
+  UploadIcon,
+  ImageIcon,
+  ErrorIcon,
+  ExpandIcon,
+  HistorySynthesisIcon,
+  MaximizeIcon,
+  StopIcon,
+} from './Icons';
 import { ConfirmationModal } from './modals/ConfirmationModal';
 import { WebSearchParamsModal } from './modals/WebSearchParamsModal';
 
@@ -32,7 +43,7 @@ import { RunStatusBadge } from './workflow/RunStatusBadge';
 import { useRunCommandModals } from '../hooks/useRunCommandModals';
 import { fileToBase64, fileToText } from '../utils/fileUtils';
 
-import { getEffectiveCredential, isLLMConfigured } from '../utils/llmProviderUtils';
+import { getEffectiveCredential, isCloudProxiedProvider, isLLMConfigured, serverDeclaresCapability } from '../utils/llmProviderUtils';
 import { useLocalization } from '../hooks/useLocalization';
 import { useAgentJournalPersistence } from '../hooks/useAgentJournalPersistence';
 import { useAuth } from '../hooks/useAuth';
@@ -500,6 +511,12 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   const bosHydrationFingerprintRef = useRef<string>('');
   const hydrationControlsReadyRef = useRef(false);
   const pendingLocalToolMessageIdsRef = useRef<Record<string, string>>({});
+  // ⬛ J8-SEC / US-SEC-05 : abort mid-stream (bouton Stop) → reader.cancel()/abort() côté
+  // llmProxyClient → le serveur coupe le flux fournisseur (res.on('close') → abort amont)
+  const generationAbortRef = useRef<AbortController | null>(null);
+  const stopGeneration = useCallback(() => {
+    generationAbortRef.current?.abort();
+  }, []);
   const journalWorkflowId = data.workflowId || agentInstance?.workflowId;
   const { persistJournalEntry, persistToolInvocation, resetToolInvocationDedup } = useAgentJournalPersistence({
     workflowId: journalWorkflowId,
@@ -510,6 +527,14 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   const messages = getNodeMessages(id);
   const isLoading = isNodeExecuting(id);
   const agentRuntime = resolveAgentRuntimeConfig(effectiveAgent, llmConfigs, localLLMProfiles);
+  // ⬛ J8-SEC / US-SEC-05 : boutons du node activés selon les capabilities du provider
+  // (déclarées par l'adapter serveur via /credentials/status quand cloud proxied)
+  const cloudProxied = isCloudProxiedProvider(agentRuntime.config);
+  const serverHas = (cap: string) => serverDeclaresCapability(agentRuntime.config, cap);
+  // média natif (image/vidéo/maps) : hors contrat text-only du proxy → non dispo en cloud proxied
+  const mediaActionsAvailable = !cloudProxied;
+  const webSearchGroundingAvailable = !cloudProxied || serverHas('web_search');
+  const webFetchAvailable = !cloudProxied || serverHas('web_fetch');
 
   useEffect(() => {
     const normalizedMessages = normalizePersistedToolTranscriptMessages(messages);
@@ -793,6 +818,8 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
     setLoadingMessage('Recherche web...');
 
     try {
+      // ⬛ J8-SEC / US-SEC-05 : plus de clé côté client pour les cloud (getEffectiveCredential
+      // renvoie '' pour les cloud) — le proxy déchiffre la clé côté serveur
       const credential = getEffectiveCredential(agentConfig, agent.llmProvider);
       const result = await llmService.generateContentWithWebSearchGrounding(
         agent.llmProvider,
@@ -825,6 +852,8 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
 
     resetToolInvocationDedup();
     setNodeExecuting(id, true);
+    generationAbortRef.current?.abort();
+    generationAbortRef.current = new AbortController();
 
     const userMessage: ChatMessage = {
       id: generateMessageId('user'),
@@ -1067,9 +1096,11 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
         }
       } else {
         // ─── Standard streaming path (native providers — zero regression) ────────
+        // ⬛ J8-SEC / US-SEC-05 : chat cloud via le proxy (aucune clé envoyée — `credential`
+        // vaut '' pour les cloud depuis le resolver zero-secret ; les locaux passent par l'adapter)
         const stream = llmService.generateContentStream(
           effectiveAgent.llmProvider,
-          credential, // Use getEffectiveCredential (works for both apiKey and localEndpoint)
+          credential, // endpoint local (LMStudio) ; '' pour les cloud (jamais de clé)
           effectiveAgent.model,
           effectiveAgent.systemPrompt,
           conversationHistoryForAPI, // Use computed history based on config
@@ -1078,6 +1109,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
           credential, // For endpoints (will be used for LMStudio, ignored for cloud)
           { webFetch: webFetchEnabled, webSearch: webSearchEnabled }, // Native tools config
           accessToken ?? undefined,
+          generationAbortRef.current?.signal,
         );
 
         let currentResponse = '';
@@ -1277,6 +1309,9 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
             providerTools,
             effectiveAgent.outputConfig,
             credential, // endpoint for LMStudio — same agent-specific credential
+            undefined,
+            undefined,
+            generationAbortRef.current?.signal,
           );
 
           let followUpResponse = '';
@@ -1988,24 +2023,25 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Image generation/modification */}
-                  {(effectiveAgent?.capabilities?.includes(LLMCapability.ImageGeneration) ||
-                    effectiveAgent?.capabilities?.includes(LLMCapability.ImageModification)) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="p-2 h-8 w-8 text-gray-400 hover:text-purple-400 
+                  {mediaActionsAvailable &&
+                    (effectiveAgent?.capabilities?.includes(LLMCapability.ImageGeneration) ||
+                      effectiveAgent?.capabilities?.includes(LLMCapability.ImageModification)) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="p-2 h-8 w-8 text-gray-400 hover:text-purple-400 
                                  hover:bg-purple-500/20 hover:shadow-lg hover:shadow-purple-500/40
                                  transition-all duration-200 rounded-md
                                  hover:scale-110 active:scale-95"
-                      onClick={handleOpenImagePanel}
-                      disabled={isLoading}
-                    >
-                      <ImageIcon width={14} height={14} />
-                    </Button>
-                  )}
+                        onClick={handleOpenImagePanel}
+                        disabled={isLoading}
+                      >
+                        <ImageIcon width={14} height={14} />
+                      </Button>
+                    )}
 
                   {/* Arc-LLM Video Generation */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.VideoGeneration) && (
+                  {mediaActionsAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.VideoGeneration) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2022,7 +2058,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Arc-LLM Maps Grounding */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.MapsGrounding) && (
+                  {mediaActionsAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.MapsGrounding) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2039,7 +2075,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Arc-LLM Web Search Grounding */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchGrounding) && (
+                  {webSearchGroundingAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchGrounding) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2056,7 +2092,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Anthropic Web Fetch Tool */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.WebFetchTool) && (
+                  {webFetchAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebFetchTool) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2074,7 +2110,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Anthropic Web Search Tool */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchToolAnthropic) && (
+                  {webSearchGroundingAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchToolAnthropic) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2092,6 +2128,19 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                       }
                     >
                       🔍
+                    </Button>
+                  )}
+
+                  {/* ⬛ Stop mid-stream (J8-SEC / US-SEC-05) : abort → coupe le flux amont côté serveur */}
+                  {isLoading && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="p-2 h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-500/20 transition-all duration-200 rounded-md hover:scale-110 active:scale-95"
+                      onClick={stopGeneration}
+                      title="Stopper la génération"
+                    >
+                      <StopIcon className="w-3.5 h-3.5" />
                     </Button>
                   )}
 
