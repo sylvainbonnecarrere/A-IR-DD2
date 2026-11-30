@@ -12,6 +12,7 @@
  * - enregistre l'`usage` (audit `credential_access_audit` avec tokens + métriques
  *   `AgentInstance.metrics` si `agentInstanceId` est fourni, scopé userId).
  */
+import mongoose from 'mongoose';
 import { z } from 'zod';
 
 import type { CredentialVaultService } from '../../domain/llm/credentials.contract';
@@ -155,10 +156,12 @@ export class LLMOrchestrationProxy {
         logger.warn('[LLMProxy] audit usage failed', { userId, provider: req.provider, reason: errorMessageOf(error) });
       }
     }
-    if (req.agentInstanceId) {
+    // Garde-fou (CodeQL js/mongoose-query-from-user-input) : req.agentInstanceId vient du body —
+    // validation ObjectId explicite avant toute requête ; le filtre conserve userId (ownership).
+    if (req.agentInstanceId && mongoose.isValidObjectId(req.agentInstanceId)) {
       try {
         await AgentInstance.updateOne(
-          { _id: req.agentInstanceId, userId },
+          { _id: new mongoose.Types.ObjectId(req.agentInstanceId), userId },
           { $inc: { 'metrics.totalTokens': tokens, 'metrics.callCount': 1 } },
         );
       } catch (error) {

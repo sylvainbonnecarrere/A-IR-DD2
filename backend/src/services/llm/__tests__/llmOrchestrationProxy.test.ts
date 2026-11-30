@@ -203,6 +203,20 @@ describe('LLMOrchestrationProxy (US-SEC-03)', () => {
     expect(untouched?.metrics.callCount).toBe(0);
   });
 
+  it('ignore un agentInstanceId non-ObjectId (garde-fou CodeQL : aucune requête avec valeur body non validée)', async () => {
+    const userId = new mongoose.Types.ObjectId().toString();
+    const updateOneSpy = jest.spyOn(AgentInstance, 'updateOne');
+    const proxy = new LLMOrchestrationProxy({
+      registry: new LLMProviderRegistryImpl([makeAdapter()]),
+      vault: makeVault(FIXTURE_KEY),
+    });
+
+    await collect(proxy.stream(userId, { ...baseRequest, agentInstanceId: 'pas-un-objectid!!' }, new AbortController().signal));
+
+    expect(updateOneSpy).not.toHaveBeenCalled();
+    updateOneSpy.mockRestore();
+  });
+
   it('complete() (stream:false) agrège les chunks en réponse complète', async () => {
     const adapter = makeAdapter({
       streamChat: async function* (): AsyncIterable<UnifiedStreamChunk> {
