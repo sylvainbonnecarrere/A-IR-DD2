@@ -312,7 +312,45 @@ Exception modèles locaux (LMStudio / Ollama) :
 - `validateKey` fonctionne pour chaque provider (test bouton « Tester la clé ») ;
 - `tsc` 0, suites llm vertes, audit strict OK.
 
-**État d'avancement :** … **Handoff US-SEC-05 (`06-frontend`) :** …
+**État d'avancement :** ✅ LIVRÉ (2026-11-30) — branche `feat/j8-sec-04` depuis `main` (après merge PR #49, US-SEC-03b), **8 commits, un par provider** dans l'ordre de complexité décroissante, PR vers `main`.
+
+**Résultat :**
+- Deps backend : `openai@^7.65.0` (SDK officiel côté serveur, commit OpenAI) et `@google/genai@^3.6.1` (dernière version stable, commit Gemini) — `npm run audit:all` PASS après ajout.
+- `backend/src/services/llm/adapters/openaiCompatible.adapter.ts` : socle « OpenAI-compatible » paramétrable (SSE `data:`/`data: [DONE]`, Bearer, retry 429 configurable, hooks par provider `formatMessages` / `buildBody` / `parseChunk` / `extractUsage` / `jsonMode` / `wrapInstruction`) + helpers partagés (`applyDefaultOpenAIChunk`, `finalizeOpenAIStream`, `resolveSystemPrompt`, `mapFinishReason`).
+- Adapters (un fichier + un test golden chacun) : `openai.adapter.ts` (SDK `openai`, `baseURL https://api.openai.com/v1`, `maxRetries 3`, `stream_options.include_usage` pour le chunk `usage` ; client injectable en test), `gemini.adapter.ts` (SDK `@google/genai` chargé par **import dynamique** — package ESM, backend CJS — parts `thought` → chunk `thinking`, `delta` = texte non-thought, identique au getter `text` du SDK), `mistral.adapter.ts` (formatMessages spécifique `pendingToolCallIds` + tool_result émulé `[TOOL RESULT: …]`, retry 429 ×5), `grok.adapter.ts`, `qwen.adapter.ts` (endpoint **natif DashScope** + `X-DashScope-SSE: enable`, enveloppe `input`/`parameters`, parsing `output.choices[0].message`, lignes `data:` sans espace, fin de stream sans `[DONE]`), `perplexity.adapter.ts` (`jsonMode: 'system_prompt'` — pas de mode JSON natif), `kimi.adapter.ts`, `deepseek.adapter.ts` (`User-Agent: A-IR-DD2/1.0`, `temperature 0.1`, `max_tokens` 32000/4000 selon modèle reasoning, tools uniquement hors reasoning, retry 429 ×3).
+- Chaque adapter : `capabilities` déclarées + `validateKey` **réel** (`GET {baseURL}/models` Bearer pour la famille OpenAI-compatible, `models.list()` SDK pour OpenAI/Gemini), branché automatiquement via `createAdapterKeyValidator(registry)` (port KeyValidator posé en US-SEC-03) → bouton « Tester la clé » réel pour les 9 providers ; repli check de format conservé pour les providers sans adapter.
+- Registre : `list()` = les 9 providers cloud (`anthropic, openai, gemini, mistral, grok, qwen, perplexity, kimi, deepseek`) + alias (`claude`, `google`, `xai`, `Kimi K2`…). **Contrat `backend/src/domain/llm/` non modifié ; front non touché (US-SEC-05).** La clé ne vit que dans la portée de `streamChat(req, apiKey, signal)` / `validateKey(apiKey)` — jamais stockée dans l'adapter, jamais loggée.
+- Golden tests par provider (`backend/src/services/llm/__tests__/<provider>.adapter.test.ts`) : mêmes fixtures amont → `UnifiedStreamChunk` attendus + payload envoyé identique au lift & shift, erreurs amont 401/429 → `UpstreamHttpError` (mappées par le proxy), abort client → signal amont, `validateKey`.
+
+**Divergences documentées (lift & shift strict = code front retenu) :** spec §8 vs code pour Qwen (`compatible-mode/v1` spec vs endpoint natif DashScope) et Kimi (`api.moonshot.ai/v1` spec vs `kimi-k2.ai/api/v1`) ; `useCodestralCompletion` et le préambule `fileContent` de Mistral ne sont pas représentables dans le contrat figé (→ US-SEC-05 fusionne `fileContent` dans `content` au mapping, ou J9-LLM) ; `reasoning_content` DeepSeek ignoré comme dans le front (piste : canal `thinking` en J9-LLM) ; `stream_options.include_usage` ajouté côté OpenAI uniquement pour alimenter le chunk `usage`/audit (parité pilote Anthropic).
+
+**Preuves (commandes exécutées sur la branche, sandbox Node v22.23.5 + mongod 8.0.38 loopback de test) :**
+- `cd backend && npx tsc --noEmit` → 0 erreur (exit 0).
+- `cd backend && npx jest src/services/llm src/__tests__/llm-completions.routes.test.ts --runInBand` → **12 suites, 90 tests verts**. Régression élargie : `npx jest src/services/llm src/domain/llm src/__tests__/llm-completions.routes.test.ts src/__tests__/llm-credentials.routes.test.ts src/__tests__/credential-vault.service.test.ts --runInBand` → **19 suites, 145 tests verts**.
+- `npm run format:changed` → vert (rejoué après chaque commit) ; `npx eslint backend/src/services/llm` → 0 erreur, 0 warning.
+- `npm run audit:workflow-architecture:strict` → OK (exit 0) ; `npm run audit:all` → **PASS** root + backend (0 vuln ≥ high après ajout des deps `openai`/`@google/genai`) ; `node scripts/ci/anti-secret-bundle.mjs --skip-dist` → PASS ; `bash .vibe/hooks/anti-secret-scan.sh` → exit 0.
+- ⚠️ `npm run ci:node25:runtime` → exit 1 **environnemental** (sandbox Node v22.23.5 sans gestionnaire de version ; le script exige Node 24.22.1 pinné) — documenté dans `erreurs/2026-11-30-us-sec-04-gates-env-sandbox.md`, aucun changement de code pour le faire passer.
+
+**Critères d'acceptation :**
+- ✅ les 9 providers cloud sont enregistrés et passent par `POST /api/llm/completions` avec chunks conformes au contrat (golden tests par provider) ; aborts et erreurs amont mappés (`UpstreamHttpError` → codes stables du proxy).
+- ✅ `validateKey` réel pour chaque provider via le registre (tests adapter + `keyValidator.port.test.ts`).
+- ✅ `tsc` 0 erreur, suites llm vertes, `audit:strict` OK, contrat `domain/llm/` figé non modifié, aucun secret committé.
+
+**Handoff US-SEC-05 (`06-frontend`) :**
+- **Branche :** `feat/j8-sec-05` depuis `feat/j8-sec-04` (cette branche), PR vers `main`. Prompt : `Guides/Features/SECURITE/backlog/prompts-vibe/us-sec-05.prompt.md`.
+- **Périmètre :** `services/llmProxyClient.ts` (unique client SSE : `fetch` + `ReadableStream`, parsing des frames `event: <type>` / `data: <json>` (`formatSseFrame`), abort via `AbortController` → `reader.cancel()`, fallback `stream: false` → réponse agrégée `UnifiedChatResponseSchema`) ; migration des appels directs cloud (`services/llmService.ts` + `services/{gemini,openAI,anthropic,mistral,grok,qwen,perplexity,kimi,deepSeek}Service.ts` → thin mappers vers le proxy envoyant `{ provider, model, messages, tools, outputConfig }` — **plus aucune clé côté client**) ; les locaux (LMStudio/Ollama) restent en direct navigateur **sans clé** (US-SEC-06). Mapping `ChatMessage[]` → `UnifiedChatMessage[]` (sender `user`/`agent`/`tool_result`/`tool` → roles `user`/`assistant`/`tool` ; `toolCalls[].arguments` string → objet parsé ; system → `systemPrompt`) et `OutputConfig` → `UnifiedOutputConfig` (`enabled && format` → `format`, `schema` → `jsonSchema`). SettingsModal write-only : `POST /api/llm/credentials`, bouton Tester → `/credentials/test`, statut → `/credentials/status` (`maskedHint`) ; plus de clés dans le state, `localStorage`, `sessionStorage`, ni `AuthContext.refreshRuntimeConfigState`.
+- **Pièges :**
+  1. **SSE buffering** : le proxy envoie déjà `X-Accel-Buffering: no` + `Cache-Control: no-cache` ; côté client lire via `ReadableStream` frame par frame (ne pas attendre la fin du body).
+  2. **Fallback `stream: false`** (SSE bloqué par certains environnements) → réponse JSON agrégée (`text`, `toolCalls`, `usage`, `finishReason`).
+  3. **JWT expiré mid-stream** → 401 mappé en reconnexion + refresh token puis reprise manuelle (pas de retry infini).
+  4. **Grep garde-fou CI** : aucun `fetch(` vers un domaine fournisseur hors `llmProxyClient` et hors règle locaux.
+  5. **Provider persistance vs registre** : `LLMConfig` stocke le nom affiché (`OpenAI`, `Kimi K2`) vs id logique (`openai`, `kimi`) → `normalizeCredentialProvider` + alias du registre (`'Kimi K2'`, `'xAI'`, `'Google'`).
+  6. **Contrat figé** : `content` est une string (pas de multimodal) ; fusionner `fileContent` dans `content` au mapping pour Mistral (sinon le préambule fichier est perdu) ; `useCodestralCompletion` non représentable (J9-LLM).
+  7. **`delta` = texte de réponse uniquement** ; les chunks `thinking` (Anthropic extended thinking, parts `thought` Gemini) sont à ignorer par défaut ou afficher « Extended Thinking ».
+  8. **Qwen** : pas de `data: [DONE]` (fin au end du stream) — le client SSE doit terminer proprement sur fin de stream, pas seulement sur `[DONE]`.
+  9. **Mistral** : un `tool` sans `toolCallId` correspondant à un tool_call en attente est émulé en message user `[TOOL RESULT: …]` (déjà géré côté adapter).
+  10. **DeepSeek reasoning** : `reasoning_content` non émis (idem front) — canal `thinking` = piste J9-LLM.
+- **Commandes exactes :** `npm test` (front, mocker `LLMProxyClient` au contrat SSE) ; `cd backend && npx jest src/services/llm src/__tests__/llm-completions.routes.test.ts --runInBand` ; `npm run format:changed` ; `npm run audit:workflow-architecture:strict` ; `npm run audit:all` ; `node scripts/ci/anti-secret-bundle.mjs --skip-dist` ; grep garde-fou « aucun fetch direct fournisseur hors proxy et hors locaux ».
 
 ### US-SEC-05 — `LLMProxyClient` front unique + migration des appels directs + SettingsModal (write-only)
 

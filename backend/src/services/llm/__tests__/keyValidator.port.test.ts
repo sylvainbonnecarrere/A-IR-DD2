@@ -36,12 +36,24 @@ describe('KeyValidatorPort branché sur le registre (US-SEC-03)', () => {
     await expect(validator.validate('Anthropic', FIXTURE_KEY)).resolves.toEqual({ valid: false });
   });
 
-  it('provider sans adapter (OpenAI, pas encore de pilote) → repli check de format, aucun réseau', async () => {
+  it('provider sans adapter (ex. provider inconnu du registre) → repli check de format, aucun réseau', async () => {
     const validator = createAdapterKeyValidator(createLLMProviderRegistry());
 
-    await expect(validator.validate('OpenAI', `sk-${'e'.repeat(24)}`)).resolves.toMatchObject({ valid: true });
-    await expect(validator.validate('OpenAI', 'sk-short')).resolves.toMatchObject({ valid: false });
+    await expect(validator.validate('unknown-provider', `sk-${'e'.repeat(24)}`)).resolves.toMatchObject({ valid: true });
+    await expect(validator.validate('unknown-provider', 'short')).resolves.toMatchObject({ valid: false });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('provider avec adapter (US-SEC-04 : OpenAI) → validateKey réel de l adapter via le registre', async () => {
+    const validator = createAdapterKeyValidator(createLLMProviderRegistry());
+
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ data: [{ id: 'gpt-x' }] }), { status: 200 }));
+    await expect(validator.validate('OpenAI', FIXTURE_KEY)).resolves.toMatchObject({ valid: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://api.openai.com/v1/models');
+
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: { message: 'bad key' } }), { status: 401 }));
+    await expect(validator.validate('openai', FIXTURE_KEY)).resolves.toEqual({ valid: false });
   });
 
   it('le singleton du vault teste une credential Anthropic via l adapter (testCredential)', async () => {
