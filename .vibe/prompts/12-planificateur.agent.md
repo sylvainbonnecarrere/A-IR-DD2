@@ -23,7 +23,7 @@ Pour chaque US : agent responsable, niveau de criticité (Critique/Haute/Moyenne
 ## Règles d'exécution du backlog
 
 - L'ordre des jalons est chronologique ; ne pas le réordonner sans justification architecturale.
-- Aucun jalon ne doit réintroduire d'écriture métier sur les champs legacy V1 (`Workflow.nodes`/`edges`).
+- Aucun jalon ne doit réintroduire d'écriture métier sur les champs embarqués legacy `nodes`/`edges` du modèle `Workflow` V1.
 - Toute US touchant contrats, sécurité ou persistance doit être validée par tests ciblés avant le jalon suivant.
 - Ne pas inventer de contrat local frontend si le backend n'est pas stabilisé.
 - Les migrations doivent être idempotentes et rejouables.

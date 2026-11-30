@@ -35,7 +35,7 @@ npm run audit:all                # npm audit root + backend (gate avec allowlist
 ## Invariants architecturaux (cutover V2 — stricts)
 
 1. **MongoDB = seule source de vérité persistante.** Pas de Redis. Aucune `Map` en mémoire ne porte l'état métier de prod.
-2. **Zéro reliquat V1** : ne jamais lire/écrire les champs legacy `Workflow.nodes` / `Workflow.edges`. Graphe V2 : `useDesignStore` (front, source unique en édition) + `WorkflowNodeV2` / `WorkflowEdge` (back).
+2. **Zéro reliquat V1** : ne jamais lire/écrire les champs embarqués legacy `nodes` / `edges` du modèle `Workflow`. Graphe V2 : `useDesignStore` (front, source unique en édition) + `WorkflowNodeV2` / `WorkflowEdge` (back).
 3. **Robots** : chaque prototype appartient à un robot (`creator_id`) — Archi, Bos, Com, Phil, Tim — avec gouvernance (`robot-governance.middleware.ts`).
 4. **Sécurité — zero-secret browser** :
    - Clés API chiffrées AES-256-GCM au repos ; **jamais** de secret exposé au navigateur (réponse API, log, événement WS, localStorage guest, bundle `dist/`).
