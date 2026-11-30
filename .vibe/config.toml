@@ -1,0 +1,27 @@
+# A-IR-DD2 — configuration projet Mistral Vibe (.vibe/config.toml)
+# Chargée uniquement si le dossier projet est "trust". Valider avec: vibe config schema
+# Doc: https://docs.mistral.ai/vibe/code/cli/configuration
+
+active_model = "mistral-large-4"
+max_concurrent_subagents = 4
+
+# Hooks de cycle de vie (scan anti-secret post_agent dans .vibe/hooks.toml).
+# Selon les versions du CLI, les hooks peuvent nécessiter ce flag expérimental.
+enable_experimental_hooks = true
+
+# --- Anti-secret : approbation requise avant toute lecture/écriture de fichiers sensibles ---
+# Patterns = globs (case-insensitive) matchés contre le chemin absolu résolu.
+[tools.read_file]
+sensitive_patterns = ["**/.env", "**/.env.*", "**/secrets/**", "**/credentials/**"]
+
+[tools.write_file]
+sensitive_patterns = ["**/.env", "**/.env.*", "**/secrets/**", "**/credentials/**"]
+
+[tools.edit]
+sensitive_patterns = ["**/.env", "**/.env.*", "**/secrets/**", "**/credentials/**"]
+
+# --- Shell : approbation par défaut au niveau projet (les agents ne peuvent que restreindre) ---
+[tools.bash]
+permission = "ask"
+# Premier token de commande à surveiller (défaut: sudo)
+sensitive_patterns = ["sudo"]

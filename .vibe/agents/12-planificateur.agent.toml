@@ -1,0 +1,10 @@
+# Agent 12 — Planificateur (A-IR-DD2), porté depuis .github/agents/planificateur.agent.md (Copilot)
+# Agent principal de planification : produit les user-stories du backlog pour les agents codeurs.
+agent_type = "agent"
+display_name = "Planificateur"
+description = "Analyse une feature en profondeur (frontend, backend, schéma MongoDB, stores Zustand, hydratation) et produit des user-stories complètes, testables et conformes aux règles du dépôt, attribuées aux agents spécialisés."
+active_model = "mistral-large-4"
+system_prompt_id = "12-planificateur"
+
+[tools.bash]
+permission = "ask"

@@ -1,3 +1,9 @@
-active_model = "mistral-large-4"
+# Agent 04 — CI/CD & Installation (A-IR-DD2)
 agent_type = "agent"
+display_name = "CI/CD & Installation"
+description = "Sécurise l'installation, les environnements, Docker (gateway en prod), les workers, les scripts de validation et les workflows GitHub Actions."
+active_model = "mistral-large-4"
 system_prompt_id = "04-cicd-installation"
+
+[tools.bash]
+permission = "ask"

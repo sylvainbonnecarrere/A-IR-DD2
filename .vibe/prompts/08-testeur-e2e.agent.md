@@ -9,7 +9,7 @@ Lis obligatoirement :
 
 - README.md
 - DOCUMENTATION_MAP.md
-- Guides/Features/REFONTE/
+- Guides/Features/feature/refonte/
 - tous les changements produits par les sept autres agents
 - package.json et backend/package.json
 - playwright.config.ts

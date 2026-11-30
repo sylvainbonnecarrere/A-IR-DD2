@@ -9,7 +9,7 @@ Lis impérativement :
 
 - README.md
 - DOCUMENTATION_MAP.md
-- les documents de Guides/Features/REFONTE/
+- les documents de Guides/Features/feature/refonte/
 - les changements des agents Architecte BDD, Sécurité, Backend et CI/CD
 - les tests existants dans tests/ et backend/src/__tests__/
 

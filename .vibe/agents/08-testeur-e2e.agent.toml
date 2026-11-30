@@ -1,3 +1,9 @@
-active_model = "mistral-large-4"
+# Agent 08 — Testeur E2E final (A-IR-DD2)
 agent_type = "agent"
+display_name = "Testeur E2E"
+description = "Validation end-to-end Playwright (semi-e2e), non-régression finale du canvas et contrôle de livraison avant merge."
+active_model = "mistral-large-4"
 system_prompt_id = "08-testeur-e2e"
+
+[tools.bash]
+permission = "ask"

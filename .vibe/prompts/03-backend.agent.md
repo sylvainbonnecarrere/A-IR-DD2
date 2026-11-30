@@ -14,7 +14,7 @@ Lis avant toute modification :
 - backend/src/
 - types/
 - tests/
-- Guides/Features/REFONTE/
+- Guides/Features/feature/refonte/
 
 Tu dois respecter les contrats définis par l’Architecte BDD et les règles produites par l’agent Sécurité.
 

@@ -14,7 +14,7 @@ Lis les documents suivants :
 - backend/docker/
 - scripts/
 - .github/workflows/
-- Guides/Features/REFONTE/
+- Guides/Features/feature/refonte/
 
 Inspecte l’existant avant d’ajouter Redis, un worker ou une nouvelle infrastructure.
 

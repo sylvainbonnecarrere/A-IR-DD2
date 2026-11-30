@@ -17,7 +17,7 @@ Lis avant d’agir :
 - contexts/
 - components/
 - tests/
-- Guides/Features/REFONTE/
+- Guides/Features/feature/refonte/
 
 L’API backend doit être considérée comme stabilisée. Si un contrat manque, signale-le et propose une modification documentée plutôt que d’inventer un format local.
 

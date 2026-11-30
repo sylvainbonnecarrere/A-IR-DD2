@@ -1,3 +1,9 @@
-active_model = "mistral-large-4"
+# Agent 05 — Testeur domaine (A-IR-DD2)
 agent_type = "agent"
+display_name = "Testeur domaine"
+description = "Vérifie le domaine, les contrats, les state machines, les transitions et les scénarios de panne des étapes précédentes (tests Jest ciblés)."
+active_model = "mistral-large-4"
 system_prompt_id = "05-testeur-domaine"
+
+[tools.bash]
+permission = "ask"
