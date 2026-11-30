@@ -131,6 +131,8 @@ const LOCAL_PROFILES: LocalLLMProfile[] = [
     endpoint: 'http://localhost:11434',
     enabled: true,
     capabilities: { [LLMCapability.Chat]: true },
+    // J8-SEC / US-SEC-06 : profil local marqué loopback (seul cas autorisé en direct)
+    isLocalEndpoint: true,
   },
   {
     id: 'profile-beta',
@@ -138,6 +140,7 @@ const LOCAL_PROFILES: LocalLLMProfile[] = [
     endpoint: 'http://localhost:1234',
     enabled: true,
     capabilities: { [LLMCapability.Chat]: true },
+    isLocalEndpoint: true,
   },
 ];
 

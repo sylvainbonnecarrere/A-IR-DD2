@@ -1,5 +1,6 @@
 import { Agent, HistoryConfig, LLMConfig, LLMProvider, LocalLLMProfile } from '../types';
 import { isLocalProvider } from '../utils/llmProviderUtils';
+import { canUseDirectLocalEndpoint, isLocalEndpointUrl } from '../utils/localEndpointValidation';
 
 interface RuntimeResolutionInput {
   provider: LLMProvider;
@@ -49,7 +50,15 @@ export function resolveRuntimeConfigByIdentity({
   }
 
   const localProfile = getLocalProfile(localLLMProfileId, localLLMProfiles);
-  const resolvedEndpoint = localProfile?.endpoint || baseConfig?.localEndpoint || baseConfig?.apiKey || '';
+  // J8-SEC / US-SEC-06 : seuls les profils marqués `isLocalEndpoint === true` avec une
+  // URL loopback strictement validée (`utils/localEndpointValidation.ts`) passent en
+  // direct navigateur, sans clé. Toute autre valeur (endpoint non loopback, champ
+  // `apiKey` legacy) est écartée ici — un provider cloud sans clé ne passe JAMAIS en
+  // direct (fuite de prompts).
+  const profileEndpoint = canUseDirectLocalEndpoint(localProfile) ? localProfile.endpoint : '';
+  const configEndpoint = baseConfig?.localEndpoint && isLocalEndpointUrl(baseConfig.localEndpoint) ? baseConfig.localEndpoint : '';
+  const legacyEndpoint = baseConfig?.apiKey && isLocalEndpointUrl(baseConfig.apiKey) ? baseConfig.apiKey : '';
+  const resolvedEndpoint = profileEndpoint || configEndpoint || legacyEndpoint || '';
 
   return {
     provider,

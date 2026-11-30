@@ -17,6 +17,7 @@ import { ChatMessage, Tool, ToolCall, OutputConfig } from '../types';
 import type { ProviderChatMessage, ProviderRequestBody, RawProviderToolCall, RawLMStudioModel } from './llm/providerApi.types';
 
 import { buildLMStudioProxyUrl } from '../config/api.config';
+import { assertValidLocalEndpoint } from '../utils/localEndpointValidation';
 
 interface LMStudioConfig {
   endpoint: string;
@@ -143,9 +144,11 @@ const fetchWithTimeout = async (url: string, options: RequestInit, timeout: numb
 export const detectAvailableModels = async (config?: Partial<LMStudioConfig>): Promise<LMStudioModelInfo[]> => {
   const _fullConfig = { ...DEFAULT_CONFIG, ...config };
 
-  try {
-    const endpoint = config?.endpoint || DEFAULT_CONFIG.endpoint;
+  const endpoint = config?.endpoint || DEFAULT_CONFIG.endpoint;
+  // J8-SEC / US-SEC-06 : validation loopback stricte côté client avant tout appel local
+  assertValidLocalEndpoint(endpoint);
 
+  try {
     // Configuration Phase: Use backend proxy to list available models
     // Keeps model detection logic centralized on backend
     const proxyUrl = buildLMStudioProxyUrl('models', endpoint);
@@ -322,6 +325,14 @@ export const generateContentStream = async function* (
     authToken,
     timeout: LOCAL_LLM_RUNTIME_TIMEOUT_MS,
   };
+
+  // J8-SEC / US-SEC-06 : validation loopback stricte côté client — aucun appel
+  // « local » vers un hôte non loopback, et aucun credential n'est transporté
+  // (apiKey ignoré pour les locaux : pas de clé, jamais).
+  assertValidLocalEndpoint(config.endpoint);
+  if (apiKey) {
+    console.warn('[LMStudio] US-SEC-06: apiKey ignoré — les endpoints locaux ne transportent jamais de credential.');
+  }
 
   console.debug(`[LMStudio] generateContentStream - endpoint: ${config.endpoint}, model: ${model}`);
 
@@ -501,6 +512,9 @@ export const generateContent = async (
     authToken,
     timeout: LOCAL_LLM_RUNTIME_TIMEOUT_MS,
   };
+
+  // J8-SEC / US-SEC-06 : validation loopback stricte côté client (cf. generateContentStream)
+  assertValidLocalEndpoint(config.endpoint);
 
   console.debug(`[LMStudio] generateContent - endpoint: ${config.endpoint}, model: ${model}`);
 

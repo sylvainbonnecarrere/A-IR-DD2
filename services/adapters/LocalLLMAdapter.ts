@@ -22,15 +22,18 @@ import { generateContentStream } from '../lmStudioService';
 import { buildFunctionCallingPrompt } from '../llm/FunctionCallingPromptBuilder';
 import { parseToolCalls } from '../llm/ToolCallParser';
 import type { ILLMAdapter, LLMRequest, LLMResponse, LocalLLMTerminalError } from './ILLMAdapter';
+import { assertValidLocalEndpoint } from '../../utils/localEndpointValidation';
 
 export interface LocalLLMAdapterConfig {
-  /** Local endpoint, e.g. "http://localhost:1234" */
+  /** Local endpoint, e.g. "http://localhost:1234" — loopback validé (US-SEC-06) */
   endpoint: string;
   /** Model identifier as configured in LMStudio */
   model: string;
-  /** Optional bearer token */
-  apiKey?: string;
-  /** Optional authenticated session token for backend proxy authorization */
+  /**
+   * J8-SEC / US-SEC-06 : AUCUN credential n'est jamais transmis à un appel
+   * local (les locaux = pas de clé, jamais). Champ volontairement absent.
+   */
+  /** Optional authenticated session token for backend proxy authorization only */
   authToken?: string;
   /** fr | en — language for FC prompt fragment (default: fr) */
   promptLanguage?: 'fr' | 'en';
@@ -42,15 +45,17 @@ export class LocalLLMAdapter implements ILLMAdapter {
 
   private readonly endpoint: string;
   private readonly model: string;
-  private readonly apiKey?: string;
   private readonly authToken?: string;
   private readonly promptLanguage: 'fr' | 'en';
 
   constructor(provider: LLMProvider, config: LocalLLMAdapterConfig) {
     this.provider = provider;
+    // US-SEC-06 : validation loopback stricte à la construction — un endpoint
+    // non loopback (sous-domaine, DNS externe, schéma file:, credential embarqué,
+    // port manquant) ne peut JAMAIS être appelé en direct depuis le navigateur.
+    assertValidLocalEndpoint(config.endpoint);
     this.endpoint = config.endpoint;
     this.model = config.model;
-    this.apiKey = config.apiKey;
     this.authToken = config.authToken;
     this.promptLanguage = config.promptLanguage ?? 'fr';
   }
@@ -62,6 +67,7 @@ export class LocalLLMAdapter implements ILLMAdapter {
     const enrichedSystem = (request.systemPrompt ?? '') + fcFragment;
 
     // 2. Stream from lmStudioService (no tool array — we're doing text-based FC)
+    // US-SEC-06 : apiKey volontairement `undefined` — aucun credential sur un appel local
     const stream = generateContentStream(
       this.endpoint,
       this.model,
@@ -69,7 +75,7 @@ export class LocalLLMAdapter implements ILLMAdapter {
       request.messages,
       undefined, // no native tools — we use prompt engineering
       request.outputConfig,
-      this.apiKey,
+      undefined,
       this.authToken,
     );
 

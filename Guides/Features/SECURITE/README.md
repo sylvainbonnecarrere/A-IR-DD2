@@ -51,3 +51,31 @@ Patterns SOLID imposés : SRP `CredentialVaultService` · OCP/LSP `ILLMProviderA
 Voir backlog §7 : J9-LLM (sémantique providers), cookie HttpOnly pour la session JWT, agentique serveur autonome (volet D/Tim), durcissement CSP hors Report-Only.
 
 **Comportement transitoire (US-SEC-01, en attendant le proxy US-SEC-03/05) :** depuis la purge des `define` de `vite.config.ts`, plus aucune clé n'est gravée dans `dist/`. Tant que le proxy LLM n'est pas livré, **chaque provider cloud — Gemini compris — se configure par saisie manuelle de la clé** dans le SettingsModal (comme les autres providers) ; aucune clé n'est lue via `process.env` côté front. Gate CI associé : `scripts/ci/anti-secret-bundle.mjs` (job `anti-secret-bundle` dans `.github/workflows/security.yml`).
+
+## 5. Exception modèles locaux (US-SEC-06) — direct navigateur, sans clé, URL loopback validée
+
+**Règle :** LMStudio/Ollama sont appelés **directement depuis le navigateur, sans aucune clé** (le backend prod ne voit pas le localhost du client). L'URL est validée **strictement côté client** dans `utils/localEndpointValidation.ts` (pattern SSRF repris de `backend/src/services/urlValidator.ts`) :
+
+- schéma `http(s)` uniquement (`file:`, `ws:`, `ftp:`… refusés) ;
+- hôte ∈ {`localhost`, `127.0.0.1`, `[::1]`} **exactement** — pas de sous-domaine (`http://localhost.evil.com` KO), pas d'IP équivalente (`2130706433`, `0x7f000001` KO), aucune résolution DNS externe (allowlist de chaînes, pas de résolution) ;
+- **port explicite** requis (1–65535) ;
+- **aucun credential** dans l'URL (`user:pass@host` KO) — un appel local ne transporte jamais de clé.
+
+**Marquage :** les profils locaux portent `isLocalEndpoint === true` (recalculé à chaque lecture dans `localLLMProfileService.getAllProfiles` ; refusé à l'écriture si l'endpoint n'est pas loopback). **Seuls ces profils peuvent passer en direct** : `runtimeConfigResolver` n'utilise l'endpoint du profil que si `canUseDirectLocalEndpoint(profile)` ; `AdapterFactory.createAdapter` et `LocalLLMAdapter` re-valident l'URL (throw si invalide) ; `LocalLLMAdapter` ne transmet **jamais** d'`apiKey` à l'appel local. Un provider **cloud** sans clé ne passe **jamais** en direct (fuite de prompts) — `createAdapter` ne renvoie un adapter direct que pour les providers locaux, et le gate `scripts/ci/guard-no-provider-fetch.mjs` bloque toute dérive (domaines fournisseurs hors `llmProxyClient` + règle US-SEC-06 : tout `fetch` direct loopback doit passer par `utils/localEndpointValidation` dans un fichier de la règle locaux).
+
+**CORS Ollama (`OLLAMA_ORIGINS`) :** Ollama restreint les origines autorisées ; pour appeler `http://localhost:11434` depuis le front (dev : `http://127.0.0.1:4000`), définir :
+
+```bash
+# macOS / Linux (lancement manuel)
+OLLAMA_ORIGINS="http://127.0.0.1:4000,http://localhost:4000" ollama serve
+
+# Linux systemd
+sudo systemctl edit ollama
+#   [Service]
+#   Environment="OLLAMA_ORIGINS=http://127.0.0.1:4000,http://localhost:4000"
+sudo systemctl restart ollama
+```
+
+**LMStudio :** activer CORS dans les réglages du serveur local (Settings → Server → *Enable CORS*), en restreignant l'origine au front si l'option existe. En prod, ne lister que l'origine réelle du front (pas `*`).
+
+**En dev co-localisé**, le proxy backend `/api/lmstudio/*` reste utilisable pour les locaux via `LocalLLMProfile` ; en prod (backend distant), le direct navigateur loopback est le seul chemin — d'où la validation client impérative.

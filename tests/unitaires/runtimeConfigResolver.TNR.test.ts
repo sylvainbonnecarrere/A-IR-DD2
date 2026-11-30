@@ -34,6 +34,8 @@ describe('BC-03 runtime identity resolver', () => {
       endpoint: 'http://localhost:11434',
       enabled: true,
       capabilities: { [LLMCapability.Chat]: true },
+      // J8-SEC / US-SEC-06 : seuls les profils marqués isLocalEndpoint === true passent en direct
+      isLocalEndpoint: true,
     },
     {
       id: 'profile-b',
@@ -41,6 +43,7 @@ describe('BC-03 runtime identity resolver', () => {
       endpoint: 'http://localhost:1234',
       enabled: true,
       capabilities: { [LLMCapability.Chat]: true },
+      isLocalEndpoint: true,
     },
   ];
 
@@ -99,5 +102,51 @@ describe('BC-03 runtime identity resolver', () => {
 
     expect(adapter).not.toBeNull();
     expect((adapter as unknown as { endpoint?: string }).endpoint).toBe('http://localhost:11434');
+  });
+
+  it('US-SEC-06: refuse en direct un profil local non loopback (endpoint externe) — credential vide', () => {
+    const hostileProfiles: LocalLLMProfile[] = [
+      {
+        id: 'profile-evil',
+        name: 'Evil',
+        endpoint: 'http://localhost.evil.com:1234',
+        enabled: true,
+        capabilities: { [LLMCapability.Chat]: true },
+        isLocalEndpoint: true, // même marqué, l'URL non loopback est refusée
+      },
+    ];
+
+    const resolution = resolveAgentRuntimeConfig(
+      { llmProvider: LLMProvider.LMStudio, localLLMProfileId: 'profile-evil' },
+      runtimeConfigs,
+      hostileProfiles,
+    );
+
+    expect(resolution.credential).toBe('');
+    expect(resolution.config?.localEndpoint ?? '').toBe('');
+    // Le gate createAdapter refuse aussi toute URL non loopback passée en direct
+    expect(() =>
+      createAdapter(LLMProvider.LMStudio, { ...runtimeConfigs[0], localEndpoint: 'http://evil.com:1234' }, 'mistral-local'),
+    ).toThrow(/Endpoint local invalide/);
+  });
+
+  it('US-SEC-06: un profil non marqué isLocalEndpoint ne passe pas en direct', () => {
+    const unmarkedProfiles: LocalLLMProfile[] = [
+      {
+        id: 'profile-unmarked',
+        name: 'Unmarked',
+        endpoint: 'http://localhost:11434',
+        enabled: true,
+        capabilities: { [LLMCapability.Chat]: true },
+      },
+    ];
+
+    const resolution = resolveAgentRuntimeConfig(
+      { llmProvider: LLMProvider.LMStudio, localLLMProfileId: 'profile-unmarked' },
+      runtimeConfigs,
+      unmarkedProfiles,
+    );
+
+    expect(resolution.credential).toBe('');
   });
 });

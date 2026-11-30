@@ -10,10 +10,33 @@
 import { LocalLLMProfile } from '../types';
 import { getBackendUrl } from '../config/api.config';
 import { GUEST_STORAGE_KEYS } from '../utils/guestDataUtils';
+import { isLocalEndpointUrl, validateLocalEndpoint } from '../utils/localEndpointValidation';
 
 export interface LocalLLMProfileServiceOptions {
   useApi?: boolean; // true = backend, false = localStorage
   token?: string; // JWT token if useApi=true
+}
+
+/**
+ * J8-SEC / US-SEC-06 : marque le profil `isLocalEndpoint` selon la validation
+ * loopback STRICTE de son endpoint (recalculé à chaque lecture — le backend ne
+ * persiste pas ce flag). Seuls les profils `isLocalEndpoint === true` peuvent
+ * passer en direct navigateur, sans clé.
+ */
+function withLocalEndpointFlag(profile: LocalLLMProfile): LocalLLMProfile {
+  return { ...profile, isLocalEndpoint: isLocalEndpointUrl(profile.endpoint) };
+}
+
+/**
+ * US-SEC-06 : validation stricte côté client de l'endpoint à la création /
+ * mise à jour. Toute URL non loopback (sous-domaine, DNS externe, schéma
+ * file:, credential embarqué, port manquant) est refusée.
+ */
+function assertValidProfileEndpoint(endpoint: string): void {
+  const result = validateLocalEndpoint(endpoint);
+  if (!result.valid) {
+    throw new Error(`Endpoint local invalide — ${result.reason ?? 'URL illisible'} ("${endpoint}")`);
+  }
 }
 
 // ============================================================================
@@ -87,9 +110,10 @@ async function apiRequest<T = unknown>(
  */
 export async function getAllProfiles(options: LocalLLMProfileServiceOptions): Promise<LocalLLMProfile[]> {
   if (options.useApi && options.token) {
-    return apiRequest('/api/local-llm-profiles', 'GET', options.token);
+    const profiles = await apiRequest<LocalLLMProfile[]>('/api/local-llm-profiles', 'GET', options.token);
+    return profiles.map(withLocalEndpointFlag);
   } else {
-    return getLocalProfiles();
+    return getLocalProfiles().map(withLocalEndpointFlag);
   }
 }
 
@@ -100,8 +124,10 @@ export async function createProfile(
   data: { name: string; endpoint: string; capabilities?: Record<string, boolean>; enabled?: boolean; detectedModel?: string | null },
   options: LocalLLMProfileServiceOptions,
 ): Promise<LocalLLMProfile> {
+  assertValidProfileEndpoint(data.endpoint);
   if (options.useApi && options.token) {
-    return apiRequest('/api/local-llm-profiles', 'POST', options.token, data);
+    const created = await apiRequest<LocalLLMProfile>('/api/local-llm-profiles', 'POST', options.token, data);
+    return withLocalEndpointFlag(created);
   } else {
     const profiles = getLocalProfiles();
     const newProfile: LocalLLMProfile = {
@@ -111,6 +137,7 @@ export async function createProfile(
       capabilities: (data.capabilities || {}) as LocalLLMProfile['capabilities'],
       enabled: data.enabled !== undefined ? data.enabled : true,
       detectedModel: data.detectedModel ?? undefined,
+      isLocalEndpoint: true,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -134,8 +161,10 @@ export async function updateProfile(
   data: { name: string; endpoint: string; capabilities?: Record<string, boolean>; enabled?: boolean; detectedModel?: string | null },
   options: LocalLLMProfileServiceOptions,
 ): Promise<LocalLLMProfile> {
+  assertValidProfileEndpoint(data.endpoint);
   if (options.useApi && options.token) {
-    return apiRequest(`/api/local-llm-profiles/${id}`, 'PUT', options.token, data);
+    const updated = await apiRequest<LocalLLMProfile>(`/api/local-llm-profiles/${id}`, 'PUT', options.token, data);
+    return withLocalEndpointFlag(updated);
   } else {
     const profiles = getLocalProfiles();
     const index = profiles.findIndex((p) => p.id === id);
@@ -151,6 +180,7 @@ export async function updateProfile(
       capabilities: (data.capabilities || {}) as LocalLLMProfile['capabilities'],
       enabled: data.enabled !== undefined ? data.enabled : profiles[index].enabled,
       detectedModel: data.detectedModel !== undefined ? (data.detectedModel ?? undefined) : profiles[index].detectedModel,
+      isLocalEndpoint: true,
       updatedAt: new Date().toISOString(),
     };
 

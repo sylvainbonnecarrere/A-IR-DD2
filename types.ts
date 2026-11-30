@@ -495,6 +495,14 @@ export interface LocalLLMProfile {
   capabilities: { [key in LLMCapability]?: boolean };
   enabled: boolean;
   detectedModel?: string; // Model ID returned by last successful capability detection
+  /**
+   * J8-SEC / US-SEC-06 : `true` UNIQUEMENT si `endpoint` est une URL loopback
+   * strictement validée (`utils/localEndpointValidation.ts` : http(s), hôte
+   * localhost/127.0.0.1/[::1], port explicite, aucun credential). Seuls les
+   * profils marqués `isLocalEndpoint === true` peuvent passer en direct
+   * navigateur (sans clé). Recalculé à chaque lecture côté front.
+   */
+  isLocalEndpoint?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
