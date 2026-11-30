@@ -43,6 +43,7 @@
     "helmet": "8.3.0",
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^8.24.9",
+    "openai": "^7.65.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "passport-local": "^1.0.0",

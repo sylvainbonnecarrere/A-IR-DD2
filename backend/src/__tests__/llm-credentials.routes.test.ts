@@ -51,7 +51,23 @@ async function cleanupFixtures() {
 }
 
 describe('LLM credentials routes (US-SEC-02)', () => {
+  // US-SEC-04 : 'OpenAI' a désormais un adapter réel (validateKey réseau via le registre) —
+  // on mocke l'upstream `GET /v1/models` : 200 pour une clé fixture, 401 sinon.
+  let fetchMock: jest.SpyInstance;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation((async (_url: string, init?: RequestInit) => {
+      // Le SDK `openai` passe une instance Headers (non énumérable) : on normalise.
+      const auth = new Headers(init?.headers).get('authorization') ?? '';
+      if (auth.includes(FIXTURE_KEY) || auth.includes(FIXTURE_KEY_2)) {
+        return new Response(JSON.stringify({ data: [{ id: 'gpt-x' }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ error: { message: 'Incorrect API key' } }), { status: 401 });
+    }) as typeof fetch);
+  });
+
   afterEach(async () => {
+    fetchMock.mockRestore();
     await cleanupFixtures();
   });
 
