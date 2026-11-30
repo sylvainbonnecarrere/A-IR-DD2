@@ -9,6 +9,7 @@
 import type { ILLMProviderAdapter, LLMProviderRegistry } from '../../domain/llm/llmProviderRegistry.types';
 import { createAnthropicProviderAdapter } from './adapters/anthropic.adapter';
 import { createOpenAIProviderAdapter } from './adapters/openai.adapter';
+import { createGeminiProviderAdapter } from './adapters/gemini.adapter';
 
 const PROVIDER_ID_ALIASES: Record<string, string> = {
   anthropic: 'anthropic',
@@ -33,7 +34,9 @@ export function normalizeProviderId(provider: string): string {
 export class LLMProviderRegistryImpl implements LLMProviderRegistry {
   private readonly adapters = new Map<string, ILLMProviderAdapter>();
 
-  constructor(adapters: ILLMProviderAdapter[] = [createAnthropicProviderAdapter(), createOpenAIProviderAdapter()]) {
+  constructor(
+    adapters: ILLMProviderAdapter[] = [createAnthropicProviderAdapter(), createOpenAIProviderAdapter(), createGeminiProviderAdapter()],
+  ) {
     for (const adapter of adapters) {
       this.register(adapter);
     }

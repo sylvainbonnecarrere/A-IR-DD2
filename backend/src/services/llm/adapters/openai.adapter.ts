@@ -133,6 +133,7 @@ export class OpenAIProviderAdapter implements ILLMProviderAdapter {
       throw mapSdkError(error);
     }
 
+    if (signal.aborted) return;
     for (const chunk of finalizeOpenAIStream(state, this.provider, req.model)) yield chunk;
   }
 

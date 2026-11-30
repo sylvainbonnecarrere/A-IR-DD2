@@ -389,6 +389,7 @@ export class OpenAICompatibleAdapter implements ILLMProviderAdapter {
         }
       }
       // Fin du stream sans [DONE] (ex. DashScope) : finalise proprement.
+      if (signal.aborted) return;
       for (const chunk of finalizeOpenAIStream(state, this.provider, req.model)) yield chunk;
     } catch (error) {
       if (signal.aborted) return;
