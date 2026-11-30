@@ -1,7 +1,9 @@
 // Rate limiting pour les routes LMStudio
 import { logger } from '../services/logger';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator, type RateLimitRequestHandler } from 'express-rate-limit';
 import { LMSTUDIO_CONFIG } from '../config/lmstudio.config';
+import { LLMProxyErrorCode, LlmProxyError } from '../domain/llm/llmProxyErrors';
+import type { IUser } from '../models/User.model';
 
 /**
  * Rate limiter global pour toutes les routes LMStudio
@@ -86,3 +88,39 @@ export const strictRateLimiter = rateLimit({
     });
   },
 });
+
+/**
+ * Rate limiter du proxy LLM unifié `POST /api/llm/completions` (J8-SEC / US-SEC-03),
+ * par utilisateur (clé = userId JWT, repli IP). Limite configurable par env
+ * `LLM_PROXY_RATE_LIMIT_PER_MIN` (défaut 30 ; valeur basse 5 en `NODE_ENV=test`).
+ * Réponse 429 au format d'erreur stable du contrat (`RATE_LIMITED` + `Retry-After`).
+ */
+export function resolveLlmProxyRateLimitPerMin(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.LLM_PROXY_RATE_LIMIT_PER_MIN;
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return env.NODE_ENV === 'test' ? 5 : 30;
+}
+
+export function createLlmProxyRateLimiter(max: number = resolveLlmProxyRateLimitPerMin()): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    keyGenerator: (req) => {
+      const user = req.user as IUser | undefined;
+      if (user?.id) return `user:${user.id}`;
+      return req.ip ? ipKeyGenerator(req.ip) : 'unknown';
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      const user = req.user as IUser | undefined;
+      logger.warn('[LLM Proxy] Rate limit exceeded', { userId: user?.id ?? null });
+      const error = new LlmProxyError(LLMProxyErrorCode.RATE_LIMITED, `Limite de ${max} requêtes/minute atteinte pour le proxy LLM`);
+      res.set('Retry-After', '60');
+      res.status(429).json(error.toJSON());
+    },
+  });
+}
+
+export const llmProxyRateLimiter = createLlmProxyRateLimiter();
