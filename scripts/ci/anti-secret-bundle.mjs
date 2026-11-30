@@ -12,7 +12,10 @@
  *      (`process.env.*KEY|SECRET|TOKEN|PASSWORD` dans un bloc `define`) ;
  *   3. règle front : aucun `process.env.*(KEY|SECRET|TOKEN|PASSWORD)` référencé
  *      dans le code front (services/ components/ hooks/ utils/ stores/ contexts/
- *      App.tsx index.tsx config/) — grep équivalent à la règle CI demandée par US-SEC-01.
+ *      App.tsx index.tsx config/) — grep équivalent à la règle CI demandée par US-SEC-01 ;
+ *   4. règle front (revue PR #51) : aucun `process.env.X` côté front hors `NODE_ENV`
+ *      et hors guard `typeof process` — Vite ne définit pas `process` dans le navigateur
+ *      ("process is not defined" au runtime), n'utiliser que `import.meta.env.VITE_*`,
  *
  * Exclusions documentées (faux positifs intentionnels) :
  *   - chemins contenant `tests/`, `__tests__/`, `fixtures/`, `snapshots/` ;
@@ -51,6 +54,10 @@ const FRONT_SOURCE_DIRS = ['services', 'components', 'hooks', 'utils', 'stores',
 const FRONT_SOURCE_FILES = ['App.tsx', 'index.tsx'];
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
 const FRONT_ENV_KEY_RE = /process\.env\.[A-Za-z0-9_]*(KEY|SECRET|TOKEN|PASSWORD)[A-Za-z0-9_]*/g;
+// Contrôle 4 (revue PR #51) : Vite ne définit pas `process` dans le navigateur —
+// tout `process.env.X` côté front (hors NODE_ENV, hors guard `typeof process`) plante au runtime
+// ("process is not defined"). Interdit, sauf commentaire.
+const FRONT_ENV_ANY_RE = /process\.env\.([A-Za-z0-9_]+)/g;
 const VITE_DEFINE_KEY_RE = /define\s*:\s*\{([\s\S]*?)\n\s*\},/g;
 const VITE_ENV_KEY_RE = /['"]process\.env\.[A-Za-z0-9_]*(KEY|SECRET|TOKEN|PASSWORD)[A-Za-z0-9_]*['"]/g;
 const ENV_EXAMPLE_SECRET_ASSIGNMENT_RE = /^[A-Z0-9_]*(KEY|SECRET|TOKEN|PASSWORD)[A-Z0-9_]*\s*=\s*\S+/;
@@ -182,6 +189,19 @@ export function checkFrontSources(root) {
         const line = content.slice(0, m.index).split('\n').length;
         findings.push({ file: rel, line, pattern: 'process.env.*KEY côté front', sample: m[0] });
       }
+      FRONT_ENV_ANY_RE.lastIndex = 0;
+      while ((m = FRONT_ENV_ANY_RE.exec(content)) !== null) {
+        const varName = m[1];
+        if (varName === 'NODE_ENV') continue;
+        const lineStart = content.lastIndexOf('\n', m.index) + 1;
+        const nl = content.indexOf('\n', m.index);
+        const lineText = content.slice(lineStart, nl === -1 ? content.length : nl);
+        const trimmed = lineText.trim();
+        if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
+        if (lineText.includes('typeof process')) continue; // guard Jest/navigateur autorisé
+        const line = content.slice(0, m.index).split('\n').length;
+        findings.push({ file: rel, line, pattern: 'process.env.* non supporté par Vite côté front (hors NODE_ENV / guard)', sample: m[0] });
+      }
     }
   }
   return findings;
@@ -281,6 +301,18 @@ function runSelfTest(scriptPath) {
       rmSync(tmpCfg, { recursive: true, force: true });
     }
 
+    // 3b. source front factice avec process.env.VITE_X (non supporté par Vite) -> exit 1.
+    const tmpFront = mkdtempSync(path.join(tmpdir(), 'anti-secret-bundle-front-'));
+    try {
+      mkdirSync(path.join(tmpFront, 'services'));
+      writeFileSync(path.join(tmpFront, 'services', 'fake.ts'), "export const u = process.env.VITE_API_URL ?? 'x';\n");
+      const badFront = runChild(['--root', tmpFront, '--skip-dist', '--skip-config']);
+      assert(badFront.status === 1, `front factice avec process.env.VITE_*: exit 1 attendu, obtenu ${badFront.status}`);
+      console.log('[anti-secret-bundle] self-test: process.env.VITE_* côté front -> exit 1 (attendu), détecté');
+    } finally {
+      rmSync(tmpFront, { recursive: true, force: true });
+    }
+
     // 4. contrôles sur le dépôt réel (config propre + front propre) -> exit 0.
     const real = runChild(['--root', process.cwd(), '--skip-dist']);
     assert(real.status === 0, `contrôles config+front sur le dépôt réel: exit 0 attendu, obtenu ${real.status}\n${real.stderr ?? ''}`);
@@ -328,7 +360,7 @@ function main() {
     return;
   }
   console.log(
-    '[anti-secret-bundle] PASS: aucun secret dans dist/, aucun define de clé dans vite.config.ts, aucun process.env.*KEY côté front',
+    '[anti-secret-bundle] PASS: aucun secret dans dist/, aucun define de clé dans vite.config.ts, aucun process.env.*KEY ni process.env.* non supporté côté front',
   );
 }
 

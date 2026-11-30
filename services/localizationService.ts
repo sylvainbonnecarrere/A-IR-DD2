@@ -17,7 +17,9 @@ import { Locale } from '../i18n/locales';
 // ⭐ J4.5: Runtime BACKEND_URL using process.env to avoid import.meta.env issues in Jest tests
 // Vite handles process.env.VITE_* replacement in browser builds
 const getBackendUrl = (): string => {
-  return process.env.VITE_BACKEND_URL || 'http://localhost:3001';
+  // Garde-fou Vite (revue PR #51) : `process` n'existe pas dans le navigateur —
+  // le fallback process.env ne sert que sous Jest (guard typeof process).
+  return (typeof process !== 'undefined' ? process.env.VITE_BACKEND_URL : undefined) || 'http://localhost:3001';
 };
 
 export interface LocalizationServiceOptions {

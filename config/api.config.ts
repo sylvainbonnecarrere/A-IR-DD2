@@ -15,7 +15,9 @@
 const viteApiUrl = import.meta.env?.VITE_API_URL as string | undefined;
 
 export const API_BASE_URL: string =
-    viteApiUrl ?? process.env.VITE_API_URL ?? 'http://localhost:3001';
+    // Garde-fou Vite (revue PR #51) : `process` n'existe pas dans le navigateur —
+    // le fallback process.env ne sert que sous Jest (guard typeof process).
+    viteApiUrl ?? (typeof process !== 'undefined' ? process.env.VITE_API_URL : undefined) ?? 'http://localhost:3001';
 
 /**
  * getBackendUrl() — Alias fonctionnel pour compatibilité arrière.
