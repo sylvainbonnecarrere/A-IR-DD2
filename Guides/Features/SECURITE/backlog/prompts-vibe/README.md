@@ -1,6 +1,6 @@
-# Prompts d'orchestration Vibe — J8-SEC (US-SEC-00 / US-SEC-01)
+# Prompts d'orchestration Vibe — J8-SEC (US-SEC-00 → US-SEC-10)
 
-Prompts prêts à coller dans **Mistral Vibe** pour lancer les deux premières US en parallèle.
+Prompts prêts à coller dans **Mistral Vibe** pour lancer les US de J8-SEC (une session par US, dans l'ordre strict du backlog).
 
 ## Comment lancer dans Vibe
 
@@ -38,6 +38,12 @@ Historique des sessions : `vibe` puis `/sessions` (ou `~/.vibe/logs/`).
 - `us-sec-03.prompt.md` — proxy SSE `POST /api/llm/completions`, pilote Anthropic (agent `@03-backend`) — **branche `feat/j8-sec-03`, part de `feat/j8-sec-02`** (ou de `main` après merge de US-SEC-02)
 - `us-sec-03b.prompt.md` — US-SEC-03b : canal `thinking` optionnel dans le contrat de stream (à donner dans la session US-SEC-03 encore ouverte, ou nouvelle session) — **branche `feat/j8-sec-03b` depuis `main`** (PR #48 mergée)
 - `us-sec-04.prompt.md` — pilotes providers suivants (OpenAI SDK, Gemini, puis OpenAI-compatible), un commit par provider (agent `@03-backend`) — **branche `feat/j8-sec-04`, part de `main` après merge de US-SEC-03/03b**
+- `us-sec-05.prompt.md` — **livré : PR #51 mergée** — `LLMProxyClient` SSE front + migration des appels cloud en 3 vagues
+- `us-sec-06.prompt.md` — **livré : PR #52 mergée** — règle modèles locaux : direct navigateur sans clé, URL loopback validée
+- `us-sec-07.prompt.md` — **livré : PR #53 mergée** — CSP Report-Only + 100 % surfaces LLM sanitizées (DOMPurify)
+- `us-sec-08.prompt.md` — guest : secrets (`llm_configs_guest`, `arc_llm_api_key`, profils locaux) en `sessionStorage` + wipe `pagehide` (agent `@06-frontend`) — **branche `feat/j8-sec-08` depuis `main`**
+- `us-sec-09.prompt.md` — suite anti-leak (HTTP supertest + semi-e2e Playwright + bundle) + métriques usage `LlmUsageMetric` + read Bos + vérification rate-limit (agents `@05-testeur-domaine` + `@08-testeur-e2e` + `@03-backend`) — **branche `feat/j8-sec-09` depuis `main` après US-SEC-08**
+- `us-sec-10.prompt.md` — cutover final : purge clés `localStorage` résiduelles + vault seul déchiffreur + 410 confirmé + sourcemaps prod exclues + docs Security model + revue read-only `@10-securite-audit` + **gate de clôture §9** (agents `@09-architecte-applicatif` + `@02-securite`) — **branche `feat/j8-sec-10` depuis `main` après US-SEC-09**
 - Specs : `backlog/us-sec-00-spec-contrats-llm-proxy.md`, `backlog/us-sec-02-spec-vault-credentials.md`
 
 ## Ordre de lancement conseillé
@@ -47,6 +53,9 @@ Historique des sessions : `vibe` puis `/sessions` (ou `~/.vibe/logs/`).
 3. Quand US-SEC-02 est livrée : session Vibe n°2 : `us-sec-03.prompt.md` → branche `feat/j8-sec-03` partant de `feat/j8-sec-02`.
 4. US-SEC-04 (autres providers) : `us-sec-04.prompt.md`, un pilote par commit.
 5. US-SEC-05 : `us-sec-05.prompt.md` — **livré : PR #51 mergée** — `LLMProxyClient` SSE front + migration des appels cloud en 3 vagues (chat+config write-only → média/grounding → prototypes Archi + boutons des nodes) ; locaux inchangés (US-SEC-06). Inventaire complet des fenêtres dans le backlog US-SEC-05.
-6. US-SEC-06 (`us-sec-06.prompt.md`) et US-SEC-07 (`us-sec-07.prompt.md`) sont **indépendantes** → lancer en **2 sessions parallèles**, branches `feat/j8-sec-06` / `feat/j8-sec-07` depuis `main` (après merge de PR #51) : règle locaux loopback sans clé (06) ; CSP Report-Only + DOMPurify 100 % surfaces LLM (07).
+6. US-SEC-06 (`us-sec-06.prompt.md`) et US-SEC-07 (`us-sec-07.prompt.md`) sont **indépendantes** → 2 sessions parallèles, branches `feat/j8-sec-06` / `feat/j8-sec-07` depuis `main` (après merge de PR #51) : règle locaux loopback sans clé (06) ; CSP Report-Only + DOMPurify 100 % surfaces LLM (07). ✅ livrées (PR #52 / #53).
+7. US-SEC-08 : session `us-sec-08.prompt.md` → branche `feat/j8-sec-08` depuis `main` (quick win, front uniquement).
+8. US-SEC-09 : session `us-sec-09.prompt.md` → branche `feat/j8-sec-09` depuis `main` (dépend de US-SEC-08 pour la partie e2e guest).
+9. US-SEC-10 : session `us-sec-10.prompt.md` → branche `feat/j8-sec-10` depuis `main`, puis **gate de clôture §9** (DoD §8 rejoué + revue `@10-securite-audit` 0 CRITIQUE/HIGH).
 
 **Avant chaque merge sur `main`** : le responsable fait la revue (checklist dans `SECURITE/README.md` §3) **et évalue les `insight/insight-*.md` déposés depuis le dernier merge** (décisions consignées dans `backlog/sec-zero-secret-browser-backlog.md` §10).
