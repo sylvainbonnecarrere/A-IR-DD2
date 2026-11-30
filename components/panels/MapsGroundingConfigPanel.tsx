@@ -6,6 +6,7 @@ import * as llmService from '../../services/llmService';
 import { resolveAgentRuntimeConfig } from '../../services/runtimeConfigResolver';
 import { usePanelNodeContext } from './usePanelNodeContext';
 import { isLLMConfigured } from '../../utils/llmProviderUtils';
+import { sanitizeUrl } from '../../utils/sanitizeHtml';
 
 interface MapsGroundingConfigPanelProps {
   isOpen: boolean;
@@ -375,7 +376,7 @@ export const MapsGroundingConfigPanel: React.FC<MapsGroundingConfigPanelProps> =
                   {/* Links */}
                   <div className="flex gap-2 mt-2">
                     <a
-                      href={source.uri}
+                      href={sanitizeUrl(source.uri)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-cyan-400 hover:text-cyan-300 text-xs inline-flex items-center gap-1"

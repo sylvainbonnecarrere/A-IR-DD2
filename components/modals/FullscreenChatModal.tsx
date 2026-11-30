@@ -34,6 +34,7 @@ import {
 import { persistInstanceWebSearchParams } from '../../services/webSearchParamsConfigService';
 import apiClient from '../../utils/apiClient';
 import { shouldSuppressVisualToolResult } from '../../utils/toolResultVisibility';
+import { sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
 import { generateRuntimeMessageId } from '../../utils/runtimeMessageId';
 
 const LazyImageGenerationPanel = lazy(async () => {
@@ -466,7 +467,7 @@ export const FullscreenChatModal: React.FC<FullscreenChatModalProps> = ({
             {message.image && (
               <div className="mt-2 relative group">
                 <img
-                  src={`data:${message.mimeType};base64,${message.image}`}
+                  src={sanitizeDataImageUrl(message.mimeType, message.image)}
                   alt="Uploaded content"
                   className="max-w-sm rounded cursor-pointer"
                 />

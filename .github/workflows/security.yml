@@ -124,6 +124,28 @@ jobs:
             exit 1
           fi
 
+  sanitized-render:
+    name: Sanitized Render (DOMPurify wrapper US-SEC-07)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate US-SEC-07 : grep bloquant — tout dangerouslySetInnerHTML / innerHTML /
+      # insertAdjacentHTML / srcDoc du front doit passer par utils/sanitizeHtml.ts.
+      # Self-test : un hit contrôlé non sanitizé doit faire échouer.
+      - name: Gate — tout rendu HTML dynamique sanitizé via utils/sanitizeHtml.ts
+        run: node scripts/ci/guard-sanitized-render.mjs
+
+      - name: Self-test du gate (hit contrôlé -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-sanitized-render.mjs --self-test; then
+            echo "self-test FAILED: le hit contrôlé n'a pas été bloqué" >&2
+            exit 1
+          fi
+
   codeql:
     name: CodeQL
     runs-on: ubuntu-latest

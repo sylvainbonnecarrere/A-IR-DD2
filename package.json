@@ -48,7 +48,9 @@
     "test:coverage": "jest --coverage",
     "test:settingsmodal:report": "node scripts/run-jest-report.mjs tests/unitaires/SettingsModal.TNR.test.ts --outputDir tests/temp_rapport_tests/unitaires/settingsmodal --reportBase settingsmodal-jest",
     "audit:gate:no-provider-fetch": "node scripts/ci/guard-no-provider-fetch.mjs",
-    "audit:gate:no-provider-fetch:self-test": "node scripts/ci/guard-no-provider-fetch.mjs --self-test"
+    "audit:gate:no-provider-fetch:self-test": "node scripts/ci/guard-no-provider-fetch.mjs --self-test",
+    "audit:gate:sanitized-render": "node scripts/ci/guard-sanitized-render.mjs",
+    "audit:gate:sanitized-render:self-test": "node scripts/ci/guard-sanitized-render.mjs --self-test"
   },
   "dependencies": {
     "@google/genai": "2.21.0",

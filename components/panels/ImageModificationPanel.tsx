@@ -6,6 +6,7 @@ import { useLocalization } from '../../hooks/useLocalization';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
 import { resolveAgentRuntimeConfig } from '../../services/runtimeConfigResolver';
 import { isLLMConfigured } from '../../utils/llmProviderUtils';
+import { sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
 import { usePanelNodeContext } from './usePanelNodeContext';
 
 interface EditingImageInfo {
@@ -135,7 +136,7 @@ export const ImageModificationPanel = ({ isOpen, editingImageInfo, llmConfigs, o
         <div className="p-2 bg-gray-900/50 rounded-lg">
           <label className="block text-sm font-medium text-gray-400 mb-2 text-center">{t('imageMod_originalImage')}</label>
           <img
-            src={`data:${editingImageInfo.mimeType};base64,${currentSourceImage}`}
+            src={sanitizeDataImageUrl(editingImageInfo.mimeType, currentSourceImage)}
             alt="Source for modification"
             className="rounded-lg object-contain max-w-full max-h-48 mx-auto"
           />
@@ -167,7 +168,7 @@ export const ImageModificationPanel = ({ isOpen, editingImageInfo, llmConfigs, o
 
           {modifiedImage && (
             <img
-              src={`data:${editingImageInfo.mimeType};base64,${modifiedImage}`}
+              src={sanitizeDataImageUrl(editingImageInfo.mimeType, modifiedImage)}
               alt="Modified content"
               className="rounded-lg object-contain max-w-full max-h-full"
             />

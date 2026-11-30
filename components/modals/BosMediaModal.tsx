@@ -3,6 +3,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useLocalization } from '@/hooks/useLocalization';
 import { CloseIcon, EyeIcon, DownloadIcon, TrashIcon } from '@/components/Icons';
 import { Button } from '@/components/UI';
+import { sanitizeUrl } from '@/utils/sanitizeHtml';
 import {
   workflowMediaExplorerService,
   WorkflowMediaExplorerItem,
@@ -73,26 +74,24 @@ function getAgentLabel(item: WorkflowMediaExplorerItem, fallbackLabel: string): 
 }
 
 function getSourceSortValue(item: WorkflowMediaExplorerItem): string {
-  return [item.provenance ?? '', item.sourceExecutionId ?? '', item.canonicalLocator]
-    .filter(Boolean)
-    .join(' ');
+  return [item.provenance ?? '', item.sourceExecutionId ?? '', item.canonicalLocator].filter(Boolean).join(' ');
 }
 
 /** Tronque une chaîne en gardant les 30 derniers caractères (préfixe « … » si tronqué). */
 function truncateTail(value: string, max = 30): string {
-    if (value.length <= max) return value;
-    return `…${value.slice(-max)}`;
+  if (value.length <= max) return value;
+  return `…${value.slice(-max)}`;
 }
 
 /** Sélectionne le texte de l'élément cliqué (colonne Source). */
 function selectTextOnClick(event: React.MouseEvent<HTMLElement>) {
-    const target = event.currentTarget;
-    const selection = window.getSelection();
-    if (!selection) return;
-    const range = document.createRange();
-    range.selectNodeContents(target);
-    selection.removeAllRanges();
-    selection.addRange(range);
+  const target = event.currentTarget;
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(target);
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 function getSourceLabel(item: WorkflowMediaExplorerItem, t: ReturnType<typeof useLocalization>['t']): string | null {
@@ -112,12 +111,14 @@ function compareStrings(left: string, right: string): number {
 }
 
 function canRenderPreview(mimeType: string): boolean {
-  return mimeType.startsWith('image/')
-    || mimeType.startsWith('video/')
-    || mimeType.startsWith('audio/')
-    || mimeType.startsWith('text/')
-    || mimeType === 'application/json'
-    || mimeType === 'application/pdf';
+  return (
+    mimeType.startsWith('image/') ||
+    mimeType.startsWith('video/') ||
+    mimeType.startsWith('audio/') ||
+    mimeType.startsWith('text/') ||
+    mimeType === 'application/json' ||
+    mimeType === 'application/pdf'
+  );
 }
 
 function isTextLikeMimeType(mimeType: string): boolean {
@@ -151,12 +152,7 @@ async function readBlobAsText(blob: Blob): Promise<string> {
   throw new Error('Text preview not supported for this environment.');
 }
 
-const BosMediaModal: React.FC<BosMediaModalProps> = ({
-  isOpen,
-  workflowId,
-  workflowName,
-  onClose,
-}) => {
+const BosMediaModal: React.FC<BosMediaModalProps> = ({ isOpen, workflowId, workflowName, onClose }) => {
   const { t } = useLocalization();
   const { isAuthenticated, accessToken } = useAuth();
   const [activeTab, setActiveTab] = useState<WorkflowMediaStorageMode>('workspace');
@@ -215,11 +211,7 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
       setError(null);
       setFeedback(null);
 
-      const sortBy: WorkflowMediaSortBy = sortState.field === 'name'
-        ? 'name'
-        : sortState.field === 'size'
-          ? 'size'
-          : 'updatedAt';
+      const sortBy: WorkflowMediaSortBy = sortState.field === 'name' ? 'name' : sortState.field === 'size' ? 'size' : 'updatedAt';
       const sortOrder: WorkflowMediaSortOrder = sortState.order;
 
       try {
@@ -244,9 +236,7 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
           return;
         }
 
-        const errorMessage = err instanceof Error
-          ? err.message
-          : t('bos_media_loading_error', 'Chargement des medias impossible.');
+        const errorMessage = err instanceof Error ? err.message : t('bos_media_loading_error', 'Chargement des medias impossible.');
 
         setItems([]);
         setCounts(EMPTY_COUNTS);
@@ -263,7 +253,19 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [accessToken, agentFilter, isAuthenticated, isOpen, mimeFilter, orphanFilter, search, sortState.field, sortState.order, t, workflowId]);
+  }, [
+    accessToken,
+    agentFilter,
+    isAuthenticated,
+    isOpen,
+    mimeFilter,
+    orphanFilter,
+    search,
+    sortState.field,
+    sortState.order,
+    t,
+    workflowId,
+  ]);
 
   const handleSort = (field: SortField) => {
     setSortState((currentSort) => {
@@ -334,7 +336,7 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
       });
       const objectUrl = window.URL.createObjectURL(blob);
       const anchor = document.createElement('a');
-      anchor.href = objectUrl;
+      anchor.href = sanitizeUrl(objectUrl);
       anchor.download = item.originalName || item.displayName;
       document.body.appendChild(anchor);
       anchor.click();
@@ -353,9 +355,7 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
       return;
     }
 
-    const confirmed = window.confirm(
-      t('bos_media_delete_confirm', `Supprimer définitivement ${item.originalName} ?`),
-    );
+    const confirmed = window.confirm(t('bos_media_delete_confirm', `Supprimer définitivement ${item.originalName} ?`));
 
     if (!confirmed) {
       return;
@@ -390,27 +390,35 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
     }
 
     if (previewState.mimeType.startsWith('image/')) {
-      return <img src={previewState.objectUrl} alt={previewState.item.originalName} className="h-auto max-h-[80vh] max-w-full rounded-xl object-contain" />;
+      return (
+        <img
+          src={sanitizeUrl(previewState.objectUrl)}
+          alt={previewState.item.originalName}
+          className="h-auto max-h-[80vh] max-w-full rounded-xl object-contain"
+        />
+      );
     }
 
     if (previewState.mimeType.startsWith('video/')) {
-      return <video src={previewState.objectUrl} controls className="h-auto max-h-[80vh] w-full rounded-xl bg-black" />;
+      return <video src={sanitizeUrl(previewState.objectUrl)} controls className="h-auto max-h-[80vh] w-full rounded-xl bg-black" />;
     }
 
     if (previewState.mimeType.startsWith('audio/')) {
-      return <audio src={previewState.objectUrl} controls className="w-full" />;
+      return <audio src={sanitizeUrl(previewState.objectUrl)} controls className="w-full" />;
     }
 
     if (previewState.mimeType === 'application/pdf') {
-      return <iframe src={previewState.objectUrl} title={previewState.item.originalName} className="h-[80vh] w-full rounded-xl bg-white" />;
+      return (
+        <iframe
+          src={sanitizeUrl(previewState.objectUrl)}
+          title={previewState.item.originalName}
+          className="h-[80vh] w-full rounded-xl bg-white"
+        />
+      );
     }
 
     if (previewState.textContent !== null) {
-      return (
-        <pre className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs text-slate-200">
-          {previewState.textContent}
-        </pre>
-      );
+      return <pre className="rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs text-slate-200">{previewState.textContent}</pre>;
     }
 
     return (
@@ -425,53 +433,55 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
       return [];
     }
 
-    return items.filter((item) => {
-    if (item.storageMode !== activeTab) {
-      return false;
-    }
+    return items
+      .filter((item) => {
+        if (item.storageMode !== activeTab) {
+          return false;
+        }
 
-    if (orphanFilter === 'exclude') {
-      return !item.isOrphan;
-    }
+        if (orphanFilter === 'exclude') {
+          return !item.isOrphan;
+        }
 
-    if (orphanFilter === 'only') {
-      return item.isOrphan;
-    }
+        if (orphanFilter === 'only') {
+          return item.isOrphan;
+        }
 
-    return true;
-    }).sort((left, right) => {
-      const leftAgentLabel = getAgentLabel(left, t('bos_media_unknown_agent', 'Inconnu'));
-      const rightAgentLabel = getAgentLabel(right, t('bos_media_unknown_agent', 'Inconnu'));
-      let comparison = 0;
+        return true;
+      })
+      .sort((left, right) => {
+        const leftAgentLabel = getAgentLabel(left, t('bos_media_unknown_agent', 'Inconnu'));
+        const rightAgentLabel = getAgentLabel(right, t('bos_media_unknown_agent', 'Inconnu'));
+        let comparison = 0;
 
-      switch (sortState.field) {
-        case 'name':
+        switch (sortState.field) {
+          case 'name':
+            comparison = compareStrings(left.originalName || left.displayName, right.originalName || right.displayName);
+            break;
+          case 'mimeType':
+            comparison = compareStrings(left.mimeType, right.mimeType);
+            break;
+          case 'source':
+            comparison = compareStrings(getSourceSortValue(left), getSourceSortValue(right));
+            break;
+          case 'size':
+            comparison = left.size - right.size;
+            break;
+          case 'agent':
+            comparison = compareStrings(leftAgentLabel, rightAgentLabel);
+            break;
+          case 'updatedAt':
+          default:
+            comparison = new Date(left.updatedAt).getTime() - new Date(right.updatedAt).getTime();
+            break;
+        }
+
+        if (comparison === 0) {
           comparison = compareStrings(left.originalName || left.displayName, right.originalName || right.displayName);
-          break;
-        case 'mimeType':
-          comparison = compareStrings(left.mimeType, right.mimeType);
-          break;
-        case 'source':
-          comparison = compareStrings(getSourceSortValue(left), getSourceSortValue(right));
-          break;
-        case 'size':
-          comparison = left.size - right.size;
-          break;
-        case 'agent':
-          comparison = compareStrings(leftAgentLabel, rightAgentLabel);
-          break;
-        case 'updatedAt':
-        default:
-          comparison = new Date(left.updatedAt).getTime() - new Date(right.updatedAt).getTime();
-          break;
-      }
+        }
 
-      if (comparison === 0) {
-        comparison = compareStrings(left.originalName || left.displayName, right.originalName || right.displayName);
-      }
-
-      return sortState.order === 'asc' ? comparison : -comparison;
-    });
+        return sortState.order === 'asc' ? comparison : -comparison;
+      });
   }, [activeTab, isOpen, items, orphanFilter, sortState.field, sortState.order, t, workflowId]);
 
   if (!isOpen || !workflowId) {
@@ -484,11 +494,12 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
     { id: 'workspace', label: t('bos_media_tab_workspace', 'Workspace') },
     { id: 'cloud', label: t('bos_media_tab_cloud', 'Cloud') },
   ];
-  const orphanFilterSummary = orphanFilter === 'only'
-    ? t('bos_media_orphan_filter_only_summary', 'Vue orphelins uniquement')
-    : orphanFilter === 'include'
-      ? t('bos_media_orphan_filter_include_summary', 'Orphelins inclus')
-      : t('bos_media_orphan_filter_exclude_summary', 'Orphelins masques');
+  const orphanFilterSummary =
+    orphanFilter === 'only'
+      ? t('bos_media_orphan_filter_only_summary', 'Vue orphelins uniquement')
+      : orphanFilter === 'include'
+        ? t('bos_media_orphan_filter_include_summary', 'Orphelins inclus')
+        : t('bos_media_orphan_filter_exclude_summary', 'Orphelins masques');
 
   const renderSortIndicator = (field: SortField) => {
     if (sortState.field !== field) {
@@ -510,19 +521,19 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-sm" role="dialog" aria-modal="true">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 px-4 py-6 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+    >
       {/* ⭐ 2026-11-21 : modale un peu plus large (max-w-[88rem]) et beaucoup plus haute (h-[95vh])
           pour des aperçus de fichiers/images confortables */}
       <div className="flex h-[95vh] w-full max-w-[88rem] flex-col overflow-hidden rounded-2xl border border-cyan-500/20 bg-slate-950 shadow-[0_32px_120px_rgba(15,23,42,0.55)]">
         <div className="border-b border-slate-800 bg-slate-900/90 px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-xs uppercase tracking-[0.32em] text-cyan-300/70">
-                {t('bos_media_kicker', 'Livraison BOS Media')}
-              </p>
-              <h2 className="mt-2 text-2xl font-semibold text-slate-50">
-                {t('bos_media_title', 'Media du workflow')}
-              </h2>
+              <p className="text-xs uppercase tracking-[0.32em] text-cyan-300/70">{t('bos_media_kicker', 'Livraison BOS Media')}</p>
+              <h2 className="mt-2 text-2xl font-semibold text-slate-50">{t('bos_media_title', 'Media du workflow')}</h2>
               <p className="mt-1 text-sm text-slate-400">
                 {workflowName
                   ? `${t('bos_media_workflow_label', 'Workflow actif')} : ${workflowName}`
@@ -545,9 +556,11 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`rounded-full border px-4 py-2 text-sm transition ${activeTab === tab.id
-                  ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100'
-                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500 hover:text-white'}`}
+                className={`rounded-full border px-4 py-2 text-sm transition ${
+                  activeTab === tab.id
+                    ? 'border-cyan-400 bg-cyan-500/15 text-cyan-100'
+                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500 hover:text-white'
+                }`}
               >
                 {tab.label} ({counts[tab.id] ?? 0})
               </button>
@@ -606,38 +619,43 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
 
         <div className="flex-1 overflow-y-auto px-6 py-5">
           {feedback ? (
-            <div className="mb-4 rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-50">
-              {feedback}
-            </div>
+            <div className="mb-4 rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-50">{feedback}</div>
           ) : null}
           {isLoading ? (
             <div className="flex h-48 items-center justify-center text-sm text-slate-400">
               {t('bos_media_loading', 'Chargement du catalogue media...')}
             </div>
           ) : error ? (
-            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
-              {error}
-            </div>
+            <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{error}</div>
           ) : visibleItems.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900/60 px-6 py-10 text-center text-sm text-slate-400">
               {t('bos_media_empty_state', 'Aucun media ne correspond a cet onglet pour le moment.')}
             </div>
           ) : (
-            <div data-testid="bos-media-table-scroll" className="overflow-auto rounded-2xl border border-slate-800 bg-slate-900/70 shadow-[0_16px_40px_rgba(15,23,42,0.22)]">
+            <div
+              data-testid="bos-media-table-scroll"
+              className="overflow-auto rounded-2xl border border-slate-800 bg-slate-900/70 shadow-[0_16px_40px_rgba(15,23,42,0.22)]"
+            >
               <table className="min-w-full table-fixed border-collapse text-sm text-slate-200">
                 <thead className="sticky top-0 z-[1] bg-slate-950/95 backdrop-blur">
                   <tr className="border-b border-slate-800">
                     {/* ⭐ Actions en PREMIERE colonne, icônes seules (intitulés en infobulle) */}
                     <th className="w-[110px] px-3 py-3 text-left">
-                      <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-300">{t('bos_media_col_actions', 'Actions')}</span>
+                      <span className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-300">
+                        {t('bos_media_col_actions', 'Actions')}
+                      </span>
                     </th>
                     <th className="w-[20%] px-4 py-3 text-left">{renderColumnHeader('name', t('bos_media_col_name', 'Nom'))}</th>
                     <th className="w-[12%] px-4 py-3 text-left">{renderColumnHeader('mimeType', t('bos_media_col_mime', 'Type MIME'))}</th>
                     {/* ⭐ Source : largeur fixe, contenu tronqué aux 30 derniers caractères */}
                     <th className="w-[200px] px-4 py-3 text-left">{renderColumnHeader('source', t('bos_media_col_source', 'Source'))}</th>
-                    <th className="w-[9%] px-4 py-3 text-right">{renderColumnHeader('size', t('bos_media_col_size', 'Taille'), 'right')}</th>
+                    <th className="w-[9%] px-4 py-3 text-right">
+                      {renderColumnHeader('size', t('bos_media_col_size', 'Taille'), 'right')}
+                    </th>
                     <th className="w-[13%] px-4 py-3 text-left">{renderColumnHeader('agent', t('bos_media_col_agent', 'Agent'))}</th>
-                    <th className="w-[14%] px-4 py-3 text-left">{renderColumnHeader('updatedAt', t('bos_media_col_updated', 'Mise a jour'))}</th>
+                    <th className="w-[14%] px-4 py-3 text-left">
+                      {renderColumnHeader('updatedAt', t('bos_media_col_updated', 'Mise a jour'))}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -663,7 +681,9 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
                               className="group relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/10 text-cyan-100 transition hover:bg-cyan-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               <EyeIcon width={15} height={15} />
-                              <span className="info-bubble info-bubble-sm">{rowActionLoading && activeAction?.action === 'preview' ? loadingLabel : previewActionLabel}</span>
+                              <span className="info-bubble info-bubble-sm">
+                                {rowActionLoading && activeAction?.action === 'preview' ? loadingLabel : previewActionLabel}
+                              </span>
                             </button>
                             <button
                               type="button"
@@ -674,7 +694,9 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
                               className="group relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-slate-700 bg-slate-950 text-slate-200 transition hover:border-slate-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               <DownloadIcon width={15} height={15} />
-                              <span className="info-bubble info-bubble-sm">{rowActionLoading && activeAction?.action === 'download' ? loadingLabel : downloadActionLabel}</span>
+                              <span className="info-bubble info-bubble-sm">
+                                {rowActionLoading && activeAction?.action === 'download' ? loadingLabel : downloadActionLabel}
+                              </span>
                             </button>
                             <button
                               type="button"
@@ -685,29 +707,38 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
                               className="group relative inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-100 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               <TrashIcon width={15} height={15} />
-                              <span className="info-bubble info-bubble-sm">{rowActionLoading && activeAction?.action === 'delete' ? loadingLabel : deleteActionLabel}</span>
+                              <span className="info-bubble info-bubble-sm">
+                                {rowActionLoading && activeAction?.action === 'delete' ? loadingLabel : deleteActionLabel}
+                              </span>
                             </button>
                           </div>
                         </td>
                         <td className="px-4 py-3">
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-slate-50" title={item.originalName}>{item.originalName}</p>
+                            <p className="truncate font-semibold text-slate-50" title={item.originalName}>
+                              {item.originalName}
+                            </p>
                             {item.isOrphan ? (
                               <p className="mt-1 truncate text-xs text-amber-200" title={item.orphanReason || undefined}>
-                                {t('bos_media_orphan_badge', 'Orphelin')}{item.orphanReason ? ` · ${item.orphanReason}` : ''}
+                                {t('bos_media_orphan_badge', 'Orphelin')}
+                                {item.orphanReason ? ` · ${item.orphanReason}` : ''}
                               </p>
                             ) : null}
                           </div>
                         </td>
                         <td className="px-4 py-3">
-                          <p className="truncate text-slate-300" title={item.mimeType}>{item.mimeType}</p>
+                          <p className="truncate text-slate-300" title={item.mimeType}>
+                            {item.mimeType}
+                          </p>
                         </td>
                         {/* ⭐ Source : largeur fixe (w-[200px]), contenu tronqué aux 30 derniers caractères ;
                             clic sur la case = sélection du texte */}
                         <td className="w-[200px] px-4 py-3">
                           <div className="min-w-0 space-y-1">
                             {sourceLabel ? (
-                              <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200" title={sourceLabel}>{sourceLabel}</p>
+                              <p className="truncate text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200" title={sourceLabel}>
+                                {sourceLabel}
+                              </p>
                             ) : null}
                             {item.sourceExecutionId ? (
                               <p className="truncate text-xs text-slate-400" title={item.sourceExecutionId}>
@@ -725,7 +756,9 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
                         </td>
                         <td className="px-4 py-3 text-right text-slate-300">{formatBytes(item.size)}</td>
                         <td className="px-4 py-3">
-                          <p className="truncate text-slate-300" title={agentLabel}>{agentLabel}</p>
+                          <p className="truncate text-slate-300" title={agentLabel}>
+                            {agentLabel}
+                          </p>
                         </td>
                         <td className="px-4 py-3">
                           <p className="text-slate-300">{formatDate(item.updatedAt)}</p>
@@ -753,7 +786,7 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
                 data-testid="bos-media-preview-close"
                 className="flex-shrink-0"
               >
-                {t('bos_media_preview_close', 'Fermer l\'apercu')}
+                {t('bos_media_preview_close', "Fermer l'apercu")}
               </Button>
               <div>
                 <h3 className="text-lg font-semibold text-slate-50">{previewState.item.originalName}</h3>
@@ -761,10 +794,11 @@ const BosMediaModal: React.FC<BosMediaModalProps> = ({
               </div>
             </div>
             {/* ⭐ 2026-11-21 : 80vh pour accompagner la modale h-[95vh] (aperçus plein écran confortables) */}
-            <div data-testid="bos-media-preview-scroll" className="max-h-[80vh] overflow-auto rounded-2xl border border-slate-800 bg-slate-950/60 p-4">
-              <div className="flex min-h-full items-start justify-center">
-                {renderPreviewContent()}
-              </div>
+            <div
+              data-testid="bos-media-preview-scroll"
+              className="max-h-[80vh] overflow-auto rounded-2xl border border-slate-800 bg-slate-950/60 p-4"
+            >
+              <div className="flex min-h-full items-start justify-center">{renderPreviewContent()}</div>
             </div>
           </div>
         ) : null}

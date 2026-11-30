@@ -1,6 +1,6 @@
 /**
  * 🎬 COMPONENT: VideoGenerationContent
- * 
+ *
  * Content component réutilisable pour génération vidéo
  * - Peut être utilisé en SlideOver OU contenu pur
  * - Délégation logique métier et présentation
@@ -11,6 +11,7 @@ import { Button } from '../UI';
 import { VideoGenerationOptions, VideoGenerationStatus } from '../../types';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useNotifications } from '../../contexts/NotificationContext';
+import { sanitizeHtml, sanitizeUrl, sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
 
 interface VideoGenerationContentProps {
   onClose: () => void;
@@ -18,11 +19,7 @@ interface VideoGenerationContentProps {
   videoStatus?: VideoGenerationStatus | null;
 }
 
-export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
-  onClose,
-  onSubmit,
-  videoStatus = null
-}) => {
+export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({ onClose, onSubmit, videoStatus = null }) => {
   const { t } = useLocalization();
   const { addNotification } = useNotifications();
   const isGenerating = videoStatus?.status === 'PROCESSING';
@@ -51,17 +48,20 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
       const reader = new FileReader();
       reader.onload = () => {
         const base64 = (reader.result as string).split(',')[1];
-        setReferenceImages(prev => [...prev, {
-          mimeType: file.type,
-          data: base64
-        }]);
+        setReferenceImages((prev) => [
+          ...prev,
+          {
+            mimeType: file.type,
+            data: base64,
+          },
+        ]);
       };
       reader.readAsDataURL(file);
     });
   };
 
   const handleRemoveImage = (index: number) => {
-    setReferenceImages(prev => prev.filter((_, i) => i !== index));
+    setReferenceImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleGenerate = () => {
@@ -78,14 +78,15 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
     const options: VideoGenerationOptions = {
       prompt: prompt.trim(),
       mode: referenceImages.length > 0 ? 'with-references' : 'text-to-video',
-      referenceImages: referenceImages.length > 0
-        ? referenceImages.map((image) => ({
-            image,
-            referenceType: 'asset' as const,
-          }))
-        : undefined,
+      referenceImages:
+        referenceImages.length > 0
+          ? referenceImages.map((image) => ({
+              image,
+              referenceType: 'asset' as const,
+            }))
+          : undefined,
       resolution,
-      aspectRatio
+      aspectRatio,
     };
 
     onSubmit(options);
@@ -102,9 +103,7 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
               {videoStatus.status === 'COMPLETED' && '✅ Completed'}
               {videoStatus.status === 'FAILED' && '❌ Failed'}
             </span>
-            <span className="text-xs text-gray-400">
-              {videoStatus.progress || 0}%
-            </span>
+            <span className="text-xs text-gray-400">{videoStatus.progress || 0}%</span>
           </div>
           {videoStatus.status === 'PROCESSING' && (
             <div className="w-full bg-gray-700 rounded-full h-2">
@@ -116,7 +115,7 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
           )}
           {videoStatus.status === 'COMPLETED' && videoStatus.videoUrl && (
             <a
-              href={videoStatus.videoUrl}
+              href={sanitizeUrl(videoStatus.videoUrl)}
               target="_blank"
               rel="noopener noreferrer"
               className="text-sm text-cyan-400 hover:text-cyan-300 underline mt-2 block"
@@ -124,17 +123,13 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
               📥 Download Video
             </a>
           )}
-          {videoStatus.status === 'FAILED' && videoStatus.error && (
-            <p className="text-sm text-red-400 mt-1">{videoStatus.error}</p>
-          )}
+          {videoStatus.status === 'FAILED' && videoStatus.error && <p className="text-sm text-red-400 mt-1">{videoStatus.error}</p>}
         </div>
       )}
 
       {/* Prompt */}
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-2">
-          Video Prompt *
-        </label>
+        <label className="block text-sm font-medium text-gray-300 mb-2">Video Prompt *</label>
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -149,18 +144,20 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
 
       {/* Reference Images */}
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-2">
-          Reference Images (Optional, max 3)
-        </label>
+        <label className="block text-sm font-medium text-gray-300 mb-2">Reference Images (Optional, max 3)</label>
 
         {referenceImages.length > 0 && (
           <div className="grid grid-cols-3 gap-2 mb-2">
             {referenceImages.map((img, index) => (
               <div key={index} className="relative group">
-                <img
-                  src={`data:${img.mimeType};base64,${img.data}`}
-                  alt={`Reference ${index + 1}`}
-                  className="w-full h-24 object-cover rounded border-2 border-gray-600"
+                {/* CodeQL js/dom-based-xss : le src data: passe par DOMPurify (sanitizeHtml), jamais en attribut JSX brut */}
+                <span
+                  className="block w-full h-24"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeHtml(
+                      `<img src="${sanitizeDataImageUrl(img.mimeType, img.data)}" alt="Reference ${index + 1}" class="w-full h-24 object-cover rounded border-2 border-gray-600" />`,
+                    ),
+                  }}
                 />
                 <button
                   onClick={() => handleRemoveImage(index)}
@@ -191,16 +188,12 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
                        cursor-pointer"
           />
         )}
-        <p className="text-xs text-gray-500 mt-1">
-          {referenceImages.length}/3 images added
-        </p>
+        <p className="text-xs text-gray-500 mt-1">{referenceImages.length}/3 images added</p>
       </div>
 
       {/* Resolution */}
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-2">
-          Resolution
-        </label>
+        <label className="block text-sm font-medium text-gray-300 mb-2">Resolution</label>
         <select
           value={resolution}
           onChange={(e) => setResolution(e.target.value as NonNullable<VideoGenerationOptions['resolution']>)}
@@ -215,9 +208,7 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
 
       {/* Aspect Ratio */}
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-2">
-          Aspect Ratio
-        </label>
+        <label className="block text-sm font-medium text-gray-300 mb-2">Aspect Ratio</label>
         <select
           value={aspectRatio}
           onChange={(e) => setAspectRatio(e.target.value as NonNullable<VideoGenerationOptions['aspectRatio']>)}
@@ -232,11 +223,7 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
 
       {/* Actions */}
       <div className="flex justify-end space-x-3 pt-4 border-t border-gray-700">
-        <Button
-          variant="secondary"
-          onClick={onClose}
-          disabled={isGenerating}
-        >
+        <Button variant="secondary" onClick={onClose} disabled={isGenerating}>
           Cancel
         </Button>
         <Button
@@ -247,9 +234,18 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
         >
           {isGenerating ? (
             <>
-              <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <svg
+                className="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline"
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+              >
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                <path
+                  className="opacity-75"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                ></path>
               </svg>
               Generating...
             </>
