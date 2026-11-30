@@ -20,11 +20,11 @@ function resolveVendorChunk(id: string): string | undefined {
   }
 
   if (
-    id.includes('/react/')
-    || id.includes('/react-dom/')
-    || id.includes('/scheduler/')
-    || id.includes('/use-sync-external-store/')
-    || id.includes('/zustand/')
+    id.includes('/react/') ||
+    id.includes('/react-dom/') ||
+    id.includes('/scheduler/') ||
+    id.includes('/use-sync-external-store/') ||
+    id.includes('/zustand/')
   ) {
     return 'vendor-react-core';
   }
@@ -54,7 +54,7 @@ export default defineConfig(() => {
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
-      }
+      },
     },
     build: {
       chunkSizeWarningLimit: 700,
@@ -65,6 +65,6 @@ export default defineConfig(() => {
           },
         },
       },
-    }
+    },
   };
 });
