@@ -192,7 +192,7 @@ export const generateImage = (
 /**
  * Génère une vidéo avec Gemini Veo 3.1 ou Arc-LLM
  * @param provider LLM Provider (Gemini ou ArcLLM)
- * @param apiKey Clé API (ignored for Gemini, uses process.env.API_KEY)
+ * @param apiKey Clé API (saisie manuelle via SettingsModal, jamais via process.env côté front — voir US-SEC-01)
  * @param options Options de génération vidéo
  * @returns Statut d'opération avec operationId pour polling
  */
@@ -216,7 +216,7 @@ export const generateVideo = (
 /**
  * Polle le statut d'une génération vidéo
  * @param provider LLM Provider (Gemini ou ArcLLM)
- * @param apiKey Clé API (ignored for Gemini, uses process.env.API_KEY)
+ * @param apiKey Clé API (saisie manuelle via SettingsModal, jamais via process.env côté front — voir US-SEC-01)
  * @param operationId ID de l'opération retourné par generateVideo
  * @returns Statut actuel de la génération
  */

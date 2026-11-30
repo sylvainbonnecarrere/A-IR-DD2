@@ -75,6 +75,33 @@ jobs:
       - name: Audit backend dependencies (gate high, withdrawn advisories allowlisted)
         run: node scripts/ci/audit-gate.mjs --prefix backend
 
+  anti-secret-bundle:
+    name: Anti-Secret Bundle (dist/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+
+      - name: Install root dependencies
+        run: npm ci
+
+      - name: Build frontend (produces dist/)
+        run: npm run build
+
+      # Gate US-SEC-01 : scan anti-secret de dist/ + aucun `define` de clé dans
+      # vite.config.ts + règle front "aucun process.env.*_KEY" dans
+      # services/ components/ hooks/ utils/ stores/ contexts/ App.tsx (fait par le script).
+      - name: Gate anti-secret (scan dist/ + vite.config.ts + sources front)
+        run: node scripts/ci/anti-secret-bundle.mjs
+
   codeql:
     name: CodeQL
     runs-on: ubuntu-latest

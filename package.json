@@ -41,6 +41,8 @@
     "audit:gate:root": "node scripts/ci/audit-gate.mjs",
     "audit:gate:backend": "node scripts/ci/audit-gate.mjs --prefix backend",
     "audit:gate:self-test": "node scripts/ci/audit-gate.mjs --self-test",
+    "audit:gate:anti-secret-bundle": "node scripts/ci/anti-secret-bundle.mjs",
+    "audit:gate:anti-secret-bundle:self-test": "node scripts/ci/anti-secret-bundle.mjs --self-test",
     "audit:all": "npm run audit:gate:root && npm run audit:gate:backend",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
