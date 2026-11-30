@@ -88,12 +88,31 @@ export const getEffectiveCredential = (config: LLMConfig | null | undefined, pro
 };
 
 /**
- * J8-SEC : un provider cloud est "utilisable" s'il a une clé enregistrée côté serveur
- * (`hasApiKey` depuis `/credentials/status`) — jamais via une valeur de clé locale.
+ * J8-SEC / US-SEC-05 : un provider est "utilisable" pour un agent si enabled, sans
+ * besoin de reconfiguration, et configuré — cloud : `hasApiKey` (statut
+ * `/credentials/status`, jamais de clé côté client) ; local : les profils locaux
+ * portent l'endpoint.
  */
-export const isCloudProviderUsable = (config: LLMConfig | null | undefined, provider: string): boolean => {
-  if (isLocalProvider(provider)) return isLLMConfigured(config, provider);
-  return isLLMConfigured(config, provider);
+export const isProviderUsable = (config: LLMConfig | null | undefined): boolean => {
+  if (!config || !config.enabled || config.needsReconfig) return false;
+  if (isLocalProvider(config.provider)) return true;
+  return isLLMConfigured(config, config.provider);
+};
+
+/** J8-SEC : capability brute déclarée par l'adapter serveur (`/credentials/status`). */
+export const serverDeclaresCapability = (config: LLMConfig | null | undefined, serverCapability: string): boolean => {
+  return !!config?.serverCapabilities?.includes(serverCapability);
+};
+
+/**
+ * J8-SEC / US-SEC-05 : vrai quand le provider cloud est servi via le proxy
+ * (serverCapabilities présents depuis `/credentials/status`). Dans ce cas les
+ * actions média natives (image/vidéo/maps) ne passent pas par le contrat text-only
+ * du proxy → non disponibles (J9-LLM) ; les recherches web natives passent par les
+ * tools nommés web_search/web_fetch du contrat.
+ */
+export const isCloudProxiedProvider = (config: LLMConfig | null | undefined): boolean => {
+  return !!config && !isLocalProvider(config.provider) && !!config.serverCapabilities;
 };
 
 /**

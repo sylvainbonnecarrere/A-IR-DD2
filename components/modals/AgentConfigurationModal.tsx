@@ -30,7 +30,7 @@ import {
 } from '../../utils/historyConfigDefaults';
 import { API_BASE_URL } from '../../config/api.config';
 import { buildGovernanceHeaders } from '../../utils/governanceHeaders';
-import { isLocalProvider, isLMStudio } from '../../utils/llmProviderUtils';
+import { isLocalProvider, isLMStudio, isProviderUsable } from '../../utils/llmProviderUtils';
 import * as localLLMProfileService from '../../services/localLLMProfileService';
 import { AgentPersistenceForm } from './AgentPersistenceForm';
 import { FunctionSelector } from '../FunctionSelector';
@@ -296,7 +296,8 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
     updateAgentInstance(configModalInstanceId, { persistenceConfig: editedPersistenceConfig });
 
     // Prepare configuration to save (preserve runtime data and validate history settings)
-    const enabledProvidersList = llmConfigs.filter((c) => c.enabled).map((c) => c.provider);
+    // J8-SEC / US-SEC-05 : providers utilisables uniquement (hasApiKey côté serveur pour les cloud)
+    const enabledProvidersList = llmConfigs.filter((c) => isProviderUsable(c)).map((c) => c.provider);
     const normalizedSelectedApplicationToolSelections = normalizeToolSelections(
       selectedApplicationToolSelections,
       undefined,
@@ -644,7 +645,7 @@ const ConfigurationTab: React.FC<{
 
   // Cloud providers only — local profiles are listed separately in the dropdown
   const availableProviders = useMemo(
-    () => llmConfigs.filter((c) => c.enabled && !isLocalProvider(c.provider)).map((c) => c.provider),
+    () => llmConfigs.filter((c) => isProviderUsable(c) && !isLocalProvider(c.provider)).map((c) => c.provider),
     [llmConfigs],
   );
 
@@ -1213,7 +1214,8 @@ const HistoryTab: React.FC<{
   llmConfigs: LLMConfig[];
   t: (key: string) => string;
 }> = ({ config, onChange, llmConfigs, t }) => {
-  const availableProviders = llmConfigs.filter((c) => c.enabled).map((c) => c.provider);
+  // J8-SEC / US-SEC-05 : providers utilisables (hasApiKey côté serveur pour les cloud)
+  const availableProviders = llmConfigs.filter((c) => isProviderUsable(c)).map((c) => c.provider);
 
   const [lmStudioDynamicModelsHistory, setLmStudioDynamicModelsHistory] = useState<ModelOption[]>([]);
   const [isLoadingLMStudioModelsHistory, setIsLoadingLMStudioModelsHistory] = useState(false);

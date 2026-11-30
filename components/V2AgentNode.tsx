@@ -43,7 +43,7 @@ import { RunStatusBadge } from './workflow/RunStatusBadge';
 import { useRunCommandModals } from '../hooks/useRunCommandModals';
 import { fileToBase64, fileToText } from '../utils/fileUtils';
 
-import { getEffectiveCredential, isLLMConfigured } from '../utils/llmProviderUtils';
+import { getEffectiveCredential, isCloudProxiedProvider, isLLMConfigured, serverDeclaresCapability } from '../utils/llmProviderUtils';
 import { useLocalization } from '../hooks/useLocalization';
 import { useAgentJournalPersistence } from '../hooks/useAgentJournalPersistence';
 import { useAuth } from '../hooks/useAuth';
@@ -527,6 +527,14 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   const messages = getNodeMessages(id);
   const isLoading = isNodeExecuting(id);
   const agentRuntime = resolveAgentRuntimeConfig(effectiveAgent, llmConfigs, localLLMProfiles);
+  // ⬛ J8-SEC / US-SEC-05 : boutons du node activés selon les capabilities du provider
+  // (déclarées par l'adapter serveur via /credentials/status quand cloud proxied)
+  const cloudProxied = isCloudProxiedProvider(agentRuntime.config);
+  const serverHas = (cap: string) => serverDeclaresCapability(agentRuntime.config, cap);
+  // média natif (image/vidéo/maps) : hors contrat text-only du proxy → non dispo en cloud proxied
+  const mediaActionsAvailable = !cloudProxied;
+  const webSearchGroundingAvailable = !cloudProxied || serverHas('web_search');
+  const webFetchAvailable = !cloudProxied || serverHas('web_fetch');
 
   useEffect(() => {
     const normalizedMessages = normalizePersistedToolTranscriptMessages(messages);
@@ -2015,24 +2023,25 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Image generation/modification */}
-                  {(effectiveAgent?.capabilities?.includes(LLMCapability.ImageGeneration) ||
-                    effectiveAgent?.capabilities?.includes(LLMCapability.ImageModification)) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="p-2 h-8 w-8 text-gray-400 hover:text-purple-400 
+                  {mediaActionsAvailable &&
+                    (effectiveAgent?.capabilities?.includes(LLMCapability.ImageGeneration) ||
+                      effectiveAgent?.capabilities?.includes(LLMCapability.ImageModification)) && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="p-2 h-8 w-8 text-gray-400 hover:text-purple-400 
                                  hover:bg-purple-500/20 hover:shadow-lg hover:shadow-purple-500/40
                                  transition-all duration-200 rounded-md
                                  hover:scale-110 active:scale-95"
-                      onClick={handleOpenImagePanel}
-                      disabled={isLoading}
-                    >
-                      <ImageIcon width={14} height={14} />
-                    </Button>
-                  )}
+                        onClick={handleOpenImagePanel}
+                        disabled={isLoading}
+                      >
+                        <ImageIcon width={14} height={14} />
+                      </Button>
+                    )}
 
                   {/* Arc-LLM Video Generation */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.VideoGeneration) && (
+                  {mediaActionsAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.VideoGeneration) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2049,7 +2058,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Arc-LLM Maps Grounding */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.MapsGrounding) && (
+                  {mediaActionsAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.MapsGrounding) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2066,7 +2075,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Arc-LLM Web Search Grounding */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchGrounding) && (
+                  {webSearchGroundingAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchGrounding) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2083,7 +2092,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Anthropic Web Fetch Tool */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.WebFetchTool) && (
+                  {webFetchAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebFetchTool) && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2101,7 +2110,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Anthropic Web Search Tool */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchToolAnthropic) && (
+                  {webSearchGroundingAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchToolAnthropic) && (
                     <Button
                       type="button"
                       variant="ghost"
