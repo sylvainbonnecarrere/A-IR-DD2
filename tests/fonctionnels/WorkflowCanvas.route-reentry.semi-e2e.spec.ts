@@ -105,7 +105,8 @@ async function installMocks(page: Page) {
         ],
       });
     }
-    if (pathname === '/api/llm/get-all-api-keys') return fulfillJson(route, 200, []);
+    if (pathname === '/api/llm/get-all-api-keys') return fulfillJson(route, 410, { code: 'CREDENTIALS_ENDPOINT_REMOVED' });
+    if (pathname === '/api/llm/credentials/status') return fulfillJson(route, 200, []);
     if (pathname === '/api/local-llm-profiles') return fulfillJson(route, 200, []);
     if (pathname === '/api/tools') return fulfillJson(route, 200, { items: [] });
     return fulfillJson(route, 200, {});

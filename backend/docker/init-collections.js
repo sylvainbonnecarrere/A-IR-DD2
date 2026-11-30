@@ -218,6 +218,28 @@ db.local_llm_profiles.createIndex({ userId: 1, name: 1 }, { unique: true });
 db.local_llm_profiles.createIndex({ userId: 1 });
 console.log('Ô£ô Created local_llm_profiles collection with indexes');
 
+// Create credential_access_audit collection (J8-SEC / US-SEC-02)
+// Metadonnees d'acces UNIQUEMENT : jamais la valeur de la cle API.
+db.createCollection('credential_access_audit', {
+  validator: {
+    $jsonSchema: {
+      bsonType: 'object',
+      required: ['userId', 'provider', 'at', 'createdAt'],
+      properties: {
+        _id: { bsonType: 'objectId' },
+        userId: { bsonType: 'objectId', description: 'Reference to user' },
+        provider: { bsonType: 'string', description: 'LLM provider name' },
+        at: { bsonType: 'date', description: 'Access timestamp' },
+        tokens: { bsonType: 'int', minimum: 0, description: 'Optional usage tokens counter' },
+        createdAt: { bsonType: 'date' },
+        updatedAt: { bsonType: 'date' },
+      },
+    },
+  },
+});
+db.credential_access_audit.createIndex({ userId: 1, provider: 1, at: -1 });
+db.credential_access_audit.createIndex({ at: -1 });
+
 console.log('\nÔ£à All collections created successfully!');
 console.log('Ô£à Schema validation enabled on all collections');
 console.log('Ô£à Indexes created for optimal performance\n');
