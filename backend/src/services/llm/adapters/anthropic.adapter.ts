@@ -9,10 +9,10 @@
  * `streamChat(req, apiKey, signal)` / `validateKey(apiKey)` ; elle n'est JAMAIS
  * stockée dans l'adapter, JAMAIS loggée (les logs ne prennent que provider/model).
  *
- * Notes de mapping (contrat figé US-SEC-00, `UnifiedStreamChunk` sans canal
- * `thinking`) : les `thinking_delta` sont parsés et accumulés comme dans le
- * front, mais le contrat unifié n'a pas de chunk thinking — ils ne sont pas
- * émis (à traiter côté front US-SEC-05 / sémantique J9-LLM). Les tools natifs
+ * Notes de mapping (US-SEC-03b) : les `thinking_delta` sont parsés et accumulés
+ * comme dans le front, puis émis à `content_block_stop` via le chunk optionnel
+ * `thinking` du contrat unifié (jamais dans `delta`, qui porte le texte de
+ * réponse). Les tools natifs
  * `web_search` / `web_fetch` (ex-`nativeToolsConfig`) arrivent en entrée sous
  * forme d'entrées `tools` nommées `web_search` / `web_fetch` et sont traduits
  * en définitions natives Anthropic identiques au front.
@@ -276,7 +276,7 @@ export class AnthropicProviderAdapter implements ILLMProviderAdapter {
             thinkingContent += String((chunk.delta as { thinking?: unknown }).thinking ?? '');
           }
           if (chunk.type === 'content_block_stop' && thinkingContent) {
-            // Contrat unifié sans canal thinking : accumulé comme le front, non émis.
+            yield { type: 'thinking', text: thinkingContent };
             thinkingContent = '';
           }
           if (chunk.type === 'content_block_start' && (chunk.content_block as { type?: string } | undefined)?.type === 'tool_use') {
