@@ -20,6 +20,9 @@ Ce fichier est lu automatiquement par Mistral Vibe à l'ouverture d'une session 
 npm run dev                      # front sur http://127.0.0.1:4000
 cd backend && npm run dev        # back sur http://localhost:3001
 cd backend/docker && docker-compose --env-file ../.env up -d   # MongoDB
+# Après chaque `git pull` qui touche package.json / package-lock.json (root ou backend/) :
+# relancer `npm ci` dans le package concerné AVANT de démarrer (sinon "Cannot find module '<dep>'").
+# Node pinné 24.22.1 requis ; sous npm < 11 : npx --yes npm@11 ci --no-audit --no-fund
 
 # Tests
 npm test                         # front (Jest)
