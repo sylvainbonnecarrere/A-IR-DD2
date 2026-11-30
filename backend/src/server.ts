@@ -22,6 +22,7 @@ import cloudConnectionProfilesRoutes from './routes/cloud-connection-profiles.ro
 import localLLMProfilesRoutes from './routes/local-llm-profiles.routes';
 import llmProxyRoutes from './routes/llm-proxy.routes';
 import llmCredentialsRoutes from './routes/llm-credentials.routes';
+import llmCompletionsRoutes from './routes/llm-completions.routes';
 import userSettingsRoutes from './routes/user-settings.routes';
 import userWorkspaceRoutes from './routes/user-workspace.routes';
 import workspacesTransitionRoutes from './routes/workspaces.routes';
@@ -158,6 +159,8 @@ app.use('/api/llm-configs', llmConfigsRoutes);
 app.use('/api/cloud-connection-profiles', cloudConnectionProfilesRoutes);
 app.use('/api/local-llm-profiles', localLLMProfilesRoutes);
 app.use('/api/llm/credentials', llmCredentialsRoutes);
+// J8-SEC / US-SEC-03 : proxy LLM unifié SSE (avant llm-proxy.routes, qui ne gère plus que validate-provider + 410)
+app.use('/api/llm', llmCompletionsRoutes);
 app.use('/api/llm', llmProxyRoutes);
 
 // Local LLM detection routes (new architecture - Option C Hybrid)

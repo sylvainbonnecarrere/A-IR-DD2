@@ -5,7 +5,7 @@
  * (aucun appel réseau) ; remplacée par l'adapter réel du provider (registry)
  * en US-SEC-03. La clé n'est jamais loggée ni stockée.
  */
-import type { ValidateKeyResult } from '../../domain/llm/llmProviderRegistry.types';
+import type { LLMProviderRegistry, ValidateKeyResult } from '../../domain/llm/llmProviderRegistry.types';
 import { normalizeCredentialProvider } from '../../utils/providerUtils';
 
 export interface KeyValidatorPort {
@@ -36,6 +36,29 @@ export function createFormatKeyValidator(): KeyValidatorPort {
       const normalized = normalizeCredentialProvider(provider) ?? provider;
       const pattern = KEY_FORMAT_PATTERNS[normalized] ?? GENERIC_KEY_PATTERN;
       return { valid: pattern.test(apiKey), capabilities: [] };
+    },
+  };
+}
+
+/**
+ * Validateur branché sur les vrais adapters (US-SEC-03) : délègue à
+ * `registry.get(provider).validateKey(apiKey)` (appel réseau léger côté serveur) ;
+ * repli sur le check de format US-SEC-02 pour les providers sans adapter.
+ * La clé n'est jamais loggée ni stockée.
+ */
+export function createAdapterKeyValidator(
+  registry: LLMProviderRegistry,
+  fallback: KeyValidatorPort = createFormatKeyValidator(),
+): KeyValidatorPort {
+  return {
+    async validate(provider: string, apiKey: string): Promise<ValidateKeyResult> {
+      const adapter = registry.get(provider);
+      if (!adapter) return fallback.validate(provider, apiKey);
+      try {
+        return await adapter.validateKey(apiKey);
+      } catch {
+        return { valid: false };
+      }
     },
   };
 }

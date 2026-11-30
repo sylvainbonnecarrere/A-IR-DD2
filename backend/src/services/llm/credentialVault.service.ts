@@ -24,7 +24,8 @@ import {
 import { LlmProxyError, LLMProxyErrorCode } from '../../domain/llm/llmProxyErrors';
 import { credentialProviderKeyPrefix, isCloudProvider, normalizeCredentialProvider } from '../../utils/providerUtils';
 import type { KeyValidatorPort } from './keyValidator.port';
-import { createFormatKeyValidator } from './keyValidator.port';
+import { createAdapterKeyValidator, createFormatKeyValidator } from './keyValidator.port';
+import { llmProviderRegistry } from './llmProviderRegistry';
 import { logger } from '../logger';
 import { errorMessageOf } from '../../utils/errorGuards';
 
@@ -198,4 +199,6 @@ export function createCredentialVaultService(keyValidator: KeyValidatorPort = cr
   return new CredentialVaultServiceImpl(keyValidator);
 }
 
-export const credentialVaultService: CredentialVaultService = createCredentialVaultService();
+// US-SEC-03 : le port KeyValidator est branché sur les vrais adapters du registre
+// (`adapter.validateKey`, appel réseau léger côté serveur) ; repli format sinon.
+export const credentialVaultService = createCredentialVaultService(createAdapterKeyValidator(llmProviderRegistry));

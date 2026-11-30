@@ -1,0 +1,187 @@
+/**
+ * @file llmOrchestrationProxy.ts
+ * @description `LLMOrchestrationProxy` (J8-SEC / US-SEC-03) — DIP : la route ne
+ * connaît que ce proxy ; le proxy ne connaît que le registre + le vault.
+ *
+ * - résout l'adapter via `LLMProviderRegistry` ;
+ * - récupère la clé par requête via `CredentialVaultService.getApiKey(userId, provider)` ;
+ *   la clé n'existe que dans la portée de `adapter.streamChat(req, apiKey, signal)` —
+ *   jamais stockée dans le proxy/adapter, jamais loggée ;
+ * - mappe les erreurs amont vers les codes stables `llmProxyErrors` (401 →
+ *   PROVIDER_KEY_INVALID 403, 429 → RATE_LIMITED, 5xx/divers → PROVIDER_UPSTREAM_ERROR 502) ;
+ * - enregistre l'`usage` (audit `credential_access_audit` avec tokens + métriques
+ *   `AgentInstance.metrics` si `agentInstanceId` est fourni, scopé userId).
+ */
+import mongoose from 'mongoose';
+import { z } from 'zod';
+
+import type { CredentialVaultService } from '../../domain/llm/credentials.contract';
+import type { LLMProviderRegistry } from '../../domain/llm/llmProviderRegistry.types';
+import { UnifiedChatRequestSchema, UnifiedToolCallSchema } from '../../domain/llm/unifiedChat.types';
+import type { UnifiedChatRequest } from '../../domain/llm/unifiedChat.types';
+import { UnifiedFinishReasonSchema } from '../../domain/llm/unifiedStream.types';
+import type { UnifiedStreamChunk } from '../../domain/llm/unifiedStream.types';
+import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyErrors';
+import { AgentInstance } from '../../models/AgentInstance.model';
+import { UpstreamHttpError } from './adapters/upstreamHttpError';
+import { llmProviderRegistry } from './llmProviderRegistry';
+import { credentialVaultService } from './credentialVault.service';
+import { logger } from '../logger';
+import { errorMessageOf } from '../../utils/errorGuards';
+
+/** Port d'audit d'usage (implémenté par le vault US-SEC-02, sans jamais la valeur de la clé). */
+export interface UsageAuditPort {
+  recordAccess(userId: string, provider: string, meta?: { tokens?: number }): Promise<void>;
+}
+
+export interface LLMOrchestrationProxyDeps {
+  registry: LLMProviderRegistry;
+  vault: CredentialVaultService;
+  usageAudit?: UsageAuditPort;
+}
+
+type UsageChunk = Extract<UnifiedStreamChunk, { type: 'usage' }>;
+
+/** Mapping des erreurs amont vers les codes stables du contrat (jamais de secret dans le message). */
+export function mapUpstreamError(error: unknown): LlmProxyError {
+  if (error instanceof LlmProxyError) return error;
+  if (error instanceof UpstreamHttpError) {
+    if (error.status === 401) {
+      return new LlmProxyError(LLMProxyErrorCode.PROVIDER_KEY_INVALID, error.message, { upstreamStatus: error.status });
+    }
+    if (error.status === 429) {
+      return new LlmProxyError(LLMProxyErrorCode.RATE_LIMITED, error.message, { upstreamStatus: error.status });
+    }
+    return new LlmProxyError(LLMProxyErrorCode.PROVIDER_UPSTREAM_ERROR, error.message, { upstreamStatus: error.status });
+  }
+  return new LlmProxyError(LLMProxyErrorCode.PROVIDER_UPSTREAM_ERROR, `Erreur du fournisseur LLM: ${errorMessageOf(error)}`);
+}
+
+/** Réponse agrégée quand la requête demande `stream: false`. */
+export const UnifiedChatResponseSchema = z.object({
+  provider: z.string().min(1),
+  model: z.string().min(1),
+  finishReason: UnifiedFinishReasonSchema,
+  text: z.string(),
+  toolCalls: z.array(UnifiedToolCallSchema),
+  usage: z
+    .object({
+      provider: z.string(),
+      model: z.string(),
+      tokensIn: z.number().int().nonnegative(),
+      tokensOut: z.number().int().nonnegative(),
+    })
+    .optional(),
+});
+export type UnifiedChatResponse = z.infer<typeof UnifiedChatResponseSchema>;
+
+export class LLMOrchestrationProxy {
+  constructor(private readonly deps: LLMOrchestrationProxyDeps) {}
+
+  /**
+   * Stream unifié : lève `LlmProxyError` (codes stables) avant le premier chunk ;
+   * en cas d'abort client (`signal.aborted`), termine silencieusement (la route
+   * envoie le chunk `done/aborted`).
+   */
+  async *stream(userId: string, rawReq: unknown, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
+    const req = UnifiedChatRequestSchema.parse(rawReq);
+    const adapter = this.deps.registry.get(req.provider);
+    if (!adapter) {
+      throw new LlmProxyError(LLMProxyErrorCode.FORBIDDEN, `Provider non supporté par le proxy: ${req.provider}`);
+    }
+
+    const apiKey = await this.deps.vault.getApiKey(userId, req.provider);
+    if (!apiKey) {
+      throw new LlmProxyError(
+        LLMProxyErrorCode.PROVIDER_NOT_CONFIGURED,
+        `Aucune clé configurée pour le provider '${req.provider}' (voir POST /api/llm/credentials)`,
+      );
+    }
+
+    try {
+      for await (const chunk of adapter.streamChat(req, apiKey, signal)) {
+        if (chunk.type === 'usage') {
+          await this.recordUsage(userId, req, chunk);
+        }
+        yield chunk;
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      throw mapUpstreamError(error);
+    }
+    // La clé `apiKey` ne sort jamais de la portée de streamChat ci-dessus.
+  }
+
+  /** Réponse complète (mode `stream: false`) : agrège les chunks du stream. */
+  async complete(userId: string, rawReq: unknown, signal: AbortSignal): Promise<UnifiedChatResponse> {
+    const req = UnifiedChatRequestSchema.parse(rawReq);
+    let text = '';
+    let finishReason: UnifiedChatResponse['finishReason'] = 'stop';
+    let usage: UsageChunk | undefined;
+    const toolNames = new Map<string, string>();
+    const toolArgs = new Map<string, Record<string, unknown>>();
+
+    for await (const chunk of this.stream(userId, req, signal)) {
+      if (chunk.type === 'delta') text += chunk.text;
+      else if (chunk.type === 'tool_call_start') toolNames.set(chunk.id, chunk.name);
+      else if (chunk.type === 'tool_call_end') {
+        toolNames.set(chunk.id, toolNames.get(chunk.id) ?? '');
+        toolArgs.set(chunk.id, chunk.arguments);
+      } else if (chunk.type === 'usage') usage = chunk;
+      else if (chunk.type === 'done') finishReason = chunk.finishReason;
+    }
+
+    const toolCalls = [...toolNames.entries()].map(([id, name]) => ({
+      id,
+      name,
+      arguments: toolArgs.get(id) ?? {},
+    }));
+
+    return {
+      provider: req.provider,
+      model: req.model,
+      finishReason,
+      text,
+      toolCalls,
+      ...(usage && { usage: { provider: usage.provider, model: usage.model, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut } }),
+    };
+  }
+
+  private async recordUsage(userId: string, req: UnifiedChatRequest, usage: UsageChunk): Promise<void> {
+    const tokens = usage.tokensIn + usage.tokensOut;
+    if (this.deps.usageAudit) {
+      try {
+        await this.deps.usageAudit.recordAccess(userId, req.provider, { tokens });
+      } catch (error) {
+        logger.warn('[LLMProxy] audit usage failed', { userId, provider: req.provider, reason: errorMessageOf(error) });
+      }
+    }
+    // Garde-fou (CodeQL js/mongoose-query-from-user-input) : req.agentInstanceId vient du body —
+    // validation ObjectId explicite avant toute requête ; le filtre conserve userId (ownership).
+    if (req.agentInstanceId && mongoose.isValidObjectId(req.agentInstanceId)) {
+      try {
+        await AgentInstance.updateOne(
+          { _id: new mongoose.Types.ObjectId(req.agentInstanceId), userId },
+          { $inc: { 'metrics.totalTokens': tokens, 'metrics.callCount': 1 } },
+        );
+      } catch (error) {
+        logger.warn('[LLMProxy] métriques agent instance failed', {
+          userId,
+          provider: req.provider,
+          agentInstanceId: req.agentInstanceId,
+          reason: errorMessageOf(error),
+        });
+      }
+    }
+  }
+}
+
+export function createLLMOrchestrationProxy(deps: LLMOrchestrationProxyDeps): LLMOrchestrationProxy {
+  return new LLMOrchestrationProxy(deps);
+}
+
+export const llmOrchestrationProxy = new LLMOrchestrationProxy({
+  registry: llmProviderRegistry,
+  vault: credentialVaultService,
+  usageAudit: credentialVaultService,
+});
