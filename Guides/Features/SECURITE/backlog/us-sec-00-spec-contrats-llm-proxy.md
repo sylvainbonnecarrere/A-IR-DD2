@@ -190,9 +190,9 @@ export interface LLMProviderRegistry {
 | gemini | SDK `@google/genai` (clé en header/env serveur) | dédié |
 | mistral | `https://api.mistral.ai/v1` | OpenAI-compatible |
 | grok | `https://api.x.ai/v1` (`GROK_API_URL`) | OpenAI-compatible |
-| qwen | `https://dashscope.aliyuncs.com/compatible-mode/v1` (`QWEN_API_URL`) | OpenAI-compatible |
-| perplexity | `https://api.perplexity.ai` (`PERPLEXITY_API_URL`) | OpenAI-compatible |
-| kimi | `https://api.moonshot.ai/v1` (`KIMI_API_URL`) | OpenAI-compatible |
+| qwen | endpoint **natif** DashScope `https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation` (code front retenu — divergence spec corrigée 2026-11-30, insight-03 US-SEC-04 §2 ; quirks natifs : `X-DashScope-SSE`, enveloppe `input`/`parameters`, `data:` sans espace, pas de `[DONE]`) | OpenAI-compatible (quirks) |
+| perplexity | `https://api.perplexity.ai` (`PERPLEXITY_API_URL`) | OpenAI-compatible (`jsonMode: 'system_prompt'`) |
+| kimi | `https://kimi-k2.ai/api/v1` (code front retenu — divergence spec corrigée 2026-11-30, insight-03 US-SEC-04 §2) | OpenAI-compatible |
 | deepseek | `https://api.deepseek.com` (`DEEPSEEK_API_URL`) | OpenAI-compatible |
 
 ## 9. Critères d'acceptation (rappel backlog US-SEC-00)

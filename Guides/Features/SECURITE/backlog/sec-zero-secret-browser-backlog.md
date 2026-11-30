@@ -514,3 +514,7 @@ Le backlog est exécuté quand :
 | 2026-11-30 | US-SEC-03 point 1 : abort client via `res.on('close')` + `!res.writableEnded` (jamais `req.on('close')` sur Node ≥16) | dérogation correcte et testée (erreurs/2026-11-30-us-sec-03-req-close-node.md) | **VALIDÉ** comme pattern retenu pour US-SEC-03/04/05 |
 | 2026-11-30 | US-SEC-03 point 2a : aucun canal `thinking` dans le contrat figé | nécessaire pour les modèles reasoning (deepseek-reasoner, qwen thinking, extended thinking…) | **INTÉGRÉ** → US-SEC-03b (chunk optionnel rétrocompatible) |
 | 2026-11-30 | US-SEC-03 point 2b : `content` est une string, pas de multimodal images/PDF | lourd en lift & shift (base64, taille) | **REPORTÉ** J9-LLM (`contentParts`) |
+| 2026-11-30 | `insight-03` US-SEC-04 §2 : divergence spec §8 vs code (Qwen endpoint natif DashScope, Kimi `kimi-k2.ai/api/v1`) | lift & shift strict = le code front est retenu | **INTÉGRÉ** : spec `us-sec-00` §8 corrigée |
+| 2026-11-30 | `insight-03` US-SEC-04 §6 : préambule `fileContent` (Mistral) non représentable dans le contrat figé | mapping front | **INTÉGRÉ** : US-SEC-05 vague 1 fusionne `fileContent` dans `content` |
+| 2026-11-30 | `insight-03` US-SEC-04 §4 : `reasoning_content` DeepSeek ignoré (idem front) | piste canal thinking | **REPORTÉ** J9-LLM (mapper sur `thinking`) |
+| 2026-11-30 | `insight-03` US-SEC-04 §1/§3/§5/§7 : deux familles de transport, import dynamique SDK ESM, `include_usage`, `validateKey` réel via registre | patterns retenus et testés | **VALIDÉS** tels quels |

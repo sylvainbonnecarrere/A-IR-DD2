@@ -26,6 +26,7 @@ Tu es l'orchestrateur de l'US-SEC-05. Agent implémenteur : `@06-frontend` ; rev
 - Aucune clé API dans le state front, localStorage, sessionStorage, ni les requêtes (hors `POST /credentials` write-only) — test e2e anti-leak (trafic réseau inspecté).
 - Garde-fou CI : aucun `fetch` vers un domaine fournisseur hors `llmProxyClient` et hors règle locaux (grep bloquant).
 - Chunk `thinking` : handler par défaut = ignorer (affichage étendu en J9-LLM).
+- Mapping front : fusionner le préambule `fileContent` (Mistral) dans `content` (insight-03 US-SEC-04 §6) ; `useCodestralCompletion` et multimodal → J9-LLM, ne rien faire dessus.
 - Ne pas toucher au backend (`backend/src/`) ni aux contrats `domain/llm/`. Prettier (`npm run format:changed` vert). Jamais de secret committé. Ne jamais désactiver une protection pour un test.
 
 ## Validation (par vague, à coller dans le rapport)
