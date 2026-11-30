@@ -1,5 +1,5 @@
 import path from 'path';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 function resolveVendorChunk(id: string): string | undefined {
@@ -32,9 +32,7 @@ function resolveVendorChunk(id: string): string | undefined {
   return 'vendor';
 }
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, '.', '');
-  
+export default defineConfig(() => {
   // Workaround for Windows IPv6 EACCES issues
   // Force Node to use IPv4 only
   if (process.platform === 'win32') {
@@ -48,10 +46,11 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
     },
     plugins: [react()],
-    define: {
-      'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY)
-    },
+    // JAMAIS de secret ici (voir US-SEC-01 / J8-SEC) : un `define` de
+    // `process.env.*_KEY` grave la valeur en clair dans le bundle `dist/`.
+    // Les clés fournisseurs ne passent plus par le build : saisie via le
+    // SettingsModal -> POST /api/llm/credentials (write-only, chiffrée au repos).
+    // Garde-fou CI : scripts/ci/anti-secret-bundle.mjs bloque tout `define` de clé.
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

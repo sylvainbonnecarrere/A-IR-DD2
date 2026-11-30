@@ -47,3 +47,5 @@ Patterns SOLID imposés : SRP `CredentialVaultService` · OCP/LSP `ILLMProviderA
 ## 4. Hors périmètre (reportés)
 
 Voir backlog §7 : J9-LLM (sémantique providers), cookie HttpOnly pour la session JWT, agentique serveur autonome (volet D/Tim), durcissement CSP hors Report-Only.
+
+**Comportement transitoire (US-SEC-01, en attendant le proxy US-SEC-03/05) :** depuis la purge des `define` de `vite.config.ts`, plus aucune clé n'est gravée dans `dist/`. Tant que le proxy LLM n'est pas livré, **chaque provider cloud — Gemini compris — se configure par saisie manuelle de la clé** dans le SettingsModal (comme les autres providers) ; aucune clé n'est lue via `process.env` côté front. Gate CI associé : `scripts/ci/anti-secret-bundle.mjs` (job `anti-secret-bundle` dans `.github/workflows/security.yml`).
