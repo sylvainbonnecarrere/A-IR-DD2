@@ -263,6 +263,21 @@ Exception modèles locaux (LMStudio / Ollama) :
 - **Pièges connus :** (1) ne PAS modifier `backend/src/domain/llm/` (figés US-SEC-00) ni le flux chat front (US-SEC-05) ; (2) abort client = `res.on('close')` + `!res.writableEnded`, PAS `req.on('close')` (Node ≥ 16) ; (3) provider persistance = nom affiché (`LLMConfig` : `Anthropic`) vs id logique du registre (`anthropic`) → `normalizeCredentialProvider` (vault) + alias du registre ; (4) la clé ne vit que dans la portée de `streamChat(req, apiKey, signal)` — jamais stockée/loggée ; (5) quirks de transport par provider (SSE vs NDJSON vs SDK) → un wrapper par format, testé ; (6) rate-limit `LLM_PROXY_RATE_LIMIT_PER_MIN` bas en test, ne pas casser les tests d'intégration.
 - **Commandes exactes :** `cd backend && npx tsc --noEmit` ; `npx jest src/__tests__/llm-completions.routes.test.ts src/services/llm src/__tests__/llm-credentials.routes.test.ts src/__tests__/credential-vault.service.test.ts --runInBand` ; `npx eslint` sur les fichiers modifiés ; `npm run format:changed` (après commit) ; `npm run audit:all` ; `npm run audit:workflow-architecture:strict` ; `node scripts/ci/anti-secret-bundle.mjs --skip-dist` ; `bash .vibe/hooks/anti-secret-scan.sh`. Sandbox : `npm ci` échoue sous npm 10 → utiliser npm 11 (`npx --yes npm@11 ci`) ; tests backend = MongoDB loopback obligatoire (`buildTestMongoUri` refuse tout host non-loopback).
 
+### US-SEC-03b — canal `thinking` optionnel dans `UnifiedStreamChunk` (extension rétrocompatible du contrat)
+
+**Agent responsable :** `03-backend`
+**Criticité :** Moyenne
+**Description :** ajouter une variante optionnelle `{ type: 'thinking', text: string }` à l'union discriminée `UnifiedStreamChunkSchema` (`backend/src/domain/llm/unifiedStream.types.ts`) — extension **rétrocompatible** (aucun consommateur existant n'est cassé ; Zod strippe ce qui n'est pas reconnu côté front tant que US-SEC-05 n'a pas de handler). L'adapter Anthropic émet les `thinking_delta` via ce canal. **Hors scope explicite :** `contentParts` multimodal (images/PDF) → reporté J9-LLM (insight-03 §4).
+**Dépendances :** US-SEC-03 (livrée, PR #48 mergée).
+**Risques et conséquences :**
+- ne jamais surcharger `delta` avec le reasoning (corromprait le texte de réponse) → canal dédié ;
+- le front (US-SEC-05) devra ignorer ce chunk par défaut ou l'afficher « Extended Thinking » — prévoir le handler par défaut « ignore » ;
+- une variante de plus dans l'union = un test de contrat en plus (parse OK/KO).
+**Impacts codebase et tests :** `unifiedStream.types.ts` (+1 variante + test), `adapters/anthropic.adapter.ts` (émission `thinking` sur fixture extended-thinking), golden test.
+**Critères d'acceptation :**
+- schéma accepte `thinking`, toujours sans aucun champ de secret ; adapter émet `thinking` ; `tsc` 0, suites llm vertes, `audit:strict` OK, Prettier vert ;
+- rapport `État d'avancement` + handoff renseignés dans ce fichier.
+
 ### US-SEC-04 — Pilotes suivants, par complexité décroissante : OpenAI → Gemini → Mistral → Grok/Qwen/Kimi/Perplexity/DeepSeek (via `OpenAICompatibleAdapter` paramétré par baseURL)
 
 **Agent responsable :** `03-backend`
@@ -431,3 +446,6 @@ Le backlog est exécuté quand :
 | 2026-11-30 | `insight-03` §3 maskedHint stocké au setCredential | à arbitrer (hint valide après rotation externe) | **REPORTÉ** revue de jalon J9-LLM |
 | 2026-11-30 | `insight-03` §4 mapping registre↔persistance | souhaitable | **INTÉGRÉ** US-SEC-03 |
 | 2026-11-30 | `insight-03` §5 410 sans requireAuth + log optionnel | choix posé, OK | **VALIDÉ** tel quel |
+| 2026-11-30 | US-SEC-03 point 1 : abort client via `res.on('close')` + `!res.writableEnded` (jamais `req.on('close')` sur Node ≥16) | dérogation correcte et testée (erreurs/2026-11-30-us-sec-03-req-close-node.md) | **VALIDÉ** comme pattern retenu pour US-SEC-03/04/05 |
+| 2026-11-30 | US-SEC-03 point 2a : aucun canal `thinking` dans le contrat figé | nécessaire pour les modèles reasoning (deepseek-reasoner, qwen thinking, extended thinking…) | **INTÉGRÉ** → US-SEC-03b (chunk optionnel rétrocompatible) |
+| 2026-11-30 | US-SEC-03 point 2b : `content` est une string, pas de multimodal images/PDF | lourd en lift & shift (base64, taille) | **REPORTÉ** J9-LLM (`contentParts`) |

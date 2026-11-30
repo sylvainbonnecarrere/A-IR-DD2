@@ -36,7 +36,8 @@ Historique des sessions : `vibe` puis `/sessions` (ou `~/.vibe/logs/`).
 - `us-sec-01.prompt.md` — purge secrets build + gate CI anti-secret `dist/` (agents `@04-cicd-installation` + `@02-securite` + `@10-securite-audit`) — **livré : PR #46**
 - `us-sec-02.prompt.md` — CredentialVaultService + credentials write-only/test/status + 410 (agent `@03-backend`, revue `@02-securite`/`@10-securite-audit`) — **branche `feat/j8-sec-02`, PREREQUIS : merger #45 et #46 sur `main` d'abord** (sinon partir de `origin/feat/j8-sec-00-01`)
 - `us-sec-03.prompt.md` — proxy SSE `POST /api/llm/completions`, pilote Anthropic (agent `@03-backend`) — **branche `feat/j8-sec-03`, part de `feat/j8-sec-02`** (ou de `main` après merge de US-SEC-02)
-- `us-sec-04.prompt.md` — pilotes providers suivants (OpenAI SDK, Gemini, puis OpenAI-compatible), un commit par provider (agent `@03-backend`) — **branche `feat/j8-sec-04`, part de `feat/j8-sec-03`** (ou de `main` après merge de US-SEC-03)
+- `us-sec-03b.prompt.md` — US-SEC-03b : canal `thinking` optionnel dans le contrat de stream (à donner dans la session US-SEC-03 encore ouverte, ou nouvelle session) — **branche `feat/j8-sec-03b` depuis `main`** (PR #48 mergée)
+- `us-sec-04.prompt.md` — pilotes providers suivants (OpenAI SDK, Gemini, puis OpenAI-compatible), un commit par provider (agent `@03-backend`) — **branche `feat/j8-sec-04`, part de `main` après merge de US-SEC-03/03b**
 - Specs : `backlog/us-sec-00-spec-contrats-llm-proxy.md`, `backlog/us-sec-02-spec-vault-credentials.md`
 
 ## Ordre de lancement conseillé
