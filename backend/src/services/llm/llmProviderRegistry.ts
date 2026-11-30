@@ -13,6 +13,7 @@ import { createGeminiProviderAdapter } from './adapters/gemini.adapter';
 import { createMistralProviderAdapter } from './adapters/mistral.adapter';
 import { createGrokProviderAdapter } from './adapters/grok.adapter';
 import { createQwenProviderAdapter } from './adapters/qwen.adapter';
+import { createPerplexityProviderAdapter } from './adapters/perplexity.adapter';
 
 const PROVIDER_ID_ALIASES: Record<string, string> = {
   anthropic: 'anthropic',
@@ -45,6 +46,7 @@ export class LLMProviderRegistryImpl implements LLMProviderRegistry {
       createMistralProviderAdapter(),
       createGrokProviderAdapter(),
       createQwenProviderAdapter(),
+      createPerplexityProviderAdapter(),
     ],
   ) {
     for (const adapter of adapters) {
