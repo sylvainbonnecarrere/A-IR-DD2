@@ -65,7 +65,41 @@ const PORT = config.port;
 
 // ===== SECURITY MIDDLEWARE =====
 // Helmet: Sécurise les headers HTTP
-app.use(helmet());
+// US-SEC-07 (J8-SEC) : CSP en **Report-Only uniquement** (jamais bloquante dans cette US —
+// le durcissement hors Report-Only est une US séparée, cf. backlog SECURITE §7).
+// Le header `Content-Security-Policy-Report-Only` couvre le front servi en prod derrière
+// ce backend ; en dev (front Vite sur :4000), le meta équivalent est dans index.html.
+// Ajustements Monaco (éditeur code) : `worker-src blob:` (workers) + `'wasm-unsafe-eval'`
+// (wasm). `index.html` charge l'importmap react depuis le CDN AI Studio (aistudiocdn.com).
+// Endpoint de rapport documenté : POST /api/csp-report (voir ci-dessous) — violations
+// loguées en métadonnées uniquement, jamais de contenu de prompt stocké.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      useDefaults: true,
+      reportOnly: true,
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com'],
+        scriptSrcElem: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://aistudiocdn.com'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        mediaSrc: ["'self'", 'data:', 'blob:'],
+        fontSrc: ["'self'", 'data:'],
+        // API backend (dev cross-origin localhost:3001), WebSocket, modèles locaux
+        // (loopback uniquement, sans clé — règle US-SEC-06), CDN importmap.
+        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*', 'https://aistudiocdn.com'],
+        workerSrc: ["'self'", 'blob:'],
+        childSrc: ['blob:'],
+        frameSrc: ['blob:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        reportUri: ['/api/csp-report'],
+      },
+    },
+  }),
+);
 
 // MongoDB query sanitization (prévention injection NoSQL)
 app.use(mongoSanitize());
@@ -120,6 +154,21 @@ app.use(passport.initialize());
 // Health check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'Backend is running' });
+});
+
+// US-SEC-07 (J8-SEC) : endpoint de rapport CSP (Report-Only), documenté.
+// Reçoit les rapports navigateur `POST /api/csp-report` (content-type application/csp-report),
+// logue les métadonnées de violation (jamais de contenu) et répond 204.
+app.post('/api/csp-report', express.json({ type: ['application/csp-report', 'application/json'], limit: '100kb' }), (req, res) => {
+  const report = (req.body as Record<string, unknown> | undefined)?.['csp-report'] as Record<string, unknown> | undefined;
+  logger.warn('[CSP-Report-Only] violation', {
+    documentUri: report?.['document-uri'],
+    violatedDirective: report?.['violated-directive'],
+    effectiveDirective: report?.['effective-directive'],
+    blockedUri: report?.['blocked-uri'],
+    disposition: report?.['disposition'],
+  });
+  res.status(204).end();
 });
 
 app.get('/api/health/ready', (_req, res) => {

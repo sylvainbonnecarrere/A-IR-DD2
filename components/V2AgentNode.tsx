@@ -55,6 +55,7 @@ import type { UserFunction } from '../types/function.types';
 import { executeAgentToolCall, parseToolCallArguments } from '../services/agentToolExecution';
 import { normalizePersistedToolTranscriptMessages } from '../services/persistedChatMessages';
 import { shouldSuppressVisualToolResult } from '../utils/toolResultVisibility';
+import { sanitizeUrl, sanitizeDataImageUrl } from '../utils/sanitizeHtml';
 import { AGENT_NODE_HANDLES } from './workflow/connectionContracts';
 import NodeHandleSphere from './workflow/NodeHandleSphere';
 import { getRobotColor } from './workflow/BaseWorkflowNode';
@@ -1536,7 +1537,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
             {/* Image preview with overlay buttons */}
             {message.image && (
               <div className="mb-2 relative group">
-                <img src={`data:${message.mimeType};base64,${message.image}`} alt="Image" className="max-w-full h-auto rounded" />
+                <img src={sanitizeDataImageUrl(message.mimeType, message.image)} alt="Image" className="max-w-full h-auto rounded" />
 
                 {/* Overlay buttons - appear on hover with gaming style */}
                 <div
@@ -1641,7 +1642,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                             </div>
                           )}
                           <a
-                            href={place.uri}
+                            href={sanitizeUrl(place.uri)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-cyan-400 hover:text-cyan-300 text-xs mt-1 inline-block"
@@ -1668,7 +1669,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   {message.webSearchGrounding.map((source, index) => (
                     <a
                       key={index}
-                      href={source.uri}
+                      href={sanitizeUrl(source.uri)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="block bg-gray-800/50 rounded p-2 text-xs hover:bg-gray-700/50 transition-colors"
@@ -1699,16 +1700,16 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                 {message.videoGeneration.status === 'completed' && message.videoGeneration.videoUrl && (
                   <div className="bg-gray-800/50 rounded p-2 space-y-2">
                     <video
-                      src={message.videoGeneration.videoUrl}
+                      src={sanitizeUrl(message.videoGeneration.videoUrl)}
                       controls
                       className="w-full rounded border border-gray-600"
-                      poster={message.videoGeneration.thumbnailUrl}
+                      poster={sanitizeUrl(message.videoGeneration.thumbnailUrl)}
                     >
                       Your browser does not support the video tag.
                     </video>
                     <div className="flex gap-2">
                       <a
-                        href={message.videoGeneration.videoUrl}
+                        href={sanitizeUrl(message.videoGeneration.videoUrl)}
                         download
                         className="flex-1 bg-pink-600 hover:bg-pink-700 text-white text-xs font-semibold py-2 px-3 rounded transition-colors text-center"
                       >

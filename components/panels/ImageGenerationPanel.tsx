@@ -4,6 +4,7 @@ import { Button, SlideOver } from '../UI';
 import * as llmService from '../../services/llmService';
 import { useLocalization } from '../../hooks/useLocalization';
 import { fileToBase64 } from '../../utils/fileUtils';
+import { sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
 import { resolveAgentRuntimeConfig } from '../../services/runtimeConfigResolver';
 import { isLLMConfigured } from '../../utils/llmProviderUtils';
@@ -160,7 +161,7 @@ export const ImageGenerationPanel = ({
 
         {generatedImage && (
           <img
-            src={`data:image/png;base64,${generatedImage}`}
+            src={sanitizeDataImageUrl('image/png', generatedImage)}
             alt="Generated content"
             className="rounded-lg object-contain max-w-full max-h-full"
           />

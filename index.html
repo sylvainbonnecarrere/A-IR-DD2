@@ -4,24 +4,32 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- US-SEC-07 (J8-SEC) : CSP en Report-Only UNIQUEMENT (dev ; en prod le header
+         Content-Security-Policy-Report-Only est posé par helmet côté backend).
+         Ajustements Monaco : worker-src blob: + wasm-unsafe-eval. Le rapport est envoyé
+         à POST /api/csp-report (relatif en prod same-origin, localhost:3001 en dev). -->
+    <meta
+      http-equiv="Content-Security-Policy-Report-Only"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com; style-src 'self' 'unsafe-inline' https://aistudiocdn.com; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://aistudiocdn.com; worker-src 'self' blob:; child-src blob:; frame-src blob:; object-src 'none'; base-uri 'self'; report-uri /api/csp-report http://localhost:3001/api/csp-report"
+    />
     <title>AIR-DD2</title>
-  <script type="importmap">
-{
-  "imports": {
-    "react": "https://aistudiocdn.com/react@^19.1.1",
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.1.1/",
-    "react/": "https://aistudiocdn.com/react@^19.1.1/",
-    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.19.0",
-    "path": "https://aistudiocdn.com/path@^0.12.7",
-    "express": "https://aistudiocdn.com/express@^5.1.0",
-    "url": "https://aistudiocdn.com/url@^0.11.4",
-    "child_process": "https://aistudiocdn.com/child_process@^1.0.2",
-    "cors": "https://aistudiocdn.com/cors@^2.8.5"
-  }
-}
-</script>
-<link rel="stylesheet" href="/index.css">
-</head>
+    <script type="importmap">
+      {
+        "imports": {
+          "react": "https://aistudiocdn.com/react@^19.1.1",
+          "react-dom/": "https://aistudiocdn.com/react-dom@^19.1.1/",
+          "react/": "https://aistudiocdn.com/react@^19.1.1/",
+          "@google/genai": "https://aistudiocdn.com/@google/genai@^1.19.0",
+          "path": "https://aistudiocdn.com/path@^0.12.7",
+          "express": "https://aistudiocdn.com/express@^5.1.0",
+          "url": "https://aistudiocdn.com/url@^0.11.4",
+          "child_process": "https://aistudiocdn.com/child_process@^1.0.2",
+          "cors": "https://aistudiocdn.com/cors@^2.8.5"
+        }
+      }
+    </script>
+    <link rel="stylesheet" href="/index.css" />
+  </head>
   <body class="bg-gray-900 text-white">
     <div id="root"></div>
     <script type="module" src="/index.tsx"></script>
