@@ -35,6 +35,26 @@ const GOLDEN_EXPECTED_CHUNKS: UnifiedStreamChunk[] = [
   { type: 'done', finishReason: 'tool_calls' },
 ];
 
+const GOLDEN_THINKING_SSE_EVENTS = [
+  'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_02","usage":{"input_tokens":30,"output_tokens":1}}}\n\n',
+  'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Je réfléchis"}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" à la question."}}\n\n',
+  'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+  'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Réponse finale"}}\n\n',
+  'event: content_block_stop\ndata: {"type":"content_block_stop","index":1}\n\n',
+  'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":77}}\n\n',
+  'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+];
+
+const GOLDEN_THINKING_EXPECTED_CHUNKS: UnifiedStreamChunk[] = [
+  { type: 'thinking', text: 'Je réfléchis à la question.' },
+  { type: 'delta', text: 'Réponse finale' },
+  { type: 'usage', provider: ANTHROPIC_PROVIDER_ID, model: 'claude-x', tokensIn: 30, tokensOut: 77 },
+  { type: 'done', finishReason: 'stop' },
+];
+
 function sseStreamResponse(events: string[]): Response {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -87,6 +107,20 @@ describe('AnthropicProviderAdapter (US-SEC-03)', () => {
     const chunks = await collect(adapter.streamChat(baseRequest, FIXTURE_KEY, new AbortController().signal));
 
     expect(chunks).toEqual(GOLDEN_EXPECTED_CHUNKS);
+  });
+
+  it('golden extended-thinking (US-SEC-03b) : thinking_delta émis via le chunk thinking, jamais dans delta', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_THINKING_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    const chunks = await collect(adapter.streamChat(baseRequest, FIXTURE_KEY, new AbortController().signal));
+
+    expect(chunks).toEqual(GOLDEN_THINKING_EXPECTED_CHUNKS);
+    const deltaText = chunks
+      .filter((chunk) => chunk.type === 'delta')
+      .map((chunk) => chunk.text)
+      .join('');
+    expect(deltaText).toBe('Réponse finale');
   });
 
   it('golden payload : endpoint, headers et body identiques au lift & shift du front', async () => {

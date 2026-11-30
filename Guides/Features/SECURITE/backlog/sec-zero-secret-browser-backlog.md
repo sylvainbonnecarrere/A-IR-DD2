@@ -278,6 +278,24 @@ Exception modèles locaux (LMStudio / Ollama) :
 - schéma accepte `thinking`, toujours sans aucun champ de secret ; adapter émet `thinking` ; `tsc` 0, suites llm vertes, `audit:strict` OK, Prettier vert ;
 - rapport `État d'avancement` + handoff renseignés dans ce fichier.
 
+**État d'avancement :** ✅ LIVRÉ (2026-11-30) — branche `feat/j8-sec-03b` depuis `main` (après merge PR #48, commit 24f7ce1), 1 commit, PR vers `main`.
+
+**Résultat :**
+- `backend/src/domain/llm/unifiedStream.types.ts` — variante optionnelle `z.object({ type: z.literal('thinking'), text: z.string() })` ajoutée à `UnifiedStreamChunkSchema` (union discriminée : rien retiré ni renommé) + `'thinking'` ajouté à `UnifiedStreamChunkTypeSchema`. Extension rétrocompatible : Zod strippe la variante chez les consommateurs qui ne la connaissent pas (le front US-SEC-05 l'ignorera par défaut).
+- `backend/src/services/llm/adapters/anthropic.adapter.ts` — les `thinking_delta` (extended thinking), déjà parsés/accumulés comme dans le front, sont désormais émis à `content_block_stop` via le chunk `thinking` (jamais dans `delta`, qui porte le texte de réponse) ; header du fichier mis à jour.
+- Tests : contrat (`unifiedStream.schema.test.ts` : parse `thinking` OK, rejet sans `text`/non-string, ZERO-SECRET strip + `hasForbiddenSecretKey`, enum des types, frame SSE `event: thinking`) + golden extended-thinking (`anthropic.adapter.test.ts` : fixture SSE avec bloc `thinking` → chunks attendus incluant `{ type: 'thinking', … }` puis les `delta`).
+
+**Preuves (commandes exécutées sur la branche, sandbox Node v22.23.5 + MongoDB loopback de test) :**
+- `cd backend && ./node_modules/.bin/tsc --noEmit` → 0 erreur (exit 0).
+- `cd backend && npx jest src/services/llm src/domain/llm --runInBand` → **8 suites, 59 tests verts** (contrat + golden).
+- Régression : `npx jest src/__tests__/llm-completions.routes.test.ts src/__tests__/llm-credentials.routes.test.ts src/__tests__/credential-vault.service.test.ts --runInBand` → **3 suites, 29 tests verts**.
+- `npx prettier --check` et `npx eslint` sur les 4 fichiers modifiés → 0 erreur ; `npm run format:changed` → vert (rejoué après commit).
+- `npm run audit:workflow-architecture:strict` → exit 0 (OK) ; `node scripts/ci/anti-secret-bundle.mjs --skip-dist` → PASS.
+
+**Handoff US-SEC-04 (`03-backend`) :**
+- **Branche :** `feat/j8-sec-04` depuis `main` **après merge de cette PR** ; prompt : `Guides/Features/SECURITE/backlog/prompts-vibe/us-sec-04.prompt.md`.
+- **Périmètre :** inchangé par rapport au handoff US-SEC-03 (pilotes OpenAI → Gemini → Mistral → Grok/DeepSeek/Qwen/Kimi/Perplexity via `OpenAICompatibleAdapter`), avec le contrat qui accepte désormais aussi le chunk `thinking` — les prochains adapters de modèles reasoning pourront l'émettre ; `delta` reste réservé au texte de réponse.
+
 ### US-SEC-04 — Pilotes suivants, par complexité décroissante : OpenAI → Gemini → Mistral → Grok/Qwen/Kimi/Perplexity/DeepSeek (via `OpenAICompatibleAdapter` paramétré par baseURL)
 
 **Agent responsable :** `03-backend`

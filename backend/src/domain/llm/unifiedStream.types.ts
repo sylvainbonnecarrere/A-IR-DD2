@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 export const UnifiedStreamChunkSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({ type: z.literal('thinking'), text: z.string() }),
   z.object({ type: z.literal('tool_call_start'), id: z.string(), name: z.string() }),
   z.object({ type: z.literal('tool_call_delta'), id: z.string(), argumentsDelta: z.string() }),
   z.object({ type: z.literal('tool_call_end'), id: z.string(), arguments: z.record(z.string(), z.unknown()) }),
@@ -29,6 +30,7 @@ export type UnifiedStreamChunk = z.infer<typeof UnifiedStreamChunkSchema>;
 
 export const UnifiedStreamChunkTypeSchema = z.enum([
   'delta',
+  'thinking',
   'tool_call_start',
   'tool_call_delta',
   'tool_call_end',

@@ -1,10 +1,14 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { SSE_RESPONSE_HEADERS, UnifiedStreamChunkSchema, formatSseFrame } from '../unifiedStream.types';
+import { SSE_RESPONSE_HEADERS, UnifiedStreamChunkSchema, UnifiedStreamChunkTypeSchema, formatSseFrame } from '../unifiedStream.types';
+import { hasForbiddenSecretKey } from '../unifiedChat.types';
+
+const FAKE_KEY = 'sk-fake-1234';
 
 describe('UnifiedStreamChunkSchema (union discriminée)', () => {
   it('accepte chaque variante du flux', () => {
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'delta', text: 'Hello' }).success).toBe(true);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking', text: 'raisonnement interne' }).success).toBe(true);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'tool_call_start', id: 'call_1', name: 'web_search' }).success).toBe(true);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'tool_call_delta', id: 'call_1', argumentsDelta: '{"q":' }).success).toBe(true);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'tool_call_end', id: 'call_1', arguments: { q: 'actus' } }).success).toBe(true);
@@ -27,7 +31,9 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
     }
   });
 
-  it('rejette un type inconnu, des tokens négatifs et un finishReason inconnu', () => {
+  it('rejette un thinking sans text (ou non-string), un type inconnu, des tokens négatifs et un finishReason inconnu', () => {
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking' }).success).toBe(false);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking', text: 42 }).success).toBe(false);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'image', data: '…' }).success).toBe(false);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'usage', provider: 'p', model: 'm', tokensIn: -1, tokensOut: 0 }).success).toBe(
       false,
@@ -36,6 +42,22 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
       false,
     );
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'done', finishReason: 'unknown' }).success).toBe(false);
+  });
+
+  it('ZERO-SECRET : aucun champ de secret dans la variante thinking (stripped au parse, détecté en amont)', () => {
+    const result = UnifiedStreamChunkSchema.safeParse({ type: 'thinking', text: 'raisonnement', apiKey: FAKE_KEY });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect('apiKey' in result.data).toBe(false);
+      expect(JSON.stringify(result.data)).not.toContain(FAKE_KEY);
+    }
+    expect(hasForbiddenSecretKey({ type: 'thinking', text: 'x', apiKey: FAKE_KEY })).toBe(true);
+    expect(hasForbiddenSecretKey({ type: 'thinking', text: 'x', api_key: FAKE_KEY })).toBe(true);
+    expect(hasForbiddenSecretKey({ type: 'thinking', text: 'x' })).toBe(false);
+  });
+
+  it('expose thinking dans l\u2019enum des types de chunk', () => {
+    expect(UnifiedStreamChunkTypeSchema.options).toContain('thinking');
   });
 });
 
@@ -49,6 +71,9 @@ describe('Wire SSE (contrat réseau)', () => {
   it('sérialise un chunk en frame `event:` + `data:` conforme à la spec (exemples)', () => {
     const delta = formatSseFrame({ type: 'delta', text: 'Hello' });
     expect(delta).toBe('event: delta\ndata: {"type":"delta","text":"Hello"}\n\n');
+
+    const thinking = formatSseFrame({ type: 'thinking', text: 'Je réfléchis' });
+    expect(thinking).toBe('event: thinking\ndata: {"type":"thinking","text":"Je réfléchis"}\n\n');
 
     const usage = formatSseFrame({ type: 'usage', provider: 'anthropic', model: 'claude-test', tokensIn: 123, tokensOut: 45 });
     expect(usage).toBe(
