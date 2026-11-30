@@ -45,8 +45,12 @@ describe('Réponses credentials (write-only : jamais de apiKey renvoyé)', () =>
       expect('apiKey' in result.data).toBe(false);
     }
     expect(
-      CreateCredentialResponseSchema.safeParse({ provider: 'anthropic', hasKey: false, maskedHint: 'sk-…1234', updatedAt: new Date().toISOString() })
-        .success,
+      CreateCredentialResponseSchema.safeParse({
+        provider: 'anthropic',
+        hasKey: false,
+        maskedHint: 'sk-…1234',
+        updatedAt: new Date().toISOString(),
+      }).success,
     ).toBe(false);
   });
 
@@ -58,7 +62,14 @@ describe('Réponses credentials (write-only : jamais de apiKey renvoyé)', () =>
 
   it('status : tableau de statuts, hasKey=false sans maskedHint autorisé', () => {
     const result = CredentialsStatusResponseSchema.safeParse([
-      { provider: 'anthropic', hasKey: true, maskedHint: 'sk-…1234', isValid: true, capabilities: ['chat', 'stream', 'tools', 'web_search'], updatedAt: new Date().toISOString() },
+      {
+        provider: 'anthropic',
+        hasKey: true,
+        maskedHint: 'sk-…1234',
+        isValid: true,
+        capabilities: ['chat', 'stream', 'tools', 'web_search'],
+        updatedAt: new Date().toISOString(),
+      },
       { provider: 'openai', hasKey: false },
     ]);
     expect(result.success).toBe(true);
@@ -84,7 +95,7 @@ describe('Contrat du CredentialVaultService (US-SEC-02)', () => {
     expect(VAULT_CACHE_TTL_MS).toBe(60_000);
   });
 
-  it('entrée d\'audit : métadonnées seules, jamais la valeur de la clé', () => {
+  it("entrée d'audit : métadonnées seules, jamais la valeur de la clé", () => {
     const withKey = CredentialAccessAuditEntrySchema.safeParse({
       userId: 'user-1',
       provider: 'anthropic',
@@ -97,11 +108,9 @@ describe('Contrat du CredentialVaultService (US-SEC-02)', () => {
       expect('apiKey' in withKey.data).toBe(false);
       expect(JSON.stringify(withKey.data)).not.toContain(FAKE_KEY);
     }
-    expect(
-      CredentialAccessAuditEntrySchema.safeParse({ userId: '', provider: 'anthropic', at: new Date().toISOString() }).success,
-    ).toBe(false);
-    expect(
-      CredentialAccessAuditEntrySchema.safeParse({ userId: 'u', provider: 'p', at: 'not-a-date' }).success,
-    ).toBe(false);
+    expect(CredentialAccessAuditEntrySchema.safeParse({ userId: '', provider: 'anthropic', at: new Date().toISOString() }).success).toBe(
+      false,
+    );
+    expect(CredentialAccessAuditEntrySchema.safeParse({ userId: 'u', provider: 'p', at: 'not-a-date' }).success).toBe(false);
   });
 });

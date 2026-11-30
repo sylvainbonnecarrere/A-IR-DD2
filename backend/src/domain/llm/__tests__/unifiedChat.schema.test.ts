@@ -96,7 +96,7 @@ describe('UnifiedChatRequestSchema (contrat requête unifiée)', () => {
     expect(UnifiedToolSchema.safeParse({ name: '', inputSchema: {} }).success).toBe(false);
   });
 
-  it('ZERO-SECRET : apiKey n\'est jamais transporté par le contrat (stripped au parse)', () => {
+  it("ZERO-SECRET : apiKey n'est jamais transporté par le contrat (stripped au parse)", () => {
     const result = UnifiedChatRequestSchema.safeParse({ ...validRequest, apiKey: FAKE_KEY });
     expect(result.success).toBe(true);
     if (result.success) {

@@ -1,10 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import {
-  SSE_RESPONSE_HEADERS,
-  UnifiedStreamChunkSchema,
-  formatSseFrame,
-} from '../unifiedStream.types';
+import { SSE_RESPONSE_HEADERS, UnifiedStreamChunkSchema, formatSseFrame } from '../unifiedStream.types';
 
 describe('UnifiedStreamChunkSchema (union discriminée)', () => {
   it('accepte chaque variante du flux', () => {
@@ -13,11 +9,12 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'tool_call_delta', id: 'call_1', argumentsDelta: '{"q":' }).success).toBe(true);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'tool_call_end', id: 'call_1', arguments: { q: 'actus' } }).success).toBe(true);
     expect(
-      UnifiedStreamChunkSchema.safeParse({ type: 'usage', provider: 'anthropic', model: 'claude-test', tokensIn: 123, tokensOut: 45 }).success,
+      UnifiedStreamChunkSchema.safeParse({ type: 'usage', provider: 'anthropic', model: 'claude-test', tokensIn: 123, tokensOut: 45 })
+        .success,
     ).toBe(true);
-    expect(
-      UnifiedStreamChunkSchema.safeParse({ type: 'error', code: 'PROVIDER_UPSTREAM_ERROR', message: 'upstream 500' }).success,
-    ).toBe(true);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'error', code: 'PROVIDER_UPSTREAM_ERROR', message: 'upstream 500' }).success).toBe(
+      true,
+    );
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'done', finishReason: 'stop' }).success).toBe(true);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'done', finishReason: 'aborted' }).success).toBe(true);
   });
@@ -32,12 +29,12 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
 
   it('rejette un type inconnu, des tokens négatifs et un finishReason inconnu', () => {
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'image', data: '…' }).success).toBe(false);
-    expect(
-      UnifiedStreamChunkSchema.safeParse({ type: 'usage', provider: 'p', model: 'm', tokensIn: -1, tokensOut: 0 }).success,
-    ).toBe(false);
-    expect(
-      UnifiedStreamChunkSchema.safeParse({ type: 'usage', provider: 'p', model: 'm', tokensIn: 1.5, tokensOut: 0 }).success,
-    ).toBe(false);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'usage', provider: 'p', model: 'm', tokensIn: -1, tokensOut: 0 }).success).toBe(
+      false,
+    );
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'usage', provider: 'p', model: 'm', tokensIn: 1.5, tokensOut: 0 }).success).toBe(
+      false,
+    );
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'done', finishReason: 'unknown' }).success).toBe(false);
   });
 });

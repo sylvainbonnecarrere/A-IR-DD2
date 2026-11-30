@@ -12,7 +12,7 @@ import {
   isRetryableErrorCode,
 } from '../llmProxyErrors';
 
-describe('Codes d\'erreur stables + mapping HTTP (spec §4)', () => {
+describe("Codes d'erreur stables + mapping HTTP (spec §4)", () => {
   it('couvre exactement les 9 codes du contrat', () => {
     expect([...LLM_PROXY_ERROR_CODES].sort()).toEqual(
       [
@@ -65,15 +65,11 @@ describe('LlmProxyErrorSchema (forme JSON stable)', () => {
   });
 
   it('ZERO-SECRET : interdit toute clé de détail portant un secret', () => {
-    expect(
-      LlmProxyErrorSchema.safeParse({ code: 'INVALID_REQUEST', message: 'm', details: { apiKey: 'sk-fake-1234' } }).success,
-    ).toBe(false);
-    expect(
-      LlmProxyErrorSchema.safeParse({ code: 'INVALID_REQUEST', message: 'm', details: { token: 'x' } }).success,
-    ).toBe(false);
-    expect(
-      LlmProxyErrorSchema.safeParse({ code: 'INVALID_REQUEST', message: 'm', details: { field: 'provider' } }).success,
-    ).toBe(true);
+    expect(LlmProxyErrorSchema.safeParse({ code: 'INVALID_REQUEST', message: 'm', details: { apiKey: 'sk-fake-1234' } }).success).toBe(
+      false,
+    );
+    expect(LlmProxyErrorSchema.safeParse({ code: 'INVALID_REQUEST', message: 'm', details: { token: 'x' } }).success).toBe(false);
+    expect(LlmProxyErrorSchema.safeParse({ code: 'INVALID_REQUEST', message: 'm', details: { field: 'provider' } }).success).toBe(true);
   });
 });
 
@@ -90,7 +86,7 @@ describe('LlmProxyError (classe)', () => {
     });
   });
 
-  it('STREAM_ABORTED n\'a pas de statut HTTP (chunk done/aborted dans le flux)', () => {
+  it("STREAM_ABORTED n'a pas de statut HTTP (chunk done/aborted dans le flux)", () => {
     const error = new LlmProxyError(LLMProxyErrorCode.STREAM_ABORTED, 'client a coupé');
     expect(error.httpStatus).toBeNull();
     expect(error.retryable).toBe(false);
