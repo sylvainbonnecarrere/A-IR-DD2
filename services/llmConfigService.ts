@@ -4,7 +4,7 @@
  * Pattern: Strategy Pattern + Dependency Inversion
  * Responsabilité: Router les appels de persistance LLM Config
  *   - Si utilisateur authentifié → API backend
- *   - Si utilisateur invité → localStorage
+ *   - Si utilisateur invité → sessionStorage (secrets, US-SEC-08) via guestDataUtils
  *
  * Usage: Jamais appelé directement par les composants
  * Les composants utilisent le hook useLLMConfigs à la place
@@ -12,7 +12,7 @@
 
 import { ILLMConfigUI } from '../types';
 import { getBackendUrl } from '../config/api.config';
-import { GUEST_STORAGE_KEYS } from '../utils/guestDataUtils';
+import { GUEST_STORAGE_KEYS, readGuestSecret, removeGuestSecret, writeGuestSecret } from '../utils/guestDataUtils';
 import {
   deleteCredential as proxyDeleteCredential,
   getCredentialStatuses as proxyGetCredentialStatuses,
@@ -23,12 +23,15 @@ import {
 } from './llmProxyClient';
 
 export interface LLMConfigServiceOptions {
-  useApi?: boolean; // true = backend, false = localStorage
+  useApi?: boolean; // true = backend, false = sessionStorage guest (US-SEC-08)
   token?: string; // JWT token si useApi=true (le client proxy lit la session courante)
 }
 
 // ============================================================================
-// PARTIE 1: STOCKAGE LOCALSTORAGE (Guest)
+// PARTIE 1: STOCKAGE SESSIONSTORAGE (Guest) — ⬜ J8-SEC / US-SEC-08
+// Les configs guest contiennent des clés API en clair : elles vivent dans
+// `sessionStorage` (scopé à l'onglet, wiped on `pagehide`), JAMAIS en localStorage.
+// `readGuestSecret` assure la migration one-shot d'une éventuelle copie legacy.
 // ============================================================================
 
 // ⭐ J4.4: Use centralized key from guestDataUtils to ensure consistency
@@ -36,7 +39,7 @@ const STORAGE_KEY = GUEST_STORAGE_KEYS.LLM_CONFIGS;
 
 function getLocalConfigs(): ILLMConfigUI[] {
   try {
-    const data = localStorage.getItem(STORAGE_KEY);
+    const data = readGuestSecret(STORAGE_KEY);
     if (!data) return [];
 
     const configs = JSON.parse(data) as ILLMConfigUI[];
@@ -47,16 +50,16 @@ function getLocalConfigs(): ILLMConfigUI[] {
       apiKey: config.apiKey || config.apiKeyPlaintext || '',
     }));
   } catch (error) {
-    console.error('[LLMConfigService] localStorage.getItem failed:', error);
+    console.error('[LLMConfigService] readGuestSecret failed:', error);
     return [];
   }
 }
 
 function saveLocalConfigs(configs: ILLMConfigUI[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(configs));
+    writeGuestSecret(STORAGE_KEY, JSON.stringify(configs));
   } catch (error) {
-    console.error('[LLMConfigService] localStorage.setItem failed:', error);
+    console.error('[LLMConfigService] sessionStorage.setItem failed:', error);
     throw new Error('Impossible de sauvegarder les configs LLM localement');
   }
 }
@@ -105,7 +108,7 @@ export async function getAllLLMConfigs(options: LLMConfigServiceOptions): Promis
       throw error;
     }
   } else {
-    // localStorage (Guest)
+    // sessionStorage guest (US-SEC-08)
     const local = getLocalConfigs();
     return local;
   }
@@ -127,7 +130,7 @@ export async function getLLMConfig(provider: string, options: LLMConfigServiceOp
       throw error;
     }
   } else {
-    // localStorage (Guest)
+    // sessionStorage guest (US-SEC-08)
     const configs = getLocalConfigs();
     return configs.find((c) => c.provider === provider) || null;
   }
@@ -140,8 +143,8 @@ export async function getLLMConfig(provider: string, options: LLMConfigServiceOp
  * J8-SEC / US-SEC-05 (zero-secret browser, mode authentifié) : une clé API fournie
  * est envoyée en WRITE-ONLY à `POST /api/llm/credentials` (chiffrée AES-256-GCM
  * côté serveur, jamais renvoyée) et N'EST PAS transmise à `/api/llm-configs`.
- * En mode guest (localStorage), le comportement local historique est conservé
- * (US-SEC-08 déplacera ces secrets vers sessionStorage).
+ * En mode guest, les secrets sont stockés en `sessionStorage` (US-SEC-08 :
+ * scopé à l'onglet, wiped on `pagehide`, jamais en `localStorage`).
  */
 export async function upsertLLMConfig(
   provider: string,
@@ -183,7 +186,7 @@ export async function upsertLLMConfig(
       throw error;
     }
   } else {
-    // localStorage (Guest)
+    // sessionStorage guest (US-SEC-08)
     const configs = getLocalConfigs();
     const index = configs.findIndex((c) => c.provider === provider);
 
@@ -195,8 +198,9 @@ export async function upsertLLMConfig(
       hasApiKey: !!data.apiKey, // Flag: has API key
       createdAt: index >= 0 ? configs[index].createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      // ⚠️ IMPORTANT: localStorage ne chiffre PAS les clés/endpoints
-      // C'est un mode "guest" non-sécurisé. Les vrais utilisateurs utilisent l'API.
+      // ⚠️ IMPORTANT: sessionStorage ne chiffre PAS les clés/endpoints, mais est
+      // scopé à l'onglet et wiped à la fermeture (US-SEC-08) — jamais de persistance
+      // en localStorage. Mode "guest" non-sécurisé ; les vrais utilisateurs utilisent l'API.
       apiKeyPlaintext: data.apiKey,
       apiKey: data.apiKey,
       // NEW: Support local endpoint (plaintext URL storage)
@@ -228,7 +232,7 @@ export async function deleteLLMConfig(provider: string, options: LLMConfigServic
       throw error;
     }
   } else {
-    // localStorage (Guest)
+    // sessionStorage guest (US-SEC-08)
     const configs = getLocalConfigs();
     const filtered = configs.filter((c) => c.provider !== provider);
     saveLocalConfigs(filtered);
@@ -256,7 +260,7 @@ export async function validateProvider(
       throw error;
     }
   } else {
-    // localStorage (Guest)
+    // sessionStorage guest (US-SEC-08)
     const config = getLocalConfigs().find((c) => c.provider === provider);
     return {
       valid: !!config && config.enabled && config.hasApiKey,
@@ -321,11 +325,12 @@ export async function deleteCredential(provider: string, options: LLMConfigServi
 }
 
 /**
- * Effacer toutes les configs locales (au logout)
+ * Effacer toutes les configs locales (au logout) — des deux stockages
+ * (US-SEC-08 : sessionStorage + copie legacy éventuelle dans localStorage)
  */
 export function clearLocalConfigs(): void {
   try {
-    localStorage.removeItem(STORAGE_KEY);
+    removeGuestSecret(STORAGE_KEY);
   } catch (error) {
     console.error('[LLMConfigService] clearLocalConfigs failed:', error);
   }

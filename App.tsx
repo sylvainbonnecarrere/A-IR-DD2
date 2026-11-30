@@ -13,6 +13,8 @@ import { NotificationProvider } from './contexts';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { QueryProvider } from './providers';
 import { getSettingsStorage } from './utils/SettingsStorage';
+import { installGuestSecretsWipeOnPageHide } from './utils/guestDataUtils';
+import { GuestSessionWarning } from './components/GuestSessionWarning';
 import { webSocketService } from './services/webSocketService';
 import type { RuntimeEventEnvelope } from './types/runtimeEvent.generated';
 // ⭐ ÉTAPE 5: Import HydrationOverlay for loading state
@@ -97,6 +99,13 @@ export function AppContent() {
   // Avoid mounting the heavy entry animation on cold guest boot because it can
   // monopolize the main thread before the canvas becomes interactive.
   const wasAuthenticatedRef = React.useRef(isAuthenticated);
+
+  // J8-SEC / US-SEC-08: wipe des secrets guest (sessionStorage) a la fermeture de
+  // l'onglet via handlers pagehide/beforeunload (sessionStorage est de toute facon
+  // videe par le navigateur a la fermeture ; pagehide n'est pas fiable a 100 %).
+  useEffect(() => {
+    return installGuestSecretsWipeOnPageHide();
+  }, []);
 
   // ⭐ UX: Trigger hyperspace on logout (auth → guest transition)
   useEffect(() => {
@@ -349,6 +358,8 @@ export function AppContent() {
   return (
     <QueryProvider>
       <NotificationProvider>
+        {/* J8-SEC / US-SEC-08: avertissement "session fermee" si reprise guest dans un nouvel onglet (secrets sessionStorage absents) */}
+        <GuestSessionWarning />
         {/* ⭐ UX Polish: Hyperspace Entry Animation for Guests */}
         {showHyperspace && !isAuthenticated && (
           <Suspense fallback={<DeferredUiFallback />}>

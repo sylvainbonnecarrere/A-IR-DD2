@@ -24,6 +24,7 @@ import {
   Tool,
   OutputConfig,
 } from '../types';
+import { GUEST_STORAGE_KEYS, readGuestSecret } from '../utils/guestDataUtils';
 
 // ===========================
 // VALIDATOR - Prévention Régression
@@ -112,12 +113,18 @@ class ArcLLMValidator {
 /**
  * Gestionnaire de clé API (Mock pour démo)
  * TODO: [Arc-LLM] Intégrer avec vrai système d'authentification
+ *
+ * ⬜ J8-SEC / US-SEC-08 : la clé guest est lue via `readGuestSecret` →
+ * `sessionStorage` (scopé à l'onglet, wiped on `pagehide`), avec migration
+ * one-shot d'une éventuelle copie legacy `localStorage` — plus jamais de clé
+ * lue en clair dans `localStorage`. En mode authentifié, aucune clé ne doit
+ * être lue du stockage navigateur (vault côté proxy — cutover US-SEC-10).
  */
 class MockApiKeyManager {
   static hasSelectedApiKey(): boolean {
     // Simuler window.aistudio.hasSelectedApiKey()
     // TODO: [Arc-LLM] Remplacer par vérification réelle
-    const apiKey = localStorage.getItem('arc_llm_api_key');
+    const apiKey = readGuestSecret(GUEST_STORAGE_KEYS.ARC_LLM_API_KEY);
     return apiKey !== null && apiKey.length > 0;
   }
 
@@ -129,7 +136,7 @@ class MockApiKeyManager {
   }
 
   static getApiKey(): string | null {
-    return localStorage.getItem('arc_llm_api_key');
+    return readGuestSecret(GUEST_STORAGE_KEYS.ARC_LLM_API_KEY);
   }
 }
 

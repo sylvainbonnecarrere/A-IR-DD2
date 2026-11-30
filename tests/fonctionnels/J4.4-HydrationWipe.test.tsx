@@ -16,7 +16,7 @@ import { act, renderHook } from '@testing-library/react';
 // Mock stores - we'll test the actual store logic
 import { useDesignStore } from '../../stores/useDesignStore';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
-import { GUEST_STORAGE_KEYS } from '../../utils/guestDataUtils';
+import { GUEST_STORAGE_KEYS, readGuestSecret, wipeGuestData } from '../../utils/guestDataUtils';
 import { RobotId } from '../../types';
 
 // Types
@@ -420,8 +420,8 @@ describe('J4.4 ÉTAPE 2 - Auth State Change Flow', () => {
  * Test Suite 4: No Data Leak Validation
  */
 describe('J4.4 ÉTAPE 2 - No Data Leak Validation', () => {
-  it('should not expose guest localStorage data after login wipe', () => {
-    // Setup: Store guest data in localStorage
+  it('should not expose guest storage data after login wipe (US-SEC-08: localStorage + sessionStorage)', () => {
+    // Setup: Store guest data — workflow (non secret) en localStorage, config LLM legacy en localStorage
     const guestWorkflow = {
       id: 'guest-workflow',
       name: 'Guest Workflow',
@@ -433,18 +433,21 @@ describe('J4.4 ÉTAPE 2 - No Data Leak Validation', () => {
       JSON.stringify([{ provider: 'OpenAI', apiKeyPlaintext: 'openai-guest-test-key-placeholder' }]),
     );
 
+    // US-SEC-08: la lecture migre one-shot le secret legacy vers sessionStorage
+    expect(readGuestSecret(GUEST_STORAGE_KEYS.llmConfigs)).not.toBeNull();
+    expect(sessionStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs)).not.toBeNull();
+    expect(localStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs)).toBeNull();
+
     // Verify guest data exists
     expect(localStorage.getItem(GUEST_STORAGE_KEYS.workflow)).not.toBeNull();
-    expect(localStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs)).not.toBeNull();
 
-    // Simulate login wipe (what AuthContext/useWorkspaceHydration should do)
-    Object.values(GUEST_STORAGE_KEYS).forEach((key) => {
-      localStorage.removeItem(key);
-    });
+    // Simulate login wipe (what AuthContext does: wipeGuestData)
+    wipeGuestData();
 
-    // Verify guest data is wiped
+    // Verify guest data is wiped in BOTH storages
     expect(localStorage.getItem(GUEST_STORAGE_KEYS.workflow)).toBeNull();
     expect(localStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs)).toBeNull();
+    expect(sessionStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs)).toBeNull();
   });
 });
 
