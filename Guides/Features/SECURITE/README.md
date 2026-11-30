@@ -17,7 +17,7 @@ Supprimer la **carence grave** : les clés API fournisseurs sont aujourd'hui dé
 ## 2. Architecture cible (résumé)
 
 ```text
-Navigateur (AUCUN secret) : JWT session + { providerId, modelId, messages, tools }
+Navigateur (AUCUN secret) : JWT session + { provider, model, messages, tools, outputConfig }
         │  SSE ◄── POST /api/llm/completions
         ▼
 Backend : LLMOrchestrationProxy → LLMProviderRegistry → ILLMProviderAdapter (1/provider, lift & shift)
