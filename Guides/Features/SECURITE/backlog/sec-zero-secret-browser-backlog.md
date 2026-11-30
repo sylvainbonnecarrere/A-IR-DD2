@@ -52,7 +52,7 @@ Le navigateur ne doit plus **jamais posséder, recevoir ni manipuler** un secret
 
 ```text
 Navigateur (AUCUN secret)
-  │  JWT Bearer (session) + { providerId, modelId, messages, tools, outputConfig }
+  │  JWT Bearer (session) + { provider, model, messages, tools, outputConfig }
   │  SSE ◄── POST /api/llm/completions ──
   ▼
 Backend Express
@@ -96,7 +96,35 @@ Exception modèles locaux (LMStudio / Ollama) :
 - doc de l'architecture cible à jour dans le README SECURITE ;
 - revue `01-architecte-bdd` OK (cohérence avec `backend/docker/init-collections.js` si une collection métriques est ajoutée).
 
-**État d'avancement :** À RÉDIGER par l'agent à la clôture (résultat + preuves + validations). **Handoff US-SEC-01 (`04-cicd-installation`) :** …
+**État d'avancement :** ✅ LIVRÉE (2026-11-30) — branche `feat/j8-sec-00-01`, 1 commit, PR vers `main`.
+
+**Résultat :** contrats purs livrés dans `backend/src/domain/llm/` (Zod v4, zéro dépendance Express/Mongoose, aucune logique métier) :
+- `unifiedChat.types.ts` — `UnifiedChatRequestSchema` (`provider`, `model`, `messages[]`, `tools?`, `systemPrompt?`, `outputConfig?`, `stream` default true, métadonnées `requestId`/`runId`/`workspaceId`/`agentInstanceId`) + garde-fou zero-secret `hasForbiddenSecretKey` (le champ `apiKey` n'existe pas dans le schéma : toute clé inconnue est ignorée au parse, et le garde-fou détecte `apiKey`/`api_key`/`authorization`/… dans le corps brut).
+- `unifiedStream.types.ts` — `UnifiedStreamChunkSchema` (union discriminée `delta`/`tool_call_start`/`tool_call_delta`/`tool_call_end`/`usage`/`error`/`done`) + contrat wire SSE (`SSE_RESPONSE_HEADERS`, `formatSseFrame` → `event: <type>\ndata: <json>\n\n`).
+- `llmProxyErrors.ts` — 9 codes stables + mapping HTTP (400/401/403/429/502/410, `STREAM_ABORTED` sans statut) + `retryable` (seuls `RATE_LIMITED`, `PROVIDER_UPSTREAM_ERROR`) + `LlmProxyErrorSchema`/`LlmProxyError` (forme JSON stable, `details` jamais de secret — garde-fou de schéma) + payload 410 `CREDENTIALS_ENDPOINT_REMOVED`.
+- `credentials.contract.ts` — `CreateCredential`/`TestCredential`/status (write-only), `buildMaskedHint` (préfixe provider + 4 derniers caractères max), contrat typé du `CredentialVaultService` (`vaultCacheKey` scopé `userId:provider`, `VAULT_CACHE_TTL_MS = 60_000`, `CredentialAccessAuditEntrySchema` sans valeur de clé).
+- `llmProviderRegistry.types.ts` — `ILLMProviderAdapter` (OCP/LSP : `streamChat(req, apiKey, signal)`, `validateKey(apiKey)` ; la clé n'est passée qu'à l'appel, jamais stockée) + `LLMProviderRegistry` (DIP) + `ValidateKeyResultSchema`.
+- Tests : `__tests__/unifiedChat.schema.test.ts`, `unifiedStream.schema.test.ts`, `llmProxyErrors.test.ts`, `credentials.contract.test.ts`, `llmProviderRegistry.contract.test.ts`.
+
+**Preuves (commandes + sorties, exécutées sur la branche) :**
+- `cd backend && npx tsc --noEmit` → 0 erreur (exit 0).
+- `cd backend && npx jest src/domain/llm` → `Test Suites: 5 passed, 5 total` / `Tests: 35 passed, 35 total`.
+- `npm run audit:workflow-architecture:strict` → exit 0 (aucun hit sur `backend/src/domain/llm/`).
+- `npm run ci:node25:runtime` → `[ci:node25:runtime] Node 24 runtime verification succeeded` (Node v24.22.1, 3 suites backend 20 tests OK).
+- `npx eslint backend/src/domain/llm` → 0 erreur. Hook `.vibe/hooks/anti-secret-scan.sh` → exit 0 (aucun pattern de secret ; fixtures de tests avec fausses clés courtes uniquement).
+
+**Validations / critères d'acceptation :**
+- ✅ Schémas Zod livrés, `tsc` backend 0 erreur, tests de contrat verts (parse OK/KO par schéma, mapping d'erreurs, exemples wire SSE, round-trip `data:`).
+- ✅ Zero-secret prouvé par les tests : `apiKey` injecté dans le body est strippé au parse et jamais présent dans `UnifiedChatRequest` parsé ; `details` d'erreur portant une clé de secret rejeté ; entrée d'audit avec `apiKey` strippée.
+- ✅ Hors scope respecté : aucun adapter provider, aucune route HTTP ; `llm-proxy.routes.ts` et le front untouched (`git diff main --stat` ne touche que `backend/src/domain/llm/**` + docs SECURITE).
+- ✅ Revue `01-architecte-bdd` : aucune collection ajoutée dans cette US (pas de changement `backend/docker/init-collections.js`) ; le contrat d'audit `CredentialAccessAuditEntrySchema` est typé ici, le modèle Mongoose `CredentialAccessAudit` arrivera en US-SEC-02 avec l'init de collection. Cohérence OK.
+- ✅ Doc à jour : divergence `providerId/modelId` vs contrat livré (`provider`/`model` selon la spec détaillée) corrigée dans `README.md` §2 et §5 de ce backlog.
+- ✅ Aucun secret committé (hook anti-secret + `sensitive_patterns` actifs, scan OK).
+
+**Handoff US-SEC-01 (`04-cicd-installation`) :**
+- **Périmètre :** purge des `define` `process.env.API_KEY` / `process.env.GEMINI_API_KEY` dans `vite.config.ts` (lignes ~51-53, `env.GEMINI_API_KEY` gravé en clair dans `dist/`) ; suppression des lectures `process.env.*KEY` côté front (`services/geminiService.ts`, commentaires `services/llmService.ts`) ; nettoyage `.env.example` racine ; nouveau `scripts/ci/anti-secret-bundle.mjs` (scan de `dist/` : patterns `sk-…{20,}`, `AIza…{20,}`, `xai-…`, `ghp_…`, `BEGIN … PRIVATE KEY` + check qu'aucun `define` secret n'existe dans `vite.config.ts`, mode `--self-test` façon `scripts/ci/audit-gate.mjs`) + job dans `.github/workflows/security.yml` ; règle CI/ESLint : échec si `process.env.*_KEY` référencé dans le code front.
+- **Pièges connus :** (1) supprimer le `define` casse le chat Gemini « clé via env racine » tant que le proxy n'existe pas → comportement transitoire documenté (saisie manuelle comme les autres providers, US-SEC-03/05) ; (2) le scan `dist/` peut faux-positiver sur des fixtures embarquées → exclure `tests/`, `fixtures`, patterns de test explicites et documenter la liste ; (3) `vite.config.ts` régénérable par template → commentaire d'avertissement + check CI bloquant ; (4) ne JAMAIS désactiver le hook anti-secret ou `sensitive_patterns` pour faire passer un test.
+- **Commandes exactes :** `npm run build` puis `node scripts/ci/anti-secret-bundle.mjs` (exit 0, 0 hit) et `node scripts/ci/anti-secret-bundle.mjs --self-test` (exit 1 sur `dist/` piégé) ; `npx tsc --noEmit` (root) + `cd backend && npx tsc --noEmit` → 0 erreur ; `npm test -- --watchAll=false` (suites front non impactées) ; `npm run audit:workflow-architecture:strict` ; `npm run ci:node25:runtime` (Node 24.22.1 requis) ; job `security.yml` vert sur la PR. Note environnement : `npm ci` exige npm ≥11 (Node 24) — sous Node 22/npm 10 le lockfile est jugé incomplet (faux positif, pas une erreur repo).
 
 ### US-SEC-01 — Purge des secrets du build + gate CI anti-secret dans `dist/`
 

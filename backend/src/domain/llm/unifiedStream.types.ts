@@ -1,0 +1,61 @@
+import { z } from 'zod';
+
+/**
+ * Contrat domaine du flux unifié du proxy LLM (J8-SEC / US-SEC-00).
+ *
+ * Union discriminée sur `type` (ISP : un seul flux SSE quel que soit le
+ * provider) + contrat réseau SSE : un chunk JSON par frame `data:`,
+ * `event:` = `chunk.type`, flux terminé par un chunk `done` (ou `error` puis
+ * fermeture) ; abort client → chunk `{"type":"done","finishReason":"aborted"}`
+ * envoyé si possible puis fermeture propre.
+ */
+
+export const UnifiedStreamChunkSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('delta'), text: z.string() }),
+  z.object({ type: z.literal('tool_call_start'), id: z.string(), name: z.string() }),
+  z.object({ type: z.literal('tool_call_delta'), id: z.string(), argumentsDelta: z.string() }),
+  z.object({ type: z.literal('tool_call_end'), id: z.string(), arguments: z.record(z.string(), z.unknown()) }),
+  z.object({
+    type: z.literal('usage'),
+    provider: z.string(),
+    model: z.string(),
+    tokensIn: z.number().int().nonnegative(),
+    tokensOut: z.number().int().nonnegative(),
+  }),
+  z.object({ type: z.literal('error'), code: z.string(), message: z.string(), retryable: z.boolean().default(false) }),
+  z.object({ type: z.literal('done'), finishReason: z.enum(['stop', 'tool_calls', 'length', 'error', 'aborted']) }),
+]);
+export type UnifiedStreamChunk = z.infer<typeof UnifiedStreamChunkSchema>;
+
+export const UnifiedStreamChunkTypeSchema = z.enum([
+  'delta',
+  'tool_call_start',
+  'tool_call_delta',
+  'tool_call_end',
+  'usage',
+  'error',
+  'done',
+]);
+export type UnifiedStreamChunkType = z.infer<typeof UnifiedStreamChunkTypeSchema>;
+
+export const UnifiedFinishReasonSchema = z.enum(['stop', 'tool_calls', 'length', 'error', 'aborted']);
+export type UnifiedFinishReason = z.infer<typeof UnifiedFinishReasonSchema>;
+
+/**
+ * En-têtes HTTP du contrat SSE (désactive le buffering des proxies :
+ * `X-Accel-Buffering: no`, `Cache-Control: no-cache`).
+ */
+export const SSE_RESPONSE_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Type': 'text/event-stream; charset=utf-8',
+  'Cache-Control': 'no-cache',
+  'X-Accel-Buffering': 'no',
+} as const;
+
+/**
+ * Sérialise un chunk en une frame SSE : `event: <type>\ndata: <json>\n\n`.
+ * Le chunk est validé par le schéma avant sérialisation (contrat réseau).
+ */
+export function formatSseFrame(chunk: UnifiedStreamChunk): string {
+  const parsed = UnifiedStreamChunkSchema.parse(chunk);
+  return `event: ${parsed.type}\ndata: ${JSON.stringify(parsed)}\n\n`;
+}
