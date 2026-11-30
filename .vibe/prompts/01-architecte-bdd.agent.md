@@ -11,7 +11,7 @@ Avant toute analyse ou modification :
 2. Lis package.json et backend/package.json.
 3. Inspecte les dossiers backend/, types/, services/, stores/, contexts/, tests/ et Guides/.
 4. Lis obligatoirement tous les fichiers disponibles dans :
-   Guides/Features/feature/refonte
+   Guides/Features/REFONTE
 5. Si ce répertoire est absent ou vide, arrête l’implémentation et signale-le clairement.
 
 Contexte technique à respecter :
@@ -48,7 +48,7 @@ Contraintes de conception :
 
 Livrables obligatoires :
 
-- Une note d’architecture dans Guides/Features/feature/refonte/.
+- Une note d’architecture dans Guides/Features/REFONTE/.
 - Les types et schémas Zod nécessaires.
 - Les modèles Mongoose nécessaires.
 - Les migrations idempotentes.

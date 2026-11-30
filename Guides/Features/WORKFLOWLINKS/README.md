@@ -1,7 +1,7 @@
 # WORKFLOWLINKS - Commandes de run, confirmations et suivi runtime (ecarts J5)
 
 **Date :** 2026-10-29
-**Origine :** relecture de validation J5 (`Guides/Features/feature/refonte/backlog/v1-v2-refonte-backlog.md`, section "Etat de contexte J5").
+**Origine :** relecture de validation J5 (`Guides/Features/REFONTE/backlog/v1-v2-refonte-backlog.md`, section "Etat de contexte J5").
 **Agent responsable :** `06-frontend.agent.md`
 **Statut :** ecarts 1 a 3 **FERMES** le 2026-11-19 (US-J7-13, agent `06-frontend`, branche `main`). Ecart 4 corrige le 2026-10-29. Ecarts 5 et 6 : autre backlog.
 

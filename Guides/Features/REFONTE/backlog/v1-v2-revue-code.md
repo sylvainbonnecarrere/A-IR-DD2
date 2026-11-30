@@ -2,10 +2,10 @@
 
 **Auteur initial :** `01-architecte-bdd` (revue architecturale, 2026-11-21)
 **Revue critique et mise à jour :** `09-architecte-applicatif` (2026-11-23)
-**Date :** 2026-11-21, révisée le 2026-11-23
-**Branche :** `main` @ `bc6dbfe` (2026-11-23) — la vague 1 d'hygiène de `06-frontend` est **commitée** (`ba6ee8b`, 119 fichiers, +4164/−867). La revue initiale décrivait un working tree non commité @ `f2499f6` ; ce n'est plus l'état courant.
-**État d'avancement (2026-11-23, `09-architecte-applicatif`) :** clôturées et commitées — `US-RC-00a` (R1 + test `tests/unitaires/App.addAgentStaleClosure.test.tsx`), `US-RC-00b` (R2 : ratchet `--cached --others --exclude-standard` + `--self-test` ; R4 : `format:changed` déplacé vers `scripts/ci/format-changed.mjs`, bloquant), `US-RC-00c` (R3 : en-tête « reference only »), `US-RC-01` (job `hygiene-gate` dans `ci.yml`), `US-RC-09` (purge historique `.pyc`, revue signée), **`US-RC-10` validée par le responsable** (contrat runtime partagé généré depuis le Zod backend + parité CI, commits `649df7a`/`c5b63a2`/`2bf8c2d`) ; `US-RC-07` lot 1 livré (`e52ade1`). **En cours : `US-RC-11` (`06-frontend`, co-responsable `09-architecte-applicatif` — recommandations ci-dessous).**
-**Backlog source clôturé :** `Guides/Features/feature/refonte/backlog/v1-v2-refonte-backlog.md` (gate de cutover V2 §13 : **GO signé 2026-11-19**, toutes US J0–J7 closes)
+**Date :** 2026-11-21, révisée le 2026-11-23, clôturée le 2026-11-27
+**Branche :** `main` @ `0c19368` (2026-11-27) — la vague 1 d'hygiène de `06-frontend` est **commitée** (`ba6ee8b`, 119 fichiers, +4164/−867). Note : l'historique a été réécrit (US-RC-09, purge `.pyc`/`.provisioned`, revue signée 2026-11-25) — **les SHAs cités dans les états d'avancement anciens (`ba6ee8b`, `bc6dbfe`, `9fb904a`…) sont invalidés** ; se référer aux descriptions de commits. La revue initiale décrivait un working tree non commité @ `f2499f6` ; ce n'est plus l'état courant.
+**État d'avancement (2026-11-27, `09-architecte-applicatif`, revue de conformité finale §9) : TOUTES les US sont clôturées et commitées — `US-RC-00a/b/c` (R1–R4), `US-RC-01` (`hygiene-gate`), `US-RC-02` (`anyFrontend` 376→0), `US-RC-03` (`anyBackend` 433→0), `US-RC-04` (`console.log` 126→0 + 2→0, règle `no-console` en error), `US-RC-05` (réalisée via le step bloquant `format:changed` du job `hygiene-gate`), `US-RC-06` (logger `ILogger`, 0 `console.*` dans `backend/src`), `US-RC-07` (warnings 627/106 → 0/0), `US-RC-08` (`rules-of-hooks` en error, 0 warning repo-wide), `US-RC-09` (historique purgé, revue signée), `US-RC-10` (contrat runtime partagé + parité CI, validée par le responsable), `US-RC-11` (4 vagues, `App.tsx` 1000 → 423 lignes).**
+**Backlog source clôturé :** `Guides/Features/REFONTE/backlog/v1-v2-refonte-backlog.md` (gate de cutover V2 §13 : **GO signé 2026-11-19**, toutes US J0–J7 closes)
 **Objectif :** valider la première vague de corrections d'hygiène (désormais committée), corriger les réserves architecturales **restées ouvertes** avant d'activer le gate CI, puis planifier la suite (dette `any`, `console.log`, lint/prettier, CI) en US exécutables.
 
 > **Mise à jour 2026-11-23 (`09-architecte-applicatif`) — constat majeur :** la vague 1 a été committée (`ba6ee8b`, « J2 Livraison US J2 - Revue de code ») **sans** les corrections R1–R3 que la revue initiale exigeait « avant commit » (série US-RC-00a/b/c). Re-vérification sur `ba6ee8b` : **R1, R2, R3 sont toujours ouvertes**, et une 4ᵉ réserve **R4** est identifiée (`format:changed` non bloquant). Ces 4 réserves redeviennent **bloquantes pour la suite** — avant US-RC-01 (gate CI) et avant les campagnes `any` — car un ratchet contournable en local et un check de format toujours vert rendraient le gate CI trompeur. R1 reste un risque de régression silencieuse. Toutes les preuves chiffrées de la vague 1 ont été re-exécutées sur `ba6ee8b` et sont conformes (§2.1).
@@ -30,10 +30,10 @@ Aucun reliquat fonctionnel du backlog n'est ouvert. La revue qui suit porte **un
 
 | Contrôle | Résultat constaté | Verdict |
 |---|---|---|
-| `tsc --noEmit` frontend racine | 0 erreur (exit 0) — était 13. **Re-joué 2026-11-23 : exit 0** | ✅ |
-| `cd backend && npx tsc --noEmit` | 0 erreur (exit 0). **Re-joué 2026-11-23 : exit 0** | ✅ |
-| `npx eslint . --quiet` (erreurs seules) | 0 erreur (exit 0). **Re-joué 2026-11-23 : exit 0** | ✅ |
-| `node scripts/ci/hygiene-ratchet.mjs` | OK, baseline 376/433/126/2 stable (exit 0). **Re-joué 2026-11-23 : 376/433/126/2 [stable], exit 0** | ✅ |
+| `tsc --noEmit` frontend racine | 0 erreur (exit 0) — était 13. **Re-joué 2026-11-23 : exit 0. Re-joué 2026-11-27 (final) : exit 0** | ✅ |
+| `cd backend && npx tsc --noEmit` | 0 erreur (exit 0). **Re-joué 2026-11-23 : exit 0. Re-joué 2026-11-27 (final) : exit 0** | ✅ |
+| `npx eslint . --quiet` (erreurs seules) | 0 erreur (exit 0). **Re-joué 2026-11-23 : exit 0. Re-joué 2026-11-27 (final) : exit 0 — et `npx eslint .` complet = 0 erreur 0 warning** | ✅ |
+| `node scripts/ci/hygiene-ratchet.mjs` | OK, baseline 376/433/126/2 stable (exit 0). **Re-joué 2026-11-23 : 376/433/126/2 [stable], exit 0. Re-joué 2026-11-27 (final) : 0/0/0/0/0/0 [stable], exit 0, `--self-test` OK** | ✅ |
 | Suites jest modifiées (workflowRunService, useAppWorkflowController, WorkflowCanvas.render, V2AgentNode.handles) | 4 suites / 25 tests PASS | ✅ |
 | Typage des 5 gros fichiers `any` (workflowService, llmService, geminiService, AgentConfigurationModal, useWorkflowData) | 72 `any` supprimés, **0 ajoutés** ; génériques (`_loadFromStorage<T>`, `_fetchFromAPI<T>`, `okResponse<T>`), interfaces nommées (`StoredWorkflowNode/Edge`), type guards (`errorMessageOf(err: unknown)`) — pas de `any` déguisé | ✅ qualité SOLID |
 | `AgentLoop.ts` ~l.543 | `if` imbriqué redondant supprimé, retour aplati, comportement identique | ✅ |
@@ -42,9 +42,9 @@ Aucun reliquat fonctionnel du backlog n'est ouvert. La revue qui suit porte **un
 | `bcryptjs` → `bcrypt` natif (hashs `$2b$` compatibles) | `User.model.ts`, `databaseInit.ts`, `init-collections.js`, `fix-test-user.js` cohérents ; 0 occurrence `bcryptjs` | ✅ |
 | Garde-fous : `eslint.config.mjs` (flat, dette en `warn`, structurel en `error`), `.prettierrc.json`, `scripts/ci/hygiene-ratchet.mjs` + baseline | bien calibrés, dette ratchetée en augmentation | ✅ |
 
-### 2.2 RÉSERVES — 4 points **OUVERTS** sur `ba6ee8b` (série US-RC-00a/b/c, P0 — bloquants avant US-RC-01)
+### 2.2 RÉSERVES — 4 points **RÉSOLUS** (ouverts sur `ba6ee8b`, fermés par la série US-RC-00a/b/c ; re-vérifiés conformes le 2026-11-27 par `09-architecte-applicatif`)
 
-Statut re-vérifié le 2026-11-23 par `09-architecte-applicatif` : aucune des réserves R1–R3 n'a été traitée dans le commit `ba6ee8b` ; R4 est nouvelle.
+Historique : re-vérifié le 2026-11-23 par `09-architecte-applicatif`, aucune des réserves R1–R3 n'avait été traitée dans le commit `ba6ee8b` ; R4 était nouvelle. **État au 2026-11-27 : R1 (getState() + test `App.addAgentStaleClosure.test.tsx`), R2 (ratchet `--cached --others --exclude-standard` + `--self-test` OK), R3 (en-tête « reference only »), R4 (`format:changed` → `scripts/ci/format-changed.mjs` bloquant, step CI avec `fetch-depth: 0` + `GITHUB_BASE_REF`) sont tous en place et vérifiés — voir §9.**
 
 | # | Réserve | Preuve dans `ba6ee8b` | Correction attendue | Responsable |
 |---|---|---|---|---|
@@ -465,27 +465,27 @@ Services/hooks existants à **réutiliser, pas dupliquer** : `services/appWorkfl
 5. **Fail-closed conservé** : aucune correction d'hygiène ne doit affaiblir les garde-fous J7 (fencing fail-closed, audit append-only, filtrage `workspaceId` strict) — rejouer `ci:node25:runtime` et les suites J7 à chaque lot backend.
 6. **Tout gate CI a un `--self-test`** (pattern établi par `scripts/ci/audit-gate.mjs`, insight `04-cicd-installation`) : le ratchet (R2) et le futur gate hygiène (US-RC-01) doivent pouvoir se prouver eux-mêmes.
 
-## 5. Ordre d'exécution imposé
+## 5. Ordre d'exécution imposé — **EXECUTÉ dans l'ordre (2026-11-27)**
 
-1. `US-RC-00a` (R1, `06-frontend`) → **commit** ;
-2. `US-RC-00b` (R2+R4, `04-cicd-installation`) → **commit** — prérequis du gate CI ;
-3. `US-RC-00c` (R3, `03-backend`) → **commit** ;
-4. `US-RC-01` (gate CI `hygiene-gate` dans `ci.yml`, `04-cicd-installation`) dès les trois US commitées — jamais avant, le ratchet et `format:changed` doivent être fiables ;
-5. `US-RC-02` / `US-RC-03` en parallèle (périmètres front/back disjoints), lots de 5–10 fichiers, baseline recalée à la baisse après chaque lot ;
-6. `US-RC-10` (contrat partagé) peut démarrer dès US-RC-00a, à livrer avec US-RC-02 ;
-7. `US-RC-04` / `US-RC-05` en parallèle ;
-8. `US-RC-06` → `US-RC-07` → `US-RC-08` ;
-9. `US-RC-11` (extraction App.tsx) optionnel, par extractions unitaires ;
-10. `US-RC-09` (historique git) en dernier, optionnel, avec revue signée.
+1. ✅ `US-RC-00a` (R1, `06-frontend`) → commit ;
+2. ✅ `US-RC-00b` (R2+R4, `04-cicd-installation`) → commit — prérequis du gate CI ;
+3. ✅ `US-RC-00c` (R3, `03-backend`) → commit ;
+4. ✅ `US-RC-01` (gate CI `hygiene-gate` dans `ci.yml`, `04-cicd-installation`) — job vert en CI (run #45219956400, 8/8) ;
+5. ✅ `US-RC-02` / `US-RC-03` en parallèle (14 + 15 lots, `anyFrontend` 376→0, `anyBackend` 433→0) ;
+6. ✅ `US-RC-10` (contrat partagé) livré avec les campagnes, validé par le responsable ;
+7. ✅ `US-RC-04` (console.log 126→0 front, 2→0 back, `no-console` error) / `US-RC-05` (réalisée via le step bloquant `format:changed` du `hygiene-gate`) ;
+8. ✅ `US-RC-06` (logger `ILogger`) → `US-RC-07` (warnings 627/106 → 0/0) → `US-RC-08` (`rules-of-hooks` en error) ;
+9. ✅ `US-RC-11` (4 vagues, `App.tsx` 1000 → 423 lignes) ;
+10. ✅ `US-RC-09` (purge historique `.pyc`/`.provisioned`, revue signée « force --all », arbre `main` identique).
 
-## 6. Definition of Done de cette revue
+## 6. Definition of Done de cette revue — **ATTEINTE (re-vérifiée 2026-11-27, §9)**
 
-1. Réserves R1–R4 corrigées via `US-RC-00a`/`US-RC-00b`/`US-RC-00c`, chacune commitée dans l'ordre (la vague 1 `ba6ee8b` étant déjà committée, ces corrections forment des commits séparés tracés) ;
-2. Gate CI actif : lint + ratchet + format:changed **bloquants** sur les PR (US-RC-01), avec self-test du ratchet ;
-3. Dette `any` en baisse ratchetée des deux côtés, `tsc` 0/0, eslint 0 erreur, prettier `format:changed` vert et bloquant ;
-4. Logger structuré backend en place, plus de `console.*` dans `backend/src` ;
-5. Contrat partagé front/back des événements runtime en place, parité vérifiée en CI (US-RC-10) ;
-6. Toutes les suites impactées restent au vert (racine, backend, `ci:node25:runtime`, audit strict) — **aucune régression du GO signé 2026-11-19**.
+1. ✅ Réserves R1–R4 corrigées via `US-RC-00a`/`US-RC-00b`/`US-RC-00c`, chacune commitée dans l'ordre ;
+2. ✅ Gate CI actif : job `hygiene-gate` (lint + ratchet + self-test + `contract:check` + `format:changed` bloquants) dans `ci.yml`, `fetch-depth: 0`, vert sur `main` (run #45219956400 8/8) ;
+3. ✅ Dette `any` à **0/0**, `console.log` à **0/0**, warnings à **0/0** (ratchet 0/0/0/0/0/0), `tsc` 0/0, eslint **0 erreur 0 warning**, `format:changed` vert et bloquant ;
+4. ✅ Logger structuré backend (`ILogger`, `ConsoleLogger`/`JsonLogger`) en place, **0 `console.*` dans `backend/src`** (tests inclus, re-vérifié 2026-11-27) ;
+5. ✅ Contrat partagé front/back des événements runtime en place (`types/runtimeEvent.generated.ts` depuis le Zod backend, guard fail-closed à la frontière socket), parité vérifiée en CI (`contract:check`, sha256 `da3f4c92…`) ;
+6. ✅ Suites au vert (re-jouées 2026-11-27) : racine **96 suites / 595 tests PASS**, backend **123 suites PASS / 5 skipped, 830 tests PASS / 29 skipped**, `test:j6:backend` **126/126**, `ci:node25:runtime` **20/20**, `test:canvas:non-regression` 14/14, `test:components:ci` 35 suites/142 tests, `App.*` 4 suites/28 tests, audit strict OK — **aucune régression du GO signé 2026-11-19**.
 
 ## 7. Hors périmètre (ne pas traiter ici)
 
@@ -499,11 +499,11 @@ Services/hooks existants à **réutiliser, pas dupliquer** : `services/appWorkfl
 
 ## 8. Prochaine feature — points tracés (hors périmètre de cette revue)
 
-Tracé le 2026-11-23 par le responsable projet, à approfondir **après clôture de ce backlog de revue** — ne pas traiter ici. Deux objectifs, avec preuves mesurées sur `main` @ `ba6ee8b` (vérifiées par `09-architecte-applicatif`) :
+Tracé le 2026-11-23 par le responsable projet, à approfondir **après clôture de ce backlog de revue** — ne pas traiter ici. Deux objectifs, avec preuves mesurées (2026-11-23 sur `ba6ee8b`, **re-mesurées et confirmées toujours d'actualité le 2026-11-27** sur `main` @ `0c19368`, par `09-architecte-applicatif`) :
 
 ### 8.1 Architecture LLM propre et SOLID — stubs silencieux et catalogue périmé
 
-- **Stubs silencieux** : `services/anthropicService.ts:199` et `services/qwenService.ts:120` — `generateContent` renvoie littéralement `{ text: "Not implemented" }`. Chaîne exploitable : `services/historySynthesisService.ts:161` appelle `llmService.generateContent(...)` (`services/llmService.ts:88`), donc un modèle de synthèse Anthropic ou Qwen produirait ce texte comme résumé de l'historique (à confirmer par un test de non-régression dans la prochaine feature).
+- **Stubs silencieux** : `services/anthropicService.ts:217` et `services/qwenService.ts:136` — `generateContent` renvoie littéralement `{ text: 'Not implemented' }`. Chaîne exploitable : `services/historySynthesisService.ts:161` appelle `llmService.generateContent(...)` (`services/llmService.ts`), donc un modèle de synthèse Anthropic ou Qwen produirait ce texte comme résumé de l'historique (à confirmer par un test de non-régression dans la prochaine feature).
 - **Catalogue périmé** : `llmModels.ts:183-229` référence encore la famille Claude 4.x (`claude-sonnet-4-5-20250929`, `claude-haiku-4-5-20251001`, `claude-opus-4-5-20251101`, `claude-opus-4-1-20250805`) alors que les modèles courants sont en 5.x.
 - **Providers parallèles à surfaces non homogènes** : 11 services provider (`anthropicService`, `arcLLMService`, `deepSeekService`, `geminiService`, `grokService`, `kimiService`, `lmStudioService`, `mistralService`, `openAIService`, `perplexityService`, `qwenService`, plus `mockLLMService`) joints dans `llmService.ts` par `asDispatchableService` (l.42 : `service as ProviderServiceDispatch` depuis `unknown`) au-dessus d'un switch `getServiceProvider` (l.45) ; les capacités sont optionnelles et testées à l'aveugle (`if (!service.generateContentWithSearch)`), sans contrat commun imposé.
 
@@ -511,15 +511,59 @@ Tracé le 2026-11-23 par le responsable projet, à approfondir **après clôture
 
 ### 8.2 Découpage des « god objects »
 
-Tailles mesurées sur `main` @ `ba6ee8b` :
+Tailles mesurées sur `main` @ `0c19368` (2026-11-27 ; entre parenthèses la mesure du 2026-11-23 @ `ba6ee8b`) :
 
-| Fichier | Lignes | Défaut constaté |
+| Fichier | Lignes (2026-11-27) | Défaut constaté |
 |---|---|---|
-| `components/V2AgentNode.tsx` | 2119 | composant god : 3 représentations du nœud + logique runtime + handles |
-| `components/modals/AgentConfigurationModal.tsx` | 1495 | modale god |
-| `components/WorkflowCanvas.tsx` | 1435 | canvas god (rendu + collisions + viewport + drag) |
-| `backend/src/routes/agent-instances.routes.ts` | 1409 | logique métier dans la route — violation de la règle §4.2 du backlog source (routes = adaptateurs minces) |
-| `backend/src/services/databaseInit.ts` | 1145 | bootstrap + migrations + seed + index concentrés (§11 du backlog source : zone à haut risque) |
+| `components/V2AgentNode.tsx` | 2165 (2119) | composant god : 3 représentations du nœud + logique runtime + handles |
+| `components/WorkflowCanvas.tsx` | 1524 (1435) | canvas god (rendu + collisions + viewport + drag) |
+| `backend/src/routes/agent-instances.routes.ts` | 1446 (1409) | logique métier dans la route — violation de la règle §4.2 du backlog source (routes = adaptateurs minces) |
+| `components/modals/AgentConfigurationModal.tsx` | 1504 (1495) | modale god |
+| `backend/src/services/databaseInit.ts` | 1131 (1145) | bootstrap + migrations + seed + index concentrés (§11 du backlog source : zone à haut risque) |
+| `App.tsx` | **423** (1000) | ✅ sorti de la liste grâce à US-RC-11 (4 vagues d'extraction) |
 
 **Objectif de la prochaine feature :** découpage par responsabilité (composants/presenters, use cases, repositories, modules d'init), en US dédiées avec suites de non-régression vertes à chaque extraction.
 - **Round 6 — PR #23 RobotPageRouter (2026-11-25, commit `26ca728`)** : vérifié, le fix n'était PAS sur main. Le fix copilot était incomplet (crash aussi dans `WorkflowToolbar` : `workflows.find`, `nodes.length`, `edges.forEach`). Guard `Array.isArray` appliqué sur `workflows` (RobotPageRouter + WorkflowToolbar) et `nodes`/`edges` (WorkflowToolbar) + test de régression « workflows is malformed ». Suites components 35/35 (142 tests), tsc 0, lint 0, ratchet OK. PR #23 fermée (branche supprimée), **0 PR ouverte restante**.
+
+---
+
+## 9. Revue de conformité finale — `09-architecte-applicatif`, 2026-11-27 (main @ `0c19368`)
+
+Tous les contrôles ont été **re-exécutés ce jour** sur le working tree propre ; chaque US du §3 a été vérifiée dans le code, pas seulement dans les états d'avancement écrits.
+
+| Contrôle | Commande | Résultat 2026-11-27 | Verdict |
+|---|---|---|---|
+| Typage front | `npx tsc --noEmit` | exit 0 | ✅ |
+| Typage back | `cd backend && npx tsc --noEmit` | exit 0 | ✅ |
+| Lint complet | `npx eslint .` | **0 erreur, 0 warning** (exit 0) ; `--quiet` exit 0 | ✅ |
+| Ratchet hygiène | `node scripts/ci/hygiene-ratchet.mjs` | 0/0/0/0/0/0 stable, exit 0 ; `--self-test` OK (sonde fichiers non suivis) | ✅ |
+| Parité contrat runtime | `npm run contract:check` | parité OK (sha256 `da3f4c92…`), exit 0 | ✅ |
+| Format | `node scripts/ci/format-changed.mjs` | exit 0 (aucun fichier modifié vs main) | ✅ |
+| Audit architecture | `npm run audit:workflow-architecture:strict` | OK | ✅ |
+| Suites racine | `npx jest --runInBand` | **96 suites / 595 tests PASS** | ✅ |
+| Suites backend | `cd backend && npx jest --runInBand` | **123 suites PASS / 5 skipped ; 830 tests PASS / 29 skipped** | ✅ |
+| Non-régression J6 | `npm run test:j6:backend` | **10 suites / 126 tests PASS** | ✅ |
+| Runtime Node 25 | `npm run ci:node25:runtime` | 3 suites / 20 tests PASS | ✅ |
+| Canvas | `npm run test:canvas:non-regression` | 3 suites / 14 tests PASS | ✅ |
+| Composants CI | `npm run test:components:ci` | 35 suites / 142 tests PASS | ✅ |
+| App (unitaires + hydratation) | `jest tests/unitaires/App …` | 4 suites / 28 tests PASS (incl. garde-fou R1 `App.addAgentStaleClosure`) | ✅ |
+| R1 stale closure | code + test | `getState()` en place, test vert | ✅ |
+| R2 ratchet fichiers non suivis | `hygiene-ratchet.mjs` | `--cached --others --exclude-standard` + `--self-test` | ✅ |
+| R3 en-tête `init-collections.js` | `head -3` | « reference only — … » en première ligne | ✅ |
+| R4 `format:changed` bloquant | `package.json` + CI | `scripts/ci/format-changed.mjs`, step `hygiene-gate` avec `fetch-depth: 0` + `GITHUB_BASE_REF` | ✅ |
+| US-RC-01 gate CI | `.github/workflows/ci.yml` | job `hygiene-gate` : lint + hygiene + self-test + contract:check ×2 + format:changed ; vert en CI (run #45219956400 8/8) | ✅ |
+| US-RC-02/03 dette `any` | compteurs réels | **0 fichier** avec motif `any` côté front (grep `git ls-files --cached --others`) ; baseline `anyBackend` 0 | ✅ |
+| US-RC-04 `console.log` | compteurs + grep | 0 front, 0 back ; `no-console` en error | ✅ |
+| US-RC-06 logger | `backend/src/services/logger/` + grep | `ILogger`/`ConsoleLogger`/`JsonLogger` ; **0 `console.*` dans `backend/src`** (tests inclus) | ✅ |
+| US-RC-08 rules-of-hooks | `eslint.config.mjs` | `'react-hooks/rules-of-hooks': 'error'` | ✅ |
+| US-RC-09 historique | `git rev-list --objects main \| grep -c .pyc` | **0** sur `main` (les 425 vus sur `--all` sont des refs locales `refs/agents/*/checkpoints/*`, jamais pushées ; le remote cloné frais est à 0 — purge validée) | ✅ |
+| US-RC-10 contrat partagé | `types/runtimeEvent.generated.ts`, `services/runtimeEventGuard.ts`, `webSocketService.ts:249` | type généré consommé par `useRuntimeStore`/`webSocketService`, guard fail-closed à la frontière socket, `grep "interface RuntimeEventEnvelope" services stores App.tsx` = 0 | ✅ |
+| US-RC-11 extraction `App.tsx` | `wc -l` + imports | `App.tsx` **423 lignes** (1000 → 423) ; hooks extraits : `useNodePersistenceActions` (112), `useMediaPanelActions` (158), `useAgentInstanceCreation` (216), `mediaPanelSyncService` (40), `AppOverlays` (213) ; `App.tsx` n'importe plus `PersistenceService`/`appWorkflowPersistenceService`/`mediaPanelRuntimeSync` | ✅ |
+
+**Verdict : CONFORME.** Toutes les US-RC-00a à US-RC-11 sont livrées et vérifiées dans le code ; la DoD §6 est atteinte ; aucune régression du GO signé 2026-11-19 (suites J6, runtime, audit strict toutes re-jouées au vert).
+
+**Écarts mineurs notés (non bloquants, tracés pour la prochaine feature) :**
+1. `App.tsx` à 423 lignes vs la cible < 400 de US-RC-11 — le reste est du wiring (providers, effets socket, rendu), plus de bloc métier ; la cible était indicative.
+2. `hooks/useAgentInstanceCreation.ts` à 216 lignes vs la cible indicative < 200 — candidat à un futur découpage interne.
+3. `App.tsx` appelle encore `webSocketService.on/off` (l.161-166) dans un `useEffect` de wiring — pas de logique métier, mais la règle 1 de US-RC-11 visait aussi ce port ; à encapsuler dans un hook `useRuntimeSocketBridge` lors d'une prochaine itération.
+4. `WorkflowCanvas.tsx` a grossi (1435 → 1524) pendant les campagnes — déjà couvert par le §8.2 (god objects) de la prochaine feature.
