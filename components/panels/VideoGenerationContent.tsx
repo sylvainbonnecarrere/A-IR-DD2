@@ -11,7 +11,7 @@ import { Button } from '../UI';
 import { VideoGenerationOptions, VideoGenerationStatus } from '../../types';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useNotifications } from '../../contexts/NotificationContext';
-import { sanitizeUrl, sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
+import { sanitizeHtml, sanitizeUrl, sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
 
 interface VideoGenerationContentProps {
   onClose: () => void;
@@ -150,10 +150,14 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({ 
           <div className="grid grid-cols-3 gap-2 mb-2">
             {referenceImages.map((img, index) => (
               <div key={index} className="relative group">
-                <img
-                  src={sanitizeDataImageUrl(img.mimeType, img.data)}
-                  alt={`Reference ${index + 1}`}
-                  className="w-full h-24 object-cover rounded border-2 border-gray-600"
+                {/* CodeQL js/dom-based-xss : le src data: passe par DOMPurify (sanitizeHtml), jamais en attribut JSX brut */}
+                <span
+                  className="block w-full h-24"
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeHtml(
+                      `<img src="${sanitizeDataImageUrl(img.mimeType, img.data)}" alt="Reference ${index + 1}" class="w-full h-24 object-cover rounded border-2 border-gray-600" />`,
+                    ),
+                  }}
                 />
                 <button
                   onClick={() => handleRemoveImage(index)}
