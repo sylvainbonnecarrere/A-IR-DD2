@@ -46,6 +46,6 @@ Historique des sessions : `vibe` puis `/sessions` (ou `~/.vibe/logs/`).
 2. Session Vibe n°1 : `us-sec-02.prompt.md` → branche `feat/j8-sec-02` → PR.
 3. Quand US-SEC-02 est livrée : session Vibe n°2 : `us-sec-03.prompt.md` → branche `feat/j8-sec-03` partant de `feat/j8-sec-02`.
 4. US-SEC-04 (autres providers) : `us-sec-04.prompt.md`, un pilote par commit.
-5. US-SEC-05+ : à rédiger après livraison de US-SEC-04 (LLMProxyClient front, SettingsModal write-only…).
+5. US-SEC-05 : `us-sec-05.prompt.md` — **branche `feat/j8-sec-05` depuis `main` après merge de US-SEC-04** — `LLMProxyClient` SSE front + migration des appels cloud en 3 vagues (chat+config write-only → média/grounding → prototypes Archi + boutons des nodes) ; locaux inchangés (US-SEC-06). Inventaire complet des fenêtres dans le backlog US-SEC-05.
 
 **Avant chaque merge sur `main`** : le responsable fait la revue (checklist dans `SECURITE/README.md` §3) **et évalue les `insight/insight-*.md` déposés depuis le dernier merge** (décisions consignées dans `backlog/sec-zero-secret-browser-backlog.md` §10).
