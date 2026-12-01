@@ -124,6 +124,29 @@ jobs:
             exit 1
           fi
 
+  no-secret-localstorage:
+    name: No Secret In localStorage (zero-secret browser, US-SEC-10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate US-SEC-10 : grep bloquant — aucun accès localStorage avec une clé
+      # « secret-like » (api_key, token, secret, sk-, AIza, xai-, ghp_…) hors
+      # allowlist (utils/guestDataUtils.ts, migration one-shot US-SEC-08).
+      # Self-test : un hit contrôlé doit faire échouer.
+      - name: Gate — aucun secret en localStorage côté front
+        run: node scripts/ci/guard-no-secret-localstorage.mjs
+
+      - name: Self-test du gate (hit contrôlé -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-no-secret-localstorage.mjs --self-test; then
+            echo "self-test FAILED: le hit contrôlé n'a pas été bloqué" >&2
+            exit 1
+          fi
+
   sanitized-render:
     name: Sanitized Render (DOMPurify wrapper US-SEC-07)
     runs-on: ubuntu-latest

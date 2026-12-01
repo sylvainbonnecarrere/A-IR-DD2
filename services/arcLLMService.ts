@@ -25,6 +25,7 @@ import {
   OutputConfig,
 } from '../types';
 import { GUEST_STORAGE_KEYS, readGuestSecret } from '../utils/guestDataUtils';
+import { authSessionStorage } from '../utils/authSessionStorage';
 
 // ===========================
 // VALIDATOR - Prévention Régression
@@ -117,13 +118,24 @@ class ArcLLMValidator {
  * ⬜ J8-SEC / US-SEC-08 : la clé guest est lue via `readGuestSecret` →
  * `sessionStorage` (scopé à l'onglet, wiped on `pagehide`), avec migration
  * one-shot d'une éventuelle copie legacy `localStorage` — plus jamais de clé
- * lue en clair dans `localStorage`. En mode authentifié, aucune clé ne doit
- * être lue du stockage navigateur (vault côté proxy — cutover US-SEC-10).
+ * lue en clair dans `localStorage`.
+ *
+ * ⬜ J8-SEC / US-SEC-10 (cutover final) : en mode **authentifié**, aucune
+ * clé n'est lue du stockage navigateur — la credential Arc-LLM est write-only
+ * via le vault (`POST /api/llm/credentials`, chiffrée AES-256-GCM au repos),
+ * comme les autres providers cloud. `arc_llm_api_key` n'est plus jamais lu en
+ * `localStorage` (garde-fou CI `scripts/ci/guard-no-secret-localstorage.mjs`).
  */
 class MockApiKeyManager {
   static hasSelectedApiKey(): boolean {
-    // Simuler window.aistudio.hasSelectedApiKey()
-    // TODO: [Arc-LLM] Remplacer par vérification réelle
+    // US-SEC-10 : en mode authentifié (session `auth_data_v1` présente),
+    // AUCUNE clé n'est lue du stockage navigateur — la credential Arc-LLM
+    // passe par le vault comme les autres providers cloud (POST /api/llm/credentials,
+    // write-only), jamais de lecture côté client.
+    if (authSessionStorage.read().status === 'ok') {
+      return false;
+    }
+    // Mode guest uniquement : sessionStorage via readGuestSecret (US-SEC-08).
     const apiKey = readGuestSecret(GUEST_STORAGE_KEYS.ARC_LLM_API_KEY);
     return apiKey !== null && apiKey.length > 0;
   }
@@ -135,9 +147,6 @@ class MockApiKeyManager {
     alert('Please configure Arc-LLM API key in Settings.');
   }
 
-  static getApiKey(): string | null {
-    return readGuestSecret(GUEST_STORAGE_KEYS.ARC_LLM_API_KEY);
-  }
 }
 
 // ===========================
