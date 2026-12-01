@@ -37,6 +37,11 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      # Gate US-SEC-10 (insight-04 §3) : `sourcemap: false` dans vite.config.ts ;
+      # le build échoue si un dist/**/*.map apparaît malgré tout.
+      - name: Gate — aucune sourcemap dans dist/
+        run: node scripts/ci/guard-no-sourcemaps.mjs
+
       - name: Upload frontend dist
         if: success()
         uses: actions/upload-artifact@v7
