@@ -4,12 +4,13 @@ import type { LocalLLMProfile } from '../../types';
 
 const GUEST_OPTIONS = { useApi: false };
 
-describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + validation loopback)', () => {
+describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + validation loopback) + US-SEC-08 (sessionStorage)', () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
-  it('crée un profil local valide avec isLocalEndpoint === true (persisté en guest)', async () => {
+  it('crée un profil local valide avec isLocalEndpoint === true (persisté en sessionStorage, US-SEC-08)', async () => {
     const created = await createProfile(
       { name: 'Ollama', endpoint: 'http://localhost:11434', capabilities: {}, enabled: true },
       GUEST_OPTIONS,
@@ -18,9 +19,11 @@ describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + valid
     expect(created.isLocalEndpoint).toBe(true);
     expect(created.endpoint).toBe('http://localhost:11434');
 
-    const stored = JSON.parse(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES) || '[]') as LocalLLMProfile[];
+    const stored = JSON.parse(sessionStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES) || '[]') as LocalLLMProfile[];
     expect(stored).toHaveLength(1);
     expect(stored[0].isLocalEndpoint).toBe(true);
+    // US-SEC-08 : aucun profil (secret potentiel) en localStorage
+    expect(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
   });
 
   it('rejette à la création tout endpoint non loopback (evil.com, sous-domaine, file:, sans port, avec credential)', async () => {
@@ -37,6 +40,7 @@ describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + valid
       await expect(createProfile({ name: 'X', endpoint }, GUEST_OPTIONS)).rejects.toThrow(/Endpoint local invalide/);
     }
 
+    expect(sessionStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
     expect(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
   });
 
@@ -53,7 +57,7 @@ describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + valid
   });
 
   it('recalcule isLocalEndpoint à la lecture : un profil stocké avec un endpoint externe est marqué false (jamais en direct)', async () => {
-    localStorage.setItem(
+    sessionStorage.setItem(
       GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES,
       JSON.stringify([{ id: 'p1', name: 'Hostile', endpoint: 'http://evil.com:1234', capabilities: {}, enabled: true }]),
     );
@@ -61,6 +65,20 @@ describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + valid
     const all = await getAllProfiles(GUEST_OPTIONS);
     expect(all).toHaveLength(1);
     expect(all[0].isLocalEndpoint).toBe(false);
+  });
+
+  it('US-SEC-08 : migre une copie legacy localStorage vers sessionStorage à la lecture', async () => {
+    localStorage.setItem(
+      GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES,
+      JSON.stringify([{ id: 'p1', name: 'Legacy', endpoint: 'http://127.0.0.1:1234', capabilities: {}, enabled: true }]),
+    );
+
+    const all = await getAllProfiles(GUEST_OPTIONS);
+
+    expect(all).toHaveLength(1);
+    expect(all[0].isLocalEndpoint).toBe(true);
+    expect(sessionStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).not.toBeNull();
+    expect(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
   });
 
   it('accepte [::1] avec port explicite', async () => {

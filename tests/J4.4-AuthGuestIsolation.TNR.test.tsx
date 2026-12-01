@@ -19,7 +19,7 @@ import { describe, it, expect, beforeEach } from '@jest/globals';
 import { useDesignStore } from '../stores/useDesignStore';
 import { useWorkflowStore } from '../stores/useWorkflowStore';
 import { useRuntimeStore } from '../stores/useRuntimeStore';
-import { wipeGuestData, GUEST_STORAGE_KEYS } from '../utils/guestDataUtils';
+import { wipeGuestData, readGuestSecret, GUEST_STORAGE_KEYS } from '../utils/guestDataUtils';
 import { LLMCapability, LLMProvider } from '../types';
 import { createTestAgentDraft } from './builders/domainBuilders';
 
@@ -92,7 +92,12 @@ describe('J4.4 TNR - Security: Guest ↔ Auth Data Isolation', () => {
         }),
       );
 
-      const guestConfig = localStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs);
+      // US-SEC-08 : la copie legacy localStorage est migrée one-shot vers sessionStorage
+      expect(readGuestSecret(GUEST_STORAGE_KEYS.llmConfigs)).toBeTruthy();
+      expect(localStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs)).toBeNull();
+      sessionStorage.setItem(GUEST_STORAGE_KEYS.llmConfigs, JSON.stringify({ Mistral: { provider: 'Mistral' } }));
+
+      const guestConfig = sessionStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs);
       expect(guestConfig).toBeTruthy();
       console.debug('✅ Guest LLM config created');
 
@@ -102,9 +107,12 @@ describe('J4.4 TNR - Security: Guest ↔ Auth Data Isolation', () => {
 
       // === ÉTAPE 3: VÉRIFICATION CRITIQUE ===
       const configAfterWipe = localStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs);
+      const configAfterWipeSession = sessionStorage.getItem(GUEST_STORAGE_KEYS.llmConfigs);
 
       // ⚠️ ASSERTION CRITIQUE: Config guest doit être wipée
       expect(configAfterWipe).toBeNull();
+      // US-SEC-08 : le wipe login/logout nettoie AUSSI sessionStorage (double stockage)
+      expect(configAfterWipeSession).toBeNull();
 
       console.debug('✅ SECURITY PASSED: Guest LLM config wiped on login');
     });

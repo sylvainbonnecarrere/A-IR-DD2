@@ -4,16 +4,16 @@
  * Pattern: Strategy Pattern (mirrors llmConfigService.ts)
  * Responsibility: Route persistence calls for Local LLM Profiles
  *   - If authenticated → API backend
- *   - If guest → localStorage
+ *   - If guest → sessionStorage (profils pouvant contenir des tokens, US-SEC-08)
  */
 
 import { LocalLLMProfile } from '../types';
 import { getBackendUrl } from '../config/api.config';
-import { GUEST_STORAGE_KEYS } from '../utils/guestDataUtils';
+import { GUEST_STORAGE_KEYS, readGuestSecret, writeGuestSecret } from '../utils/guestDataUtils';
 import { isLocalEndpointUrl, validateLocalEndpoint } from '../utils/localEndpointValidation';
 
 export interface LocalLLMProfileServiceOptions {
-  useApi?: boolean; // true = backend, false = localStorage
+  useApi?: boolean; // true = backend, false = sessionStorage guest (US-SEC-08)
   token?: string; // JWT token if useApi=true
 }
 
@@ -40,27 +40,30 @@ function assertValidProfileEndpoint(endpoint: string): void {
 }
 
 // ============================================================================
-// PART 1: LOCALSTORAGE STORAGE (Guest)
+// PART 1: SESSIONSTORAGE STORAGE (Guest) — ⬜ J8-SEC / US-SEC-08
+// Les profils locaux peuvent contenir des tokens : `sessionStorage` (scopé à
+// l'onglet, wiped on `pagehide`), jamais `localStorage`. Migration one-shot
+// d'une copie legacy via `readGuestSecret`.
 // ============================================================================
 
 const STORAGE_KEY = GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES;
 
 function getLocalProfiles(): LocalLLMProfile[] {
   try {
-    const data = localStorage.getItem(STORAGE_KEY);
+    const data = readGuestSecret(STORAGE_KEY);
     if (!data) return [];
     return JSON.parse(data) as LocalLLMProfile[];
   } catch (error) {
-    console.error('[LocalLLMProfileService] localStorage.getItem failed:', error);
+    console.error('[LocalLLMProfileService] readGuestSecret failed:', error);
     return [];
   }
 }
 
 function saveLocalProfiles(profiles: LocalLLMProfile[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+    writeGuestSecret(STORAGE_KEY, JSON.stringify(profiles));
   } catch (error) {
-    console.error('[LocalLLMProfileService] localStorage.setItem failed:', error);
+    console.error('[LocalLLMProfileService] sessionStorage.setItem failed:', error);
     throw new Error('Impossible de sauvegarder les profils LLM local');
   }
 }
