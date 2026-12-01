@@ -11,7 +11,7 @@
  * - Maps/Web Grounding INCOMPATIBLES avec outputConfig custom ou tools customs
  * - Maps et Web Search peuvent coexister ensemble
  *
- * Pattern : Adapter (similaire à geminiService.ts)
+ * Pattern : Adapter (similaire au client proxy services/llmProxyClient.ts)
  */
 
 import {
@@ -187,7 +187,7 @@ class _VideoPollingStrategy {
 
 /**
  * Génère une vidéo à partir d'un prompt (avec options)
- * Pattern similaire à geminiService.generateImage()
+ * Pattern similaire au flux proxy services/llmProxyClient.ts
  *
  * @param apiKey Clé API Arc-LLM
  * @param options Options de génération (prompt, images, résolution, ratio)
@@ -292,7 +292,7 @@ export const pollVideoStatus = async (apiKey: string, operationId: string): Prom
 
 /**
  * Génère du contenu avec Maps Grounding
- * Pattern similaire à geminiService.generateContentWithSearch()
+ * Pattern similaire au flux proxy services/llmProxyClient.ts
  * Structure : tools: [{ googleMaps: {} }] + extraction groundingMetadata
  *
  * @param apiKey Clé API Arc-LLM
@@ -399,7 +399,7 @@ export const generateContentWithMaps = async (
 
 /**
  * Génère du contenu avec Web Search Grounding
- * Pattern similaire à geminiService.generateContentWithSearch()
+ * Pattern similaire au flux proxy services/llmProxyClient.ts
  * Structure : tools: [{ googleSearch: {} }] + extraction groundingMetadata
  *
  * @param apiKey Clé API Arc-LLM
