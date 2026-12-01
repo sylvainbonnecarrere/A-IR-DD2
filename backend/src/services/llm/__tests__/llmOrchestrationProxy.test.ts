@@ -15,6 +15,7 @@ import type { UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import type { CredentialVaultService } from '../../../domain/llm/credentials.contract';
 import { AgentInstance } from '../../../models/AgentInstance.model';
+import { LlmUsageMetric } from '../../../models/LlmUsageMetric.model';
 
 const FIXTURE_KEY = `sk-ant-${'b'.repeat(24)}`;
 
@@ -201,6 +202,61 @@ describe('LLMOrchestrationProxy (US-SEC-03)', () => {
     const untouched = await AgentInstance.findById(otherInstance.id).lean();
     expect(untouched?.metrics.totalTokens).toBe(0);
     expect(untouched?.metrics.callCount).toBe(0);
+  });
+
+  it('US-SEC-09 : persiste la métrique LlmUsageMetric (compteurs uniquement, scopé userId, runId/agentInstanceId)', async () => {
+    const userId = new mongoose.Types.ObjectId().toString();
+    const instance = await AgentInstance.create({
+      workflowId: new mongoose.Types.ObjectId(),
+      userId,
+      executionId: `exec-usage-${Date.now()}`,
+      name: 'agent',
+      role: 'assistant',
+      systemPrompt: 'sys',
+      llmProvider: 'Anthropic',
+      llmModel: 'claude-x',
+      robotId: 'AR_001',
+      position: { x: 0, y: 0 },
+    });
+    const proxy = new LLMOrchestrationProxy({
+      registry: new LLMProviderRegistryImpl([makeAdapter()]),
+      vault: makeVault(FIXTURE_KEY),
+    });
+
+    await collect(proxy.stream(userId, { ...baseRequest, agentInstanceId: instance.id, runId: 'run-42' }, new AbortController().signal));
+
+    const metrics = await LlmUsageMetric.find({ userId }).lean();
+    expect(metrics).toHaveLength(1);
+    expect(metrics[0]).toMatchObject({
+      provider: 'anthropic',
+      model: 'claude-x',
+      tokensIn: 10,
+      tokensOut: 5,
+      totalTokens: 15,
+      runId: 'run-42',
+    });
+    expect(String(metrics[0].agentInstanceId)).toBe(instance.id);
+    // anti-leak : aucun contenu ni clé dans la métrique persistée
+    expect(JSON.stringify(metrics)).not.toContain(FIXTURE_KEY);
+    const paths = Object.keys(LlmUsageMetric.schema.paths);
+    for (const forbidden of ['prompt', 'content', 'completion', 'cost', 'apiKey']) {
+      expect(paths).not.toContain(forbidden);
+    }
+  });
+
+  it('US-SEC-09 : une erreur de persistance métrique ne casse jamais le flux (fire-and-forget)', async () => {
+    const userId = new mongoose.Types.ObjectId().toString();
+    const createSpy = jest.spyOn(LlmUsageMetric, 'create').mockRejectedValueOnce(new Error('mongo down'));
+    const proxy = new LLMOrchestrationProxy({
+      registry: new LLMProviderRegistryImpl([makeAdapter()]),
+      vault: makeVault(FIXTURE_KEY),
+    });
+
+    const chunks = await collect(proxy.stream(userId, baseRequest, new AbortController().signal));
+
+    expect(chunks.map((c) => c.type)).toEqual(['delta', 'usage', 'done']);
+    expect(createSpy).toHaveBeenCalledTimes(1);
+    createSpy.mockRestore();
   });
 
   it('ignore un agentInstanceId non-ObjectId (garde-fou CodeQL : aucune requête avec valeur body non validée)', async () => {
