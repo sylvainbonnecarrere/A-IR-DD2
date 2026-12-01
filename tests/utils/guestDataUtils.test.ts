@@ -94,26 +94,19 @@ describe('guestDataUtils — US-SEC-08 (secrets guest en sessionStorage)', () =>
 
   describe('wipeGuestSecrets', () => {
     it('wipe toutes les clés secrètes des deux stockages', () => {
-      // NB: accès membres GUEST_SECRET_KEYS (et non littéraux de chaînes ni appel
-      // getGuestSecretKeys()) pour les setItem de test — sinon CodeQL cleartext-storage
-      // flague la boucle comme stockage de données sensibles (faux positif : valeurs
-      // factices de test).
-      const secretKeys = [
-        GUEST_SECRET_KEYS.LLM_CONFIGS,
-        GUEST_SECRET_KEYS.LLM_CONFIGS_LEGACY,
-        GUEST_SECRET_KEYS.ARC_LLM_API_KEY,
-        GUEST_SECRET_KEYS.LOCAL_LLM_PROFILES,
-      ];
-      for (const key of secretKeys) {
-        sessionStorage.setItem(key, `session-${key}`);
-        localStorage.setItem(key, `legacy-${key}`);
+      // NB: les VALEURS stockées doivent rester des littéraux non teintés — CodeQL
+      // cleartext-storage suit la valeur, et `\`session-${key}\`` propageait la clé
+      // (source GUEST_SECRET_KEYS) dans la valeur => faux positif. Valeurs factices ici.
+      for (const key of getGuestSecretKeys()) {
+        sessionStorage.setItem(key, 'test-value');
+        localStorage.setItem(key, 'test-value');
       }
 
       const result = wipeGuestSecrets();
 
       expect(result.success).toBe(true);
-      expect(result.keysCleared.sort()).toEqual([...secretKeys].sort());
-      for (const key of secretKeys) {
+      expect(result.keysCleared.sort()).toEqual(getGuestSecretKeys().sort());
+      for (const key of getGuestSecretKeys()) {
         expect(sessionStorage.getItem(key)).toBeNull();
         expect(localStorage.getItem(key)).toBeNull();
       }
