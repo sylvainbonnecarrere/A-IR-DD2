@@ -134,7 +134,10 @@ function main() {
       );
       // Fichiers autorisés : le vault appelle getDecryptedApiKey, le model définit la méthode.
       writeFileSync(path.join(services, 'credentialVault.service.ts'), 'export const k = (c: any) => c.getDecryptedApiKey();\n');
-      writeFileSync(path.join(models, 'LLMConfig.model.ts'), 'schema.methods.getDecryptedApiKey = function () { return decrypt(this.apiKeyEncrypted, this.userId); };\n');
+      writeFileSync(
+        path.join(models, 'LLMConfig.model.ts'),
+        'schema.methods.getDecryptedApiKey = function () { return decrypt(this.apiKeyEncrypted, this.userId); };\n',
+      );
       // Tests exclus.
       writeFileSync(path.join(tests, 'model.test.ts'), 'it("x", () => expect(c.getDecryptedApiKey()).toBeDefined());\n');
 
@@ -157,7 +160,9 @@ function main() {
 
   const hits = scanRoot(root);
   if (hits.length > 0) {
-    console.error(`[guard-vault-only-decrypt] FAIL: ${hits.length} d\u00e9chiffrement(s) de cl\u00e9 LLM hors vault d\u00e9tect\u00e9(s) :`);
+    console.error(
+      `[guard-vault-only-decrypt] FAIL: ${hits.length} d\u00e9chiffrement(s) de cl\u00e9 LLM hors vault d\u00e9tect\u00e9(s) :`,
+    );
     for (const hit of hits) {
       console.error(`  - ${hit.file}: [${hit.rule}] ${hit.pattern}`);
     }
@@ -166,7 +171,9 @@ function main() {
     );
     process.exit(1);
   }
-  console.log('[guard-vault-only-decrypt] PASS: aucun appel de d\u00e9chiffrement de cl\u00e9 LLM hors credentialVault.service.ts / LLMConfig.model.ts (tests exclus).');
+  console.log(
+    '[guard-vault-only-decrypt] PASS: aucun appel de d\u00e9chiffrement de cl\u00e9 LLM hors credentialVault.service.ts / LLMConfig.model.ts (tests exclus).',
+  );
   process.exit(0);
 }
 

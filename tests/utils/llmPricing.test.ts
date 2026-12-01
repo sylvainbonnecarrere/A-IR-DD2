@@ -36,7 +36,12 @@ describe('llmPricing — grille tarifaire (coût calculé côté client uniqueme
   });
 
   it('withEstimatedCost ajoute estimatedCostUsd sans modifier les compteurs', () => {
-    const line = withEstimatedCost({ provider: 'anthropic', model: 'claude-sonnet-4-5-20250929', tokensIn: 2_000_000, tokensOut: 1_000_000 });
+    const line = withEstimatedCost({
+      provider: 'anthropic',
+      model: 'claude-sonnet-4-5-20250929',
+      tokensIn: 2_000_000,
+      tokensOut: 1_000_000,
+    });
     // 2M*3$ + 1M*15$ = 21$
     expect(line.estimatedCostUsd).toBeCloseTo(21, 10);
     expect(line.tokensIn).toBe(2_000_000);
@@ -50,7 +55,15 @@ describe('llmPricing — grille tarifaire (coût calculé côté client uniqueme
       totals: { tokensIn: 3_000_000, tokensOut: 1_000_000, totalTokens: 4_000_000, calls: 3 },
       items: [
         { date: '2026-12-01', provider: 'openai', model: 'gpt-4o', tokensIn: 1_000_000, tokensOut: 0, totalTokens: 1_000_000, calls: 1 },
-        { date: '2026-12-01', provider: 'anthropic', model: 'claude-sonnet-4-5-20250929', tokensIn: 2_000_000, tokensOut: 1_000_000, totalTokens: 3_000_000, calls: 2 },
+        {
+          date: '2026-12-01',
+          provider: 'anthropic',
+          model: 'claude-sonnet-4-5-20250929',
+          tokensIn: 2_000_000,
+          tokensOut: 1_000_000,
+          totalTokens: 3_000_000,
+          calls: 2,
+        },
       ],
     });
 

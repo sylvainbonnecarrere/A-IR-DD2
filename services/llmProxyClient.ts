@@ -617,7 +617,9 @@ export interface LlmUsageSummary {
  * de `usage` + grille tarifaire — insight-09 §4, panneau Bos US-SEC-10).
  */
 export function getUsageSummary(days = 30, fetchImpl?: typeof fetch): Promise<LlmUsageSummary> {
-  const clamped = Math.min(Math.max(Math.trunc(days) || 30, 1), 90);
+  // Même sémantique que `resolveDays` backend : <= 0 ou non fini -> 30, sinon clamp 1..90.
+  const parsed = Math.trunc(days);
+  const clamped = !Number.isFinite(parsed) || parsed <= 0 ? 30 : Math.min(parsed, 90);
   return fetchCredentialsApi<LlmUsageSummary>(`/api/llm/usage/summary?days=${clamped}`, { method: 'GET' }, fetchImpl);
 }
 

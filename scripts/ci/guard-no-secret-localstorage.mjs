@@ -164,17 +164,14 @@ function main() {
         path.join(services, 'leak.ts'),
         [
           "export const save = (v: string) => localStorage.setItem('arc_llm_api_key', v);",
-          "export const read = () => localStorage.getItem(\"apiKey\");",
+          'export const read = () => localStorage.getItem("apiKey");',
           "export const wipe = () => localStorage.removeItem('sk-live-placeholder');",
           "export const byIndex = () => localStorage['ghp_token_placeholder'];",
           "export const ok = () => localStorage.getItem('guest_workflow_v1');",
         ].join('\n') + '\n',
       );
       // Allowlist : utils/guestDataUtils.ts peut toucher aux clés legacy (migration one-shot).
-      writeFileSync(
-        path.join(utils, 'guestDataUtils.ts'),
-        "export const migrate = () => localStorage.removeItem('arc_llm_api_key');\n",
-      );
+      writeFileSync(path.join(utils, 'guestDataUtils.ts'), "export const migrate = () => localStorage.removeItem('arc_llm_api_key');\n");
       const hits = scanRoot(tmp);
       const patterns = hits.map((h) => h.pattern);
       const expected = ['api_key/apikey/api-key', 'token'];
@@ -197,7 +194,9 @@ function main() {
 
   const hits = scanRoot(root);
   if (hits.length > 0) {
-    console.error(`[guard-no-secret-localstorage] FAIL: ${hits.length} acc\u00e8s localStorage secret-like d\u00e9tect\u00e9(s) hors allowlist :`);
+    console.error(
+      `[guard-no-secret-localstorage] FAIL: ${hits.length} acc\u00e8s localStorage secret-like d\u00e9tect\u00e9(s) hors allowlist :`,
+    );
     for (const hit of hits) {
       console.error(`  - ${hit.file}: pattern '${hit.pattern}' sur cl\u00e9 '${hit.access}'`);
     }

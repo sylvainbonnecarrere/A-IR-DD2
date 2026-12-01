@@ -93,7 +93,9 @@ export interface UsageCostLine {
 }
 
 /** Ajoute le co\u00fbt estim\u00e9 \u00e0 une ligne de compteurs (mapping pur). */
-export function withEstimatedCost<T extends { provider: string; model: string; tokensIn: number; tokensOut: number }>(item: T): T & { estimatedCostUsd: number } {
+export function withEstimatedCost<T extends { provider: string; model: string; tokensIn: number; tokensOut: number }>(
+  item: T,
+): T & { estimatedCostUsd: number } {
   return { ...item, estimatedCostUsd: estimateCostUsd(item.tokensIn, item.tokensOut, getPricing(item.provider, item.model)) };
 }
 

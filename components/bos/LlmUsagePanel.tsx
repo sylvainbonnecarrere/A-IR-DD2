@@ -43,17 +43,10 @@ const LlmUsagePanel: React.FC = () => {
   if (!isAuthenticated) return null;
 
   return (
-    <section
-      className="m-4 rounded-lg border border-yellow-500/30 bg-gray-800/60 p-4"
-      aria-label={t('bos_usage_panel_label', 'Usage LLM')}
-    >
+    <section className="m-4 rounded-lg border border-yellow-500/30 bg-gray-800/60 p-4" aria-label={t('bos_usage_panel_label', 'Usage LLM')}>
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-yellow-400">
-          {t('bos_usage_panel_title', 'Usage LLM (30 derniers jours)')}
-        </h2>
-        <span className="text-xs text-gray-400">
-          {t('bos_usage_panel_readonly', 'lecture seule — coût estimé côté client')}
-        </span>
+        <h2 className="text-sm font-semibold text-yellow-400">{t('bos_usage_panel_title', 'Usage LLM (30 derniers jours)')}</h2>
+        <span className="text-xs text-gray-400">{t('bos_usage_panel_readonly', 'lecture seule — coût estimé côté client')}</span>
       </div>
 
       {loading && <p className="mt-3 text-sm text-gray-400">{t('loading', 'Chargement')}…</p>}

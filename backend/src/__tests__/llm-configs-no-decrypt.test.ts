@@ -40,7 +40,9 @@ async function createUserFixture(label: string) {
 }
 
 afterEach(async () => {
-  const users = await User.find({ email: /^no-decrypt-.*@test\.com$/i }).select('_id').lean();
+  const users = await User.find({ email: /^no-decrypt-.*@test\.com$/i })
+    .select('_id')
+    .lean();
   const userIds = users.map((u) => u._id);
   if (userIds.length > 0) {
     await LLMConfig.deleteMany({ userId: { $in: userIds } });
@@ -113,11 +115,7 @@ describe('US-SEC-10 — /api/llm-configs masque sans déchiffrer (vault seul dé
     const { user, accessToken } = await createUserFixture('create');
     const auth = { Authorization: `Bearer ${accessToken}` };
 
-    await request(app)
-      .post('/api/llm-configs')
-      .set(auth)
-      .send({ provider: 'Gemini', enabled: true, apiKey: 'AIza\u2026wxyz' })
-      .expect(400);
+    await request(app).post('/api/llm-configs').set(auth).send({ provider: 'Gemini', enabled: true, apiKey: 'AIza\u2026wxyz' }).expect(400);
 
     const stored = await LLMConfig.findOne({ userId: user.id, provider: 'Gemini' });
     expect(stored).toBeNull();

@@ -146,7 +146,6 @@ class MockApiKeyManager {
     console.warn('[Arc-LLM] API Key required. Please configure in Settings.');
     alert('Please configure Arc-LLM API key in Settings.');
   }
-
 }
 
 // ===========================

@@ -284,11 +284,16 @@ describe('llmProxyClient — métriques usage read-only (US-SEC-09/10)', () => {
   });
 
   it('getUsageSummary borne days à [1, 90]', async () => {
-    const fetchMock = jest.fn(async () => jsonResponse(200, { userId: 'u1', days: 90, since: '', totals: { tokensIn: 0, tokensOut: 0, totalTokens: 0, calls: 0 }, items: [] }));
+    const fetchMock = jest.fn(async () =>
+      jsonResponse(200, { userId: 'u1', days: 90, since: '', totals: { tokensIn: 0, tokensOut: 0, totalTokens: 0, calls: 0 }, items: [] }),
+    );
     await getUsageSummary(9999, fetchMock as unknown as typeof fetch);
-    expect(fetchMock.mock.calls[0][0] as string).toContain('days=90');
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toContain('days=90');
+    // days <= 0 ou non fini -> défaut 30 (même sémantique que resolveDays backend)
     await getUsageSummary(0, fetchMock as unknown as typeof fetch);
-    expect(fetchMock.mock.calls[1][0] as string).toContain('days=1');
+    expect((fetchMock.mock.calls[1] as unknown as [string])[0]).toContain('days=30');
+    await getUsageSummary(-5, fetchMock as unknown as typeof fetch);
+    expect((fetchMock.mock.calls[2] as unknown as [string])[0]).toContain('days=30');
   });
 });
 
