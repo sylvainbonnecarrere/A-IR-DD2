@@ -10,7 +10,9 @@
  * - mappe les erreurs amont vers les codes stables `llmProxyErrors` (401 →
  *   PROVIDER_KEY_INVALID 403, 429 → RATE_LIMITED, 5xx/divers → PROVIDER_UPSTREAM_ERROR 502) ;
  * - enregistre l'`usage` (audit `credential_access_audit` avec tokens + métriques
- *   `AgentInstance.metrics` si `agentInstanceId` est fourni, scopé userId).
+ *   `AgentInstance.metrics` si `agentInstanceId` est fourni, scopé userId) + persistance
+ *   des compteurs `LlmUsageMetric` (US-SEC-09 : compteurs uniquement, jamais de contenu
+ *   de prompt ni de coût).
  */
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -23,6 +25,7 @@ import { UnifiedFinishReasonSchema } from '../../domain/llm/unifiedStream.types'
 import type { UnifiedStreamChunk } from '../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyErrors';
 import { AgentInstance } from '../../models/AgentInstance.model';
+import { LlmUsageMetric } from '../../models/LlmUsageMetric.model';
 import { UpstreamHttpError } from './adapters/upstreamHttpError';
 import { llmProviderRegistry } from './llmProviderRegistry';
 import { credentialVaultService } from './credentialVault.service';
@@ -155,6 +158,29 @@ export class LLMOrchestrationProxy {
       } catch (error) {
         logger.warn('[LLMProxy] audit usage failed', { userId, provider: req.provider, reason: errorMessageOf(error) });
       }
+    }
+    // US-SEC-09 : métriques usage persistées (compteurs UNIQUEMENT — jamais de
+    // contenu de prompt, jamais de `cost`), en plus de l'audit. Fire-and-forget :
+    // une erreur de persistance ne casse jamais le flux LLM.
+    try {
+      await LlmUsageMetric.create({
+        userId,
+        provider: usage.provider,
+        model: usage.model,
+        tokensIn: usage.tokensIn,
+        tokensOut: usage.tokensOut,
+        totalTokens: tokens,
+        ...(req.agentInstanceId && mongoose.isValidObjectId(req.agentInstanceId)
+          ? { agentInstanceId: new mongoose.Types.ObjectId(req.agentInstanceId) }
+          : {}),
+        ...(req.runId ? { runId: req.runId } : {}),
+      });
+    } catch (error) {
+      logger.warn('[LLMProxy] métrique usage persist failed', {
+        userId,
+        provider: usage.provider,
+        reason: errorMessageOf(error),
+      });
     }
     // Garde-fou (CodeQL js/mongoose-query-from-user-input) : req.agentInstanceId vient du body —
     // validation ObjectId explicite avant toute requête ; le filtre conserve userId (ownership).
