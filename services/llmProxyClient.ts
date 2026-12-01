@@ -583,6 +583,44 @@ export function deleteCredential(provider: string, fetchImpl?: typeof fetch): Pr
   );
 }
 
+// ── Métriques usage read-only (US-SEC-09/10, route GET /api/llm/usage/summary) ──
+
+export interface LlmUsageSummaryItem {
+  date: string; // YYYY-MM-DD
+  provider: string; // id logique normalisé (openai, anthropic…)
+  model: string;
+  tokensIn: number;
+  tokensOut: number;
+  totalTokens: number;
+  calls: number;
+}
+
+export interface LlmUsageSummaryTotals {
+  tokensIn: number;
+  tokensOut: number;
+  totalTokens: number;
+  calls: number;
+}
+
+export interface LlmUsageSummary {
+  userId: string;
+  days: number;
+  since: string;
+  totals: LlmUsageSummaryTotals;
+  items: LlmUsageSummaryItem[];
+}
+
+/**
+ * GET /api/llm/usage/summary?days=N (requireAuth, scopé userId) — compteurs par
+ * jour/provider/model + totaux. Réponse = compteurs UNIQUEMENT : jamais de
+ * contenu de prompt, jamais de `cost` (le coût est calculé côté client à partir
+ * de `usage` + grille tarifaire — insight-09 §4, panneau Bos US-SEC-10).
+ */
+export function getUsageSummary(days = 30, fetchImpl?: typeof fetch): Promise<LlmUsageSummary> {
+  const clamped = Math.min(Math.max(Math.trunc(days) || 30, 1), 90);
+  return fetchCredentialsApi<LlmUsageSummary>(`/api/llm/usage/summary?days=${clamped}`, { method: 'GET' }, fetchImpl);
+}
+
 // ── Adapter ILLMAdapter (contrat AgentLoop) consommant le proxy ──
 
 export interface ProxyLLMAdapterOptions {

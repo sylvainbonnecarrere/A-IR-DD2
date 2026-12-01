@@ -7,6 +7,7 @@ import { Button } from '@/components/UI';
 import { RobotIndicator } from '@/components/RobotPageChrome';
 import { RobotId } from '@/types';
 import BosMediaModal from '@/components/modals/BosMediaModal';
+import LlmUsagePanel from '@/components/bos/LlmUsagePanel';
 import CreerWorkflowDialog from '@/components/modals/CreerWorkflowDialog';
 import EditWorkflowDialog from '@/components/modals/EditWorkflowDialog';
 
@@ -266,7 +267,10 @@ const BosWorkflowManagementPage: React.FC = () => {
           <RobotIndicator color="yellow" robotId={RobotId.Bos} />
         </div>
       </div>
-      
+
+      {/* J8-SEC / US-SEC-10 : mini panneau read-only des métriques usage LLM (coût estimé côté client) */}
+      <LlmUsagePanel />
+
       {/* Error Message */}
       {error && (
         <div className="p-4 bg-red-900/30 border-l-4 border-red-500 text-red-200 m-4">

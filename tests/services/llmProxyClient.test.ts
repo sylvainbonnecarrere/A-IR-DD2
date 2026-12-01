@@ -15,6 +15,7 @@ import {
   createProxyAdapter,
   deleteCredential,
   getCredentialStatuses,
+  getUsageSummary,
   outputConfigToUnified,
   parseSseFrame,
   saveCredential,
@@ -256,6 +257,38 @@ describe('llmProxyClient — credentials write-only', () => {
     await deleteCredential('OpenAI', fetchMock as unknown as typeof fetch);
     expect(fetchMock.mock.calls[2][0]).toBe('http://localhost:3001/api/llm/credentials/openai');
     expect((fetchMock.mock.calls[2] as unknown as [string, RequestInit])[1].method).toBe('DELETE');
+  });
+});
+
+describe('llmProxyClient — métriques usage read-only (US-SEC-09/10)', () => {
+  it('getUsageSummary GET /api/llm/usage/summary?days=N (clamp 1..90) avec header auth, compteurs seuls', async () => {
+    const payload = {
+      userId: 'u1',
+      days: 30,
+      since: '2026-11-01T00:00:00.000Z',
+      totals: { tokensIn: 100, tokensOut: 40, totalTokens: 140, calls: 2 },
+      items: [{ date: '2026-12-01', provider: 'openai', model: 'gpt-4o', tokensIn: 100, tokensOut: 40, totalTokens: 140, calls: 2 }],
+    };
+    const fetchMock = jest.fn(async () => jsonResponse(200, payload));
+
+    const summary = await getUsageSummary(30, fetchMock as unknown as typeof fetch);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://localhost:3001/api/llm/usage/summary?days=30');
+    expect(init.method).toBe('GET');
+    expect(String((init.headers as Record<string, string>).Authorization)).toBe('Bearer test-access-token');
+    expect(summary.totals.totalTokens).toBe(140);
+    expect(summary.items[0]).toMatchObject({ provider: 'openai', model: 'gpt-4o', calls: 2 });
+    // Jamais de `cost` dans la réponse (insight-09 §4)
+    expect(JSON.stringify(summary)).not.toMatch(/cost/i);
+  });
+
+  it('getUsageSummary borne days à [1, 90]', async () => {
+    const fetchMock = jest.fn(async () => jsonResponse(200, { userId: 'u1', days: 90, since: '', totals: { tokensIn: 0, tokensOut: 0, totalTokens: 0, calls: 0 }, items: [] }));
+    await getUsageSummary(9999, fetchMock as unknown as typeof fetch);
+    expect(fetchMock.mock.calls[0][0] as string).toContain('days=90');
+    await getUsageSummary(0, fetchMock as unknown as typeof fetch);
+    expect(fetchMock.mock.calls[1][0] as string).toContain('days=1');
   });
 });
 
