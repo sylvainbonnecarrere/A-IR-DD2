@@ -1,0 +1,123 @@
+/**
+ * Suite US-SEC-10 (J8-SEC) : vault = seul déchiffreur (insight-03 §1).
+ * Les routes `/api/llm-configs` masquent depuis l'indice stocké à l'écriture
+ * (`LLMConfig.apiKeyMaskedHint`, contrat `buildMaskedHint` ≤ 4 derniers cars)
+ * et n'appellent JAMAIS `getDecryptedApiKey()`. Le masquage d'une valeur déjà
+ * masquée (`…` maskedHint ou `•` repli legacy) ne doit jamais être réécrit comme
+ * une vraie clé.
+ *
+ * Canary factice uniquement (fichier de test exclu du hook anti-secret).
+ */
+import express from 'express';
+import passport from 'passport';
+import request from 'supertest';
+
+import '../middleware/auth.middleware';
+import llmConfigsRoutes from '../routes/llm-configs.routes';
+import { User } from '../models/User.model';
+import { LLMConfig } from '../models/LLMConfig.model';
+import { generateAccessToken } from '../utils/jwt';
+
+const CANARY = `sk-canary${'K'.repeat(24)}`;
+const EXPECTED_HINT = `sk-ant-\u2026${CANARY.slice(-4)}`;
+
+const app = express();
+app.use(express.json());
+app.use(passport.initialize());
+app.use('/api/llm-configs', llmConfigsRoutes);
+
+async function createUserFixture(label: string) {
+  const suffix = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+  const user = await User.create({
+    email: `no-decrypt-${label}-${suffix}@test.com`,
+    password: 'Password123',
+    username: `nodecrypt${suffix}`.slice(0, 30),
+    role: 'user',
+    isActive: true,
+  });
+  const accessToken = generateAccessToken({ sub: user.id, email: user.email, role: user.role });
+  return { user, accessToken };
+}
+
+afterEach(async () => {
+  const users = await User.find({ email: /^no-decrypt-.*@test\.com$/i })
+    .select('_id')
+    .lean();
+  const userIds = users.map((u) => u._id);
+  if (userIds.length > 0) {
+    await LLMConfig.deleteMany({ userId: { $in: userIds } });
+  }
+  await User.deleteMany({ email: /^no-decrypt-.*@test\.com$/i });
+});
+
+describe('US-SEC-10 — /api/llm-configs masque sans déchiffrer (vault seul déchiffreur)', () => {
+  it('écriture stocke apiKeyMaskedHint (≤ 24 cars, jamais la clé) ; lectures = hint, 0 appel à getDecryptedApiKey', async () => {
+    const { user, accessToken } = await createUserFixture('read');
+    const auth = { Authorization: `Bearer ${accessToken}` };
+
+    // Écriture via la route (chiffre AES-256-GCM + stocke l'indice masqué).
+    const post = await request(app)
+      .post('/api/llm-configs')
+      .set(auth)
+      .send({ provider: 'Anthropic', enabled: true, apiKey: CANARY })
+      .expect(200);
+    expect(post.body.apiKey).toBe(EXPECTED_HINT);
+    expect(post.body.apiKey).not.toContain(CANARY);
+
+    const stored = await LLMConfig.findOne({ userId: user.id, provider: 'Anthropic' });
+    expect(stored?.apiKeyEncrypted).toBeTruthy();
+    expect(stored?.apiKeyMaskedHint).toBe(EXPECTED_HINT);
+    expect(stored?.apiKeyMaskedHint?.length).toBeLessThanOrEqual(24);
+    expect(stored?.apiKeyMaskedHint).not.toContain(CANARY);
+
+    // Lectures : AUCUN déchiffrement (spy), réponse masquée = indice stocké.
+    const spy = jest.spyOn(LLMConfig.prototype, 'getDecryptedApiKey');
+    try {
+      const list = await request(app).get('/api/llm-configs').set(auth).expect(200);
+      const one = await request(app).get('/api/llm-configs/Anthropic').set(auth).expect(200);
+
+      expect(list.body[0].apiKey).toBe(EXPECTED_HINT);
+      expect(one.body.apiKey).toBe(EXPECTED_HINT);
+      for (const body of [JSON.stringify(list.body), JSON.stringify(one.body)]) {
+        expect(body).not.toContain(CANARY);
+        expect(body).not.toMatch(/sk-[A-Za-z0-9_-]{8,}/);
+      }
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('update avec valeur masquée (maskedHint …) : la clé chiffrée n\u2019est pas réécrite', async () => {
+    const { user, accessToken } = await createUserFixture('masked');
+    const auth = { Authorization: `Bearer ${accessToken}` };
+
+    await request(app).post('/api/llm-configs').set(auth).send({ provider: 'OpenAI', enabled: true, apiKey: CANARY }).expect(200);
+    const before = await LLMConfig.findOne({ userId: user.id, provider: 'OpenAI' });
+
+    // Le front renvoie la valeur masquée : elle doit être ignorée, pas re-chiffrée.
+    const upd = await request(app)
+      .post('/api/llm-configs')
+      .set(auth)
+      .send({ provider: 'OpenAI', enabled: false, apiKey: `sk-\u2026${CANARY.slice(-4)}` })
+      .expect(200);
+    expect(upd.body.apiKey).toBe(`sk-\u2026${CANARY.slice(-4)}`);
+    expect(upd.body.enabled).toBe(false);
+
+    const after = await LLMConfig.findOne({ userId: user.id, provider: 'OpenAI' });
+    expect(after?.apiKeyEncrypted).toBe(before?.apiKeyEncrypted);
+    expect(after?.apiKeyMaskedHint).toBe(`sk-\u2026${CANARY.slice(-4)}`);
+    // La clé stockée déchiffre toujours le canary (prouve qu'elle n'a pas été écrasée par le hint).
+    expect(after?.getDecryptedApiKey()).toBe(CANARY);
+  });
+
+  it('création avec valeur masquée -> 400 (jamais de clé factice stockée)', async () => {
+    const { user, accessToken } = await createUserFixture('create');
+    const auth = { Authorization: `Bearer ${accessToken}` };
+
+    await request(app).post('/api/llm-configs').set(auth).send({ provider: 'Gemini', enabled: true, apiKey: 'AIza\u2026wxyz' }).expect(400);
+
+    const stored = await LLMConfig.findOne({ userId: user.id, provider: 'Gemini' });
+    expect(stored).toBeNull();
+  });
+});

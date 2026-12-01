@@ -43,3 +43,31 @@ describe('arcLLMService — US-SEC-08 (arc_llm_api_key via sessionStorage)', () 
     expect(localStorage.getItem('arc_llm_api_key')).toBeNull();
   });
 });
+
+describe('arcLLMService — US-SEC-10 (mode authentifié : aucune lecture du stockage navigateur)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    window.alert = jest.fn();
+  });
+
+  it('session auth active (auth_data_v1) : aucune clé lue, même si un secret guest existe encore', async () => {
+    // Session authentifiée persistée (même signal que AuthContext).
+    localStorage.setItem(
+      'auth_data_v1',
+      JSON.stringify({ accessToken: 'test-access-token', refreshToken: 'test-refresh-token', user: { id: 'u1' } }),
+    );
+    // Copie résiduelle en sessionStorage + copie legacy en localStorage.
+    sessionStorage.setItem(GUEST_SECRET_KEYS.ARC_LLM_API_KEY, 'arc-residual-key-placeholder');
+    localStorage.setItem('arc_llm_api_key', 'arc-legacy-key-placeholder');
+
+    const result = await generateVideo('', { prompt: 'test', mode: 'text-to-video' });
+
+    // En mode auth, le vault est write-only : aucune lecture navigateur, donc FAILED.
+    expect(result.status).toBe('FAILED');
+    expect(result.error).toBe('Arc-LLM API key required');
+    // Aucun des deux stockages n'a été touché par le service (pas de migration en auth).
+    expect(sessionStorage.getItem(GUEST_SECRET_KEYS.ARC_LLM_API_KEY)).toBe('arc-residual-key-placeholder');
+    expect(localStorage.getItem('arc_llm_api_key')).toBe('arc-legacy-key-placeholder');
+  });
+});

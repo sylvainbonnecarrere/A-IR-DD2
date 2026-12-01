@@ -426,13 +426,22 @@ For deeper Docker and MongoDB operational details, see [backend/docker/README.md
 
 ## 🔐 Security model
 
+**Zero-secret browser (J8-SEC)** — the browser never receives, stores or handles a provider API key:
+
 | Layer | Mechanism |
 |-------|-----------|
-| Authentication | JWT access + refresh tokens |
-| API key storage | AES-256-GCM encryption at rest (MongoDB) |
-| Session | Keys in memory only — never in localStorage (authenticated mode) |
-| Code execution | Python/TS functions run in ephemeral Docker sandbox |
+| Authentication | JWT access + refresh tokens (Bearer) |
+| LLM API keys | Never sent to the browser. AES-256-GCM at rest (MongoDB); `CredentialVaultService` is the **only decryptor** (cache scoped `(userId, provider)` TTL 60 s, access audit without the key value). Credentials are **write-only**: `POST /api/llm/credentials`, `POST /api/llm/credentials/test`, `GET /api/llm/credentials/status` (`maskedHint` ≤ 4 chars). Legacy `POST /api/llm/get-api-key*` → `410 CREDENTIALS_ENDPOINT_REMOVED` (removed 2026-11-30, grace period until J8-SEC close 2026-12-01) |
+| LLM calls | All cloud providers go through the backend proxy `POST /api/llm/completions` (SSE stream, abort on client disconnect, per-user rate limit, usage metrics). No direct browser→provider call (CI gate `scripts/ci/guard-no-provider-fetch.mjs`) |
+| Local models (LMStudio / Ollama) | Direct browser call **without any key**; URL validated strictly loopback (`localhost` / `127.0.0.1` / `[::1]`, explicit port, no credentials in URL — `utils/localEndpointValidation.ts`) |
+| Guest mode | Secrets in `sessionStorage` only (tab-scoped, wiped on `pagehide`); non-secret data stays in `localStorage` (CI gate `scripts/ci/guard-no-secret-localstorage.mjs`) |
+| Rendering | LLM markdown/HTML sanitized via DOMPurify (`utils/sanitizeHtml.ts`, CI gate `guard-sanitized-render.mjs`); CSP **Report-Only** with `/api/csp-report` |
+| Build & deploy | No secret in `vite.config.ts` `define`; **no sourcemaps in prod** (`sourcemap: false`, `dist/**/*.map` excluded from the deploy bundle); CI gates `anti-secret-bundle.mjs`, `guard-no-sourcemaps.mjs`, `guard-vault-only-decrypt.mjs` |
+| Tests | Anti-leak coverage: HTTP (supertest), browser (Playwright semi-e2e wired in CI, incl. `SEC.no-secret-in-browser`), bundle scan of `dist/` |
+| Code execution | Python/TS functions run in an ephemeral Docker sandbox (SSRF guard `urlValidator.ts`, timeouts, AbortController) |
 | Transport | HTTPS recommended for production |
+
+Details: [Guides/Features/SECURITE](Guides/Features/SECURITE/README.md) (backlog J8-SEC, état final et preuves).
 
 ---
 

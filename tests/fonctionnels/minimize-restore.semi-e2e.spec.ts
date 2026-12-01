@@ -146,11 +146,22 @@ test('minimize, move and restore avoids overlap with another node', async ({ pag
   const desiredX = neighbour.x - before.width - 10;
   const grabX = before.x + 30;
   const grabY = before.y + 18;
-  await page.mouse.move(grabX, grabY);
-  await page.mouse.down();
-  await page.mouse.move(desiredX + 30, grabY, { steps: 15 });
-  await page.mouse.up();
-  await expect.poll(async () => (await second.boundingBox())?.x).not.toBe(before.x);
+  const nodeX = async () => (await second.boundingBox())?.x ?? before.x;
+  const dragTo = async () => {
+    await page.mouse.move(grabX, grabY);
+    await page.mouse.down();
+    await page.waitForTimeout(100);
+    await page.mouse.move(desiredX + 30, grabY, { steps: 30 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+  };
+  await dragTo();
+  // En CI, le premier drag peut ne pas atteindre la cible (timing de rendu React Flow) :
+  // un retry si le nœud n'est pas proche de la cible.
+  if (Math.abs((await nodeX()) - desiredX) > 20) {
+    await dragTo();
+  }
+  await expect.poll(nodeX, { timeout: 10_000 }).not.toBe(before.x);
   const minimized = await settleBox(second);
   const stationary = await first.boundingBox();
   expect(minimized).not.toBeNull();

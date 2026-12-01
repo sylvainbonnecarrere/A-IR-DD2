@@ -331,6 +331,14 @@ jobs:
           mkdir -p deploy-bundle/frontend-dist deploy-bundle/backend deploy-bundle/metadata release-metadata
 
           cp -R dist/. deploy-bundle/frontend-dist/
+          # US-SEC-10 (insight-04 §3) : exclusion défensive des sourcemaps du
+          # bundle prod (vite build avec `sourcemap: false` n'en produit plus ;
+          # le gate scripts/ci/guard-no-sourcemaps.mjs bloque en amont sinon).
+          find deploy-bundle/frontend-dist -type f -name '*.map' -delete
+          if find deploy-bundle -type f -name '*.map' | grep -q .; then
+            echo "FAIL: une sourcemap (*.map) est presente dans le deploy bundle" >&2
+            exit 1
+          fi
           mkdir -p deploy-bundle/backend/dist
           cp -R backend/dist/. deploy-bundle/backend/dist/
           cp backend/package.json deploy-bundle/backend/package.json
