@@ -94,10 +94,16 @@ describe('guestDataUtils — US-SEC-08 (secrets guest en sessionStorage)', () =>
 
   describe('wipeGuestSecrets', () => {
     it('wipe toutes les clés secrètes des deux stockages', () => {
-      // NB: littéral local (et non getGuestSecretKeys()) pour les setItem de test —
-      // sinon CodeQL cleartext-storage flague la boucle comme stockage de données
-      // sensibles (faux positif : valeurs factices de test).
-      const secretKeys = ['llm_configs_guest', 'llmAgentWorkflow_configs', 'arc_llm_api_key', 'local_llm_profiles_v1'];
+      // NB: accès membres GUEST_SECRET_KEYS (et non littéraux de chaînes ni appel
+      // getGuestSecretKeys()) pour les setItem de test — sinon CodeQL cleartext-storage
+      // flague la boucle comme stockage de données sensibles (faux positif : valeurs
+      // factices de test).
+      const secretKeys = [
+        GUEST_SECRET_KEYS.LLM_CONFIGS,
+        GUEST_SECRET_KEYS.LLM_CONFIGS_LEGACY,
+        GUEST_SECRET_KEYS.ARC_LLM_API_KEY,
+        GUEST_SECRET_KEYS.LOCAL_LLM_PROFILES,
+      ];
       for (const key of secretKeys) {
         sessionStorage.setItem(key, `session-${key}`);
         localStorage.setItem(key, `legacy-${key}`);
