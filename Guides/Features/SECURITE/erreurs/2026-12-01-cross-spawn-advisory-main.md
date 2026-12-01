@@ -23,3 +23,11 @@
 
 - Advisory : GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (publié 2026-12-01, patched 7.1.0 / 6.0.7).
 - Runs : PR #56 Security 46607088458 (Root/Backend Audit fail sur cross-spawn) ; main dependabot #1742857852/#1742857855 (failure).
+
+## 5. Résolution (2026-12-01, commit dédié sur `main`, hors PR #56)
+
+- Overrides ajoutés : `"cross-spawn": "^7.1.0"` (root + backend), `"engine.io": "6.6.13"` (backend — GHSA-v775-f652-7rv6 high, `<6.6.12`, transitif via socket.io).
+- `.npmrc` racine : `min-release-age-exclude[] = cross-spawn` — les versions fixées 7.1.x (publiées 2026-11-28/29) sont dans la fenêtre `min-release-age=3` ; exception **ciblée à ce package uniquement**, la politique supply-chain reste intacte pour tout le reste.
+- Lockfiles régénérés (npm 11) : cross-spawn **7.1.2** (root + backend), engine.io **6.6.13** (backend).
+- `node scripts/ci/audit-gate.mjs` → **PASS** (root), `--prefix backend` → **PASS**. `npm ci` rejoué localement : tsc front/backend 0 erreur, eslint OK, jest OK.
+- L'advisory n'a PAS été mis dans l'allowlist (actif, non retiré) — upgrade uniquement.
