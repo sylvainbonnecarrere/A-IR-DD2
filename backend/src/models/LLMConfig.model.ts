@@ -1,12 +1,18 @@
 import { logger } from '../services/logger';
 import mongoose, { Document, Schema } from 'mongoose';
 import { encrypt, decrypt } from '../utils/encryption';
+import { buildMaskedHint, MaskedHintSchema } from '../domain/llm/credentials.contract';
+import { credentialProviderKeyPrefix } from '../utils/providerUtils';
 
 export interface ILLMConfig extends Document {
   userId: mongoose.Types.ObjectId;
   provider: string;
   enabled: boolean;
   apiKeyEncrypted?: string; // For providers with API keys (OpenAI, Google, etc)
+  // J8-SEC / US-SEC-10 : indice masqué stocké à l'écriture (jamais plus de 4
+  // derniers caractères, contrat `buildMaskedHint`) — permet de masquer les
+  // réponses SANS déchiffrer : le vault reste le seul déchiffreur.
+  apiKeyMaskedHint?: string;
   localEndpoint?: string; // For local providers (LMStudio, Jan, Ollama) - NOT encrypted
   capabilities: Record<string, boolean>;
   createdAt: Date;
@@ -52,6 +58,11 @@ const LLMConfigSchema = new Schema<ILLMConfig>(
       type: String,
       required: false, // Optional: added via setApiKey()
     },
+    apiKeyMaskedHint: {
+      type: String,
+      required: false, // Optional: écrit avec setApiKey() (US-SEC-10), jamais de valeur de clé
+      maxlength: 24, // MaskedHintSchema (contrat US-SEC-00)
+    },
     localEndpoint: {
       type: String,
       required: false, // Optional: for local providers (LMStudio, Jan, Ollama)
@@ -83,14 +94,19 @@ LLMConfigSchema.methods.getDecryptedApiKey = function (): string {
   return decrypt(this.apiKeyEncrypted, this.userId.toString());
 };
 
-// Method: Encrypt and store API key
+// Method: Encrypt and store API key (+ indice masqué stocké à l'écriture,
+// US-SEC-10 : les routes de lecture masquent depuis cet indice, jamais en
+// déchiffrant — `CredentialVaultService` reste le seul déchiffreur).
 LLMConfigSchema.methods.setApiKey = function (plainKey: string): void {
   if (!plainKey || plainKey.trim() === '') {
     this.apiKeyEncrypted = '';
+    this.apiKeyMaskedHint = undefined;
     return;
   }
 
   this.apiKeyEncrypted = encrypt(plainKey, this.userId.toString());
+  const hint = buildMaskedHint(credentialProviderKeyPrefix(this.provider), plainKey);
+  this.apiKeyMaskedHint = MaskedHintSchema.parse(hint);
 };
 
 // Method: Get local endpoint (NOT encrypted - it's a public URL)

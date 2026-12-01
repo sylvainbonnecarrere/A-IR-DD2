@@ -102,6 +102,18 @@ jobs:
       - name: Gate anti-secret (scan dist/ + vite.config.ts + sources front)
         run: node scripts/ci/anti-secret-bundle.mjs
 
+      # Gate US-SEC-10 (insight-04 §3) : sourcemap: false dans vite.config.ts ;
+      # échec si un dist/**/*.map apparaît.
+      - name: Gate — aucune sourcemap dans dist/
+        run: node scripts/ci/guard-no-sourcemaps.mjs
+
+      - name: Self-test du gate sourcemaps (hit contrôlé -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-no-sourcemaps.mjs --self-test; then
+            echo "self-test FAILED: la sourcemap contrôlée n'a pas été bloquée" >&2
+            exit 1
+          fi
+
   no-provider-fetch:
     name: No Direct Provider Fetch (zero-secret browser)
     runs-on: ubuntu-latest
@@ -144,6 +156,29 @@ jobs:
         run: |
           if node scripts/ci/guard-no-secret-localstorage.mjs --self-test; then
             echo "self-test FAILED: le hit contrôlé n'a pas été bloqué" >&2
+            exit 1
+          fi
+
+  vault-only-decrypt:
+    name: Vault Only Decrypt (insight-03 §1, US-SEC-10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate US-SEC-10 : seul credentialVault.service.ts d\u00e9chiffre les cl\u00e9s LLM
+      # (via la m\u00e9thode d\u00e9finie dans LLMConfig.model.ts). Les routes masquent depuis
+      # l'indice stock\u00e9 \u00e0 l'\u00e9criture (apiKeyMaskedHint). Self-test : un hit contr\u00f4l\u00e9
+      # doit faire \u00e9chouer.
+      - name: Gate — aucun d\u00e9chiffrement de cl\u00e9 LLM hors vault
+        run: node scripts/ci/guard-vault-only-decrypt.mjs
+
+      - name: Self-test du gate (hit contr\u00f4l\u00e9 -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-vault-only-decrypt.mjs --self-test; then
+            echo "self-test FAILED: le hit contr\u00f4l\u00e9 n'a pas \u00e9t\u00e9 bloqu\u00e9" >&2
             exit 1
           fi
 
