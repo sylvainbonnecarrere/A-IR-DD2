@@ -6,7 +6,6 @@
 [![Node.js](https://img.shields.io/badge/Node.js-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
 [![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-🇫🇷 [Voir la description en français](#-à-propos)
 
 ---
 
@@ -26,7 +25,7 @@ A-IR-DD2 lets you build complex AI workflows through a **visual node-based edito
 - 🔧 **Custom function IDE** — write, test and attach Python/TypeScript functions to agents in a sandboxed environment
 - 🗄️ **Multi-database connector** — PostgreSQL, MySQL, MongoDB, Redis, ElasticSearch, Oracle and more
 - 🔗 **API node builder** — configure and test HTTP connections, inject them into workflows
-- 🔐 **Enterprise security** — JWT auth, AES-256-GCM encrypted API keys, per-user persistence
+- 🔐 **Zero-secret browser** — API keys never leave the server (write-only AES-256-GCM vault, SSE LLM proxy, `get-api-key*` → 410); local models called directly over loopback without any key — see [the J8-SEC backlog](Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md)
 - 🌍 **8 languages** supported (i18n)
 
 👉 **[Explore all features →](FEATURES.md)**
@@ -441,7 +440,7 @@ For deeper Docker and MongoDB operational details, see [backend/docker/README.md
 | Code execution | Python/TS functions run in an ephemeral Docker sandbox (SSRF guard `urlValidator.ts`, timeouts, AbortController) |
 | Transport | HTTPS recommended for production |
 
-Details: [Guides/Features/SECURITE](Guides/Features/SECURITE/README.md) (backlog J8-SEC, état final et preuves).
+Details: [Guides/Features/SECURITE](Guides/Features/SECURITE/README.md) and the [J8-SEC backlog](Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md) (final state and proofs).
 
 ---
 
@@ -451,17 +450,10 @@ MIT — see [LICENSE](LICENSE) for details.
 
 ---
 
-## 🇫🇷 À propos
+## ℹ️ About
 
-A-IR-DD2 est une plateforme d'orchestration multi-agents IA à interface visuelle. Elle permet de concevoir des workflows d'agents IA spécialisés sur une carte interactive, de les connecter à des LLMs cloud ou locaux, de leur attribuer des fonctions personnalisées en Python ou TypeScript, des connexions API, des bases de données, et de gérer leur mémoire conversationnelle.
+A-IR-DD2 is a visual multi-agent orchestration platform. It lets you design workflows of specialized AI agents on an interactive canvas, connect them to cloud or local LLMs, attach custom Python or TypeScript functions, API connections and databases, and manage their conversational memory.
 
-Projet solo développé par **Sylvain Bonnecarrère** — développeur senior fullstack & SecOps, spécialisé IA générative.
+Solo project by **Sylvain Bonnecarrère** — senior fullstack & SecOps developer, specialized in generative AI.
 
-👉 **[Toutes les fonctionnalités en détail →](FEATURES.md)**
-
----
-
-*Last updated: J4.3 — March 2026*
-
-Les suites Jest de validation pré-push sont maintenues avec un taux de réussite de 100% sur les correctifs stabilisés, et les commandes standard à exécuter sont `npm test`, `npm run test:coverage`, `cd backend && npm test` et `cd backend && npm run test:coverage`.
-Le rapport ciblé SettingsModal est généré via `npm run test:settingsmodal:report` dans `tests/temp_rapport_tests/unitaires/settingsmodal/` ; cette sortie locale est ignorée par Git.
+👉 **[All features in detail →](FEATURES.md)**
