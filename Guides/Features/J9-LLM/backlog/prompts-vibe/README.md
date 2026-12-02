@@ -13,13 +13,17 @@ et consignés au §10 du backlog.
   egress filtré + cap-drop/non-root/RO/limites, `express.json` par route, `TaskLeaseService` Map) —
   agents `@02-securite` + `@03-backend` + `@04-cicd-installation`, branche `feat/j9-llm-00`.
 - `us-j9-01.prompt.md` — contrat pivot `ModelDescriptor` + règles de compatibilité — agents
-  `@09-architecte-applicatif` + `@03-backend`, branche `feat/j9-llm-01`.
-- `us-j9-02…10.prompt.md` — à rédiger au lancement de chaque US (même modèle).
+  `@09-architecte-applicatif` + `@03-backend`, branche `feat/j9-llm-01`. ✅ **livré et mergé (PR #61)**.
+- `us-j9-02.prompt.md` — `ModelCatalogService` hybride + `GET /api/llm/models` + `legacyAliases` +
+  registre curaté versionné + script CI miroir — agents `@03-backend` + `@13-providers-llm` +
+  `@04-cicd-installation`, branche `feat/j9-llm-02`.
+- `us-j9-03…10.prompt.md` — à rédiger au lancement de chaque US (même modèle).
 
 ## Organisation du parallélisme
 
-- **En parallèle dès maintenant** : US-J9-00 ∥ US-J9-01 (fichiers disjoints : sandbox/CI vs
-  `domain/llm/` + types front). Branches `feat/j9-llm-00` et `feat/j9-llm-01` partant du même `main`.
+- **En parallèle dès maintenant** : US-J9-00 ∥ US-J9-02 (US-J9-01 mergée ✅ ; fichiers disjoints :
+  sandbox/CI vs catalogue `domain/llm/` + routes). Branches `feat/j9-llm-00` et `feat/j9-llm-02`
+  partant du même `main`.
 - **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05. Chaque branche suivante repart du
   `main` à jour (rebase avant merge).
 - **Après le cœur, en parallèle** : US-J9-06/07 (adapters, `@13-providers-llm`), US-J9-08/09/10 (UI,
