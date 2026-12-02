@@ -6,7 +6,7 @@ Welcome to A-IR-DD2. This document provides a concise overview to help you navig
 
 The project is under active development. There are two main ways to use the application:
 
-*   **Guest Mode**: Ideal for quick testing. All configurations (including API keys) are stored directly in your browser's `localStorage`. This data is not encrypted and does not persist if you switch devices or browsers.
+*   **Guest Mode**: Ideal for quick testing. API keys (secrets) are stored only in your browser's `sessionStorage` — tab-scoped and wiped when the tab closes; they are never sent to the server in clear and never touch `localStorage`. Non-secret data stays in `localStorage` and does not persist if you switch devices or browsers.
 *   **Authenticated Mode**: Requires account creation. This mode offers full data persistence in a MongoDB database. API keys, prototypes, workflows, and user preferences are securely stored and synchronized across all your devices.
 
 ## Core Application: AI Agent Development

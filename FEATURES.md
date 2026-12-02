@@ -35,7 +35,7 @@ A-IR-DD2 can be used without an account in **guest mode** — ideal for quick ex
 
 ## 2. LLM configuration — cloud & local
 
-The **LLM settings panel** is the entry point of the application. Each user configures their own providers — API keys are encrypted with AES-256-GCM before storage.
+The **LLM settings panel** is the entry point of the application. Each user configures their own providers — API keys are sent write-only to the backend (`POST /api/llm/credentials`), encrypted with AES-256-GCM before storage, and never returned to the browser (zero-secret model).
 
 ### Cloud providers
 
@@ -288,8 +288,8 @@ Agents with image generation capability display a dedicated media panel:
 | Layer | Implementation |
 |-------|---------------|
 | Authentication | JWT access tokens + refresh tokens |
-| API key storage | AES-256-GCM encryption at rest (MongoDB `llm_configs`) |
-| Session management | Keys in memory only — never persisted in localStorage (auth mode) |
+| API key storage | Zero-secret browser: keys never reach the browser — AES-256-GCM at rest (MongoDB), write-only vault (`POST /api/llm/credentials`), `get-api-key*` → 410 |
+| LLM calls | All cloud providers through the backend proxy `POST /api/llm/completions` (SSE); local models direct over loopback without any key; guest secrets in `sessionStorage` only (wiped on tab close) |
 | Code execution | Python & TypeScript functions run in ephemeral Docker sandbox (whitelisted tools) |
 | Input validation | All API inputs sanitized server-side |
 | CORS | Backend proxy for local LLM CORS handling |
