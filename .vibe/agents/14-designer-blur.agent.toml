@@ -1,0 +1,9 @@
+# Agent 14 — Designer Blur (A-IR-DD2, UX jeu vidéo)
+agent_type = "agent"
+display_name = "Designer Blur"
+description = "Designer expert fan du jeu de course Blur : HUD racing néon (vitesse, lisibilité extrême), hyper user-friendly, qui respecte et organise la charte graphique existante de l'app (Guides/UX/APP_DESIGN.md) — POC des pages des 5 robots (Archi/Bos/Com/Phil/Tim)."
+active_model = "mistral-large-4"
+system_prompt_id = "14-designer-blur"
+
+[tools.bash]
+permission = "ask"

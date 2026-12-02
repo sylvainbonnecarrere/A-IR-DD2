@@ -65,11 +65,11 @@ front — le catalogue sert les deux runtimes.
 | **J8-SEC** | Zero-Secret Browser (BFF proxy LLM, vault write-only, 410, guest sessionStorage, CSP/DOMPurify, gates CI) | ✅ **clôturé 2026-12-01**, gate §9 GO, 0 CRITIQUE/HIGH | `Guides/Features/SECURITE/` |
 | **J9-LLM** | Catalogue de modèles central + contrats sémantiques + adapters à jour. **Cœur** : US-J9-00 (quick wins bloquants) + 01–05 (descripteur, catalogue, contrat, normalisation, vague 1 Anthropic/OpenAI **avec parcours complet E2E sur un modèle prioritaire**) ; US-J9-06…10 (autres adapters, UI polymorphe, detach-on-edit, migration écrans) **en parallèle ou après** | 🟡 **en préparation** (backlog rédigé, revu par les archis) | `Guides/Features/J9-LLM/` |
 | **J10-RUNTIME** | Moteur de runs serveur (modes A+B ci-dessus), releases, replay, budgets, Tim cron/webhooks multi-runs, délégation. **Les contrats de domaine purs (états de run, WorkflowRelease, événements) peuvent démarrer dès maintenant, en parallèle de J9** | 🔵 planifié — dépend de J8-SEC ✅ et du cœur J9 (catalogue de capabilities) | à créer |
-| Quick wins bloquants avant J10 | **Revue/hardening sandbox Docker** (`--network none`, cap-drop, non-root, montages read-only, limites CPU/mémoire — dernière surface d'attaque critique avant les runs autonomes, J8-SEC ayant verrouillé les secrets) ; `express.json` 50mb global → limites par route ; supprimer `TaskLeaseService` en `Map` mémoire | 🔴 **bloquant J10** — US-J9-00 | `Guides/Features/J9-LLM/` |
+| Quick wins bloquants avant J10 | **Revue/hardening sandbox Docker** : réseau **`none` par défaut**, **`restricted` par politique d'outil via egress filtré** (les contrats d'exécution distinguent déjà `none`/`restricted` ; la fonction native web search `test:web-search-py` a besoin d'egress — ne PAS appliquer `--network none` en bloc, ça casserait les fonctions natives) + cap-drop, non-root, montages read-only, limites CPU/mémoire — dernière surface d'attaque critique avant les runs autonomes, J8-SEC ayant verrouillé les secrets ; `express.json` 50mb global → limites par route ; supprimer `TaskLeaseService` en `Map` mémoire | 🔴 **bloquant J10** — US-J9-00 | `Guides/Features/J9-LLM/` |
 | Fonctions natives | qualité + tests (référence `hello_test`), TS pur portable back/front | 🔵 | `Guides/Features/TOOLS/` |
 | Liens entre agents/nœuds | champ `kind` sémantique sur les edges (aujourd'hui simple style visuel), instructions d'agent, persistance propre (hors chemin legacy) | 🔵 dépend de J10 (délégation) | `Guides/Features/WORKFLOWLINKS/` |
 | Auto-save | sauvegarde auto du canvas | 🔵 quick win front | — |
-| POC 5 robots | pages Archi/Bos/Com/Phil/Tim avec UX « jeu vidéo » | 🔵 | `Guides/UX/` |
+| POC 5 robots | pages Archi/Bos/Com/Phil/Tim avec UX « jeu vidéo » inspirée **Blur** (HUD racing néon, vitesse, lisibilité extrême), en respectant la charte existante (`Guides/UX/APP_DESIGN.md`) — agent dédié `@14-designer-blur` | 🔵 | `Guides/UX/` |
 
 ## 4. Reports de sujets (volontairement différés)
 
@@ -103,12 +103,13 @@ front — le catalogue sert les deux runtimes.
   DeepSeek → canal `thinking` (reportés de J8-SEC §10 vers J9-LLM).
 - **God components** : `V2AgentNode` 2215 lignes, `WorkflowCanvas`, `App.tsx` → split en US front dédiées.
 - **Hygiène dette** : `as any` ×46, `console.log` ×94, ESLint en CI.
-- **web_fetch** : `allowed_domains` + `max_uses` (risque d'exfiltration avec entrées non fiables).
+- **web_fetch** : `allowed_domains` + `max_uses` (risque d'exfiltration avec entrées non fiables) — **obligatoires dès la publication d'un workflow utilisant cet outil** (validation d'activation, esquissée dès J9 US-J9-05, bloquante avant les runs autonomes J10) ; ne restent à creuser que les politiques fines d'egress.
 - **UX guest cross-onglet** : `sessionStorage` scopé à l'onglet → avertissement « session fermée » (déjà en place, US-SEC-08).
 
-## 6. Sources
+## 6. Sources et attribution (traçabilité)
 
-- `Retour-plan-feature.md` (retours validés des architectes sur ce plan et J9-LLM, 2026-12-02 — critiques intégrées ci-dessus).
-- `analyse-retours-archis-2026-12-02.md` (analyse des 3 revues d'architectes, faits vérifiés contre le code).
+- `analyse-retours-archis-2026-12-02.md` (analyse des 3 revues d'architectes externes, faits vérifiés contre le code).
+- `Retour-plan-feature.md` (2026-12-02) — **attention à l'attribution** : ce fichier présenté comme « revue des archis » reprend en grande partie le texte du responsable mot pour mot (y compris « je n'ai pas vérifié… »). **Chaque point n'est donc pas une validation indépendante** : considérer les points attribuables au responsable comme des auto-constats, et ceux signés archis comme des validations externes. Ne pas surestimer le nombre de validations indépendantes.
+- Second tour de recommandations (2026-12-02, complément de revue) intégré : politique réseau sandbox `none` par défaut / `restricted` par outil via egress filtré ; test de contrat **live optionnel nocturne** (clé de test) en complément des golden tests à fixtures ; critère d'acceptation US-J9-03 = multi-tour tool_use + thinking + web search ; `web_fetch` (`allowed_domains`, `max_uses`) obligatoire à la publication.
 - `Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md` §10 (reports vers J9-LLM) et `insight/synthese-insights.md`.
 - Backlog J9-LLM : `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md`.

@@ -67,3 +67,4 @@ npm run audit:all                # npm audit root + backend (gate avec allowlist
 `@06-frontend` `@07-designer-ux` `@08-testeur-e2e` `@09-architecte-applicatif`
 `@10-securite-audit` (subagent read-only) `@10-documentaliste` `@11-codeur-fonctions` (subagent) `@12-planificateur`
 `@13-providers-llm` (J9-LLM : adapters providers, ModelDescriptor, catalogue, golden tests)
+`@14-designer-blur` (UX jeu vidéo façon Blur, respecte/organise la charte `Guides/UX/APP_DESIGN.md`, POC des 5 robots)
