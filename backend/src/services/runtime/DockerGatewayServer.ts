@@ -611,6 +611,8 @@ export class DockerGatewayServer implements DockerGatewayServerPort {
     const valueOptions = new Set([
       '--name',
       '--network',
+      '--dns',
+      '--user',
       '--cpus',
       '--pids-limit',
       '--memory',
@@ -623,6 +625,24 @@ export class DockerGatewayServer implements DockerGatewayServerPort {
       '--mount',
       '--label',
       '--entrypoint',
+    ]);
+    // US-J9-00 : user non-root uniquement (uid 10001 sandbox / 10002 provisioner des images runtime)
+    const allowedUsers = new Set(['10001:10001', '10002:10002']);
+    // US-J9-00 : résolveurs DNS épinglés uniquement en mode restricted (egress filtré)
+    const allowedDnsServers = new Set(['1.1.1.1', '8.8.8.8', '9.9.9.9']);
+    // US-J9-00 : noms d'env autorisés uniquement (pas de LD_PRELOAD & co. via le protocole)
+    const allowedEnvNames = new Set([
+      'SANDBOX_NETWORK_MODE',
+      'SANDBOX_EGRESS_ALLOWLIST',
+      'SANDBOX_WORKSPACE_DIR',
+      'PERSISTENT_WORKSPACE_ROOT',
+      'PERSISTENT_WORKSPACE_SOURCE_ROOT',
+      'PERSISTENT_WORKSPACE_MANIFESTS_ROOT',
+      'PERSISTENT_WORKSPACE_BUILD_ROOT',
+      'PERSISTENT_WORKSPACE_OUTPUT_ROOT',
+      'PYTHONDONTWRITEBYTECODE',
+      'PYTHONUNBUFFERED',
+      'AIRDD2_NATIVE_ROOT',
     ]);
     for (let index = 0; index < parameters.length; index += 1) {
       const argument = parameters[index];
@@ -639,6 +659,8 @@ export class DockerGatewayServer implements DockerGatewayServerPort {
         if (typeof value !== 'string' || value.includes('\0')) return false;
         if (option === '--name' && !CONTAINER_NAME_PATTERN.test(value)) return false;
         if (option === '--network' && !['none', 'bridge'].includes(value)) return false;
+        if (option === '--user' && !allowedUsers.has(value)) return false;
+        if (option === '--dns' && !allowedDnsServers.has(value)) return false;
         if (option === '--cpus' && (!Number.isFinite(Number(value)) || Number(value) < 0.1 || Number(value) > 2)) return false;
         if (option === '--pids-limit' && (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 256)) return false;
         if (option === '--memory' && !/^(?:[1-9]\d{0,3})m$/.test(value)) return false;
@@ -650,7 +672,10 @@ export class DockerGatewayServer implements DockerGatewayServerPort {
           !['/sandbox/tmp', '/sandbox/workspace', '/persistent-workspace/source', '/opt/airdd2/backend-python'].includes(value)
         )
           return false;
-        if ((option === '--env' || option === '-e') && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(value)) return false;
+        if (option === '--env' || option === '-e') {
+          const envName = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(value)?.[1];
+          if (!envName || !allowedEnvNames.has(envName)) return false;
+        }
         if (option === '--mount' && !this.isAllowedMount(value)) return false;
         if (option === '--label' && !/^airdd2\.(?:execution\.attempt|gateway\.op)=[0-9a-f-]{36}$/.test(value)) return false;
         if (option === '--entrypoint' && value !== 'python3') return false;
