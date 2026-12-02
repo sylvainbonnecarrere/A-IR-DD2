@@ -20,6 +20,7 @@ export { default as cloudConnectionProfilesRoutes } from './cloud-connection-pro
 export { default as llmProxyRoutes } from './llm-proxy.routes';
 export { default as llmCredentialsRoutes } from './llm-credentials.routes';
 export { default as llmCompletionsRoutes } from './llm-completions.routes';
+export { default as llmModelsRoutes } from './llm-models.routes';
 export { default as llmUsageRoutes } from './llm-usage.routes';
 export { default as userSettingsRoutes } from './user-settings.routes';
 export { default as userWorkspaceRoutes } from './user-workspace.routes';
