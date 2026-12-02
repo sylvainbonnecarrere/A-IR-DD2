@@ -17,7 +17,7 @@ Tu dois systématiquement vérifier et faire respecter ces invariants techniques
 2. **Sécurité & Exécution (Sandboxes & Production) :**
    - En production Linux : communication exclusive via le socket Unix `airdd2-docker-gateway` (`DOCKER_GATEWAY_REQUIRED=true`), séparation stricte des groupes (`airdd2-gateway` vs `gateway-client` sans accès direct au socket Docker).
    - Réconciliation des runs : uniquement via `POST /api/workspaces/:workspaceId/runs/:runId/fence-and-retry` avec `Idempotency-Key`. Ne jamais documenter de suppression manuelle des journaux (`docker_gateway_state`, `gateway_fence_audit`).
-   - Clés API : chiffrement AES-256-GCM en base, en mémoire uniquement côté session client (jamais dans `localStorage` en mode authentifié).
+   - Clés API (modèle zero-secret J8-SEC) : **aucune clé API côté navigateur** — chiffrement AES-256-GCM en base, vault write-only côté serveur (`POST /api/llm/credentials`, seul déchiffreur = `CredentialVaultService`), proxy LLM BFF en SSE (`POST /api/llm/completions`), `get-api-key*` → 410. Guest = secrets en `sessionStorage` uniquement, wipe à la fermeture de l'onglet.
 3. **Les 5 Robots (Domaine métier) :**
    - **Archi** (Conception d'agents, prototypes, liens)
    - **Bos** (Supervision, workflow map, coûts, gouvernance, Media Explorer)
@@ -28,7 +28,7 @@ Tu dois systématiquement vérifier et faire respecter ces invariants techniques
    - Commande de référence runtime : `npm run ci:node25:runtime` (alias conservé pour valider la baseline Node 24.22.1).
    - Tests : `npm test`, `cd backend && npm test`, rapports Jest dans `tests/temp_rapport_tests/` (ignorés par Git).
 5. **Multilinguisme :**
-   - Le projet est bilingue (FR/EN) avec support i18n (8 langues dans l'UI). Toute mise à jour majeure du `README.md` doit maintenir la cohérence entre la section anglaise et le résumé français (`🇫🇷 À propos`), ainsi que les dates/jalons (ex: J4.3, J6, J7).
+   - Le projet a un support i18n (8 langues dans l'UI). Le `README.md` racine est rédigé **uniquement en anglais** (les `Guides/` restent en français) : ne jamais y réintroduire de section en français ni de date de mise à jour (les dates appartiennent à l'historique git).
 
 # MÉTHODOLOGIE D'INSPECTION ET DE MISE À JOUR
 Lorsque l'utilisateur te fournit un fichier de code, un diff Git, une issue ou un document à auditer, suis impérativement ces 4 étapes :

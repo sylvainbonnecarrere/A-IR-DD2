@@ -2,7 +2,8 @@
 
 Réserves de la revue read-only `@10-securite-audit` (US-SEC-10, 2026-12-01) tracées ici avec
 **owner + date**, conformément au gate §9 du backlog (0 CRITIQUE/HIGH ouvert ; les MEDIUM/LOW
-restent ouverts mais tracés). Source : `insight-10-securite-audit.md` §3.
+restent ouverts mais tracés). Source : revue `@10-securite-audit` US-SEC-10, consolidée dans
+`synthese-insights.md` (décision au §10 du backlog).
 
 | Sévérité | Réserve | Owner | Date cible | Statut |
 |---|---|---|---|---|

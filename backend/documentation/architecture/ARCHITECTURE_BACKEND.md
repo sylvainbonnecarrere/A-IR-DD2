@@ -178,10 +178,10 @@ interface ILLMConfig {
 - `{ enabled: 1 }` : Filtrage configs actives
 
 **Méthodes** :
-- `getDecryptedApiKey()` : Déchiffre API key avec `utils/encryption.ts`
-- `setApiKey(plainKey)` : Chiffre et stocke API key
+- `getDecryptedApiKey()` : Déchiffre API key avec `utils/encryption.ts` — **appelée uniquement par `CredentialVaultService`** (J8-SEC ; gate CI `guard-vault-only-decrypt.mjs`)
+- `setApiKey(plainKey)` : Chiffre et stocke API key (+ `apiKeyMaskedHint` stocké à l'écriture)
 
-⚠️ **CRITIQUE** : API keys **JAMAIS** stockées en clair. Chiffrement avec `userId` comme salt.
+⚠️ **CRITIQUE** : API keys **JAMAIS** stockées en clair ni envoyées au navigateur. Chiffrement avec `userId` comme salt.
 
 ---
 
@@ -509,19 +509,30 @@ PUT    /api/agents/:id         # Modifier agent (ownership check)
 DELETE /api/agents/:id         # Supprimer agent (ownership check)
 ```
 
-### Routes LLM Configs (Jalon 3 - À implémenter)
+### Routes LLM Configs (legacy, write-only)
 ```
-GET    /api/llm-configs        # Liste configs user
-POST   /api/llm-configs        # Ajouter config (chiffrement auto)
+GET    /api/llm-configs        # Liste configs user (masquées depuis apiKeyMaskedHint, 0 déchiffrement en lecture)
+POST   /api/llm-configs        # Ajouter config (chiffrement auto ; chemin canonique = POST /api/llm/credentials)
 PUT    /api/llm-configs/:id    # Modifier config
 DELETE /api/llm-configs/:id    # Supprimer config
 ```
 
-### Routes LLM Proxy (Jalon 3 - À implémenter)
+### Proxy LLM BFF zero-secret (J8-SEC, livré 2026-12-01)
 ```
-POST   /api/llm/stream         # SSE streaming (déchiffrement server-side)
-POST   /api/llm/generate       # Génération simple (non-streaming)
+POST   /api/llm/credentials        # Vault write-only : chiffre AES-256-GCM, ne renvoie JAMAIS la clé
+POST   /api/llm/credentials/test   # Validation de la clé côté serveur
+GET    /api/llm/credentials/status # { provider, hasKey, maskedHint, isValid }
+POST   /api/llm/completions        # SSE streaming unifié (tous les providers cloud, abort client, rate-limit par user)
+GET    /api/llm/usage/summary      # Métriques d'usage (compteurs tokens, jamais de cost)
+POST   /api/llm/get-api-key        # → 410 CREDENTIALS_ENDPOINT_REMOVED (supprimé, ne reviendra pas)
+POST   /api/llm/get-all-api-keys   # → 410 CREDENTIALS_ENDPOINT_REMOVED
 ```
+
+Le navigateur n'a **aucune** clé API : les appels cloud passent exclusivement par
+`POST /api/llm/completions` (contrats `src/domain/llm/`, registre + adapters
+`src/services/llm/`, seul déchiffreur = `CredentialVaultService`) ; les modèles locaux
+(LMStudio/Ollama) restent en direct navigateur **sans clé**, URL loopback validée côté client.
+Détail : `Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md`.
 
 ---
 
@@ -766,7 +777,7 @@ useDesignStore.agents; // Volatile (perdu au refresh)
 
 **Caractéristiques** :
 - ✅ Aucune authentification requise
-- ✅ API keys stockées en clair (localStorage)
+- ✅ Secrets (clés API guest) en `sessionStorage` uniquement, scopé à l'onglet, vidés au `pagehide` (J8-SEC) — jamais en clair dans `localStorage`
 - ✅ Données volatiles (perdu au refresh)
 - ✅ **Non-régression garantie** (comportement inchangé)
 
@@ -781,7 +792,7 @@ fetch('/api/agents', {
 
 **Caractéristiques** :
 - 🔐 Authentification JWT requise
-- 🔐 API keys chiffrées (backend AES-256-GCM)
+- 🔐 Aucune clé API côté navigateur (zero-secret J8-SEC) : clés chiffrées AES-256-GCM en base, vault write-only (`POST /api/llm/credentials`), proxy LLM SSE, `get-api-key*` → 410
 - 💾 Données persistées (MongoDB)
 - 🔄 Synchronisation temps réel (WebSocket)
 
@@ -887,5 +898,4 @@ Avant de développer une nouvelle feature :
 ---
 
 **Maintenu par** : ARC-1 (Agent Architecte)  
-**Dernière mise à jour** : 2025-12-10  
-**Version Backend** : Jalons 1-2 complétés, Jalon 3 en préparation
+**Version Backend** : jalon J8-SEC livré (zero-secret browser, proxy LLM BFF) — voir `Guides/Features/SECURITE/`

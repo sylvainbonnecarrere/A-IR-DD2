@@ -446,8 +446,6 @@ ENCRYPTION_KEY=<generated-32-hex>
 
 ---
 
-**Professional MongoDB Setup for A-IR-DD2 J4.3**
-
-Last Updated: January 16, 2026
+**Professional MongoDB Setup for A-IR-DD2**
 
 Built with Code-First initialization for robustness and cross-platform consistency.
