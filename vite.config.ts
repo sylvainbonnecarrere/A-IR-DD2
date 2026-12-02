@@ -57,6 +57,11 @@ export default defineConfig(() => {
       },
     },
     build: {
+      // J8-SEC / US-SEC-10 (insight-04 §3) : jamais de sourcemaps en prod —
+      // un `dist/**/*.map` exposerait la structure exacte du code (facilite
+      // l'analyse du bundle). Exclus aussi du deploy bundle (deploy.yml) et
+      // gate CI `scripts/ci/guard-no-sourcemaps.mjs` (échoue si un .map apparaît).
+      sourcemap: false,
       chunkSizeWarningLimit: 700,
       rollupOptions: {
         output: {

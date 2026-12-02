@@ -50,7 +50,13 @@
     "audit:gate:no-provider-fetch": "node scripts/ci/guard-no-provider-fetch.mjs",
     "audit:gate:no-provider-fetch:self-test": "node scripts/ci/guard-no-provider-fetch.mjs --self-test",
     "audit:gate:sanitized-render": "node scripts/ci/guard-sanitized-render.mjs",
-    "audit:gate:sanitized-render:self-test": "node scripts/ci/guard-sanitized-render.mjs --self-test"
+    "audit:gate:sanitized-render:self-test": "node scripts/ci/guard-sanitized-render.mjs --self-test",
+    "audit:gate:no-secret-localstorage": "node scripts/ci/guard-no-secret-localstorage.mjs",
+    "audit:gate:no-secret-localstorage:self-test": "node scripts/ci/guard-no-secret-localstorage.mjs --self-test",
+    "audit:gate:vault-only-decrypt": "node scripts/ci/guard-vault-only-decrypt.mjs",
+    "audit:gate:vault-only-decrypt:self-test": "node scripts/ci/guard-vault-only-decrypt.mjs --self-test",
+    "audit:gate:no-sourcemaps": "node scripts/ci/guard-no-sourcemaps.mjs",
+    "audit:gate:no-sourcemaps:self-test": "node scripts/ci/guard-no-sourcemaps.mjs --self-test"
   },
   "dependencies": {
     "@google/genai": "2.21.0",
@@ -95,6 +101,7 @@
   "overrides": {
     "brace-expansion@^1.0.0": "1.1.18",
     "brace-expansion@^2.0.0": "2.1.7",
+    "cross-spawn": "^7.1.0",
     "dompurify": "3.4.17",
     "follow-redirects": "1.16.2",
     "handlebars": "4.7.10",

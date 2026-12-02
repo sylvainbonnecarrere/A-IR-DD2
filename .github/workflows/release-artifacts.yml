@@ -41,6 +41,10 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      # Gate US-SEC-10 (insight-04 §3) : aucun dist/**/*.map dans les release artifacts.
+      - name: Gate — aucune sourcemap dans dist/
+        run: node scripts/ci/guard-no-sourcemaps.mjs
+
       - name: Build backend
         run: npm --prefix backend run build
 

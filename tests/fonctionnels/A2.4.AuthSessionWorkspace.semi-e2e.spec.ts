@@ -342,6 +342,15 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
 
     await page.goto('/');
     await expect(page.getByRole('button', { name: /Connexion|Sign In|Anmelden|Iniciar Sesión/i })).toBeVisible();
+    // US-SEC-08 : avec un workflow guest non secret en localStorage (et aucun secret en
+    // sessionStorage), la cloche persistante "session invitée fermée" (duration 0,
+    // fixed top-4 right-4 z-50) recouvre le bouton Connexion et intercepte le clic en CI
+    // -> on la ferme avant de cliquer (le scénario purge des données guest au login reste testé).
+    const guestWarningToast = page.locator('[data-testid="notification-toast"][data-type="warning"]');
+    if ((await guestWarningToast.count()) > 0) {
+      await guestWarningToast.first().locator('button').first().click();
+      await expect(guestWarningToast).toHaveCount(0);
+    }
     await page.getByRole('button', { name: /Connexion|Sign In|Anmelden|Iniciar Sesión/i }).click();
 
     await page.locator('#login-email').fill('a24-login@test.local');

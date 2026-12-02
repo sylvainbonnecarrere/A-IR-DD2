@@ -4,7 +4,7 @@
 **Auteur :** `09-architecte-applicatif` (`.vibe/agents/09-architecte-applicatif.agent.toml`)
 **Date :** 2026-11-27
 **Branche :** `main`
-**Statut :** OUVERT — jalon unique `J8-SEC`, US `US-SEC-00` → `US-SEC-10` à exécuter dans l'ordre strict.
+**Statut :** CLÔTURÉ (2026-12-01) — jalon unique `J8-SEC`, US `US-SEC-00` → `US-SEC-10` toutes livrées dans l'ordre strict ; gate de clôture §9 signé (0 CRITIQUE/HIGH ouvert, `insight/insight-10-securite-audit.md`).
 **Sources de l'arbitrage :** proposition « conseiller expert » (Zero-Secret Browser, squads 1–4) + revue critique `09-architecte-applicatif` (fichiers de session). Verdict retenu : **J8-SEC = transport/sécurité pure (lift & shift, aucun changement de fonctionnalité provider) ; la mise à jour sémantique des providers (GLM, gpt-5.x/gemini-3/grok-4, structured outputs, catalogue dynamique `/models`) est reportée à la feature suivante `J9-LLM`**, où le registre d'adapters rend chaque mise à jour incrémentale.
 
 ---
@@ -571,7 +571,34 @@ Exception modèles locaux (LMStudio / Ollama) :
 - sourcemaps `dist/**/*.map` exclues du déploiement prod (insight-04 §3) ;
 - **purge des clés résiduelles en `localStorage` côté front**, notamment `arc_llm_api_key` lu encore par `services/arcLLMService.ts:120` (relevé en revue PR #51, 2026-11-30) → migrer Arc-LLM côté `POST /credentials` write-only comme les autres, ou sessionStorage en guest (US-SEC-08).
 
-**État d'avancement :** …
+**État d'avancement :** ✅ LIVRÉE (2026-12-01) — branche `feat/j8-sec-10` depuis `main`, commits logiques, PR vers `main`, gate §9 signé.
+
+**Résultat :**
+- **Purge localStorage + reliquat Arc-LLM** : `services/arcLLMService.ts:130-140` — en mode authentifié (`auth_data_v1`), aucune lecture du stockage navigateur (credential Arc-LLM write-only via `POST /api/llm/credentials` comme les autres cloud) ; `getApiKey()` mort supprimé. Gate `scripts/ci/guard-no-secret-localstorage.mjs` (clés secret-like `api_key/apikey/api-key/token/secret/sk-/AIza/xai-/ghp_`, allowlist `utils/guestDataUtils.ts` migration one-shot, `--self-test` exit 1) + scripts npm + job `security.yml`. Test `arcLLMService.test.ts` (mode auth = aucune lecture des 2 stockages).
+- **Vault = seul déchiffreur** : les 3 `getDecryptedApiKey()` de `llm-configs.routes.ts` supprimés → masquage depuis `LLMConfig.apiKeyMaskedHint` stocké à l'écriture (`setApiKey` + `buildMaskedHint` ≤ 4 cars, contrat US-SEC-00, `maxlength: 24`) ; `isMaskedKey` reconnaît aussi `…`. Gate `scripts/ci/guard-vault-only-decrypt.mjs` (R1 `getDecryptedApiKey(`, R2 `decrypt(...apiKeyEncrypted)`, R3 import `decrypt` dans `routes/` ; hors vault+model, tests exclus ; `--self-test` exit 1) + scripts npm + job `security.yml`. Test `backend/src/__tests__/llm-configs-no-decrypt.test.ts` (spy : 0 appel en lecture ; update masqué ignoré ; création masquée → 400).
+- **410 définitif** : confirmé (`llm-proxy.routes.ts:20-25`, tests `llm-credentials.routes.test.ts` + `anti-leak.routes.test.ts` + sonde navigateur `SEC.no-secret-in-browser.semi-e2e.spec.ts`) ; période de grâce 2026-11-30 → 2026-12-01 et date de retrait définitif documentées dans `Guides/Features/SECURITE/README.md` §6.
+- **Sourcemaps prod** : `vite.config.ts:64` `sourcemap: false` ; `deploy.yml` exclut `dist/**/*.map` du bundle + vérification bloquante ; gate `scripts/ci/guard-no-sourcemaps.mjs` (build `ci.yml`, `release-artifacts.yml`, job `anti-secret-bundle` security.yml + self-test) + scripts npm. Build rejoué : 0 `*.map` dans `dist/`.
+- **Nettoyage** : services providers legacy déjà supprimés en US-SEC-05 (gate US-SEC-05 couvre — vérifié, 0 appel direct cloud) ; 4 références de commentaire `geminiService.ts` nettoyées dans `arcLLMService.ts` ; aucun TODO/FIXME d'ancien chemin cloud direct restant côté front.
+- **CI semi-e2e** (insight-08 §1) : job `semi-e2e-playwright` dans `ci.yml` (`npx playwright install --with-deps chromium` puis `npx playwright test tests/fonctionnels/*.semi-e2e.spec.ts`) — la spec anti-leak `SEC.no-secret-in-browser.semi-e2e.spec.ts` est rejouée en CI ; webServer Playwright = vite dev 127.0.0.1:4173 (timeout 120 s, spec 60 s) ; job ajouté au `report`.
+- **Panneau Bos métriques usage** (revue PR #55) : `getUsageSummary` dans `services/llmProxyClient.ts` (`GET /api/llm/usage/summary`, compteurs seuls) + `utils/llmPricing.ts` (grille tarifaire, coût calculé **côté client**, insight-09 §4) + `components/bos/LlmUsagePanel.tsx` read-only monté sur la page Bos (auth only) + tests (`tests/utils/llmPricing.test.ts`, `llmProxyClient.test.ts`).
+- **Docs** : `README.md` racine section « Security model » réécrite (zero-secret browser, vault write-only, proxy SSE, 410, locaux loopback sans clé, guest sessionStorage + wipe, CSP Report-Only, gates CI) ; `Guides/Features/SECURITE/README.md` §6 état final + preuves + grâce 410 ; cette section.
+- **Revue read-only** `@10-securite-audit` : `insight/insight-10-securite-audit.md` déposé (constats `fichier:ligne` + sévérité) — **0 CRITIQUE / 0 HIGH ouvert** ; réserves MEDIUM/LOW tracées avec owner + date dans `insight/recommandations-architecte.md`.
+
+**Preuves (commandes exécutées sur la branche, sandbox Node v22.23.5 + mongod 8.0.38 loopback) :**
+- `npx tsc --noEmit` → 0 erreur ; `cd backend && npx tsc --noEmit` → 0 erreur.
+- `npx jest --runInBand` → **104 suites, 764 tests OK**.
+- `cd backend && MONGODB_URI=mongodb://127.0.0.1:27017/irdd-test npx jest src/__tests__/llm-credentials.routes.test.ts src/__tests__/llm-completions.routes.test.ts src/__tests__/llm-configs-no-decrypt.test.ts src/__tests__/anti-leak.routes.test.ts src/__tests__/credential-vault.service.test.ts src/__tests__/LLMConfig.model.test.ts src/__tests__/llm-usage --runInBand` → **9 suites, 62 tests OK**.
+- `npx playwright test tests/fonctionnels/SEC.no-secret-in-browser.semi-e2e.spec.ts` → **2 tests OK** (autres specs semi-e2e : 11 échecs sandbox identiques sur `main`, environnemental — `erreurs/2026-12-01-us-sec-10-env-sandbox.md`).
+- `npm run format:changed` → vert ; `npx eslint` fichiers modifiés → 0 erreur ; `npm run audit:workflow-architecture:strict` → exit 0.
+- `npm run build && node scripts/ci/anti-secret-bundle.mjs` → build OK, **0 `dist/**/*.map`**, PASS ; `node scripts/ci/guard-no-sourcemaps.mjs` → PASS.
+- `node scripts/ci/guard-no-provider-fetch.mjs --self-test` / `guard-sanitized-render.mjs --self-test` / `guard-no-secret-localstorage.mjs --self-test` / `guard-vault-only-decrypt.mjs --self-test` → **exit 1 attendu** ; scans sans flag → exit 0.
+- `bash .vibe/hooks/anti-secret-scan.sh` → exit 0.
+- `npm run ci:node25:runtime` → exit 1 **environnemental** (Node 22.23.5 vs pin 24.22.1, identique sur `main` — `erreurs/2026-11-30-gates-preexistants-main.md`).
+
+**Critères d'acceptation :**
+- ✅ 0 appel direct fournisseur cloud côté front (gate) ; 410 sur `get-api-key*` + date de retrait documentée ; README racine à jour ;
+- ✅ 0 déchiffrement hors `CredentialVaultService` (gate + test spy) ; purge localStorage + gate ; sourcemaps prod exclues + gate ;
+- ✅ `insight-10-securite-audit.md` déposé, **0 CRITIQUE/HIGH ouvert** ; gate §9 signé ; contrat `backend/src/domain/llm/` non modifié (aucun changement dans cette US) ; CSP Report-Only conservée ; aucun secret committé ; Prettier vert.
 
 ---
 
@@ -601,6 +628,8 @@ Le backlog est exécuté quand :
 ## 9. Gate de clôture J8-SEC
 
 **Trigger :** après US-SEC-10. **Décision GO** si DoD §8 entièrement validée avec preuves rejouées (commandes exactes consignées dans les rapports d'US), et si le rapport d'audit ne contient aucun CRITIQUE/HIGH ouvert. Toute réserve est tracée avec owner + date dans `insight/recommandations-architecte.md`.
+
+**Signé le 2026-12-01 (PR US-SEC-10, branche `feat/j8-sec-10`) : décision GO.** DoD §8 entièrement validée avec preuves rejouées (commandes exactes dans `État d'avancement` US-SEC-10 et `Guides/Features/SECURITE/README.md` §6) ; rapport `insight/insight-10-securite-audit.md` : **0 CRITIQUE / 0 HIGH ouvert** ; réserves MEDIUM/LOW tracées avec owner + date dans `insight/recommandations-architecte.md`.
 
 ## 10. Historique des revues d'insights avant merge
 
@@ -638,3 +667,6 @@ Le backlog est exécuté quand :
 | 2026-12-01 | `insight-08` §3 : métriques = compteurs uniquement, jamais de `cost` | conforme (test dédié schéma strict) | **VALIDÉ** tel quel |
 | 2026-12-01 | Revue PR #55 : aucun composant front ne consomme encore `GET /api/llm/usage/summary` (read model = API seule, critère « visibles côté Bos » partiellement rempli) | à compléter | **INTÉGRÉ** US-SEC-10 (mini panneau read-only page Bos : compteurs jour/provider/model + totaux, coût calculé côté client via grille tarifaire) |
 | 2026-12-01 | Revue PR #55 : `tsc` backend local en erreur (`openai` absent du `node_modules` local) — 6 erreurs identiques main↔branche | env local (install périmée), CI verte car install frais depuis le lockfile | **PRIS EN COMPTE** — déjà documenté `erreurs/2026-11-30-local-deps-missing-openai.md` (`npm ci` backend après pull) |
+| 2026-12-01 | `insight-10` revue read-only finale J8-SEC (`insight-10-securite-audit.md`) | revue de clôture | **VALIDÉ** — 0 CRITIQUE/HIGH ouvert ; réserves MEDIUM/LOW tracées dans `insight/recommandations-architecte.md` (owner + date) ; gate §9 signé |
+| 2026-12-01 | Revue PR #56 : 2 specs semi-e2e latentes révélées par le nouveau job CI (`semi-e2e-playwright`) — toast `GuestSessionWarning` masquant le bouton Connexion (A2.4) ; drag React Flow flaky (minimize-restore) | échecs latents préexistants (ces specs n'avaient jamais tourné en CI), sans lien avec le diff US-SEC-10 | **CORRIGÉ** commit `6081a61` (tests uniquement, scénarios métier inchangés) — job CI 13/13 OK |
+| 2026-12-01 | Advisories publiés 2026-12-01 bloquant Root/Backend Audit sur main (préexistant) : GHSA-ghv9-86vm-4v8m / CVE-2026-137199 **critical** cross-spawn `<7.1.0` (lock 7.0.6) + GHSA-v775-f652-7rv6 **high** engine.io `<6.6.12` (lock 6.6.11, transitif socket.io) | correctifs applicables, ne PAS allowlister (advisories actifs) | **CORRIGÉ sur main** (commit dédié, hors PR #56) : overrides `cross-spawn: ^7.1.0` (root+backend) + `engine.io: 6.6.13` (backend) + `.npmrc` `min-release-age-exclude[]=cross-spawn` (exception ciblée ; politique `min-release-age=3` conservée pour tout le reste) → lockfiles 7.1.2 / 6.6.13 ; `audit:gate` root **PASS** + backend **PASS** en local |

@@ -1,6 +1,6 @@
 # SECURITE — Zero-Secret Browser (BFF / proxy LLM unifié) — README de synthèse
 
-**État :** backlog **OUVERT** (2026-11-27), jalon unique `J8-SEC`, US `US-SEC-00` → `US-SEC-10`.
+**État :** backlog **CLÔTURÉ** (2026-12-01) — jalon unique `J8-SEC`, US `US-SEC-00` → `US-SEC-10` toutes livrées ; gate de clôture §9 signé (PR US-SEC-10), 0 CRITIQUE/HIGH ouvert (voir `insight/insight-10-securite-audit.md`).
 **Détail des US :** `backlog/sec-zero-secret-browser-backlog.md` · **Pistes & rapports d'agents :** `insight/` · **Incidents/erreurs et résolutions :** `erreurs/`
 
 > Méthodologie identique à `Guides/Features/REFONTE/` : `README.md` (ce fichier), `backlog/`, `erreurs/`, `insight/`.
@@ -79,3 +79,28 @@ sudo systemctl restart ollama
 **LMStudio :** activer CORS dans les réglages du serveur local (Settings → Server → *Enable CORS*), en restreignant l'origine au front si l'option existe. En prod, ne lister que l'origine réelle du front (pas `*`).
 
 **En dev co-localisé**, le proxy backend `/api/lmstudio/*` reste utilisable pour les locaux via `LocalLLMProfile` ; en prod (backend distant), le direct navigateur loopback est le seul chemin — d'où la validation client impérative.
+
+
+## 6. État final J8-SEC — clôture US-SEC-10 (2026-12-01)
+
+**Résultat :** zero-secret browser en place. Le navigateur ne reçoit, ne stocke et ne manipule **aucune** clé fournisseur.
+
+- **Vault = seul déchiffreur** (US-SEC-10, insight-03 §1) : `getDecryptedApiKey()` n'est plus appelé que par `backend/src/services/llm/credentialVault.service.ts` (méthode définie dans `models/LLMConfig.model.ts`). `llm-configs.routes.ts` masque depuis l'indice stocké à l'écriture (`LLMConfig.apiKeyMaskedHint`, `buildMaskedHint` ≤ 4 derniers cars, contrat US-SEC-00). Gate CI `scripts/ci/guard-vault-only-decrypt.mjs` (+ `--self-test`, job `security.yml`) ; test `llm-configs-no-decrypt.test.ts` (spy : 0 appel en lecture).
+- **Purge localStorage** (US-SEC-10) : plus aucun accès `localStorage` avec clé secret-like côté front hors allowlist `utils/guestDataUtils.ts` (migration one-shot US-SEC-08). Reliquat `arc_llm_api_key` purgé : en mode authentifié, `services/arcLLMService.ts` ne lit **aucun** stockage navigateur (credential Arc-LLM write-only via `POST /api/llm/credentials`, comme les autres cloud). Gate CI `scripts/ci/guard-no-secret-localstorage.mjs` (+ `--self-test`, job `security.yml`).
+- **410 définitif** (US-SEC-02, confirmé US-SEC-10) : `POST /api/llm/get-api-key` et `/get-all-api-keys` → `410` payload contrat `CREDENTIALS_ENDPOINT_REMOVED` (`backend/src/routes/llm-proxy.routes.ts:24-31`, `domain/llm/llmProxyErrors.ts`). **Période de grâce : 2026-11-30 (PR #47, US-SEC-02) → 2026-12-01 (clôture J8-SEC, US-SEC-10) ; retrait définitif au 2026-12-01** — les endpoints ne reviendront pas. Tests : `llm-credentials.routes.test.ts` + `anti-leak.routes.test.ts` (410 + payload scanné anti-leak) + sonde navigateur dans `SEC.no-secret-in-browser.semi-e2e.spec.ts`.
+- **Sourcemaps prod** (US-SEC-10, insight-04 §3) : `vite.config.ts` `build.sourcemap: false` explicite ; `deploy.yml` exclut `dist/**/*.map` du bundle prod + vérification bloquante ; gates CI `guard-no-sourcemaps.mjs` (build `ci.yml`, `release-artifacts.yml`, job `anti-secret-bundle` security.yml + self-test).
+- **CI semi-e2e** (US-SEC-10, insight-08 §1) : job `semi-e2e-playwright` dans `ci.yml` (`npx playwright install --with-deps chromium` puis `npx playwright test tests/fonctionnels/*.semi-e2e.spec.ts`) — la spec anti-leak navigateur `SEC.no-secret-in-browser.semi-e2e.spec.ts` est rejouée automatiquement en CI.
+- **Métriques usage visibles côté Bos** (US-SEC-10, revue PR #55) : panneau read-only `components/bos/LlmUsagePanel.tsx` sur la page Bos, consomme `GET /api/llm/usage/summary` (compteurs jour/provider/model + totaux) ; **coût calculé côté client** via `utils/llmPricing.ts` (insight-09 §4 : jamais de `cost` stocké ni dans le chunk `usage`).
+
+**Preuves rejouées sur la branche `feat/j8-sec-10` (2026-12-01, sandbox Node v22.23.5 + mongod 8.0.38 loopback) :**
+- `npx tsc --noEmit` (root) → 0 erreur ; `cd backend && npx tsc --noEmit` → 0 erreur.
+- `npx jest --runInBand` → **104 suites, 764 tests OK**.
+- `cd backend && MONGODB_URI=mongodb://127.0.0.1:27017/irdd-test npx jest src/__tests__/llm-credentials.routes.test.ts src/__tests__/llm-completions.routes.test.ts src/__tests__/llm-configs-no-decrypt.test.ts src/__tests__/anti-leak.routes.test.ts src/__tests__/credential-vault.service.test.ts src/__tests__/LLMConfig.model.test.ts src/__tests__/llm-usage --runInBand` → **9 suites, 62 tests OK**.
+- `npx playwright test tests/fonctionnels/SEC.no-secret-in-browser.semi-e2e.spec.ts` → **2 tests OK** (les autres specs semi-e2e échouent dans le sandbox chromium à l'identique sur `main` — environnemental, voir `erreurs/2026-12-01-us-sec-10-env-sandbox.md`).
+- `npm run format:changed` → vert ; `npx eslint` sur les fichiers modifiés → 0 erreur ; `npm run audit:workflow-architecture:strict` → OK (exit 0).
+- `npm run build` → OK, **0 fichier `dist/**/*.map`** ; `node scripts/ci/anti-secret-bundle.mjs` → PASS ; `node scripts/ci/guard-no-sourcemaps.mjs` → PASS.
+- `node scripts/ci/guard-no-provider-fetch.mjs --self-test` / `guard-sanitized-render.mjs --self-test` / `guard-no-secret-localstorage.mjs --self-test` / `guard-vault-only-decrypt.mjs --self-test` → **exit 1 attendu** ; scans sans flag → exit 0.
+- `bash .vibe/hooks/anti-secret-scan.sh` → exit 0 (aucun secret committé).
+- `npm run ci:node25:runtime` → exit 1 **environnemental** (sandbox Node v22.23.5, le gate exige Node 24.22.1 pinné — déjà documenté `erreurs/2026-11-30-gates-preexistants-main.md`, identique sur `main`).
+
+**Revue read-only finale :** `insight/insight-10-securite-audit.md` — **0 CRITIQUE / 0 HIGH ouvert** ; réserves tracées avec owner + date dans `insight/recommandations-architecte.md`. Gate §9 du backlog signé.

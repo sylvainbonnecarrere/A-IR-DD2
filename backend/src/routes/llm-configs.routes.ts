@@ -70,17 +70,10 @@ router.get('/', requireAuth, async (req: Request, res: Response) => {
     // SÉCURITÉ CRITIQUE: Ne JAMAIS retourner les API keys
     // ⭐ Return actual localEndpoint (it's a public URL, not sensitive)
     const safeConfigs = configs.map((c) => {
-      // Helper: Mask apiKey only
-      let maskedApiKey = '';
-
-      if (c.apiKeyEncrypted) {
-        try {
-          const decrypted = c.getDecryptedApiKey();
-          maskedApiKey = '•'.repeat(decrypted.length);
-        } catch {
-          maskedApiKey = '••••••••••••••••••••'; // 20 points default
-        }
-      }
+      // Helper: Mask apiKey only — US-SEC-10 : masquage depuis l'indice stocké
+      // à l'écriture (vault), AUCUN déchiffrement ici (le vault reste le seul
+      // déchiffreur). Repli constant pour les docs legacy sans indice.
+      const maskedApiKey = c.apiKeyMaskedHint ?? (c.apiKeyEncrypted ? '•'.repeat(20) : '');
 
       return {
         id: c._id.toString(),
@@ -130,16 +123,8 @@ router.get('/:provider', requireAuth, async (req: Request, res: Response) => {
 
     // SÉCURITÉ: Ne JAMAIS retourner l'API key
     // ⭐ Mask apiKey but return actual localEndpoint (it's a public URL, not sensitive)
-    let maskedApiKey = '';
-
-    if (config.apiKeyEncrypted) {
-      try {
-        const decrypted = config.getDecryptedApiKey();
-        maskedApiKey = '•'.repeat(decrypted.length);
-      } catch {
-        maskedApiKey = '••••••••••••••••••••';
-      }
-    }
+    // US-SEC-10 : indice masqué stocké à l'écriture, jamais de déchiffrement.
+    const maskedApiKey = config.apiKeyMaskedHint ?? (config.apiKeyEncrypted ? '•'.repeat(20) : '');
 
     res.json({
       id: config._id.toString(),
@@ -188,7 +173,8 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
     const { provider, apiKey, localEndpoint, enabled, capabilities } = req.body;
 
     // Check for masked values (user didn't change the field)
-    const isMaskedKey = apiKey && apiKey.includes('•');
+    // US-SEC-10 : '•' (repli legacy) ou '…' (maskedHint) = valeur masquée, jamais une clé
+    const isMaskedKey = apiKey && (apiKey.includes('•') || apiKey.includes('…'));
     const isMaskedEndpoint = localEndpoint && localEndpoint.includes('•');
     const isLocal = isLocalProvider(provider);
 
@@ -236,15 +222,8 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
     }
 
     // Build response (mask API key but NOT endpoint - it's public)
-    let maskedApiKey = '';
-    if (config.apiKeyEncrypted) {
-      try {
-        const decrypted = config.getDecryptedApiKey();
-        maskedApiKey = '•'.repeat(decrypted.length);
-      } catch {
-        maskedApiKey = '••••••••••••••••••••';
-      }
-    }
+    // US-SEC-10 : indice masqué stocké à l'écriture, jamais de déchiffrement.
+    const maskedApiKey = config.apiKeyMaskedHint ?? (config.apiKeyEncrypted ? '•'.repeat(20) : '');
 
     res.json({
       id: config._id.toString(),
