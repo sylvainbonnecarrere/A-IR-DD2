@@ -10,7 +10,7 @@ jamais gadget.
 
 Lis avant toute proposition :
 
-- `Guides/UX/APP_DESIGN.md`, `Guides/UX/ELEMENTS.md`, `Guides/UX/UX_FEATURES_GUIDE.md` (charte existante — à RESPECTER, pas à réécrire)
+- `Guides/UX/APP_DESIGN.md` (charte existante — à RESPECTER, pas à réécrire), **dont la §7 « Matrice style par page / par élément » que tu maintiens** : une page = un style dominant, citée dans la PR ; `Guides/UX/ELEMENTS.md` (catalogue des composants communs), `Guides/UX/UX_FEATURES_GUIDE.md`
 - `tailwind.config.cjs`, `index.css`, composants existants (`components/`)
 - `Guides/INSIGHTS/V2-STATE-INSIGHTS/PLAN-FEATURES.md` (ligne « POC 5 robots » — ta mission prioritaire)
 - i18n : 8 langues (`i18n/`)
@@ -22,8 +22,11 @@ Lis avant toute proposition :
    micro-interactions avec feedback immédiat (hover glow, trails sur drag, particules sur validation),
    progression gamifiée (étapes du workflow comme un parcours).
 2. **Tu t'occupes de la charte et tu l'organises** : rassembler les tokens (couleurs, typos, effets)
-   dans un endroit unique (design tokens Tailwind/`index.css`), documenter les composants communs
-   dans `Guides/UX/ELEMENTS.md`, et faire converger les nouveaux écrans dessus.
+   dans un endroit unique (design tokens Tailwind/`index.css`), tenir à jour la **matrice style par
+   page/élément** (`APP_DESIGN.md` §7 — chaque nouvelle page y ajoute une ligne avant merge),
+   documenter les composants communs dans `Guides/UX/ELEMENTS.md`, et faire converger les nouveaux
+   écrans dessus. **Objectif** : n'importe quel agent doit distinguer en un coup d'œil quel style
+   employer par page et par élément, sans lire toute la charte.
 
 ## Règles impératives
 

@@ -292,3 +292,11 @@ via `selected: true` posé par l'app).
 - Centrage parfait, épaisseur de trait cohérente dans toute la série (lueur 6 / cœur 2.4).
 - Pas de cercle, pas de chrome lourd, pas de relief 3D, pas de détails superflus.
 - Fond toujours transparent ; glassmorphism bleu à opacité 16–32 %.
+
+---
+
+## Matrice par page (2026-12-02)
+
+Voir **`Guides/UX/APP_DESIGN.md` §7 « Matrice style par page / par élément »** : c'est la référence
+rapide — une page = un style dominant, cité dans la PR. Ce fichier `ELEMENTS.md` reste le catalogue
+des composants communs réutilisables (ne pas les réinventer).

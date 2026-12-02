@@ -1,6 +1,31 @@
 # Prompts Vibe — J9-LLM
 
-Un prompt par US, prêt à copier-coller dans une session Vibe (branche `feat/j9-llm-XX` depuis `main`).
-Chaque prompt est autonome : il rappelle le contexte (lire `AGENTS.md`, `Guides/Features/J9-LLM/README.md`, le backlog `backlog/j9-llm-backlog.md` et l'US concernée), la branche, la convention de commits (un commit par US/wave), les validations à rejouer (tsc front+backend, jest, `format:changed`, `audit:workflow-architecture:strict`, **tous les gates J8-SEC doivent rester PASS**, contrat `domain/llm/` = ajouts rétrocompatibles uniquement, hook anti-secret), et l'obligation de rapport : `État d'avancement` + bloc `Handoff US-J9-XX` dans le backlog, dépôt éventuel dans `../insight/` ou `../erreurs/`.
+Un prompt par US, prêt à copier-coller dans une session Vibe. Chaque prompt est autonome : contexte
+(à lire), branche `feat/j9-llm-XX` depuis `main` à jour, un commit par US/wave, PR vers `main` (draft),
+validations à rejouer, et **rapport obligatoire en fin d'US** : `État d'avancement` + bloc
+`Handoff US-J9-XX` dans `backlog/j9-llm-backlog.md`, pistes dans `../insight/`, incidents dans
+`../erreurs/`. Règle reprise de J8-SEC : avant chaque merge, les nouveaux `insight/*.md` sont évalués
+et consignés au §10 du backlog.
 
-À rédiger au lancement de chaque US : `us-j9-01.prompt.md` … `us-j9-10.prompt.md` (modèle : les prompts de `Guides/Features/SECURITE/` avant consolidation, ou `Guides/prompts-vibe/securite-doc-cleanup.prompt.md` pour le format récent).
+## Prompts prêts
+
+- `us-j9-00.prompt.md` — quick wins bloquants avant J10 (sandbox `none`/`restricted` par outil via
+  egress filtré + cap-drop/non-root/RO/limites, `express.json` par route, `TaskLeaseService` Map) —
+  agents `@02-securite` + `@03-backend` + `@04-cicd-installation`, branche `feat/j9-llm-00`.
+- `us-j9-01.prompt.md` — contrat pivot `ModelDescriptor` + règles de compatibilité — agents
+  `@09-architecte-applicatif` + `@03-backend`, branche `feat/j9-llm-01`.
+- `us-j9-02…10.prompt.md` — à rédiger au lancement de chaque US (même modèle).
+
+## Organisation du parallélisme
+
+- **En parallèle dès maintenant** : US-J9-00 ∥ US-J9-01 (fichiers disjoints : sandbox/CI vs
+  `domain/llm/` + types front). Branches `feat/j9-llm-00` et `feat/j9-llm-01` partant du même `main`.
+- **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05. Chaque branche suivante repart du
+  `main` à jour (rebase avant merge).
+- **Après le cœur, en parallèle** : US-J9-06/07 (adapters, `@13-providers-llm`), US-J9-08/09/10 (UI,
+  `@06-frontend`) — zones disjointes (`services/llm/adapters/` vs `components/llm/` + écrans).
+- **Règle de conflit** : si deux US parallèles touchent le même fichier (ex. `package.json`,
+  `AGENTS.md`, docs centrales), le premier PR mergé gagne ; l'autre rebase sur `main` et résout en
+  gardant les deux contenus. Jamais de force-push sur une branche de PR partagée.
+- **Merge** : un merge commit par PR (`--no-ff`), message « Merge PR #N: … » ; la revue (CI + diff +
+  insights §10) est faite avant chaque merge.

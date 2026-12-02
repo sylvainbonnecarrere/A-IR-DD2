@@ -15,6 +15,13 @@ dynamique `/models`) + catalogue `llmModels.ts` périmé acté en J6/J7.
 **Règle contrat :** `backend/src/domain/llm/` reste figé — **ajouts rétrocompatibles uniquement**
 (identique à la règle SEC-03b pour le canal `thinking`).
 
+**Organisation du parallélisme** (voir aussi `backlog/prompts-vibe/README.md`) : **US-J9-00 ∥ US-J9-01
+en parallèle dès maintenant** (fichiers disjoints : sandbox/CI vs `domain/llm/` + types front) ;
+cœur **séquentiel strict** 00 → 01 → 02 → 03 → 04 → 05 (chaque branche repart du `main` à jour, rebase
+avant merge) ; **US-J9-06…10 en parallèle après le cœur** (adapters `@13-providers-llm` vs UI
+`@06-frontend`, zones disjointes). Règle de conflit : même fichier touché par deux US parallèles →
+le premier PR mergé gagne, l'autre rebase et résout ; jamais de force-push sur une branche de PR.
+
 ---
 
 ### US-J9-00 — Quick wins structurels bloquants avant J10-RUNTIME

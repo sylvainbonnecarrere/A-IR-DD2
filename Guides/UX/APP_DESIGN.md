@@ -66,3 +66,21 @@
 - Cohérence absolue avec ce guide.
 - Prioriser sobriété et efficacité : effets = guidage, pas distraction.
 - Design modulaire pour évolutions futures.
+## 7. Matrice style par page / par élément — référence rapide pour les agents (2026-12-02)
+
+**Règle simple** : une page = **un style dominant**, choisi dans ce tableau et **cité dans la PR**.
+Les composants communs viennent de `Guides/UX/ELEMENTS.md` (ne pas les réinventer). En cas de doute
+→ sobriété (60 % d'espace négatif, effets = guidage uniquement). Toute dérogation doit être justifiée.
+
+| Page / zone | Style dominant | Tokens & composants de référence |
+|---|---|---|
+| **Canvas / carte workflow** | « Galactique » : fond cosmique, nœuds-étoiles, edges nébuleuses fluides | `#000814` fond ; poignées sphères lumineuses `components/workflow/NodeHandleSphere.tsx` ; lasso/edges selon `ELEMENTS.md` §canvas ; toolbar fixe (`RunControls` à gauche) |
+| **Pages robots** (Archi `ArchiPrototypingPage`, Bos `BosWorkflowManagementPage`, Com `ComApiPage`/`ComConnectionsPage`/`ComDatabasesPage`, Phil `PhilDataPage`/`PhilFunctionsPage`, Tim `TimEventsPage`) | **HUD façon Blur** : fond cosmique + néons, indicateurs en périphérie, lisibilité max, micro-interactions rapides (hover glow, trails) | Chrome commun `RobotPageChrome.tsx` / `RobotPageRouter.tsx` (headers uniformes, note 2026-11-20) ; accents `#00BFFF` ; voir agent `@14-designer-blur` |
+| **Modales** (config agent, médias workflow, settings, login) | Sobre néon : onglets `TabIconBlurNeon`, panneau verre teinté | Tons `ELEMENTS.md` : **blue** = onglets modale agent, **green** = contrôles run ; `#FF4500` alertes ; `#FFD700` highlights |
+| **Boutons d'action primaires** | Halo laser + reflet chrome au hover/focus | `#00BFFF` glow focus ; transitions 0.25 s |
+| **Formulaires LLM (J9-LLM)** | Modale sobre, pilotée par le `ModelDescriptor` (champs dynamiques) — aucun style gadget | Composant unique `<LLMConfigForm />` (`components/llm/`), variantes `full`/`compact` |
+| **Chat / plein écran node** (`FullscreenChatModal`) | Fond cosmique, bulles sobres, glow sur envoi | `ELEMENTS.md` §FullscreenChatModal |
+| **États loading / erreur / vide** | Jamais d'écran blanc : skeleton ou état explicite, erreur en `#FF4500` avec message i18n | i18n 8 langues, clés nommées |
+
+**Organisation** : cette matrice est maintenue par `@14-designer-blur` (avec `@07-designer-ux` en revue
+croisée). Toute nouvelle page ou tout nouveau composant partagé y ajoute UNE ligne avant merge.
