@@ -65,4 +65,5 @@ npm run audit:all                # npm audit root + backend (gate avec allowlist
 
 `@01-architecte-bdd` `@02-securite` `@03-backend` `@04-cicd-installation` `@05-testeur-domaine`
 `@06-frontend` `@07-designer-ux` `@08-testeur-e2e` `@09-architecte-applicatif`
-`@10-securite-audit` (subagent read-only) `@11-codeur-fonctions` (subagent) `@12-planificateur`
+`@10-securite-audit` (subagent read-only) `@10-documentaliste` `@11-codeur-fonctions` (subagent) `@12-planificateur`
+`@13-providers-llm` (J9-LLM : adapters providers, ModelDescriptor, catalogue, golden tests)

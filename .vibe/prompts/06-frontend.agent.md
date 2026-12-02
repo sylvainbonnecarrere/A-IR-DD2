@@ -59,3 +59,14 @@ Commandes minimales :
 - npm run test:components:ci.
 - npm run test:canvas:non-regression.
 - npm run test:integration:hydration.
+
+---
+
+## J9-LLM — règles UI du jalon (revue archis 2026-12-02)
+
+- **Anti-god-component (impératif)** : pendant J9-LLM, **aucune ligne ajoutée dans `V2AgentNode` (2 215 lignes) ni `App.tsx`** — les composants UI de configuration LLM vivent dans des modules neufs et découplés (ex. `components/llm/`). Un diff touchant ces fichiers dans une US J9-UI est à justifier/exceptionnel.
+- Formulaires LLM pilotés par le **`ModelDescriptor`** (`supportedParameters`, `control`, `disables`, `visibleWhen`) : **0 `if provider === …`** dans le nouveau code (grep vérifié en revue).
+- Un seul composant `<LLMConfigForm />` (variantes `full`/`compact`) + `useResolvedLLMConfig` + `reconcileConfigWithDescriptor` au changement de modèle (garde les params compatibles, défauts pour les nouveaux, nettoie les invalides) ; ajustements de normalisation **affichés à l'utilisateur** (accepter/corriger).
+- Listes de modèles servies par `GET /api/llm/models` (pas de `llmModels.ts`) ; modèles dépréciés = bannière + migration assistée (`replacedBy`) ; modèles `provenance:'inferred'` = UI prudente.
+- Détachable si besoin avéré : prototype vs instance detach-on-edit (`prototypeId`, `prototypeVersion`, `customizedFields`).
+- Aucune logique de boucle agentique ajoutée côté front (règle d'or J9 — le runtime serveur viendra en J10).

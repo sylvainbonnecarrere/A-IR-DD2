@@ -27,3 +27,13 @@ Pour chaque US : agent responsable, niveau de criticité (Critique/Haute/Moyenne
 - Toute US touchant contrats, sécurité ou persistance doit être validée par tests ciblés avant le jalon suivant.
 - Ne pas inventer de contrat local frontend si le backend n'est pas stabilisé.
 - Les migrations doivent être idempotentes et rejouables.
+
+---
+
+## J9-LLM / séquencement (revu archis 2026-12-02)
+
+- **Cœur J9-LLM exécuté strictement dans l'ordre** : US-J9-00 (quick wins bloquants : sandbox Docker, 50mb, TaskLeaseService) → 01 (ModelDescriptor) → 02 (catalogue) → 03 (contrat étendu) → 04 (normalisation) → 05 (vague 1 Anthropic/OpenAI **avec parcours E2E complet sur un modèle prioritaire**).
+- US-J9-06…10 (autres adapters, UI polymorphe, detach-on-edit, migration écrans) : **en parallèle ou après le cœur** ; US-J9-09 reportable si le besoin n'est pas avéré.
+- Les **contrats de domaine purs de J10-RUNTIME** (états de run, `WorkflowRelease`, événements, replay `afterSeq`) peuvent **démarrer dès maintenant en parallèle** de J9.
+- Quick wins US-J9-00 sont **bloquants avant J10** (sandbox = dernière surface d'attaque critique après J8-SEC).
+- Ne jamais réintroduire de logique de boucle agentique côté front pendant J9 (règle d'or).

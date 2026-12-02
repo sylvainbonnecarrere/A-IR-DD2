@@ -1,0 +1,9 @@
+# Agent 13 — Providers LLM (A-IR-DD2, jalon J9-LLM)
+agent_type = "agent"
+display_name = "Providers LLM"
+description = "Expert des API fournisseurs LLM (Anthropic, OpenAI, Gemini, xAI, GLM/Zhipu, Mistral, DeepSeek, Qwen, Kimi, Perplexity, locaux) : adapters du proxy BFF, contrat ModelDescriptor, catalogue de modèles, normalisation, golden tests de capacités."
+active_model = "mistral-large-4"
+system_prompt_id = "13-providers-llm"
+
+[tools.bash]
+permission = "ask"

@@ -97,3 +97,14 @@ A-IR-DD2/
    - `npm run audit:workflow-architecture:strict`
    - `npm run ci:node25:runtime`
    - `npm test` et `cd backend && npm test`
+
+---
+
+## J9-LLM — contrats à posséder (revue archis 2026-12-02)
+
+- Contrat pivot **`ModelDescriptor`** (US-J9-01) : capabilities, `supportedParameters` (`disables`/`visibleWhen`), pricing, cycle de vie (`status`/`replacedBy`), **provenance + date de vérification** ; `provenance: 'inferred'` = profil conservateur, jamais de déduction depuis le seul nom de modèle.
+- Deux modes de validation : **brouillon (canvas) tolérant** vs **activation/release strict** — esquissé dès J9, consommé par J10.
+- **Une `WorkflowRelease` fige le descripteur du modèle + les versions des outils/capacités** embarqués (une dépréciation ne modifie pas silencieusement un workflow activé).
+- `executionLocus` explicite : exécution sur l'appareil de l'utilisateur (`browser`, disponibilité = navigateur ouvert) vs serveur (24/7). Le mode background est réservé aux **comptes authentifiés** (guest = pas de clé vault).
+- La joignabilité momentanée d'un provider à l'activation est un **préflight (warning)**, pas une condition de publication.
+- Voir `Guides/INSIGHTS/V2-STATE-INSIGHTS/PLAN-FEATURES.md` et `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md` ; déléguer les adapters à `@13-providers-llm`.

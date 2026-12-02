@@ -25,25 +25,34 @@ impossible ; un run « sans navigateur ouvert » n'existe pas pour les agents.
 
 | Mode | Description | Aujourd'hui |
 |---|---|---|
-| **A — Run déterministe / background** | Le workflow s'exécute même sans l'utilisateur connecté (guest, cron, webhook), persistant, rejouable, auditable | Partiel : outils seulement (`UserToolRun`), boucle LLM côté navigateur |
+| **A — Run déterministe / background** | Le workflow s'exécute même **sans l'utilisateur connecté** (cron, webhook), persistant, rejouable, auditable. **Compte authentifié requis** : sans clé dans le vault, un invité ne peut pas lancer d'agent en arrière-plan (incompatible zero-secret J8-SEC — les secrets guest vivent en `sessionStorage` et disparaissent à la fermeture de l'onglet) | Partiel : outils seulement (`UserToolRun`), boucle LLM côté navigateur |
 | **B — Live sur la carte** | L'utilisateur teste en direct son workflow et discute avec ses agents sur le canvas | Oui, mais couplé à la boucle navigateur (mode B tue le mode A) |
 
 **Décision retenue** : un **seul moteur côté serveur** pour les deux modes (J10-RUNTIME) —
 le « live » devient un run interactif lié à l'instance du nœud, le « suivi » un abonnement aux
 événements du run avec **replay par numéro de séquence (`afterSeq`)** ; le navigateur n'est plus
 qu'un client (`useRuntimeStore` / `useWorkflowRunSync`). Activation = **snapshot immuable
-`WorkflowRelease`** (les runs exécutent le snapshot, jamais le brouillon du canvas), validation
-à l'activation (pas de cycle, provider joignable + clé dans le vault, outils autorisés, budgets
-présents). Les nœuds à modèles **locaux** sont marqués `executionLocus: 'browser'` (le serveur
-ne voit pas le localhost de l'utilisateur). Durabilité au **grain du tour LLM** (transcript en
-blocs persisté après chaque tour / `tool_result` ; reprise par relecture ; clé d'idempotence
-`(runId, toolCallId)` ; état « résultat incertain » pour les outils à effet de bord, quarantaine
-réservée aux cas ambigus). Budgets par release (tours, tokens, durée, appels d'outils,
-profondeur) + kill-switch + approbation humaine (`blocked`). Schedules dans Mongo (claim
-atomique `findOneAndUpdate` sur `nextRunAt`, clé `scheduleId+fireTime`, politique
-`missedRuns: skip|runOnce`) + webhooks HMAC — **invariant « Mongo seul » respecté** (pas de
-Redis). Le verrou one-run-per-workspace est levé pour permettre **plusieurs runs simultanés**
-(file + leases Mongo).
+`WorkflowRelease`** : les runs exécutent le snapshot, jamais le brouillon du canvas. **Le snapshot
+fige aussi le descripteur du modèle et les versions des outils/capacités utilisés** (une
+dépréciation de modèle ne doit pas modifier silencieusement un workflow activé — le descripteur
+est embarqué dans la release, avec `provenance`). Validation à l'activation : pas de cycle, clé
+dans le vault, outils autorisés, budgets présents ; la **joignabilité momentanée du provider est
+un préflight (warning), pas une condition de publication** (ne pas confondre configuration valide
+et disponibilité instantanée). Les nœuds à modèles **locaux** ont un locus d'exécution
+**explicite et distinct** : `executionLocus: 'browser'` = exécution sur l'appareil de
+l'utilisateur (disponibilité = tant que son navigateur est ouvert), vs exécution serveur
+(disponible 24/7) — le serveur ne voit pas le localhost de l'utilisateur. Durabilité au
+**grain du tour LLM** (transcript en blocs persisté après chaque tour / `tool_result` ; reprise
+par relecture ; clé d'idempotence `(runId, toolCallId)` — qui ne garantit pas seule l'absence de
+doublons d'effets externes : état « résultat incertain » + idempotence déléguée au service externe
+quand il la supporte, quarantaine réservée aux cas ambigus). Budgets par release (tours, tokens,
+durée, appels d'outils, profondeur) + kill-switch + approbation humaine (`blocked`). Schedules
+dans Mongo (claim atomique `findOneAndUpdate` sur `nextRunAt`, clé `scheduleId+fireTime`,
+politique `missedRuns: skip|runOnce`) + webhooks HMAC — **invariant « Mongo seul » respecté**
+(pas de Redis). Le verrou one-run-per-workspace est levé pour permettre **plusieurs runs
+simultanés** (file + leases Mongo). Côté J9, prévoir un **validateur de compatibilité non
+bloquant** : mode « brouillon » (canvas) tolérant vs mode « activation/release » strict, pour ne
+pas bloquer l'itération rapide avant publication.
 
 **Règle d'or pendant J9-LLM** : le chantier LLM ne rajoute **aucune** logique de boucle côté
 front — le catalogue sert les deux runtimes.
@@ -54,9 +63,9 @@ front — le catalogue sert les deux runtimes.
 |---|---|---|---|
 | J1–J7 | jalons fondations (auth, V2, persistance, Docker gateway, WS JWT, worker durable…) | ✅ faits | `Guides/Features/HISTORY_SYNTHESIS/` |
 | **J8-SEC** | Zero-Secret Browser (BFF proxy LLM, vault write-only, 410, guest sessionStorage, CSP/DOMPurify, gates CI) | ✅ **clôturé 2026-12-01**, gate §9 GO, 0 CRITIQUE/HIGH | `Guides/Features/SECURITE/` |
-| **J9-LLM** | Catalogue de modèles central + contrats sémantiques + adapters à jour + formulaires dynamiques | 🟡 **en préparation** (backlog rédigé) | `Guides/Features/J9-LLM/` |
-| **J10-RUNTIME** | Moteur de runs serveur (modes A+B ci-dessus), releases, replay, budgets, Tim cron/webhooks multi-runs, délégation | 🔵 planifié — dépend de J8-SEC ✅ et de J9-LLM (catalogue de capabilities) | à créer après J9 |
-| Quick wins | `express.json` 50mb global → limites par route ; supprimer `TaskLeaseService` en `Map` mémoire ; revue sandbox Docker (capabilities, réseau, montages, limites CPU/mémoire, évasion) | 🔵 à faire en parallèle de J9 | — |
+| **J9-LLM** | Catalogue de modèles central + contrats sémantiques + adapters à jour. **Cœur** : US-J9-00 (quick wins bloquants) + 01–05 (descripteur, catalogue, contrat, normalisation, vague 1 Anthropic/OpenAI **avec parcours complet E2E sur un modèle prioritaire**) ; US-J9-06…10 (autres adapters, UI polymorphe, detach-on-edit, migration écrans) **en parallèle ou après** | 🟡 **en préparation** (backlog rédigé, revu par les archis) | `Guides/Features/J9-LLM/` |
+| **J10-RUNTIME** | Moteur de runs serveur (modes A+B ci-dessus), releases, replay, budgets, Tim cron/webhooks multi-runs, délégation. **Les contrats de domaine purs (états de run, WorkflowRelease, événements) peuvent démarrer dès maintenant, en parallèle de J9** | 🔵 planifié — dépend de J8-SEC ✅ et du cœur J9 (catalogue de capabilities) | à créer |
+| Quick wins bloquants avant J10 | **Revue/hardening sandbox Docker** (`--network none`, cap-drop, non-root, montages read-only, limites CPU/mémoire — dernière surface d'attaque critique avant les runs autonomes, J8-SEC ayant verrouillé les secrets) ; `express.json` 50mb global → limites par route ; supprimer `TaskLeaseService` en `Map` mémoire | 🔴 **bloquant J10** — US-J9-00 | `Guides/Features/J9-LLM/` |
 | Fonctions natives | qualité + tests (référence `hello_test`), TS pur portable back/front | 🔵 | `Guides/Features/TOOLS/` |
 | Liens entre agents/nœuds | champ `kind` sémantique sur les edges (aujourd'hui simple style visuel), instructions d'agent, persistance propre (hors chemin legacy) | 🔵 dépend de J10 (délégation) | `Guides/Features/WORKFLOWLINKS/` |
 | Auto-save | sauvegarde auto du canvas | 🔵 quick win front | — |
@@ -75,9 +84,19 @@ front — le catalogue sert les deux runtimes.
 
 ## 5. Sujets à creuser
 
-- **Sandbox Docker** : audit de contention réel (capabilities retirées, `--network none`, montages
-  read-only, limites CPU/mémoire, user non-root, chemins d'évasion) — la passerelle dédiée est une
-  bonne séparation de privilèges mais ne prouve pas seule la contention.
+- **Sandbox Docker** : audit de contention réel (**bloquant avant J10**, US-J9-00) —
+  capabilities retirées, `--network none`, montages read-only, limites CPU/mémoire, user non-root,
+  chemins d'évasion. La passerelle dédiée est une bonne séparation de privilèges mais ne prouve
+  pas seule la contention.
+- **God component pendant J9-LLM** : règle impérative pour les agents codeurs — les composants UI
+  de configuration LLM sont créés en **modules neufs et découplés** ; **aucune ligne ajoutée dans
+  `V2AgentNode` (2 215 lignes) ni `App.tsx`** pendant J9.
+- **Capacités des modèles inconnus** : ne jamais déduire les capacités d'un modèle de son seul
+  nom/famille (`/models` fournit des ids, pas des capacités fiables) → profil **conservateur**
+  + `provenance: 'inferred'` jusqu'à vérification explicite ; cache du catalogue isolé par
+  (utilisateur, credential).
+- **Normalisation jamais silencieuse** : les ajustements appliqués par `normalizeRequest` sont
+  **signalés à l'utilisateur** (accepter/corriger), pas seulement loggés.
 - **Cycle de vie des modèles** : découverte dynamique (`/models` providers via le vault, TTL),
   alias legacy, migration assistée des workflows/prototypes sauvegardés (`replacedBy`).
 - **Multimodal & reasoning** : `contentParts`, thinking signé (signature), `reasoning_content`
@@ -89,6 +108,7 @@ front — le catalogue sert les deux runtimes.
 
 ## 6. Sources
 
+- `Retour-plan-feature.md` (retours validés des architectes sur ce plan et J9-LLM, 2026-12-02 — critiques intégrées ci-dessus).
 - `analyse-retours-archis-2026-12-02.md` (analyse des 3 revues d'architectes, faits vérifiés contre le code).
 - `Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md` §10 (reports vers J9-LLM) et `insight/synthese-insights.md`.
 - Backlog J9-LLM : `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md`.

@@ -59,3 +59,14 @@ Tests à exécuter :
 - npm test.
 - Tests ciblés du domaine et des routes.
 - npm run ci:node25:runtime si le runtime ou l’exécution est modifié.
+
+---
+
+## J9-LLM — règles domaine LLM (J8-SEC + revue archis 2026-12-02)
+
+- `backend/src/domain/llm/` est **figé** : ajouts rétrocompatibles uniquement (nouveaux champs optionnels / nouveaux chunks SSE), jamais de changement de type existant. `hasForbiddenSecretKey` rejette toujours toute clé.
+- **Zero-secret** : vault = seul déchiffreur (`guard-vault-only-decrypt`) ; tous les appels providers passent par le proxy BFF SSE ; appels `/models` des providers **côté serveur via le vault** (cache isolé par userId+credential, TTL ~6h) — jamais depuis le front.
+- `normalizeRequest` dans chaque adapter retourne la **liste des ajustements appliqués** (jamais silencieux — signalés à l'utilisateur) et s'appuie sur `disables`/`visibleWhen` du `ModelDescriptor`.
+- Modèles découverts dynamiquement = profil **conservateur** + `provenance: 'inferred'` jusqu'à vérification explicite.
+- Mongo seul pour l'état persistant (pas de `Map` in-memory) ; limites de payload **par route**, pas globales.
+- Voir `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md` (US-J9-00…10) et l'agent dédié `@13-providers-llm` pour les adapters.

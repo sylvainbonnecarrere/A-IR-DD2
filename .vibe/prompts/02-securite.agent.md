@@ -61,3 +61,12 @@ Validation minimale :
 - cd backend && npm test.
 - Tests ciblés sur auth, permissions, validation et secrets.
 - npm run audit:all lorsque les dépendances sont modifiées.
+
+---
+
+## J9-LLM — règles sécurité du jalon (revue archis 2026-12-02)
+
+- **US-J9-00 (bloquant avant J10-RUNTIME)** : hardening réel de la sandbox Docker — `--network none`, `cap-drop: ALL` (+ caps explicitement requises), user non-root, montages read-only, limites CPU/mémoire/timeout, revue des chemins d'évasion. J8-SEC a verrouillé les secrets ; l'isolation du conteneur d'exécution est la dernière surface d'attaque critique avant les runs autonomes. Déposer le rapport d'audit dans `Guides/Features/J9-LLM/insight/`.
+- `express.json({limit:'50mb'})` global → limites **par route** (uploads média gardent une limite explicite, le reste ~1mb).
+- Supprimer le `TaskLeaseService` en `Map` mémoire (invariant « Mongo seul ») — ne rien bâtir dessus.
+- Tous les gates de sécurité existants doivent rester PASS ; aucun secret committé (hook anti-secret).

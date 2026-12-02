@@ -7,7 +7,7 @@
 
 ## 1. Objectif et arbitrage acté
 
-J8-SEC a livré le **transport** (proxy BFF zero-secret, vault write-only, registre d'adapters en lift & shift). **J9-LLM fait la sémantique** : modèles à jour (GLM, gpt-5.x, gemini-3, grok-4, claude-4.5…), capabilities vérifiées, paramètres modernes (reasoning, thinking, json_schema strict), multimodal, cycle de vie des modèles (découverte/dépréciation/alias), et **une seule source de vérité** qui pilote backend (normalisation) et frontend (formulaires dynamiques).
+J8-SEC a livré le **transport** (proxy BFF zero-secret, vault write-only, registre d'adapters en lift & shift). **J9-LLM fait la sémantique** : modèles à jour (GLM, gpt-5.x, gemini-3, grok-4, claude-5.x…), capabilities vérifiées, paramètres modernes (reasoning, thinking, json_schema strict), multimodal, cycle de vie des modèles (découverte/dépréciation/alias), et **une seule source de vérité** qui pilote backend (normalisation) et frontend (formulaires dynamiques).
 
 **Arbitrage (revu avec les retours d'architectes externes, voir `Guides/INSIGHTS/V2-STATE-INSIGHTS/analyse-retours-archis-2026-12-02.md`) :**
 - Contrat pivot **`ModelDescriptor`** déclaratif (capabilities, `supportedParameters` avec `disables`/`visibleWhen`, pricing, `status`/`replacedBy`, limites, **provenance + date de vérification**) — consommé par les deux côtés, aucun `if provider === …` dans l'UI.
@@ -16,7 +16,14 @@ J8-SEC a livré le **transport** (proxy BFF zero-secret, vault write-only, regis
 - UI polymorphe : un seul composant `<LLMConfigForm />` (variantes `full`/`compact`) + `useResolvedLLMConfig` + `reconcileConfigWithDescriptor` au changement de modèle ; prototype vs instance en **detach-on-edit** (`prototypeId`, `prototypeVersion`, `customizedFields`).
 - Vagues d'adapters **du plus complexe au plus simple** (même ordre que le lift & shift J8-SEC) : 1) Anthropic + OpenAI, 2) Gemini + xAI, 3) GLM/Mistral/DeepSeek/Qwen/Kimi/Perplexity + locaux.
 
-**Règle d'or J9-LLM** : aucune logique de boucle agentique ajoutée côté front — le catalogue sert les deux runtimes (live navigateur et futur runtime serveur J10-RUNTIME, voir `Guides/INSIGHTS/V2-STATE-INSIGHTS/PLAN-FEATURES.md` §2).
+**Règles d'or J9-LLM** (validées par la revue d'architectes, `Guides/INSIGHTS/V2-STATE-INSIGHTS/Retour-plan-feature.md`) :
+
+- aucune logique de boucle agentique ajoutée côté front — le catalogue sert les deux runtimes (live navigateur et futur runtime serveur J10-RUNTIME, voir PLAN-FEATURES §2) ;
+- **god component interdit** : les composants UI de configuration LLM sont des **modules neufs et découplés** — aucune ligne ajoutée dans `V2AgentNode` (2 215 lignes) ni `App.tsx` pendant J9 ;
+- **capacités inconnues = conservatrices** : un modèle découvert via `/models` reçoit un profil prudent marqué `provenance: 'inferred'` jusqu'à vérification explicite (jamais de déduction depuis le seul nom/famille) ; cache du catalogue isolé par (utilisateur, credential) ;
+- **normalisation jamais silencieuse** : les ajustements de `normalizeRequest` sont retournés et **signalés à l'utilisateur** (accepter/corriger), pas seulement loggés ;
+- **parcours complet d'abord** : valider le chemin de bout en bout avec **un modèle + un provider prioritaires** (US-J9-05, Anthropic/OpenAI) avant d'élargir aux autres adapters ;
+- **pas de runs background en guest** : sans clé dans le vault, un invité ne peut pas exécuter d'agent en arrière-plan (zero-secret) — le mode background (J10) est réservé aux comptes authentifiés.
 
 ## 2. Architecture cible (résumé)
 

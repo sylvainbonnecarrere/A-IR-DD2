@@ -67,3 +67,13 @@ Commandes :
 - cd backend && npm test.
 - cd backend && npm run test:coverage.
 - npm run ci:node25:runtime.
+
+---
+
+## J9-LLM — golden tests providers (revue archis 2026-12-02)
+
+- Golden tests **par provider et par capacité** (tool calling natif vs repli émulé testé comme **mode distinct**, jamais équivalent) sur cas reproductibles, avec fixtures de réponses provider.
+- Tests de **rétrocompatibilité du contrat** `domain/llm/` (anciens payloads toujours valides ; diff = ajouts uniquement) et de **round-trip multi-tour** : message assistant avec `toolCalls` conserve son texte, thinking signé renvoyé avec les `tool_use`, `encrypted_content` des blocs serveur renvoyé tel quel.
+- Fixtures de **configs legacy incohérentes** (ex. `temperature` + `reasoningEffort`) pour valider `normalizeRequest` + la remontée des ajustements.
+- Parcours **E2E complet** validé sur un modèle + un provider prioritaires (US-J9-05) avant élargissement.
+- Tous les gates J8-SEC restent PASS ; contrat figé non cassé.
