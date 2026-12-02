@@ -121,7 +121,9 @@ describe('CredentialVaultService (US-SEC-02)', () => {
 
     await vault.recordAccess(user.id, 'OpenAI', { tokens: 42 });
 
-    const audit = await CredentialAccessAudit.findOne({ userId: user.id, provider: 'OpenAI' }).lean();
+    // Tri déterministe (at desc, _id desc) : setCredential a déjà écrit un audit SANS tokens pour
+    // ce (userId, provider) — un findOne sans tri retombe parfois sur le mauvais doc (flake CI).
+    const audit = await CredentialAccessAudit.findOne({ userId: user.id, provider: 'OpenAI' }).sort({ at: -1, _id: -1 }).lean();
     expect(audit).not.toBeNull();
     expect(audit!.at).toBeInstanceOf(Date);
     expect(audit!.tokens).toBe(42);
