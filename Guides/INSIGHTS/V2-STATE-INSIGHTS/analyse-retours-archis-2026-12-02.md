@@ -1,7 +1,7 @@
 # Analyse des retours archis — `archis.md` (02/12/2026) — compte rendu du responsable
 
 **Auteur :** revue croisée (moi) sur `main` @ `2485478` · **Date :** 2026-12-02
-**Source analysée :** `Guides/INSIGHTS/V2-STATE-INSIGHTS/archis.md` (3 architectes externes, 224 lignes).
+**Source analysée :** `archis.md` (3 architectes externes, 224 lignes) — fichier **supprimé le 2026-12-02 après analyse** ; le plan général consolidé vit dans `PLAN-FEATURES.md` (même dossier).
 
 ## 1. Méthode
 

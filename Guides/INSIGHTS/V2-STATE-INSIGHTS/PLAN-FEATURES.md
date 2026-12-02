@@ -1,0 +1,94 @@
+# PLAN-FEATURES — plan général A-IR-DD2 (2026-12-02)
+
+> Ce fichier remplace `archis.md` (revue d'architectes externes du 02/12/2026, supprimée après
+> analyse — conclusions consignées dans `analyse-retours-archis-2026-12-02.md`).
+> Historique des jalons : `Guides/Features/HISTORY_SYNTHESIS/` · chantiers détaillés : `Guides/Features/<FEATURE>/`.
+
+## 1. Cap produit (à valider avec le responsable)
+
+A-IR-DD2 se positionne comme **constructeur + runtime de workflows d'agents IA** (famille
+n8n-agents / CrewAI / Hermes), pas comme outil de contrôle d'agents de codage.
+**Différenciateur visé** : un même workflow **visuel, testable et traçable**, utilisable
+**en conversation comme en automatisation**, avec **contrôle humain et visibilité sur
+l'exécution en direct** — à condition que le moteur le rende réellement fiable.
+Propriétés mesurables qui doivent porter la valeur : exécutions reproductibles, contrôle des
+permissions, auditabilité, reprise fiable, déploiement sécurisé simplifié.
+
+## 2. Le gros sujet : deux modes d'exécution (décision d'architecture)
+
+Constat (vérifié dans le code, archi 2) : **la boucle agentique tourne dans le navigateur**
+(`runAgentLoop` appelé depuis `V2AgentNode` et `useAgentChat`) ; le worker durable backend
+n'exécute que des outils. Conséquences : fermer l'onglet tue l'agent ; Tim (cron/webhooks) est
+impossible ; un run « sans navigateur ouvert » n'existe pas pour les agents.
+
+**Les deux modes à réconcilier :**
+
+| Mode | Description | Aujourd'hui |
+|---|---|---|
+| **A — Run déterministe / background** | Le workflow s'exécute même sans l'utilisateur connecté (guest, cron, webhook), persistant, rejouable, auditable | Partiel : outils seulement (`UserToolRun`), boucle LLM côté navigateur |
+| **B — Live sur la carte** | L'utilisateur teste en direct son workflow et discute avec ses agents sur le canvas | Oui, mais couplé à la boucle navigateur (mode B tue le mode A) |
+
+**Décision retenue** : un **seul moteur côté serveur** pour les deux modes (J10-RUNTIME) —
+le « live » devient un run interactif lié à l'instance du nœud, le « suivi » un abonnement aux
+événements du run avec **replay par numéro de séquence (`afterSeq`)** ; le navigateur n'est plus
+qu'un client (`useRuntimeStore` / `useWorkflowRunSync`). Activation = **snapshot immuable
+`WorkflowRelease`** (les runs exécutent le snapshot, jamais le brouillon du canvas), validation
+à l'activation (pas de cycle, provider joignable + clé dans le vault, outils autorisés, budgets
+présents). Les nœuds à modèles **locaux** sont marqués `executionLocus: 'browser'` (le serveur
+ne voit pas le localhost de l'utilisateur). Durabilité au **grain du tour LLM** (transcript en
+blocs persisté après chaque tour / `tool_result` ; reprise par relecture ; clé d'idempotence
+`(runId, toolCallId)` ; état « résultat incertain » pour les outils à effet de bord, quarantaine
+réservée aux cas ambigus). Budgets par release (tours, tokens, durée, appels d'outils,
+profondeur) + kill-switch + approbation humaine (`blocked`). Schedules dans Mongo (claim
+atomique `findOneAndUpdate` sur `nextRunAt`, clé `scheduleId+fireTime`, politique
+`missedRuns: skip|runOnce`) + webhooks HMAC — **invariant « Mongo seul » respecté** (pas de
+Redis). Le verrou one-run-per-workspace est levé pour permettre **plusieurs runs simultanés**
+(file + leases Mongo).
+
+**Règle d'or pendant J9-LLM** : le chantier LLM ne rajoute **aucune** logique de boucle côté
+front — le catalogue sert les deux runtimes.
+
+## 3. Plan à jour (ordre de livraison)
+
+| # | Feature | Statut | Dossier |
+|---|---|---|---|
+| J1–J7 | jalons fondations (auth, V2, persistance, Docker gateway, WS JWT, worker durable…) | ✅ faits | `Guides/Features/HISTORY_SYNTHESIS/` |
+| **J8-SEC** | Zero-Secret Browser (BFF proxy LLM, vault write-only, 410, guest sessionStorage, CSP/DOMPurify, gates CI) | ✅ **clôturé 2026-12-01**, gate §9 GO, 0 CRITIQUE/HIGH | `Guides/Features/SECURITE/` |
+| **J9-LLM** | Catalogue de modèles central + contrats sémantiques + adapters à jour + formulaires dynamiques | 🟡 **en préparation** (backlog rédigé) | `Guides/Features/J9-LLM/` |
+| **J10-RUNTIME** | Moteur de runs serveur (modes A+B ci-dessus), releases, replay, budgets, Tim cron/webhooks multi-runs, délégation | 🔵 planifié — dépend de J8-SEC ✅ et de J9-LLM (catalogue de capabilities) | à créer après J9 |
+| Quick wins | `express.json` 50mb global → limites par route ; supprimer `TaskLeaseService` en `Map` mémoire ; revue sandbox Docker (capabilities, réseau, montages, limites CPU/mémoire, évasion) | 🔵 à faire en parallèle de J9 | — |
+| Fonctions natives | qualité + tests (référence `hello_test`), TS pur portable back/front | 🔵 | `Guides/Features/TOOLS/` |
+| Liens entre agents/nœuds | champ `kind` sémantique sur les edges (aujourd'hui simple style visuel), instructions d'agent, persistance propre (hors chemin legacy) | 🔵 dépend de J10 (délégation) | `Guides/Features/WORKFLOWLINKS/` |
+| Auto-save | sauvegarde auto du canvas | 🔵 quick win front | — |
+| POC 5 robots | pages Archi/Bos/Com/Phil/Tim avec UX « jeu vidéo » | 🔵 | `Guides/UX/` |
+
+## 4. Reports de sujets (volontairement différés)
+
+- MCP côté serveur, handoff entre agents — **après** stabilisation permissions + observabilité (J10).
+- RAG vectoriel / mémoire longue — après J10.
+- RBAC multi-user, quotas/budgets par organisation — après J10 (budgets par release d'abord, dans J10).
+- Marketplace de fonctions/agents — plus tard.
+- Firecracker (microVM) en prod à la place des conteneurs Docker — à creuser (voir §5).
+- Durcissement CSP (passer de Report-Only à enforce) — US dédiée post-J8 (tracée LOW dans `Guides/Features/SECURITE/insight/recommandations-architecte.md`).
+- JWT de session `localStorage` (`auth_data_v1`) → cookie HttpOnly + rotation — **feature auth dédiée** (tracée MEDIUM).
+- `POST /api/llm-configs` accepte encore `apiKey` en écriture (chemin canonique = `POST /api/llm/credentials`) — à désactiver post-J9.
+
+## 5. Sujets à creuser
+
+- **Sandbox Docker** : audit de contention réel (capabilities retirées, `--network none`, montages
+  read-only, limites CPU/mémoire, user non-root, chemins d'évasion) — la passerelle dédiée est une
+  bonne séparation de privilèges mais ne prouve pas seule la contention.
+- **Cycle de vie des modèles** : découverte dynamique (`/models` providers via le vault, TTL),
+  alias legacy, migration assistée des workflows/prototypes sauvegardés (`replacedBy`).
+- **Multimodal & reasoning** : `contentParts`, thinking signé (signature), `reasoning_content`
+  DeepSeek → canal `thinking` (reportés de J8-SEC §10 vers J9-LLM).
+- **God components** : `V2AgentNode` 2215 lignes, `WorkflowCanvas`, `App.tsx` → split en US front dédiées.
+- **Hygiène dette** : `as any` ×46, `console.log` ×94, ESLint en CI.
+- **web_fetch** : `allowed_domains` + `max_uses` (risque d'exfiltration avec entrées non fiables).
+- **UX guest cross-onglet** : `sessionStorage` scopé à l'onglet → avertissement « session fermée » (déjà en place, US-SEC-08).
+
+## 6. Sources
+
+- `analyse-retours-archis-2026-12-02.md` (analyse des 3 revues d'architectes, faits vérifiés contre le code).
+- `Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md` §10 (reports vers J9-LLM) et `insight/synthese-insights.md`.
+- Backlog J9-LLM : `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md`.
