@@ -204,6 +204,29 @@ jobs:
             exit 1
           fi
 
+  model-descriptor-mirror:
+    name: Model Descriptor Mirror (J9-LLM US-J9-02, insight-09 §2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate US-J9-02 : le miroir front types/llm/modelDescriptor.types.ts doit
+      # rester aligné sur backend/src/domain/llm/modelDescriptor.ts (enums
+      # *_VALUES + champs des interfaces, comparaison textuelle).
+      # Self-test : une dérive contrôlée doit faire échouer (exit 1 attendu).
+      - name: Gate — miroir front aligné sur le contrat ModelDescriptor
+        run: node scripts/ci/guard-model-descriptor-mirror.mjs
+
+      - name: Self-test du gate (dérive contrôlée -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-model-descriptor-mirror.mjs --self-test; then
+            echo "self-test FAILED: la dérive contrôlée n'a pas été bloquée" >&2
+            exit 1
+          fi
+
   codeql:
     name: CodeQL
     runs-on: ubuntu-latest

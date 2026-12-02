@@ -56,7 +56,9 @@
     "audit:gate:vault-only-decrypt": "node scripts/ci/guard-vault-only-decrypt.mjs",
     "audit:gate:vault-only-decrypt:self-test": "node scripts/ci/guard-vault-only-decrypt.mjs --self-test",
     "audit:gate:no-sourcemaps": "node scripts/ci/guard-no-sourcemaps.mjs",
-    "audit:gate:no-sourcemaps:self-test": "node scripts/ci/guard-no-sourcemaps.mjs --self-test"
+    "audit:gate:no-sourcemaps:self-test": "node scripts/ci/guard-no-sourcemaps.mjs --self-test",
+    "audit:gate:model-descriptor-mirror": "node scripts/ci/guard-model-descriptor-mirror.mjs",
+    "audit:gate:model-descriptor-mirror:self-test": "node scripts/ci/guard-model-descriptor-mirror.mjs --self-test"
   },
   "dependencies": {
     "@google/genai": "2.21.0",
