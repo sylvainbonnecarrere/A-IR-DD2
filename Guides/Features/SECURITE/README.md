@@ -1,9 +1,9 @@
 # SECURITE — Zero-Secret Browser (BFF / proxy LLM unifié) — README de synthèse
 
-**État :** backlog **CLÔTURÉ** (2026-12-01) — jalon unique `J8-SEC`, US `US-SEC-00` → `US-SEC-10` toutes livrées ; gate de clôture §9 signé (PR US-SEC-10), 0 CRITIQUE/HIGH ouvert (voir `insight/insight-10-securite-audit.md`).
-**Détail des US :** `backlog/sec-zero-secret-browser-backlog.md` · **Pistes & rapports d'agents :** `insight/` · **Incidents/erreurs et résolutions :** `erreurs/`
+**État :** backlog **CLÔTURÉ** (2026-12-01) — jalon unique `J8-SEC`, US `US-SEC-00` → `US-SEC-10` toutes livrées ; gate de clôture §9 signé (PR US-SEC-10), 0 CRITIQUE/HIGH ouvert (voir `insight/synthese-insights.md`).
+**Détail des US :** `backlog/sec-zero-secret-browser-backlog.md` (source de vérité) · **Synthèse des insights :** `insight/synthese-insights.md` · **Réserves ouvertes (tracker vivant) :** `insight/recommandations-architecte.md`
 
-> Méthodologie identique à `Guides/Features/REFONTE/` : `README.md` (ce fichier), `backlog/`, `erreurs/`, `insight/`.
+> Post-clôture (2026-12-02) : dossier allégé — backlog + synthèse d'insights uniquement (les prompts Vibe consommés, les erreurs journalisées et les insights individuels ont été consolidés dans le §10 du backlog et la synthèse).
 > Ne citer que des descriptions de commits, jamais des SHAs si l'historique est réécrit.
 
 ## 1. Objectif et arbitrage acté
@@ -25,7 +25,7 @@ Backend : LLMOrchestrationProxy → LLMProviderRegistry → ILLMProviderAdapter 
         ▼                              │
 CredentialVaultService → déchiffre LLMConfig (Mongo, AES-256-GCM), cache scopé (userId, provider) TTL 60 s,
 audit des accès (jamais la valeur de la clé)
-AbortController sur req.on('close') · rate-limit par user · métriques usage (tokens) → read model Bos
+AbortController sur res.on('close') · rate-limit par user · métriques usage (tokens) → read model Bos
 
 Credentials write-only : POST /api/llm/credentials · POST /api/llm/credentials/test · GET /api/llm/credentials/status (maskedHint)
 get-api-key* supprimés (410 CREDENTIALS_ENDPOINT_REMOVED)
@@ -39,8 +39,8 @@ Patterns SOLID imposés : SRP `CredentialVaultService` · OCP/LSP `ILLMProviderA
 
 - **Backlog** (`backlog/sec-zero-secret-browser-backlog.md`) : une US = `### US-SEC-XX` avec agent responsable, criticité, dépendances, **risques et conséquences**, impacts codebase/tests, critères d'acceptation, puis `État d'avancement` renseigné à la clôture.
 - **Rapport + handoff obligatoires** : à la fin de chaque US, l'agent rédige son rapport dans la section `État d'avancement` de l'US **et** un bloc `Handoff US-SEC-XX (agent suivant)` si l'agent change (périmètre, pièges, commandes exactes). Un commit par US, ordre strict.
-- **Insight** : à la clôture d'une US, l'agent peut déposer `insight/insight-<agent>.md` (fichier à son nom) avec ses pistes d'amélioration.
-- **Erreurs** : toute erreur rencontrée (CI, tests, merge, comportement inattendu) est déposée dans `erreurs/` par n'importe quel agent, le responsable ou l'architecte, avec contexte + résolution si connue.
+- **Insight** : à la clôture d'une US, l'agent pouvait déposer `insight/insight-<agent>.md` avec ses pistes ; depuis la clôture (2026-12-02), les insights sont consolidés dans `insight/synthese-insights.md` et leurs décisions au §10 du backlog.
+- **Erreurs** : toute erreur rencontrée pendant le chantier était déposée dans `erreurs/` ; depuis la clôture (2026-12-02), les leçons sont consignées au §10 du backlog et dans la synthèse (dossier supprimé).
 - **Garde-fous actifs** : `.vibe/config.toml` (`sensitive_patterns` `.env`/`secrets`), hook `.vibe/hooks/anti-secret-scan.sh` (bloque si un pattern de clé apparaît dans les fichiers modifiés), gate CI anti-secret bundle (US-SEC-01), `npm run audit:all`, `audit:workflow-architecture:strict`.
 - **Validation avant chaque US suivante** : `tsc --noEmit` front+back 0 erreur, eslint 0 erreur, suites ciblées vertes, tests anti-leak (US-SEC-09), `npm run ci:node25:runtime`.
 - **Revue des insights avant chaque merge sur `main`** (décision responsable 2026-11-30) : le responsable lit tous les `insight/insight-*.md` déposés depuis le dernier merge, les évalue (intégrer / reporter / rejeter avec raison), consigne la décision dans `backlog/sec-zero-secret-browser-backlog.md` §10, et modifie le backlog **avant** le merge si un insight est retenu.
@@ -96,11 +96,13 @@ sudo systemctl restart ollama
 - `npx tsc --noEmit` (root) → 0 erreur ; `cd backend && npx tsc --noEmit` → 0 erreur.
 - `npx jest --runInBand` → **104 suites, 764 tests OK**.
 - `cd backend && MONGODB_URI=mongodb://127.0.0.1:27017/irdd-test npx jest src/__tests__/llm-credentials.routes.test.ts src/__tests__/llm-completions.routes.test.ts src/__tests__/llm-configs-no-decrypt.test.ts src/__tests__/anti-leak.routes.test.ts src/__tests__/credential-vault.service.test.ts src/__tests__/LLMConfig.model.test.ts src/__tests__/llm-usage --runInBand` → **9 suites, 62 tests OK**.
-- `npx playwright test tests/fonctionnels/SEC.no-secret-in-browser.semi-e2e.spec.ts` → **2 tests OK** (les autres specs semi-e2e échouent dans le sandbox chromium à l'identique sur `main` — environnemental, voir `erreurs/2026-12-01-us-sec-10-env-sandbox.md`).
+- `npx playwright test tests/fonctionnels/SEC.no-secret-in-browser.semi-e2e.spec.ts` → **2 tests OK** (les autres specs semi-e2e échouent dans le sandbox chromium à l'identique sur `main` — environnemental, leçon consignée au §10 du backlog).
 - `npm run format:changed` → vert ; `npx eslint` sur les fichiers modifiés → 0 erreur ; `npm run audit:workflow-architecture:strict` → OK (exit 0).
 - `npm run build` → OK, **0 fichier `dist/**/*.map`** ; `node scripts/ci/anti-secret-bundle.mjs` → PASS ; `node scripts/ci/guard-no-sourcemaps.mjs` → PASS.
 - `node scripts/ci/guard-no-provider-fetch.mjs --self-test` / `guard-sanitized-render.mjs --self-test` / `guard-no-secret-localstorage.mjs --self-test` / `guard-vault-only-decrypt.mjs --self-test` → **exit 1 attendu** ; scans sans flag → exit 0.
 - `bash .vibe/hooks/anti-secret-scan.sh` → exit 0 (aucun secret committé).
-- `npm run ci:node25:runtime` → exit 1 **environnemental** (sandbox Node v22.23.5, le gate exige Node 24.22.1 pinné — déjà documenté `erreurs/2026-11-30-gates-preexistants-main.md`, identique sur `main`).
+- `npm run ci:node25:runtime` → exit 1 **environnemental** (sandbox Node v22.23.5, le gate exige Node 24.22.1 pinné — leçon consignée au §10 du backlog, identique sur `main`).
 
-**Revue read-only finale :** `insight/insight-10-securite-audit.md` — **0 CRITIQUE / 0 HIGH ouvert** ; réserves tracées avec owner + date dans `insight/recommandations-architecte.md`. Gate §9 du backlog signé.
+**Revue read-only finale :** consolidée dans `insight/synthese-insights.md` — **0 CRITIQUE / 0 HIGH ouvert** ; réserves tracées avec owner + date dans `insight/recommandations-architecte.md`. Gate §9 du backlog signé.
+
+**Post-clôture (2026-12-02) : dossier allégé — backlog + synthèse d'insights uniquement** (`backlog/sec-zero-secret-browser-backlog.md`, `insight/synthese-insights.md`, `insight/recommandations-architecte.md`).
