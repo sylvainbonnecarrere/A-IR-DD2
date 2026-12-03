@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { UnifiedContentPartSchema } from './unifiedChat.types';
+
 /**
  * Contrat domaine du flux unifié du proxy LLM (J8-SEC / US-SEC-00).
  *
@@ -13,6 +15,8 @@ import { z } from 'zod';
 export const UnifiedStreamChunkSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delta'), text: z.string() }),
   z.object({ type: z.literal('thinking'), text: z.string() }),
+  z.object({ type: z.literal('thinking_signed'), text: z.string(), signature: z.string().min(1) }),
+  z.object({ type: z.literal('content_part'), part: UnifiedContentPartSchema }),
   z.object({ type: z.literal('tool_call_start'), id: z.string(), name: z.string() }),
   z.object({ type: z.literal('tool_call_delta'), id: z.string(), argumentsDelta: z.string() }),
   z.object({ type: z.literal('tool_call_end'), id: z.string(), arguments: z.record(z.string(), z.unknown()) }),
@@ -31,6 +35,8 @@ export type UnifiedStreamChunk = z.infer<typeof UnifiedStreamChunkSchema>;
 export const UnifiedStreamChunkTypeSchema = z.enum([
   'delta',
   'thinking',
+  'thinking_signed',
+  'content_part',
   'tool_call_start',
   'tool_call_delta',
   'tool_call_end',

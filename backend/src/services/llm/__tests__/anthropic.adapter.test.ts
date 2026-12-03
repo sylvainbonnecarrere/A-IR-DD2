@@ -274,3 +274,172 @@ describe('AnthropicProviderAdapter (US-SEC-03)', () => {
     await expect(adapter.validateKey('')).resolves.toEqual({ valid: false });
   });
 });
+
+const GOLDEN_SIGNED_THINKING_SSE_EVENTS = [
+  'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_03","usage":{"input_tokens":31,"output_tokens":1}}}\n\n',
+  'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Je réfléchis"}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-"}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"abc123"}}\n\n',
+  'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+  'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Réponse"}}\n\n',
+  'event: content_block_stop\ndata: {"type":"content_block_stop","index":1}\n\n',
+  'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":12}}\n\n',
+  'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+];
+
+describe('AnthropicProviderAdapter — US-J9-03 (contrat étendu + round-trip)', () => {
+  let fetchMock: jest.SpyInstance;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(globalThis, 'fetch');
+  });
+
+  afterEach(() => {
+    fetchMock.mockRestore();
+  });
+
+  it('golden extended-thinking signé : signature_delta → chunk thinking_signed (jamais dans delta)', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SIGNED_THINKING_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    const chunks = await collect(adapter.streamChat(baseRequest, FIXTURE_KEY, new AbortController().signal));
+
+    expect(chunks).toEqual([
+      { type: 'thinking_signed', text: 'Je réfléchis', signature: 'sig-abc123' },
+      { type: 'delta', text: 'Réponse' },
+      { type: 'usage', provider: ANTHROPIC_PROVIDER_ID, model: 'claude-x', tokensIn: 31, tokensOut: 12 },
+      { type: 'done', finishReason: 'stop' },
+    ]);
+  });
+
+  it('golden round-trip multi-tour (CA US-J9-03) : texte conservé + thinking signé + tool_use + blocs serveur, encrypted_content tel quel', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    const req: UnifiedChatRequest = {
+      provider: 'anthropic',
+      model: 'claude-x',
+      stream: true,
+      messages: [
+        { role: 'user', content: 'Quel temps fait-il à Paris ?' },
+        {
+          role: 'assistant',
+          content: 'Je vais chercher la météo.',
+          blocks: [
+            { type: 'thinking', thinking: 'Il me faut la météo courante.', signature: 'sig-abc123' },
+            { type: 'server_tool_use', id: 'srvtoolu_01', name: 'web_search', input: { query: 'météo Paris' } },
+          ],
+          toolCalls: [{ id: 'toolu_01', name: 'web_search', arguments: { query: 'météo Paris' } }],
+        },
+        {
+          role: 'user',
+          content: '',
+          blocks: [
+            {
+              type: 'web_search_tool_result',
+              toolUseId: 'srvtoolu_01',
+              encryptedContent: 'ENC-opaque-blob-123',
+              content: [{ type: 'text', text: 'résultats' }],
+            },
+            { type: 'tool_result', toolUseId: 'toolu_01', content: '{"temp": 21}' },
+          ],
+        },
+        { role: 'assistant', content: 'Il fait 21°C à Paris.' },
+        { role: 'user', content: 'Merci !' },
+      ],
+      tools: [{ name: 'web_search', description: '', inputSchema: {} }],
+    };
+
+    await collect(adapter.streamChat(req, FIXTURE_KEY, new AbortController().signal));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.messages).toEqual([
+      { role: 'user', content: [{ type: 'text', text: 'Quel temps fait-il à Paris ?' }] },
+      {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Je vais chercher la météo.' },
+          { type: 'thinking', thinking: 'Il me faut la météo courante.', signature: 'sig-abc123' },
+          { type: 'server_tool_use', id: 'srvtoolu_01', name: 'web_search', input: { query: 'météo Paris' } },
+          { type: 'tool_use', id: 'toolu_01', name: 'web_search', input: { query: 'météo Paris' } },
+        ],
+      },
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'web_search_tool_result',
+            tool_use_id: 'srvtoolu_01',
+            encrypted_content: 'ENC-opaque-blob-123',
+            content: [{ type: 'text', text: 'résultats' }],
+          },
+          { type: 'tool_result', tool_use_id: 'toolu_01', content: '{"temp": 21}' },
+        ],
+      },
+      { role: 'assistant', content: 'Il fait 21°C à Paris.' },
+      { role: 'user', content: [{ type: 'text', text: 'Merci !' }] },
+    ]);
+  });
+
+  it("golden round-trip legacy : assistant toolCalls avec content vide → payload identique à l'ancien lift & shift", async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    const req: UnifiedChatRequest = {
+      ...baseRequest,
+      messages: [
+        { role: 'user', content: 'Salut' },
+        { role: 'assistant', content: '', toolCalls: [{ id: 'toolu_00', name: 'web_search', arguments: { q: 'x' } }] },
+        { role: 'tool', content: 'résultat', toolCallId: 'toolu_00', name: 'web_search' },
+      ],
+    };
+
+    await collect(adapter.streamChat(req, FIXTURE_KEY, new AbortController().signal));
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.messages).toEqual([
+      { role: 'user', content: [{ type: 'text', text: 'Salut' }] },
+      { role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_00', name: 'web_search', input: { q: 'x' } }] },
+      { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_00', content: 'résultat' }] },
+    ]);
+  });
+
+  it('golden payload multimodal : contentParts image/pdf mappés en parts Anthropic (texte en tête)', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    const req: UnifiedChatRequest = {
+      ...baseRequest,
+      messages: [
+        {
+          role: 'user',
+          content: 'Analyse ces documents',
+          contentParts: [
+            { type: 'image', source: { type: 'base64', mediaType: 'image/png', data: 'aW1hZ2U=' }, metadata: { filename: 'schema.png' } },
+            { type: 'pdf', source: { type: 'url', mediaType: 'application/pdf', url: 'https://example.test/doc.pdf' } },
+          ],
+        },
+      ],
+    };
+
+    await collect(adapter.streamChat(req, FIXTURE_KEY, new AbortController().signal));
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Analyse ces documents' },
+          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aW1hZ2U=' } },
+          { type: 'document', source: { type: 'url', url: 'https://example.test/doc.pdf' } },
+        ],
+      },
+    ]);
+  });
+});

@@ -39,9 +39,78 @@ export const UnifiedToolCallSchema = z.object({
 });
 export type UnifiedToolCall = z.infer<typeof UnifiedToolCallSchema>;
 
+/**
+ * Source média d'un `contentPart` multimodal : base64 embarqué ou URL.
+ * US-J9-03 (ajout rétrocompatible) : `contentParts` est additionnel à
+ * `content: string` — un ancien payload sans `contentParts` reste valide.
+ */
+export const UnifiedMediaSourceSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('base64'), mediaType: z.string().min(1), data: z.string().min(1) }),
+  z.object({ type: z.literal('url'), mediaType: z.string().min(1), url: z.string().min(1) }),
+]);
+export type UnifiedMediaSource = z.infer<typeof UnifiedMediaSourceSchema>;
+
+const contentPartMetadataSchema = z.record(z.string(), z.unknown()).optional();
+
+export const UnifiedContentPartSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('text'), text: z.string(), metadata: contentPartMetadataSchema }),
+  z.object({ type: z.literal('image'), source: UnifiedMediaSourceSchema, metadata: contentPartMetadataSchema }),
+  z.object({ type: z.literal('pdf'), source: UnifiedMediaSourceSchema, metadata: contentPartMetadataSchema }),
+  z.object({ type: z.literal('audio'), source: UnifiedMediaSourceSchema, metadata: contentPartMetadataSchema }),
+]);
+export type UnifiedContentPart = z.infer<typeof UnifiedContentPartSchema>;
+
+/**
+ * Bloc `thinking` signé du transcript (US-J9-03) : renvoyé tel quel avec les
+ * `tool_use` en multi-tours (l'API provider exige la signature jointe).
+ */
+export const UnifiedThinkingBlockSchema = z.object({
+  type: z.literal('thinking'),
+  thinking: z.string(),
+  signature: z.string().min(1),
+});
+
+/** Bloc `tool_result` explicite du transcript (US-J9-03). */
+export const UnifiedToolResultBlockSchema = z.object({
+  type: z.literal('tool_result'),
+  toolUseId: z.string().min(1),
+  content: z.union([z.string(), z.array(z.unknown())]).optional(),
+  isError: z.boolean().optional(),
+});
+
+/** Bloc `server_tool_use` (outil exécuté côté provider, ex. web search serveur). */
+export const UnifiedServerToolUseBlockSchema = z.object({
+  type: z.literal('server_tool_use'),
+  id: z.string().min(1),
+  name: z.string().min(1),
+  input: z.record(z.string(), z.unknown()).optional(),
+});
+
+/**
+ * Bloc `web_search_tool_result` (résultat d'outil serveur) : `encryptedContent`
+ * est renvoyé TEL QUEL en multi-tours (exigé par la doc provider) — jamais
+ * déchiffré, modifié ni loggué côté client/proxy.
+ */
+export const UnifiedWebSearchToolResultBlockSchema = z.object({
+  type: z.literal('web_search_tool_result'),
+  toolUseId: z.string().min(1),
+  encryptedContent: z.string().min(1),
+  content: z.array(z.unknown()).optional(),
+});
+
+export const UnifiedTranscriptBlockSchema = z.discriminatedUnion('type', [
+  UnifiedThinkingBlockSchema,
+  UnifiedToolResultBlockSchema,
+  UnifiedServerToolUseBlockSchema,
+  UnifiedWebSearchToolResultBlockSchema,
+]);
+export type UnifiedTranscriptBlock = z.infer<typeof UnifiedTranscriptBlockSchema>;
+
 export const UnifiedChatMessageSchema = z.object({
   role: UnifiedRoleSchema,
   content: z.string().default(''),
+  contentParts: z.array(UnifiedContentPartSchema).optional(),
+  blocks: z.array(UnifiedTranscriptBlockSchema).optional(),
   toolCalls: z.array(UnifiedToolCallSchema).optional(),
   toolCallId: z.string().optional(),
   name: z.string().optional(),

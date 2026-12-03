@@ -13,7 +13,7 @@
  * stockée dans l'adapter, JAMAIS loggée (les logs ne prennent que provider/model).
  */
 import type { ILLMProviderAdapter, ValidateKeyResult } from '../../../domain/llm/llmProviderRegistry.types';
-import type { UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
+import type { UnifiedChatRequest, UnifiedContentPart } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedFinishReason, UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../../domain/llm/llmProxyErrors';
 import { UpstreamHttpError } from './upstreamHttpError';
@@ -21,9 +21,15 @@ import { logger } from '../../logger';
 
 export const OPENAI_COMPATIBLE_DEFAULT_CHAT_PATH = '/chat/completions';
 
+export type OpenAICompatibleContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+  | { type: 'file'; file: { filename?: string; file_data: string } }
+  | { type: 'input_audio'; input_audio: { data: string; format: string } };
+
 export interface OpenAICompatibleMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string | null;
+  content: string | null | OpenAICompatibleContentPart[];
   tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }>;
   tool_call_id?: string;
   name?: string;
@@ -82,6 +88,39 @@ export interface OpenAICompatibleAdapterConfig {
 export const defaultWrapInstruction = (format: string): string =>
   `IMPORTANT: You MUST format your entire response as valid ${format}. Ensure the output is a single, valid code block without any extraneous text, explanations, or code fences.`;
 
+/** US-J9-03 : mapping d'un `contentPart` multimodal vers un bloc de contenu OpenAI-compatible. */
+export function mapContentPartToOpenAI(part: UnifiedContentPart): OpenAICompatibleContentPart {
+  switch (part.type) {
+    case 'text':
+      return { type: 'text', text: part.text };
+    case 'image':
+      return {
+        type: 'image_url',
+        image_url: {
+          url: part.source.type === 'base64' ? `data:${part.source.mediaType};base64,${part.source.data}` : part.source.url,
+        },
+      };
+    case 'pdf': {
+      const filename = typeof part.metadata?.filename === 'string' ? part.metadata.filename : 'document.pdf';
+      return {
+        type: 'file',
+        file: {
+          filename,
+          file_data: part.source.type === 'base64' ? `data:${part.source.mediaType};base64,${part.source.data}` : part.source.url,
+        },
+      };
+    }
+    case 'audio':
+      return {
+        type: 'input_audio',
+        input_audio: {
+          data: part.source.type === 'base64' ? part.source.data : part.source.url,
+          format: part.source.mediaType.replace(/^audio\//, ''),
+        },
+      };
+  }
+}
+
 /** Lift & shift du `formatMessages` commun (OpenAI/Grok/Kimi/Perplexity/DeepSeek/Qwen, front). */
 export function defaultFormatMessages(req: UnifiedChatRequest): OpenAICompatibleMessage[] {
   const messages: OpenAICompatibleMessage[] = [];
@@ -89,11 +128,20 @@ export function defaultFormatMessages(req: UnifiedChatRequest): OpenAICompatible
 
   for (const msg of req.messages) {
     if (msg.role === 'user') {
-      messages.push({ role: 'user', content: msg.content });
+      if (msg.contentParts && msg.contentParts.length > 0) {
+        // US-J9-03 : multimodal — le texte `content` reste en tête des parts.
+        const parts: OpenAICompatibleContentPart[] = [];
+        if (msg.content) parts.push({ type: 'text', text: msg.content });
+        parts.push(...msg.contentParts.map(mapContentPartToOpenAI));
+        messages.push({ role: 'user', content: parts });
+      } else {
+        messages.push({ role: 'user', content: msg.content });
+      }
     } else if (msg.role === 'assistant' && msg.toolCalls && msg.toolCalls.length > 0) {
       messages.push({
         role: 'assistant',
-        content: null,
+        // US-J9-03 (round-trip) : le texte de l'assistant est conservé avec les tool_calls.
+        content: msg.content || null,
         tool_calls: msg.toolCalls.map((tc) => ({
           id: tc.id,
           type: 'function',

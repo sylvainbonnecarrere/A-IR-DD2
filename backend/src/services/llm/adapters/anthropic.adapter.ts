@@ -18,7 +18,14 @@
  * en définitions natives Anthropic identiques au front.
  */
 import type { ILLMProviderAdapter, ValidateKeyResult } from '../../../domain/llm/llmProviderRegistry.types';
-import type { UnifiedChatMessage, UnifiedChatRequest, UnifiedOutputConfig, UnifiedTool } from '../../../domain/llm/unifiedChat.types';
+import type {
+  UnifiedChatMessage,
+  UnifiedChatRequest,
+  UnifiedContentPart,
+  UnifiedOutputConfig,
+  UnifiedTool,
+  UnifiedTranscriptBlock,
+} from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedFinishReason, UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../../domain/llm/llmProxyErrors';
 import { UpstreamHttpError } from './upstreamHttpError';
@@ -109,10 +116,61 @@ const formatTools = (tools?: UnifiedTool[]): AnthropicToolDefinition[] | undefin
 };
 
 /**
- * Lift & shift de `formatMessages` (front) depuis `UnifiedChatMessage[]` :
+ * US-J9-03 : mapping d'un `contentPart` multimodal vers un bloc de contenu
+ * Anthropic (texte/image/document ; l'audio est transmis tel quel, les
+ * providers qui le supportent le mapperont dans leur propre adapter).
+ */
+const mapContentPart = (part: UnifiedContentPart): AnthropicContentPart => {
+  switch (part.type) {
+    case 'text':
+      return { type: 'text', text: part.text };
+    case 'image':
+      return part.source.type === 'base64'
+        ? { type: 'image', source: { type: 'base64', media_type: part.source.mediaType, data: part.source.data } }
+        : { type: 'image', source: { type: 'url', url: part.source.url } };
+    case 'pdf':
+      return part.source.type === 'base64'
+        ? { type: 'document', source: { type: 'base64', media_type: part.source.mediaType, data: part.source.data } }
+        : { type: 'document', source: { type: 'url', url: part.source.url } };
+    case 'audio':
+      return part.source.type === 'base64'
+        ? { type: 'audio', source: { type: 'base64', media_type: part.source.mediaType, data: part.source.data } }
+        : { type: 'audio', source: { type: 'url', url: part.source.url } };
+  }
+};
+
+/** US-J9-03 : bloc `tool_result` / `web_search_tool_result` du transcript. */
+const mapToolResultBlock = (block: UnifiedTranscriptBlock): AnthropicContentPart | undefined => {
+  if (block.type === 'tool_result') {
+    return {
+      type: 'tool_result',
+      tool_use_id: block.toolUseId,
+      ...(block.content !== undefined && { content: block.content }),
+      ...(block.isError && { is_error: true }),
+    };
+  }
+  if (block.type === 'web_search_tool_result') {
+    // `encrypted_content` renvoyé TEL QUEL en multi-tours (exigé par la doc provider).
+    return {
+      type: 'web_search_tool_result',
+      tool_use_id: block.toolUseId,
+      encrypted_content: block.encryptedContent,
+      ...(block.content && { content: block.content }),
+    };
+  }
+  return undefined;
+};
+
+/**
+ * Lift & shift de `formatMessages` (front) depuis `UnifiedChatMessage[]`, avec
+ * le round-trip complet US-J9-03 :
  * - role `system` → fusionné dans le `system` du body (jamais dans messages) ;
- * - `user` → content = parts `[{ type: 'text', text }]` (comme le front) ;
- * - `assistant` avec toolCalls → parts `tool_use` (input = arguments parsés) ;
+ * - `user` → content = parts `[{ type: 'text', text }]`, ou les `contentParts`
+ *   multimodaux mappés quand présents (le `content` texte reste en tête) ;
+ * - `assistant` avec toolCalls → **conserve son texte** (part `text` en tête)
+ *   + blocs `thinking` signés renvoyés avec les `tool_use` + blocs
+ *   `server_tool_use` ; les blocs `tool_result` / `web_search_tool_result`
+ *   suivent dans un message `user` (avec `encrypted_content` tel quel) ;
  * - `tool` → `{ role: 'user', content: [{ type: 'tool_result', ... }] }`.
  */
 const formatMessages = (messages: UnifiedChatMessage[]): { systemParts: string[]; messages: AnthropicMessage[] } => {
@@ -125,21 +183,47 @@ const formatMessages = (messages: UnifiedChatMessage[]): { systemParts: string[]
       continue;
     }
     if (msg.role === 'user') {
-      formatted.push({ role: 'user', content: [{ type: 'text', text: msg.content }] });
+      const toolResultParts = (msg.blocks ?? []).map(mapToolResultBlock).filter((p) => p !== undefined);
+      if ((msg.contentParts && msg.contentParts.length > 0) || toolResultParts.length > 0) {
+        const parts: AnthropicContentPart[] = [];
+        if (msg.content) parts.push({ type: 'text', text: msg.content });
+        if (msg.contentParts) parts.push(...msg.contentParts.map(mapContentPart));
+        parts.push(...toolResultParts);
+        formatted.push({ role: 'user', content: parts });
+      } else {
+        formatted.push({ role: 'user', content: [{ type: 'text', text: msg.content }] });
+      }
     } else if (msg.role === 'assistant') {
-      if (msg.toolCalls && msg.toolCalls.length > 0) {
-        formatted.push({
-          role: 'assistant',
-          content: msg.toolCalls.map((tc) => ({ type: 'tool_use', id: tc.id, name: tc.name, input: tc.arguments })),
-        });
+      const hasToolCalls = !!msg.toolCalls && msg.toolCalls.length > 0;
+      const assistantBlocks = msg.blocks ?? [];
+      const thinkingAndServerParts: AnthropicContentPart[] = [];
+      for (const block of assistantBlocks) {
+        if (block.type === 'thinking') {
+          thinkingAndServerParts.push({ type: 'thinking', thinking: block.thinking, signature: block.signature });
+        } else if (block.type === 'server_tool_use') {
+          thinkingAndServerParts.push({ type: 'server_tool_use', id: block.id, name: block.name, input: block.input ?? {} });
+        }
+      }
+      if (hasToolCalls || thinkingAndServerParts.length > 0) {
+        // Round-trip : le texte de l'assistant est conservé en tête des parts.
+        const parts: AnthropicContentPart[] = [];
+        if (msg.content) parts.push({ type: 'text', text: msg.content });
+        parts.push(...thinkingAndServerParts);
+        for (const tc of msg.toolCalls ?? []) {
+          parts.push({ type: 'tool_use', id: tc.id, name: tc.name, input: tc.arguments });
+        }
+        formatted.push({ role: 'assistant', content: parts });
+        const toolResultParts = assistantBlocks.map(mapToolResultBlock).filter((p) => p !== undefined);
+        if (toolResultParts.length > 0) {
+          formatted.push({ role: 'user', content: toolResultParts });
+        }
       } else {
         formatted.push({ role: 'assistant', content: msg.content });
       }
     } else if (msg.role === 'tool') {
-      formatted.push({
-        role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: msg.toolCallId ?? '', content: msg.content }],
-      });
+      const parts: AnthropicContentPart[] = [{ type: 'tool_result', tool_use_id: msg.toolCallId ?? '', content: msg.content }];
+      parts.push(...(msg.blocks ?? []).map(mapToolResultBlock).filter((p) => p !== undefined));
+      formatted.push({ role: 'user', content: parts });
     }
   }
 
@@ -239,6 +323,7 @@ export class AnthropicProviderAdapter implements ILLMProviderAdapter {
     const currentToolCalls: UpstreamToolCall[] = [];
     let currentToolInput = '';
     let thinkingContent = '';
+    let thinkingSignature = '';
     let tokensIn = 0;
     let tokensOut = 0;
     let stopReason: string | undefined;
@@ -272,12 +357,26 @@ export class AnthropicProviderAdapter implements ILLMProviderAdapter {
           if (chunk.type === 'content_block_delta' && (chunk.delta as { type?: string } | undefined)?.type === 'text_delta') {
             yield { type: 'delta', text: String((chunk.delta as { text?: unknown }).text ?? '') };
           }
+          if (chunk.type === 'content_block_start' && (chunk.content_block as { type?: string } | undefined)?.type === 'thinking') {
+            thinkingContent = '';
+            thinkingSignature = '';
+          }
           if (chunk.type === 'content_block_delta' && (chunk.delta as { type?: string } | undefined)?.type === 'thinking_delta') {
             thinkingContent += String((chunk.delta as { thinking?: unknown }).thinking ?? '');
           }
+          if (chunk.type === 'content_block_delta' && (chunk.delta as { type?: string } | undefined)?.type === 'signature_delta') {
+            thinkingSignature += String((chunk.delta as { signature?: unknown }).signature ?? '');
+          }
           if (chunk.type === 'content_block_stop' && thinkingContent) {
-            yield { type: 'thinking', text: thinkingContent };
+            // US-J9-03 : thinking signé → chunk `thinking_signed` (signature jointe,
+            // renvoyable telle quelle en multi-tour) ; sinon chunk `thinking` historique.
+            if (thinkingSignature) {
+              yield { type: 'thinking_signed', text: thinkingContent, signature: thinkingSignature };
+            } else {
+              yield { type: 'thinking', text: thinkingContent };
+            }
             thinkingContent = '';
+            thinkingSignature = '';
           }
           if (chunk.type === 'content_block_start' && (chunk.content_block as { type?: string } | undefined)?.type === 'tool_use') {
             const block = chunk.content_block as { id: string; name: string };

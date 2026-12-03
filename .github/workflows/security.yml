@@ -227,6 +227,38 @@ jobs:
             exit 1
           fi
 
+  llm-contract-live-nightly:
+    # US-J9-03 : test de contrat LIVE optionnel nocturne — ne tourne que sur
+    # le déclencheur `schedule` (cron hebdo déjà déclaré en tête du fichier),
+    # JAMAIS en PR. La clé de test dédiée vient UNIQUEMENT du secret GitHub
+    # Actions LLM_CONTRACT_TEST_API_KEY (jamais committée) ; sans lui, la
+    # suite jest se skippe d'elle-même (exit 0). Les golden tests à fixtures
+    # restent la source de vérité en PR.
+    name: LLM Contract Live (nightly, US-J9-03)
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Contrat live (skip auto si le secret est absent)
+        env:
+          LLM_CONTRACT_TEST_API_KEY: ${{ secrets.LLM_CONTRACT_TEST_API_KEY }}
+          LLM_CONTRACT_TEST_MODEL: ${{ vars.LLM_CONTRACT_TEST_MODEL }}
+        run: npm --prefix backend test -- --runInBand llmContract.live.nightly
+
   codeql:
     name: CodeQL
     runs-on: ubuntu-latest
