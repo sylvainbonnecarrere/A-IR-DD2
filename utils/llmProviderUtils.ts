@@ -9,6 +9,15 @@ import type { LLMConfig } from '../types';
 const LOCAL_PROVIDERS = ['LLM local (on premise)'];
 
 /**
+ * QA 2026-12-03 — une valeur masquée renvoyée par le serveur ('…' maskedHint ou '•' repli
+ * legacy) ne doit JAMAIS être réémise comme une vraie clé (le front ne stocke jamais de clé,
+ * mais un hint peut transiter par le state : settings, modales). Les deux marqueurs sont
+ * vérifiés (le backend /api/llm-configs accepte les deux ; /api/llm/credentials les refuse).
+ */
+export const isMaskedSecretValue = (value: string | undefined | null): boolean =>
+  !!value && (value.includes('\u2026') || value.includes('\u2022'));
+
+/**
  * Detect if a provider is local (self-hosted)
  */
 export const isLocalProvider = (provider: string): boolean => {

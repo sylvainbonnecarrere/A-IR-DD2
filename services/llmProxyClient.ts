@@ -375,10 +375,19 @@ async function parseErrorBody(response: Response): Promise<LlmProxyClientError> 
   try {
     const body: unknown = await response.json();
     if (body && typeof body === 'object') {
-      const payload = body as { code?: unknown; message?: unknown; retryable?: unknown };
+      const payload = body as { code?: unknown; message?: unknown; retryable?: unknown; details?: unknown; error?: unknown };
       if (typeof payload.code === 'string' && payload.code.length > 0) code = payload.code;
       if (typeof payload.message === 'string' && payload.message.length > 0) message = payload.message;
       if (typeof payload.retryable === 'boolean') retryable = payload.retryable;
+      // QA 2026-12-03 : erreur de validation Zod (400) — exposer le détail du champ pour que
+      // l'UI affiche la vraie cause (ex. « apiKey : min 8 caractères ») au lieu d'un 400 opaque.
+      const details = (payload.details ?? payload.error) as unknown;
+      if (Array.isArray(details) && details.length > 0) {
+        const first = details[0] as { field?: unknown; message?: unknown };
+        const field = typeof first.field === 'string' ? first.field : undefined;
+        const msg = typeof first.message === 'string' ? first.message : undefined;
+        if (msg) message = `${message} — ${field ? `${field}: ` : ''}${msg}`;
+      }
     }
   } catch {
     // body non JSON : garder le défaut
