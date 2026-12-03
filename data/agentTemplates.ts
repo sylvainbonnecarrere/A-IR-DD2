@@ -1,5 +1,5 @@
 import { Agent, LLMProvider, Tool, RobotId, LLMCapability, LLMConfig } from '../types';
-import { LLM_MODELS } from '../llmModels';
+import type { FirstModelResolver } from '../utils/historyConfigDefaults';
 
 export interface AgentTemplate {
   id: string;
@@ -119,15 +119,11 @@ const getProviderCapabilities = (provider: LLMProvider): LLMCapability[] => {
 /**
  * Get recommended model for a given LLM provider
  */
-const getRecommendedModel = (provider: LLMProvider): string => {
-  const models = LLM_MODELS[provider];
-
-  if (!models || models.length === 0) {
-    return 'default-model';
-  }
-
-  // Return first model which is usually the recommended one
-  return models[0];
+const getRecommendedModel = (provider: LLMProvider, firstModelOfProvider?: FirstModelResolver): string => {
+  // US-J9-10 : le modèle recommandé provient du catalogue (`GET /api/llm/models`)
+  // via le résolveur injecté ; repli si le catalogue ne connaît pas le provider.
+  const fromCatalog = firstModelOfProvider?.(provider);
+  return fromCatalog || 'default-model';
 };
 
 /**
@@ -504,7 +500,12 @@ const adaptLLMProvider = (templateProvider: LLMProvider, availableProviders: LLM
  * Créer un agent depuis un objet template (prédéfini ou personnalisé)
  * Version SOLID qui accepte le template directement
  */
-export const createAgentFromTemplateObject = (template: AgentTemplate, customName?: string, llmConfigs?: LLMConfig[]): Agent | null => {
+export const createAgentFromTemplateObject = (
+  template: AgentTemplate,
+  customName?: string,
+  llmConfigs?: LLMConfig[],
+  firstModelOfProvider?: FirstModelResolver,
+): Agent | null => {
   if (!template) return null;
 
   // Use provided configs or fallback to localStorage
@@ -518,7 +519,7 @@ export const createAgentFromTemplateObject = (template: AgentTemplate, customNam
   const adaptedProvider = adaptLLMProvider(template.template.llmProvider, availableProviders);
 
   // Get recommended model for the adapted provider
-  const adaptedModel = getRecommendedModel(adaptedProvider);
+  const adaptedModel = getRecommendedModel(adaptedProvider, firstModelOfProvider);
 
   // Adapt capabilities based on what the new provider supports
   let providerCapabilities: LLMCapability[];
@@ -549,11 +550,14 @@ export const createAgentFromTemplateObject = (template: AgentTemplate, customNam
  * Créer un agent depuis un ID de template prédéfini
  * Version legacy pour compatibilité
  */
-export const createAgentFromTemplate = (templateId: string, customName?: string, llmConfigs?: LLMConfig[]): Agent | null => {
+export const createAgentFromTemplate = (
+  templateId: string,
+  customName?: string,
+  llmConfigs?: LLMConfig[],
+  firstModelOfProvider?: FirstModelResolver,
+): Agent | null => {
   const template = AGENT_TEMPLATES.find((t) => t.id === templateId);
   if (!template) return null;
 
-  return createAgentFromTemplateObject(template, customName, llmConfigs);
-
-  return createAgentFromTemplateObject(template, customName, llmConfigs);
+  return createAgentFromTemplateObject(template, customName, llmConfigs, firstModelOfProvider);
 };
