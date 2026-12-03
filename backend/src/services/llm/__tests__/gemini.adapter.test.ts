@@ -8,7 +8,7 @@
 import { GeminiProviderAdapter, GEMINI_PROVIDER_ID, type GeminiClientLike, type GeminiStreamChunkLike } from '../adapters/gemini.adapter';
 import { LlmProxyError } from '../../../domain/llm/llmProxyErrors';
 import { LLMProviderRegistryImpl, llmProviderRegistry } from '../llmProviderRegistry';
-import type { UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
+import { UnifiedChatRequestSchema, type UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 
 const FIXTURE_KEY = `AIza${'c'.repeat(30)}`;
@@ -235,5 +235,175 @@ describe('GeminiProviderAdapter (US-SEC-04)', () => {
     });
     await expect(koAdapter.validateKey(FIXTURE_KEY)).resolves.toEqual({ valid: false });
     await expect(koAdapter.validateKey('')).resolves.toEqual({ valid: false });
+  });
+});
+
+describe('GeminiProviderAdapter (US-J9-06 : gemini-3 thinking_level, context caching, multimodal)', () => {
+  function fakeClientWithCaches(
+    chunks: GeminiStreamChunkLike[],
+    capture: CapturedParams,
+    caches?: { create: (p: unknown) => Promise<{ name?: string }> },
+  ): GeminiClientLike {
+    return {
+      models: {
+        generateContentStream: async (params) => {
+          if (capture) capture.params = params as CapturedParams['params'];
+          return (async function* () {
+            for (const chunk of chunks) yield chunk;
+          })();
+        },
+        list: async () => ({ models: [] }),
+      },
+      ...(caches && { caches }),
+    };
+  }
+
+  it('golden thinking_level natif : reasoningEffort low -> low, medium -> high, none -> aucun champ, absent -> high (défaut inchangé)', async () => {
+    const cases: Array<{ effort?: 'none' | 'low' | 'medium' | 'high'; expected: string | undefined }> = [
+      { effort: 'low', expected: 'low' },
+      { effort: 'medium', expected: 'high' },
+      { effort: 'high', expected: 'high' },
+      { effort: 'none', expected: undefined },
+      { effort: undefined, expected: 'high' },
+    ];
+    for (const { effort, expected } of cases) {
+      const capture: CapturedParams = {};
+      const adapter = new GeminiProviderAdapter({ createClient: () => fakeClient([{ candidates: [{ finishReason: 'STOP' }] }], capture) });
+      await collect(
+        adapter.streamChat(
+          { ...baseRequest, model: 'gemini-3-pro', ...(effort && { outputConfig: { reasoningEffort: effort } }) },
+          FIXTURE_KEY,
+          new AbortController().signal,
+        ),
+      );
+      const config = capture.params?.config ?? {};
+      if (expected === undefined) {
+        expect('thinkingLevel' in config).toBe(false);
+      } else {
+        expect(config.thinkingLevel).toBe(expected);
+      }
+    }
+  });
+
+  it('normalisation pilotée par le descripteur curaté gemini-3-pro : temperature retirée (chunk normalization_adjustments en tête, jamais silencieux)', async () => {
+    const capture: CapturedParams = {};
+    const adapter = new GeminiProviderAdapter({ createClient: () => fakeClient([{ candidates: [{ finishReason: 'STOP' }] }], capture) });
+    const chunks = await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'gemini-3-pro', outputConfig: { temperature: 0.5, reasoningEffort: 'high' } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect(chunks[0].type).toBe('normalization_adjustments');
+    if (chunks[0].type === 'normalization_adjustments') {
+      expect(chunks[0].adjustments).toEqual([
+        expect.objectContaining({ field: 'outputConfig.temperature', rule: 'parameter-disabled-by-descriptor' }),
+      ]);
+    }
+    const config = capture.params?.config ?? {};
+    expect('temperature' in config).toBe(false);
+    expect(config.thinkingLevel).toBe('high');
+  });
+
+  it('règle conservatrice : modèle non curaté (gemini-x, provenance inferred) = pass-through, aucun ajustement', async () => {
+    const capture: CapturedParams = {};
+    const adapter = new GeminiProviderAdapter({ createClient: () => fakeClient([{ candidates: [{ finishReason: 'STOP' }] }], capture) });
+    const chunks = await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'gemini-x', outputConfig: { temperature: 0.5, reasoningEffort: 'high' } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect(chunks[0].type).toBe('done');
+    const config = capture.params?.config ?? {};
+    expect(config.temperature).toBe(0.5);
+  });
+
+  it('context caching : mode NATIF (caches.create -> config.cachedContent) vs repli ÉMULÉ (aucun champ) — modes distincts', async () => {
+    const req: UnifiedChatRequest = {
+      ...baseRequest,
+      model: 'gemini-3-pro',
+      systemPrompt: 'Tu es un robot.',
+      outputConfig: { enablePromptCaching: true },
+    };
+
+    // Natif : le client expose caches.create -> cachedContent renseigné.
+    const nativeCapture: CapturedParams = {};
+    let cacheParams: unknown;
+    const nativeAdapter = new GeminiProviderAdapter({
+      createClient: () =>
+        fakeClientWithCaches([{ candidates: [{ finishReason: 'STOP' }] }], nativeCapture, {
+          create: async (p) => {
+            cacheParams = p;
+            return { name: 'cachedContents/abc123' };
+          },
+        }),
+    });
+    await collect(nativeAdapter.streamChat(req, FIXTURE_KEY, new AbortController().signal));
+    expect(nativeCapture.params?.config?.cachedContent).toBe('cachedContents/abc123');
+    expect(cacheParams).toMatchObject({ model: 'gemini-3-pro', config: { systemInstruction: 'Tu es un robot.' } });
+
+    // Repli émulé : pas d'API caches côté client -> aucun cachedContent (comportement actuel).
+    const emulatedCapture: CapturedParams = {};
+    const emulatedAdapter = new GeminiProviderAdapter({
+      createClient: () => fakeClient([{ candidates: [{ finishReason: 'STOP' }] }], emulatedCapture),
+    });
+    await collect(emulatedAdapter.streamChat(req, FIXTURE_KEY, new AbortController().signal));
+    expect(emulatedCapture.params?.config?.cachedContent).toBeUndefined();
+  });
+
+  it('golden multimodal via contentParts : image base64 -> inlineData, pdf url -> fileData, audio base64 -> inlineData (natif Gemini)', async () => {
+    const capture: CapturedParams = {};
+    const adapter = new GeminiProviderAdapter({ createClient: () => fakeClient([{ candidates: [{ finishReason: 'STOP' }] }], capture) });
+    await collect(
+      adapter.streamChat(
+        {
+          ...baseRequest,
+          model: 'gemini-3-flash',
+          messages: [
+            {
+              role: 'user',
+              content: 'Décris ceci',
+              contentParts: [
+                { type: 'image', source: { type: 'base64', mediaType: 'image/png', data: 'aW1hZ2U=' } },
+                { type: 'pdf', source: { type: 'url', mediaType: 'application/pdf', url: 'https://example.com/doc.pdf' } },
+                { type: 'audio', source: { type: 'base64', mediaType: 'audio/wav', data: 'YXVkaW8=' } },
+              ],
+            },
+          ],
+        },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect(capture.params?.contents).toEqual([
+      {
+        role: 'user',
+        parts: [
+          { text: 'Décris ceci' },
+          { inlineData: { mimeType: 'image/png', data: 'aW1hZ2U=' } },
+          { fileData: { fileUri: 'https://example.com/doc.pdf', mimeType: 'application/pdf' } },
+          { inlineData: { mimeType: 'audio/wav', data: 'YXVkaW8=' } },
+        ],
+      },
+    ]);
+  });
+
+  it('rétrocompat contrat : un payload legacy sans contentParts/blocks reste valide et inchangé', async () => {
+    const legacy = UnifiedChatRequestSchema.parse({
+      provider: 'gemini',
+      model: 'gemini-x',
+      stream: true,
+      messages: [{ role: 'user', content: 'Salut' }],
+    });
+    expect(legacy.messages[0].contentParts).toBeUndefined();
+
+    const capture: CapturedParams = {};
+    const adapter = new GeminiProviderAdapter({ createClient: () => fakeClient(GOLDEN_STREAM_CHUNKS, capture) });
+    const chunks = await collect(adapter.streamChat(legacy, FIXTURE_KEY, new AbortController().signal));
+    expect(chunks).toEqual(GOLDEN_EXPECTED_CHUNKS);
+    expect(capture.params?.contents).toEqual([{ role: 'user', parts: [{ text: 'Salut' }] }]);
   });
 });
