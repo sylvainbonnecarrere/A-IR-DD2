@@ -21,11 +21,8 @@ et consignés au §10 du backlog.
 
 ## Organisation du parallélisme
 
-- **En parallèle dès maintenant** : US-J9-00 ∥ US-J9-02 (US-J9-01 mergée ✅ ; fichiers disjoints :
-  sandbox/CI vs catalogue `domain/llm/` + routes). Branches `feat/j9-llm-00` et `feat/j9-llm-02`
-  partant du même `main`.
-- **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05. Chaque branche suivante repart du
-  `main` à jour (rebase avant merge).
+- **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05 — **00, 01, 02 mergés ✅ (PR #62, #61, #63)** ;
+  suivant : `feat/j9-llm-03` depuis `main` à jour (rebase avant merge).
 - **Après le cœur, en parallèle** : US-J9-06/07 (adapters, `@13-providers-llm`), US-J9-08/09/10 (UI,
   `@06-frontend`) — zones disjointes (`services/llm/adapters/` vs `components/llm/` + écrans).
 - **Règle de conflit** : si deux US parallèles touchent le même fichier (ex. `package.json`,
