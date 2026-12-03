@@ -366,9 +366,7 @@ describe('OpenAIProviderAdapter — US-J9-05 (vague 1 : reasoning natif gpt-5.x 
   it('reasoning natif : outputConfig.reasoningEffort (hors "none") → body.reasoning_effort', async () => {
     const capture: { body?: Record<string, unknown> } = {};
     const adapter = capturingAdapter(capture);
-    await collect(
-      adapter.streamChat({ ...baseReq, outputConfig: { reasoningEffort: 'high' } }, FIXTURE_KEY, new AbortController().signal),
-    );
+    await collect(adapter.streamChat({ ...baseReq, outputConfig: { reasoningEffort: 'high' } }, FIXTURE_KEY, new AbortController().signal));
     expect(capture.body?.reasoning_effort).toBe('high');
   });
 

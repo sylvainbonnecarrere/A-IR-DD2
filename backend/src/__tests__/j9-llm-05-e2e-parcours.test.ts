@@ -90,7 +90,9 @@ async function createUserFixture(label: string) {
 }
 
 async function cleanupFixtures() {
-  const users = await User.find({ email: /^j9-05-e2e-.*@test\.com$/i }).select('_id').lean();
+  const users = await User.find({ email: /^j9-05-e2e-.*@test\.com$/i })
+    .select('_id')
+    .lean();
   const userIds = users.map((user) => user._id);
   if (userIds.length > 0) {
     await LegacyModelAlias.deleteMany({ alias: 'claude-3-5-sonnet-e2e' });
@@ -117,13 +119,10 @@ describe('US-J9-05 — parcours E2E complet sur le modèle prioritaire claude-so
   it('étape 1 : le catalogue GET /api/llm/models expose les modèles curatés 5.x / gpt-5.x (sélectionnables)', async () => {
     const { accessToken } = await createUserFixture('catalog');
 
-    const response = await request(app)
-      .get('/api/llm/models')
-      .set('Authorization', `Bearer ${accessToken}`)
-      .expect(200);
+    const response = await request(app).get('/api/llm/models').set('Authorization', `Bearer ${accessToken}`).expect(200);
 
-    const ids = response.body.models.map((model: { id: string; providerId: string; provenance: string }) =>
-      `${model.providerId}/${model.id}`,
+    const ids = response.body.models.map(
+      (model: { id: string; providerId: string; provenance: string }) => `${model.providerId}/${model.id}`,
     );
     expect(ids).toEqual(
       expect.arrayContaining([
@@ -164,14 +163,7 @@ describe('US-J9-05 — parcours E2E complet sur le modèle prioritaire claude-so
 
     expect(response.headers['content-type']).toContain('text/event-stream');
     const frames = parseSseFrames(response.text);
-    expect(frames.map((frame) => frame.event)).toEqual([
-      'tool_call_start',
-      'tool_call_delta',
-      'delta',
-      'tool_call_end',
-      'usage',
-      'done',
-    ]);
+    expect(frames.map((frame) => frame.event)).toEqual(['tool_call_start', 'tool_call_delta', 'delta', 'tool_call_end', 'usage', 'done']);
     expect(frames[0].data).toEqual({ type: 'tool_call_start', id: 'srvtoolu_e2e', name: 'web_search' });
     expect(frames[3].data).toEqual({ type: 'tool_call_end', id: 'srvtoolu_e2e', arguments: { query: 'météo Paris' } });
     expect(frames[5].data).toEqual({ type: 'done', finishReason: 'stop' });
@@ -275,7 +267,12 @@ describe('US-J9-05 — parcours E2E complet sur le modèle prioritaire claude-so
       expect.objectContaining({
         type: 'normalization_adjustments',
         adjustments: [
-          expect.objectContaining({ field: 'model', rule: 'legacy-alias-resolved', previousValue: 'claude-3-5-sonnet-e2e', newValue: PRIORITY_MODEL }),
+          expect.objectContaining({
+            field: 'model',
+            rule: 'legacy-alias-resolved',
+            previousValue: 'claude-3-5-sonnet-e2e',
+            newValue: PRIORITY_MODEL,
+          }),
         ],
       }),
     );

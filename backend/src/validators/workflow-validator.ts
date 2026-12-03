@@ -11,10 +11,7 @@ import { IWorkflowNodeV2, WorkflowNodeV2 } from '../models/WorkflowNodeV2.model'
 export const WEB_FETCH_TOOL_CAPABILITY = 'Web Fetch Tool';
 
 export type WorkflowValidationIssueCode =
-  | 'MISSING_AGENT_INSTANCE'
-  | 'BROKEN_EDGE_REFERENCE'
-  | 'CYCLE_DETECTED'
-  | 'WEB_FETCH_GUARDRAILS_MISSING';
+  'MISSING_AGENT_INSTANCE' | 'BROKEN_EDGE_REFERENCE' | 'CYCLE_DETECTED' | 'WEB_FETCH_GUARDRAILS_MISSING';
 
 export interface WorkflowValidationIssue {
   code: WorkflowValidationIssueCode;

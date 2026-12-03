@@ -329,9 +329,7 @@ export class AnthropicProviderAdapter implements ILLMProviderAdapter {
     // thinking natif via `thinkingBudgetTokens` ; prompt caching explicite via
     // `cache_control` ephemeral sur le system (défaut = aucun, inchangé).
     const systemWithCaching =
-      nReq.outputConfig?.enablePromptCaching && system
-        ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }]
-        : system;
+      nReq.outputConfig?.enablePromptCaching && system ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }] : system;
 
     const body = JSON.stringify({
       model: nReq.model,

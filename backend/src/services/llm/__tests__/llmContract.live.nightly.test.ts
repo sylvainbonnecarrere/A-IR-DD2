@@ -78,9 +78,7 @@ describeLive('Contrat live nocturne (US-J9-03) — provider réel, clé via env 
     const messagesCalls = fetchMock.mock.calls.filter((call: unknown[]) => String(call[0]).includes('/messages'));
     expect(messagesCalls.length).toBeGreaterThan(0);
     const body = JSON.parse(String((messagesCalls[0][1] as RequestInit).body));
-    expect(body.tools).toEqual([
-      expect.objectContaining({ type: 'web_search_20250305', name: 'web_search', allowed_callers: ['direct'] }),
-    ]);
+    expect(body.tools).toEqual([expect.objectContaining({ type: 'web_search_20250305', name: 'web_search', allowed_callers: ['direct'] })]);
     expect(body.output_config?.format?.type).toBe('json_schema');
     expect(body.response_format).toBeUndefined();
     expect(body.max_tokens).toBe(4096);

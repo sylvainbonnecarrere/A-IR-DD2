@@ -11,9 +11,7 @@ import { checkCompatibility, getDisabledParameters, type LLMExecutionConfig } fr
 describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
   it('expose les modèles curatés 5.x Anthropic et gpt-5.x OpenAI', () => {
     const anthropicIds = curatedModelsForProvider('anthropic').map((model) => model.id);
-    expect(anthropicIds).toEqual(
-      expect.arrayContaining(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5']),
-    );
+    expect(anthropicIds).toEqual(expect.arrayContaining(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5']));
     const openaiIds = curatedModelsForProvider('openai').map((model) => model.id);
     expect(openaiIds).toEqual(expect.arrayContaining(['gpt-5', 'gpt-5-mini']));
 

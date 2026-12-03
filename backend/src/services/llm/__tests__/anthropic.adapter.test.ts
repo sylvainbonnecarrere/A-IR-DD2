@@ -513,9 +513,7 @@ describe('AnthropicProviderAdapter — US-J9-05 (correctifs revue archis + param
     fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
     const adapter = new AnthropicProviderAdapter();
 
-    await collect(
-      adapter.streamChat({ ...baseRequest, outputConfig: { maxTokens: 8_192 } }, FIXTURE_KEY, new AbortController().signal),
-    );
+    await collect(adapter.streamChat({ ...baseRequest, outputConfig: { maxTokens: 8_192 } }, FIXTURE_KEY, new AbortController().signal));
     let body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
     expect(body.max_tokens).toBe(8_192);
 
@@ -558,9 +556,7 @@ describe('AnthropicProviderAdapter — US-J9-05 (correctifs revue archis + param
     expect(body.system).toEqual([{ type: 'text', text: 'Sys', cache_control: { type: 'ephemeral' } }]);
 
     fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
-    await collect(
-      adapter.streamChat({ ...baseRequest, systemPrompt: 'Sys' }, FIXTURE_KEY, new AbortController().signal),
-    );
+    await collect(adapter.streamChat({ ...baseRequest, systemPrompt: 'Sys' }, FIXTURE_KEY, new AbortController().signal));
     body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
     expect(body.system).toBe('Sys');
   });
