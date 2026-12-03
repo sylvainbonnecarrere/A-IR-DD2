@@ -25,6 +25,7 @@ import {
   getInputType,
   getProviderHelperText,
   isMaskedSecretValue,
+  validateLLMConfigsForSave,
 } from '../../utils/llmProviderUtils';
 import { LocalLLMProfileCard } from '../settings/LocalLLMProfileCard';
 import { CloudConnectionProfileCard } from '../settings/CloudConnectionProfileCard';
@@ -183,6 +184,8 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
 
   const [activeTab, setActiveTab] = useState<'llms' | 'cloud' | 'save' | 'language'>('llms');
   const [isSaving, setIsSaving] = useState(false);
+  // QA 2026-12-03 : erreurs de validation affichées inline sous le champ concerné
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // J8-SEC / US-SEC-05 : test write-only d'une clé côté serveur (jamais de clé en state)
   const [testingProvider, setTestingProvider] = useState<string | null>(null);
 
@@ -371,6 +374,13 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
 
   const handleApiKeyChange = (provider: LLMProvider, apiKey: string) => {
     setCurrentLLMConfigs((prev) => prev.map((c) => (c.provider === provider ? { ...c, apiKey } : c)));
+    // QA 2026-12-03 : efface l'erreur inline du champ dès que l'utilisateur corrige
+    setFieldErrors((prev) => {
+      if (!prev[provider]) return prev;
+      const next = { ...prev };
+      delete next[provider];
+      return next;
+    });
   };
 
   // J8-SEC / US-SEC-05 : test write-only de la clé saisie (ou stockée) côté serveur
@@ -400,6 +410,20 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
     try {
       // Build a map of original (API) configs for comparison
       const originalConfigsMap = new Map(hookConfigs.map((hc) => [hc.provider, hc]));
+
+      // QA 2026-12-03 vague 3 : validation formulaire AVANT sauvegarde, signalée inline
+      // (helper pur testable : validateLLMConfigsForSave).
+      const errors = validateLLMConfigsForSave(currentLLMConfigs, originalConfigsMap);
+      if (Object.keys(errors).length > 0) {
+        setFieldErrors(errors);
+        notifyError(
+          t('settings_save_error_title', 'Erreur de sauvegarde'),
+          'Certains champs sont invalides — corrigez les erreurs affichées en rouge.',
+        );
+        setIsSaving(false);
+        return;
+      }
+      setFieldErrors({});
 
       // Track all saves to get responses
       const savePromises: Promise<ILLMConfigUI>[] = [];
@@ -803,6 +827,11 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                                 }
                                 className="w-full p-2 text-sm bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                               />
+                              {fieldErrors[provider] && (
+                                <p className="text-xs text-red-400 mt-1" role="alert">
+                                  {fieldErrors[provider]}
+                                </p>
+                              )}
                               {isAuthenticated && hasApiKey && (
                                 <p className="text-xs text-green-500 mt-1">
                                   🔒 Clé chiffrée côté serveur ({maskedHint ?? 'enregistrée'}) — jamais renvoyée au navigateur.
