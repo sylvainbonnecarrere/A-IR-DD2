@@ -143,10 +143,19 @@ app.use(
   }),
 );
 
-// ⭐ FIX 413: Augmenter la limite pour les images base64 (jusqu'à 50MB)
-// Les images en base64 peuvent facilement dépasser la limite par défaut de 100KB
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ limit: '50mb', extended: true }));
+// US-J9-00 : limites de body PAR ROUTE (le global passe à 1mb).
+// Les uploads média (images base64, jusqu'à 50MB) passent par /api/agent-instances
+// (POST /:id/journal, PUT /:id — voir agent-instances.routes.ts) et /api/media :
+// limite explicite 50mb sur ces préfixes, enregistrée AVANT le parser global
+// (body-parser saute quand req._body est déjà posé par un parser amont).
+const MEDIA_BODY_LIMIT = '50mb';
+const DEFAULT_BODY_LIMIT = '1mb';
+for (const mediaPrefix of ['/api/media', '/api/agent-instances', '/api/workflows/:workflowId/instances']) {
+  app.use(mediaPrefix, express.json({ limit: MEDIA_BODY_LIMIT }));
+  app.use(mediaPrefix, express.urlencoded({ limit: MEDIA_BODY_LIMIT, extended: true }));
+}
+app.use(express.json({ limit: DEFAULT_BODY_LIMIT }));
+app.use(express.urlencoded({ limit: DEFAULT_BODY_LIMIT, extended: true }));
 
 // ===== PASSPORT INITIALIZATION =====
 app.use(passport.initialize());

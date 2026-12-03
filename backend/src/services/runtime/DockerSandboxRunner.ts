@@ -13,6 +13,12 @@ import { inferSandboxFailureSubsystem } from './errors';
 import { DockerAttemptReservation } from './DockerAttemptReservation';
 import type { SupervisedAttemptIdentity } from './MongoSupervisedAttemptService';
 import { createDockerProcessRunner } from './DockerGatewayRuntime';
+import {
+  SANDBOX_EGRESS_DNS_SERVERS,
+  SANDBOX_NON_ROOT_USER,
+  buildEgressAllowlistEnvValue,
+  resolveSandboxNetworkPolicy,
+} from './sandboxNetworkPolicy';
 import { buildPythonCustomWrapper, buildPythonNativeWrapper, buildTypescriptWrapper } from './runtimeWrappers';
 
 const CONTAINER_PERSISTENT_ROOT = '/persistent-workspace';
@@ -380,13 +386,20 @@ export class DockerSandboxRunner implements SandboxRunnerPort {
     containerName: string,
     attempt?: SupervisedAttemptIdentity,
   ): string[] {
-    const networkMode = this.resolveDockerNetworkMode(request.policySnapshot.networkMode);
+    const networkPolicy = resolveSandboxNetworkPolicy({
+      networkMode: request.policySnapshot.networkMode,
+      functionName: request.function.name,
+      origin: request.function.origin,
+    });
+    const dockerNetwork = networkPolicy.mode === 'restricted' ? 'bridge' : 'none';
     const baseArgs = [
       'run',
       ...(attempt ? ['--label', `airdd2.execution.attempt=${attempt.attemptId}`] : ['--rm']),
       `--name=${containerName}`,
       '--interactive',
-      `--network=${networkMode}`,
+      `--network=${dockerNetwork}`,
+      ...(networkPolicy.mode === 'restricted' ? SANDBOX_EGRESS_DNS_SERVERS.map((server) => `--dns=${server}`) : []),
+      `--user=${SANDBOX_NON_ROOT_USER}`,
       '--cpus=0.50',
       '--pids-limit=128',
       `--memory=${maxMemoryMb}m`,
@@ -398,6 +411,9 @@ export class DockerSandboxRunner implements SandboxRunnerPort {
       '--cap-drop=ALL',
       '--workdir',
       containerWorkspaceDir,
+      '--env',
+      `SANDBOX_NETWORK_MODE=${networkPolicy.mode}`,
+      ...(networkPolicy.mode === 'restricted' ? ['--env', `SANDBOX_EGRESS_ALLOWLIST=${buildEgressAllowlistEnvValue(networkPolicy)}`] : []),
       '--env',
       `SANDBOX_WORKSPACE_DIR=${containerWorkspaceDir}`,
       '--env',
@@ -438,6 +454,7 @@ export class DockerSandboxRunner implements SandboxRunnerPort {
       '--rm',
       '--interactive',
       '--network=none',
+      `--user=${SANDBOX_NON_ROOT_USER}`,
       '--cpus=0.25',
       '--pids-limit=64',
       '--memory=128m',
@@ -465,10 +482,6 @@ export class DockerSandboxRunner implements SandboxRunnerPort {
         '    print(json.dumps({"valid": False, "errors": [{"line": exc.lineno, "message": str(exc.msg)}]}))',
       ].join('\n'),
     ];
-  }
-
-  private resolveDockerNetworkMode(networkMode: SandboxExecutionRequest['policySnapshot']['networkMode'] | undefined): 'none' | 'bridge' {
-    return networkMode === 'restricted' ? 'bridge' : 'none';
   }
 
   private buildStdinPayload(request: SandboxExecutionRequest): string {
