@@ -11,10 +11,10 @@ Voici la console "Executing inline script violates the following Content Securit
 react-dom_client.js?v=3ea2b5c6:15803 Download the React DevTools for a better development experience: https://react.dev/link/react-devtools
 WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them. Help: https://reactflow.dev/error#002
 WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them. Help: https://reactflow.dev/error#002"
+- Les capabilities listées pour plusieurs modeles sont inacceptables, il en manque la plupart. Ex : OpenAI. 
 
 2. Utilisateur test2ATtest.fr sur un workflow vide
 - Le testeur se connecte avec son compte test2, malgré les erreurs du 1, il clique sur sur parametres et arrive par défaut sur les parametres LLM. Il peut sélectionner un Cloud LLM mais l'enregistrement provoque une erreur. Erreurs console navigateur:
-"llmProxyClient.ts:582  POST http://localhost:3001/api/llm/credentials 400 (Bad Request)
 llmConfigService.ts:185 [LLMConfigService] upsertLLMConfig API failed: LlmProxyClientError: Erreur proxy LLM (HTTP 400)
     at parseErrorBody (llmProxyClient.ts:387:10)
     at async fetchCredentialsApi (llmProxyClient.ts:597:11)
@@ -32,8 +32,7 @@ SettingsModal.tsx:458 [SettingsModal] Failed to save configs: LlmProxyClientErro
 - Les capabilities listées pour plusieurs modeles sont inacceptables, il en manque la plupart. Ex : Anthropic. 
 
 3. Utilisateur testATtest.fr sur un workflow deja existant
-Le testeur se connecte avec le compte test sur un workflow existant. Il a aussi l'erreur du 1 mais continue et clique sur les parametres. Dans les parametres LLM, l'affichage de son ancienne configuration apparait, c'est corrigé. En revanche il ne peut pas en ajouter, modifier ou supprimer, l'enregistrement provoque une erreur : "llmProxyClient.ts:582  POST http://localhost:3001/api/llm/credentials 400 (Bad Request)
-llmConfigService.ts:185 [LLMConfigService] upsertLLMConfig API failed: LlmProxyClientError: Erreur proxy LLM (HTTP 400)
+Le testeur se connecte avec le compte test sur un workflow existant. Il a aussi l'erreur du 1 mais continue et clique sur les parametres. Dans les parametres LLM, l'affichage de son ancienne configuration apparait, c'est corrigé. En revanche il ne peut pas en ajouter, modifier ou supprimer, l'enregistrement provoque une erreur : "llmConfigService.ts:185 [LLMConfigService] upsertLLMConfig API failed: LlmProxyClientError: Erreur proxy LLM (HTTP 400)
     at parseErrorBody (llmProxyClient.ts:387:10)
     at async fetchCredentialsApi (llmProxyClient.ts:597:11)
     at async Module.upsertLLMConfig (llmConfigService.ts:166:23)
