@@ -24,6 +24,7 @@ import bcrypt from 'bcrypt';
 import { backfillMediaReferenceCatalogFields } from '../migrations/006_media_reference_catalog_backfill';
 import { migrateLegacyWorkflowGraphsToV2 } from '../migrations/008_workflow_v1_to_v2_migration';
 import { nativeFunctionsSeed } from '../seeds/nativeFunctions.seed';
+import { seedLegacyModelAliases } from '../seeds/legacyModelAliases.seed';
 import { NativePythonProvisioningService } from './nativePythonProvisioning.service';
 import { mapLegacyFunctionToUserToolFields, type LegacyFunctionLike } from '../utils/userToolLegacyMapper';
 
@@ -734,6 +735,8 @@ export async function runSeedPhase(db: mongoose.mongo.Db): Promise<void> {
   logger.info('🌱 Starting database seed phase (Phase 3: runtime seeders)...');
   await seedNativeFunctions(db);
   await seedSharedExampleFunctions(db);
+  // J9-LLM / US-J9-02 : table legacyAliases (upsert idempotent)
+  await seedLegacyModelAliases();
   await provisionNativePythonToolsOnStartup();
 }
 

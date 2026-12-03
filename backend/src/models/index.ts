@@ -131,6 +131,8 @@ export { LLMConfig } from './LLMConfig.model';
 export type { ILLMConfig } from './LLMConfig.model';
 export { CredentialAccessAudit } from './CredentialAccessAudit.model';
 export type { ICredentialAccessAudit } from './CredentialAccessAudit.model';
+export { LegacyModelAlias } from './LegacyModelAlias.model';
+export type { ILegacyModelAlias } from './LegacyModelAlias.model';
 export { LlmUsageMetric } from './LlmUsageMetric.model';
 export type { ILlmUsageMetric } from './LlmUsageMetric.model';
 export { CloudConnectionProfile } from './CloudConnectionProfile.model';
