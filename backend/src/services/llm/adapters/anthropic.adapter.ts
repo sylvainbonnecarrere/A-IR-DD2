@@ -44,17 +44,25 @@ const DEFAULT_MAX_TOKENS = 4096;
 
 export const ANTHROPIC_PROVIDER_ID = 'anthropic';
 
-// Native Anthropic tools (executed by Anthropic API, not client) — idem front
+// Native Anthropic tools (executed by Anthropic API, not client) — idem front.
+// US-J9-05 (correctifs revue archis) : types d'outils serveur à jour —
+// `web_search_20250305` / `web_fetch_20250910` (variantes _20260209/_20260318
+// possibles selon la version d'API) au lieu de `computer_2025_01` (qui reste le
+// type de l'outil computer, non concerné ici). Depuis `_20260209`,
+// `allowed_callers` vaut par défaut `code_execution` (exige un modèle
+// compatible) : pour un appel direct, on déclare explicitement `["direct"]`.
 const ANTHROPIC_NATIVE_TOOLS = {
   web_fetch: {
-    type: 'computer_2025_01' as const,
+    type: 'web_fetch_20250910' as const,
     name: 'web_fetch',
     description: 'Fetches content from a URL and returns the text content',
+    allowed_callers: ['direct'] as const,
   },
   web_search: {
-    type: 'computer_2025_01' as const,
+    type: 'web_search_20250305' as const,
     name: 'web_search',
     description: 'Searches the web and returns relevant results',
+    allowed_callers: ['direct'] as const,
   },
 } as const;
 
@@ -234,16 +242,21 @@ const formatMessages = (messages: UnifiedChatMessage[]): { systemParts: string[]
   return { systemParts, messages: formatted };
 };
 
-/** Lift & shift du bloc Structured Outputs du front (response_format / wrap XML). */
+/**
+ * Lift & shift du bloc Structured Outputs du front + US-J9-05 (correctif revue
+ * archis) : `output_config.format` (doc Anthropic) au lieu de `response_format`.
+ * Sans `jsonSchema`, un `format` texte (ex. json) reste une instruction XML dans
+ * le system (comportement historique inchangé).
+ */
 const applyOutputConfig = (
   systemParts: string[],
   outputConfig?: UnifiedOutputConfig,
-): { system: string | undefined; responseFormat?: { type: string; json_schema: unknown } } => {
+): { system: string | undefined; outputConfig?: { format: { type: 'json_schema'; schema: unknown } } } => {
   let finalSystem = systemParts.join('\n\n');
-  let responseFormat: { type: string; json_schema: unknown } | undefined;
+  let outputConfigBody: { format: { type: 'json_schema'; schema: unknown } } | undefined;
 
   if (outputConfig?.jsonSchema) {
-    responseFormat = { type: 'json_schema', json_schema: outputConfig.jsonSchema };
+    outputConfigBody = { format: { type: 'json_schema', schema: outputConfig.jsonSchema } };
   } else if (outputConfig?.format) {
     const format = outputConfig.format;
     finalSystem =
@@ -251,7 +264,7 @@ const applyOutputConfig = (
       `IMPORTANT: You MUST wrap your entire response in <${format}>...</${format}> tags. Do not add any text, explanations, or code fences before or after these tags.`;
   }
 
-  return { system: finalSystem.length > 0 ? finalSystem : undefined, responseFormat };
+  return { system: finalSystem.length > 0 ? finalSystem : undefined, outputConfig: outputConfigBody };
 };
 
 const safeParseToolArguments = (raw: string): Record<string, unknown> => {
@@ -310,16 +323,27 @@ export class AnthropicProviderAdapter implements ILLMProviderAdapter {
     const formattedTools = formatTools(nReq.tools);
     const { systemParts, messages } = formatMessages(nReq.messages);
     if (nReq.systemPrompt) systemParts.unshift(nReq.systemPrompt);
-    const { system, responseFormat } = applyOutputConfig(systemParts, nReq.outputConfig);
+    const { system, outputConfig: outputConfigBody } = applyOutputConfig(systemParts, nReq.outputConfig);
+
+    // US-J9-05 : `max_tokens` configurable (défaut 4096 = comportement actuel) ;
+    // thinking natif via `thinkingBudgetTokens` ; prompt caching explicite via
+    // `cache_control` ephemeral sur le system (défaut = aucun, inchangé).
+    const systemWithCaching =
+      nReq.outputConfig?.enablePromptCaching && system
+        ? [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }]
+        : system;
 
     const body = JSON.stringify({
       model: nReq.model,
-      system,
+      system: systemWithCaching,
       messages,
       max_tokens: nReq.outputConfig?.maxTokens ?? DEFAULT_MAX_TOKENS,
       stream: true,
       ...(formattedTools && { tools: formattedTools }),
-      ...(responseFormat && { response_format: responseFormat }),
+      ...(outputConfigBody && { output_config: outputConfigBody }),
+      ...(nReq.outputConfig?.thinkingBudgetTokens !== undefined && {
+        thinking: { type: 'enabled', budget_tokens: nReq.outputConfig.thinkingBudgetTokens },
+      }),
       ...(nReq.outputConfig?.temperature !== undefined && { temperature: nReq.outputConfig.temperature }),
       ...(nReq.outputConfig?.stopSequences &&
         nReq.outputConfig.stopSequences.length > 0 && { stop_sequences: nReq.outputConfig.stopSequences }),
@@ -405,6 +429,14 @@ export class AnthropicProviderAdapter implements ILLMProviderAdapter {
             thinkingSignature = '';
           }
           if (chunk.type === 'content_block_start' && (chunk.content_block as { type?: string } | undefined)?.type === 'tool_use') {
+            const block = chunk.content_block as { id: string; name: string };
+            currentToolCalls.push({ id: block.id, name: block.name, arguments: '' });
+            yield { type: 'tool_call_start', id: block.id, name: block.name };
+          }
+          if (chunk.type === 'content_block_start' && (chunk.content_block as { type?: string } | undefined)?.type === 'server_tool_use') {
+            // US-J9-05 : bloc `server_tool_use` (outil exécuté côté provider, ex.
+            // web_search natif) exposé comme un tool call unifié — le tour de boucle
+            // tool_call → tool_result fonctionne de bout en bout.
             const block = chunk.content_block as { id: string; name: string };
             currentToolCalls.push({ id: block.id, name: block.name, arguments: '' });
             yield { type: 'tool_call_start', id: block.id, name: block.name };

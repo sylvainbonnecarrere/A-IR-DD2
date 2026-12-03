@@ -169,10 +169,15 @@ describe('AnthropicProviderAdapter (US-SEC-03)', () => {
       max_tokens: 4096,
       stream: true,
       tools: [
-        { type: 'computer_2025_01', name: 'web_search', description: 'Searches the web and returns relevant results' },
+        {
+          type: 'web_search_20250305',
+          name: 'web_search',
+          description: 'Searches the web and returns relevant results',
+          allowed_callers: ['direct'],
+        },
         { name: 'calc', description: 'calcule', input_schema: { type: 'object' } },
       ],
-      response_format: { type: 'json_schema', json_schema: { type: 'object' } },
+      output_config: { format: { type: 'json_schema', schema: { type: 'object' } } },
     });
   });
 
@@ -193,6 +198,7 @@ describe('AnthropicProviderAdapter (US-SEC-03)', () => {
     expect(body.system).toContain('Sys');
     expect(body.system).toContain('<json>');
     expect(body.response_format).toBeUndefined();
+    expect(body.output_config).toBeUndefined();
   });
 
   it('erreur amont 401 → UpstreamHttpError(401) (mappée PROVIDER_KEY_INVALID par le proxy)', async () => {
@@ -441,5 +447,156 @@ describe('AnthropicProviderAdapter — US-J9-03 (contrat étendu + round-trip)',
         ],
       },
     ]);
+  });
+});
+
+const GOLDEN_SERVER_TOOL_SSE_EVENTS = [
+  'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_04","usage":{"input_tokens":40,"output_tokens":1}}}\n\n',
+  'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_01","name":"web_search","input":{}}}\n\n',
+  'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\\"query\\":\\"meteo\\"}"}}\n\n',
+  'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+  'event: content_block_start\ndata: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01","content":[]}}\n\n',
+  'event: content_block_stop\ndata: {"type":"content_block_stop","index":1}\n\n',
+  'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null},"usage":{"output_tokens":55}}\n\n',
+  'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+];
+
+describe('AnthropicProviderAdapter — US-J9-05 (correctifs revue archis + paramètres modernes)', () => {
+  let fetchMock: jest.SpyInstance;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(globalThis, 'fetch');
+  });
+
+  afterEach(() => {
+    fetchMock.mockRestore();
+  });
+
+  it('outils serveur à jour : web_search_20250305 / web_fetch_20250910 + allowed_callers ["direct"] (plus jamais computer_2025_01)', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    await collect(
+      adapter.streamChat(
+        {
+          ...baseRequest,
+          tools: [
+            { name: 'web_search', description: '', inputSchema: {} },
+            { name: 'web_fetch', description: '', inputSchema: {} },
+          ],
+        },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.tools).toEqual([
+      {
+        type: 'web_search_20250305',
+        name: 'web_search',
+        description: 'Searches the web and returns relevant results',
+        allowed_callers: ['direct'],
+      },
+      {
+        type: 'web_fetch_20250910',
+        name: 'web_fetch',
+        description: 'Fetches content from a URL and returns the text content',
+        allowed_callers: ['direct'],
+      },
+    ]);
+    expect(JSON.stringify(body.tools)).not.toContain('computer_2025_01');
+  });
+
+  it('max_tokens configurable via outputConfig.maxTokens (défaut 4096 inchangé)', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    await collect(
+      adapter.streamChat({ ...baseRequest, outputConfig: { maxTokens: 8_192 } }, FIXTURE_KEY, new AbortController().signal),
+    );
+    let body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+    expect(body.max_tokens).toBe(8_192);
+
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    await collect(adapter.streamChat(baseRequest, FIXTURE_KEY, new AbortController().signal));
+    body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
+    expect(body.max_tokens).toBe(4_096);
+  });
+
+  it('thinking natif : thinkingBudgetTokens → thinking { type: enabled, budget_tokens }', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'claude-sonnet-5-5', outputConfig: { thinkingBudgetTokens: 10_000 } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.thinking).toEqual({ type: 'enabled', budget_tokens: 10_000 });
+    expect(body.temperature).toBeUndefined();
+  });
+
+  it('prompt caching explicite : enablePromptCaching → system en bloc avec cache_control ephemeral (défaut = system string inchangé)', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    await collect(
+      adapter.streamChat(
+        { ...baseRequest, systemPrompt: 'Sys', outputConfig: { enablePromptCaching: true } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    let body = JSON.parse(String((fetchMock.mock.calls[0] as [string, RequestInit])[1].body));
+    expect(body.system).toEqual([{ type: 'text', text: 'Sys', cache_control: { type: 'ephemeral' } }]);
+
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    await collect(
+      adapter.streamChat({ ...baseRequest, systemPrompt: 'Sys' }, FIXTURE_KEY, new AbortController().signal),
+    );
+    body = JSON.parse(String((fetchMock.mock.calls[1] as [string, RequestInit])[1].body));
+    expect(body.system).toBe('Sys');
+  });
+
+  it('golden stream : blocs server_tool_use / web_search_tool_result amont → tool_call unifiés, sans erreur', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SERVER_TOOL_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    const chunks = await collect(adapter.streamChat(baseRequest, FIXTURE_KEY, new AbortController().signal));
+
+    expect(chunks).toEqual([
+      { type: 'tool_call_start', id: 'srvtoolu_01', name: 'web_search' },
+      { type: 'tool_call_delta', id: 'srvtoolu_01', argumentsDelta: '{"query":"meteo"}' },
+      { type: 'tool_call_end', id: 'srvtoolu_01', arguments: { query: 'meteo' } },
+      { type: 'usage', provider: ANTHROPIC_PROVIDER_ID, model: 'claude-x', tokensIn: 40, tokensOut: 55 },
+      { type: 'done', finishReason: 'tool_calls' },
+    ]);
+  });
+
+  it('json_schema strict : output_config.format (jamais response_format)', async () => {
+    fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
+    const adapter = new AnthropicProviderAdapter();
+
+    await collect(
+      adapter.streamChat(
+        { ...baseRequest, outputConfig: { jsonSchema: { type: 'object', properties: { a: { type: 'string' } } } } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body.output_config).toEqual({
+      format: { type: 'json_schema', schema: { type: 'object', properties: { a: { type: 'string' } } } },
+    });
+    expect(body.response_format).toBeUndefined();
   });
 });
