@@ -7,3 +7,5 @@ export { LLMConfigForm } from './LLMConfigForm';
 export type { LLMConfigFormProps, LLMConfigFormVariant } from './LLMConfigForm';
 export { ModelDeprecatedBanner, InferredModelNotice, NormalizationAdjustmentsBanner } from './ModelDescriptorBanners';
 export type { ModelDeprecatedBannerProps, InferredModelNoticeProps, NormalizationAdjustmentsBannerProps } from './ModelDescriptorBanners';
+export { PrototypeSyncPanel } from './PrototypeSyncPanel';
+export type { PrototypeSyncPanelProps } from './PrototypeSyncPanel';

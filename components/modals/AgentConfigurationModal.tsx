@@ -46,9 +46,17 @@ import {
 } from '../../services/agentContractAdapters';
 import TabIconNeon, { type AgentTabIconName } from '../agent-tabs/TabIconNeon';
 import { useResolvedLLMConfig } from '../../hooks/useResolvedLLMConfig';
-import { LLMConfigForm, ModelDeprecatedBanner, InferredModelNotice, NormalizationAdjustmentsBanner } from '../llm';
+import { LLMConfigForm, ModelDeprecatedBanner, InferredModelNotice, NormalizationAdjustmentsBanner, PrototypeSyncPanel } from '../llm';
 import type { ConfigAdjustment } from '../../utils/llm/reconcileConfigWithDescriptor';
 import { normalizeProviderId } from '../../utils/llm/providerId';
+import {
+  hasPrototypeLink,
+  markFieldCustomized,
+  normalizeCustomizedFields,
+  removeCustomizedField,
+  resetFieldFromPrototype,
+  syncConfigWithPrototype,
+} from '../../utils/llm/prototypeSync';
 
 type TabId = AgentTabIconName;
 
@@ -109,6 +117,9 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
   const [hasChanges, setHasChanges] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  // US-J9-09 : detach-on-edit — champs personnalisés + version du prototype (état d'édition)
+  const [editedCustomizedFields, setEditedCustomizedFields] = useState<string[]>([]);
+  const [editedPrototypeVersion, setEditedPrototypeVersion] = useState<string | undefined>(undefined);
 
   const [selectedApplicationToolSelections, setSelectedApplicationToolSelections] = useState<ToolSelection[]>([]);
   const availableFunctions = useFunctionStore((state) => state.functions);
@@ -196,6 +207,9 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
 
     setEditedConfig(currentConfig);
     setEditedName(currentResolved.instance.name);
+    // US-J9-09 : migration lecture — absent = [] (comportement actuel)
+    setEditedCustomizedFields(normalizeCustomizedFields(currentResolved.instance.customizedFields));
+    setEditedPrototypeVersion(currentResolved.instance.prototypeVersion);
 
     const instancePersistence = currentResolved.instance.persistenceConfig;
     const prototypePersistence = prototypeConfig.persistenceConfig;
@@ -299,6 +313,12 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
 
     updateAgentInstance(configModalInstanceId, { persistenceConfig: editedPersistenceConfig });
 
+    // US-J9-09 : persistance detach-on-edit (champs optionnels, rétrocompatibles)
+    updateAgentInstance(configModalInstanceId, {
+      customizedFields: editedCustomizedFields,
+      prototypeVersion: editedPrototypeVersion,
+    });
+
     // Prepare configuration to save (preserve runtime data and validate history settings)
     // J8-SEC / US-SEC-05 : providers utilisables uniquement (hasApiKey côté serveur pour les cloud)
     const enabledProvidersList = llmConfigs.filter((c) => isProviderUsable(c)).map((c) => c.provider);
@@ -346,6 +366,9 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
             configuration_json: configToSave,
             name: editedName,
             persistenceConfig: persistenceConfigForApi,
+            // US-J9-09 : detach-on-edit
+            customizedFields: editedCustomizedFields,
+            prototypeVersion: editedPrototypeVersion,
           }),
         });
 
@@ -403,6 +426,46 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
 
   const handleConfigChange = (field: string, value: unknown) => {
     setEditedConfig((prev) => ({ ...prev, [field]: value }));
+    setHasChanges(true);
+    // US-J9-09 : première modification d'un champ → champ « Personnalisé (Workflow) »
+    if (resolved && hasPrototypeLink(resolved.instance)) {
+      setEditedCustomizedFields((prev) => markFieldCustomized(prev, field));
+    }
+  };
+
+  // US-J9-09 : detach-on-edit — édition d'un paramètre LLM (champ `llmExecutionConfig.<param>`)
+  const handleFieldEdited = (field: string) => {
+    if (!resolved || !hasPrototypeLink(resolved.instance)) return;
+    setEditedCustomizedFields((prev) => markFieldCustomized(prev, field));
+    setHasChanges(true);
+  };
+
+  // US-J9-09 : « Réinitialiser selon le prototype » pour un champ
+  const handleResetField = (field: string) => {
+    if (!resolved) return;
+    const { instance, prototype } = resolved;
+    if (!hasPrototypeLink(instance)) return;
+    setEditedConfig(
+      (prev) =>
+        resetFieldFromPrototype(prev, prototype as unknown as Record<string, unknown>, field) as CanonicalAgentInstanceConfiguration,
+    );
+    setEditedCustomizedFields((prev) => removeCustomizedField(prev, field));
+    setHasChanges(true);
+  };
+
+  // US-J9-09 : « Synchroniser avec le prototype » — copie tous les champs du prototype
+  // (copy-on-write), vide la liste des champs personnalisés, fige la nouvelle version
+  const handleSyncWithPrototype = () => {
+    if (!resolved) return;
+    const { instance, prototype } = resolved;
+    if (!hasPrototypeLink(instance)) return;
+    const result = syncConfigWithPrototype(
+      editedConfig as unknown as Record<string, unknown>,
+      prototype as unknown as Record<string, unknown>,
+    );
+    setEditedConfig(result.config as CanonicalAgentInstanceConfiguration);
+    setEditedCustomizedFields(result.customizedFields);
+    setEditedPrototypeVersion(result.prototypeVersion);
     setHasChanges(true);
   };
 
@@ -479,6 +542,14 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
                 setHasChanges(true);
               }}
               t={t}
+              prototypeSync={{
+                show: hasPrototypeLink(instance),
+                prototypeName: prototype.name,
+                customizedFields: editedCustomizedFields,
+                onSync: handleSyncWithPrototype,
+                onFieldEdited: handleFieldEdited,
+                onResetField: handleResetField,
+              }}
             />
           )}
 
@@ -640,7 +711,16 @@ const ConfigurationTab: React.FC<{
   agentName: string;
   onNameChange: (name: string) => void;
   t: (key: string) => string;
-}> = ({ config, onChange, llmConfigs, localLLMProfiles, agentName, onNameChange, t }) => {
+  // US-J9-09 : detach-on-edit (prototype vs instance) — optionnel, affiché si l'instance a un prototype
+  prototypeSync?: {
+    show: boolean;
+    prototypeName?: string;
+    customizedFields: string[];
+    onSync: () => void;
+    onFieldEdited: (field: string) => void;
+    onResetField: (field: string) => void;
+  };
+}> = ({ config, onChange, llmConfigs, localLLMProfiles, agentName, onNameChange, t, prototypeSync }) => {
   const { user: _user, accessToken } = useAuth();
 
   // Transient detection states for inline model detection
@@ -992,6 +1072,13 @@ const ConfigurationTab: React.FC<{
         {/* US-J9-08 : formulaire polymorphe piloté par le descripteur + bannières d'état */}
         {resolvedLlm.descriptor && (
           <div className="mt-4 flex flex-col gap-3">
+            {prototypeSync?.show && (
+              <PrototypeSyncPanel
+                prototypeName={prototypeSync.prototypeName}
+                customizedCount={prototypeSync.customizedFields.length}
+                onSync={prototypeSync.onSync}
+              />
+            )}
             <ModelDeprecatedBanner descriptor={resolvedLlm.descriptor} onMigrate={(target) => handleModelChange(target)} />
             <InferredModelNotice descriptor={resolvedLlm.descriptor} />
             {reconcileAdjustments && !adjustmentsAccepted && (
@@ -1007,6 +1094,9 @@ const ConfigurationTab: React.FC<{
               descriptor={resolvedLlm.descriptor}
               config={resolvedLlm.config}
               onChange={(next) => onChange('llmExecutionConfig', next)}
+              customizedFields={prototypeSync?.customizedFields}
+              onFieldEdited={prototypeSync?.onFieldEdited}
+              onResetField={prototypeSync?.onResetField}
             />
           </div>
         )}
