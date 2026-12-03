@@ -21,7 +21,14 @@ import { NotificationDisplay } from '../../components/NotificationDisplay';
 
 let mockStoreState = {
   currentWorkflow: { id: 'wf-1', name: 'Demo workflow', description: '' },
-  execution: null as null | { id: string; workflowId: string; status: string; startedAt: string; results: Record<string, unknown>; errors: Record<string, unknown> },
+  execution: null as null | {
+    id: string;
+    workflowId: string;
+    status: string;
+    startedAt: string;
+    results: Record<string, unknown>;
+    errors: Record<string, unknown>;
+  },
   executeWorkflow: jest.fn(async () => 'run-new'),
   toggleConfigPanel: jest.fn(),
   isConfigPanelOpen: false,
@@ -35,15 +42,11 @@ const mockDesignState = {
 };
 
 jest.mock('../../stores/useDesignStore', () => ({
-  useDesignStore: (selector?: (state: typeof mockDesignState) => unknown) => (
-    selector ? selector(mockDesignState) : mockDesignState
-  ),
+  useDesignStore: (selector?: (state: typeof mockDesignState) => unknown) => (selector ? selector(mockDesignState) : mockDesignState),
 }));
 
 jest.mock('../../stores/useWorkflowStore', () => ({
-  useWorkflowStore: (selector?: (state: typeof mockStoreState) => unknown) => (
-    selector ? selector(mockStoreState) : mockStoreState
-  ),
+  useWorkflowStore: (selector?: (state: typeof mockStoreState) => unknown) => (selector ? selector(mockStoreState) : mockStoreState),
 }));
 
 jest.mock('../../hooks/useLocalization', () => ({
@@ -80,12 +83,13 @@ jest.mock('../../services/workflowRunService', () => {
 });
 
 /** Render avec le vrai provider de notifications : les toasts flottants sont visibles dans le DOM. */
-const renderToolbar = () => render(
-  <NotificationProvider>
-    <WorkflowToolbar />
-    <NotificationDisplay />
-  </NotificationProvider>,
-);
+const renderToolbar = () =>
+  render(
+    <NotificationProvider>
+      <WorkflowToolbar />
+      <NotificationDisplay />
+    </NotificationProvider>,
+  );
 
 const mockedService = WorkflowRunService as unknown as {
   listWorkflowRuns: jest.Mock;
@@ -116,6 +120,11 @@ const listResponse = (items: unknown[]) => ({
 describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // QA 2026-12-03 : useWorkflowRunSync ne fetch /api/runs que si une session est stockée
+    localStorage.setItem(
+      'auth_data_v1',
+      JSON.stringify({ user: { email: 'qa@test.fr' }, accessToken: 'test-access-token', refreshToken: 'test-refresh-token' }),
+    );
     mockStoreState = {
       currentWorkflow: { id: 'wf-1', name: 'Demo workflow', description: '' },
       execution: null,
@@ -128,7 +137,12 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
     mockedService.listWorkflowRuns.mockResolvedValue(listResponse([]));
     mockedService.cancelRun.mockResolvedValue({ success: true, executionId: 'run-1', status: 'stopped' });
     mockedService.retryRun.mockResolvedValue({ executionId: 'run-new', retryOfExecutionId: 'run-7', status: 'queued' });
-    mockedService.fenceAndRetry.mockResolvedValue({ fencedRunId: 'run-9', newExecutionId: 'run-10', status: 'queued', recoveryAttemptCount: 2 });
+    mockedService.fenceAndRetry.mockResolvedValue({
+      fencedRunId: 'run-9',
+      newExecutionId: 'run-10',
+      status: 'queued',
+      recoveryAttemptCount: 2,
+    });
   });
 
   it('Lancer appelle le contrat execute avec le workflowId du design store puis rafraîchit', async () => {
@@ -185,9 +199,9 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
   });
 
   it('Reset & Relance appelle fence-and-retry avec Idempotency-Key (202) puis affiche le succès', async () => {
-    mockedService.listWorkflowRuns.mockResolvedValue(listResponse([
-      runRecord('run-9', 'quarantined', { lockHeld: true, agentInstanceId: 'inst-1' }),
-    ]));
+    mockedService.listWorkflowRuns.mockResolvedValue(
+      listResponse([runRecord('run-9', 'quarantined', { lockHeld: true, agentInstanceId: 'inst-1' })]),
+    );
     renderToolbar();
 
     fireEvent.click(await screen.findByTestId('reset-and-relaunch-button'));
@@ -203,9 +217,7 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
   });
 
   it('Reset & Relance : un 409 RUN_NOT_QUARANTINED affiche l’erreur contrat sans fermer l’état serveur', async () => {
-    mockedService.listWorkflowRuns.mockResolvedValue(listResponse([
-      runRecord('run-9', 'quarantined', { lockHeld: true }),
-    ]));
+    mockedService.listWorkflowRuns.mockResolvedValue(listResponse([runRecord('run-9', 'quarantined', { lockHeld: true })]));
     mockedService.fenceAndRetry.mockRejectedValue(new RunCommandError('refusé', 409, 'RUN_NOT_QUARANTINED'));
     renderToolbar();
 
@@ -260,16 +272,15 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
     await screen.findByRole('button', { name: 'workflow.cancel' });
 
     act(() => {
-
       useRuntimeStore.getState().recordRuntimeEvent({
-      id: 'evt-q',
-      type: 'run:quarantined',
-      version: 1,
-      aggregateType: 'run',
-      aggregateId: 'run-1',
-      workspaceId: 'wf-1',
-      occurredAt: '2026-01-01T01:00:00.000Z',
-      payload: { status: 'quarantined', lockHeld: true, agentId: 'inst-1' },
+        id: 'evt-q',
+        type: 'run:quarantined',
+        version: 1,
+        aggregateType: 'run',
+        aggregateId: 'run-1',
+        workspaceId: 'wf-1',
+        occurredAt: '2026-01-01T01:00:00.000Z',
+        payload: { status: 'quarantined', lockHeld: true, agentId: 'inst-1' },
       });
     });
 
@@ -283,16 +294,15 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
     await screen.findByRole('button', { name: 'workflow.cancel' });
 
     act(() => {
-
       useRuntimeStore.getState().recordRuntimeEvent({
-      id: 'evt-other',
-      type: 'run:failed',
-      version: 1,
-      aggregateType: 'run',
-      aggregateId: 'run-other',
-      workspaceId: 'wf-AUTRE',
-      occurredAt: '2026-01-01T01:00:00.000Z',
-      payload: { status: 'failed' },
+        id: 'evt-other',
+        type: 'run:failed',
+        version: 1,
+        aggregateType: 'run',
+        aggregateId: 'run-other',
+        workspaceId: 'wf-AUTRE',
+        occurredAt: '2026-01-01T01:00:00.000Z',
+        payload: { status: 'failed' },
       });
     });
 
@@ -301,10 +311,7 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
 
   it('Lancer avec graphe invalide : avertissements en toast warning éphémère, aucun lancement, aucun panneau inline', async () => {
     const originalNodes = mockDesignState.nodes;
-    mockDesignState.nodes = [
-      ...originalNodes,
-      { id: 'n-2', type: 'agent', position: { x: 100, y: 100 }, data: { label: 'Node 2' } },
-    ];
+    mockDesignState.nodes = [...originalNodes, { id: 'n-2', type: 'agent', position: { x: 100, y: 100 }, data: { label: 'Node 2' } }];
     try {
       renderToolbar();
       fireEvent.click(await screen.findByRole('button', { name: 'workflow.execute' }));
