@@ -16,6 +16,10 @@ import type { ILLMProviderAdapter, ValidateKeyResult } from '../../../domain/llm
 import type { UnifiedChatRequest, UnifiedContentPart } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedFinishReason, UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../../domain/llm/llmProxyErrors';
+import type { ModelDescriptor } from '../../../domain/llm/modelDescriptor';
+import type { NormalizeRequestResult } from '../../../domain/llm/normalization.contract';
+import { normalizeUnifiedRequest } from '../../../domain/llm/normalization.contract';
+import { resolveModelDescriptor } from '../../../domain/llm/modelRegistry.curated';
 import { UpstreamHttpError } from './upstreamHttpError';
 import { logger } from '../../logger';
 
@@ -366,8 +370,30 @@ export class OpenAICompatibleAdapter implements ILLMProviderAdapter {
     this.modelsUrl = config.modelsUrl ?? `${config.baseURL}/models`;
   }
 
+  /**
+   * US-J9-04 : normalisation de la requête AVANT l'appel HTTP sortant, pilotée
+   * par le descripteur (règles `checkCompatibility`/`disables`). Ajustements
+   * retournés pour être émis en chunk `normalization_adjustments` (jamais en
+   * silence). Couvre tous les adapters OpenAI-compatible paramétrés.
+   */
+  normalizeRequest(req: UnifiedChatRequest, descriptor: ModelDescriptor): NormalizeRequestResult {
+    return normalizeUnifiedRequest(descriptor, req);
+  }
+
   async *streamChat(req: UnifiedChatRequest, apiKey: string, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
     if (!apiKey) throw new LlmProxyError(LLMProxyErrorCode.PROVIDER_KEY_INVALID, `API Key for ${this.config.label} is missing.`);
+
+    // US-J9-04 : normalisation jamais silencieuse — ajustements loggés (champs
+    // + règles uniquement, jamais de valeur de secret) puis émis en 1er chunk.
+    const { request: nReq, adjustments } = this.normalizeRequest(req, resolveModelDescriptor(this.provider, req.model));
+    if (adjustments.length > 0) {
+      logger.info(`[${this.config.label}Adapter] normalizeRequest : ajustements appliqués et remontés`, {
+        model: req.model,
+        fields: adjustments.map((a) => a.field),
+        rules: adjustments.map((a) => a.rule),
+      });
+      yield { type: 'normalization_adjustments', model: req.model, adjustments };
+    }
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -376,11 +402,11 @@ export class OpenAICompatibleAdapter implements ILLMProviderAdapter {
       ...this.config.streamHeaders,
     };
 
-    const systemPrompt = resolveSystemPrompt(req, this.config);
+    const systemPrompt = resolveSystemPrompt(nReq, this.config);
     const formatMessages = this.config.formatMessages ?? defaultFormatMessages;
-    const messages = formatMessages({ ...req, systemPrompt });
+    const messages = formatMessages({ ...nReq, systemPrompt });
     const buildBody = this.config.buildBody ?? ((r, m) => defaultBuildBody(r, m, this.config.jsonMode ?? 'response_format'));
-    const body = JSON.stringify(buildBody(req, messages));
+    const body = JSON.stringify(buildBody(nReq, messages));
 
     let response: Response;
     try {

@@ -11,7 +11,14 @@
 import { LLMProvider, Tool, ChatMessage, OutputConfig } from '../types';
 import * as lmStudioService from './lmStudioService';
 import * as arcLLMService from './arcLLMService';
-import { buildProxyRequest, completeChat, streamChat, LlmProxyClientError, type ProxyStreamHandle } from './llmProxyClient';
+import {
+  buildProxyRequest,
+  completeChat,
+  streamChat,
+  LlmProxyClientError,
+  type ProxyStreamHandle,
+  type NormalizationAdjustment,
+} from './llmProxyClient';
 import type { VideoGenerationOptions, VideoGenerationStatus, MapsGroundingResponse, WebSearchGroundingResponse, ToolCall } from '../types';
 
 /** Forme des chunks émis par les streams des providers (consommés via chunk.response / chunk.error). */
@@ -22,6 +29,11 @@ export interface LLMStreamChunk {
     thinking?: string;
   };
   error?: string;
+  /** US-J9-04 : ajustements de normalisation appliqués côté serveur (remontés, jamais silencieux). */
+  normalizationAdjustments?: {
+    model: string;
+    adjustments: NormalizationAdjustment[];
+  };
 }
 
 const isCloudProvider = (provider: LLMProvider): boolean => provider !== LLMProvider.LMStudio && provider !== LLMProvider.ArcLLM;
@@ -66,6 +78,10 @@ async function* proxyStreamToLlmChunks(handle: ProxyStreamHandle): AsyncIterable
           break;
         }
         case 'usage':
+          break;
+        case 'normalization_adjustments':
+          // US-J9-04 : remonté tel quel pour affichage (toast « ajusté pour le modèle X »).
+          yield { normalizationAdjustments: { model: chunk.model, adjustments: chunk.adjustments } };
           break;
         case 'error':
           yield { error: `[${chunk.code}] ${chunk.message}` };

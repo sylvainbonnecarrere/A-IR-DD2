@@ -22,7 +22,12 @@ import type { ILLMProviderAdapter, ValidateKeyResult } from '../../../domain/llm
 import type { UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../../domain/llm/llmProxyErrors';
+import type { ModelDescriptor } from '../../../domain/llm/modelDescriptor';
+import type { NormalizeRequestResult } from '../../../domain/llm/normalization.contract';
+import { normalizeUnifiedRequest } from '../../../domain/llm/normalization.contract';
+import { resolveModelDescriptor } from '../../../domain/llm/modelRegistry.curated';
 import { UpstreamHttpError } from './upstreamHttpError';
+import { logger } from '../../logger';
 import {
   applyDefaultOpenAIChunk,
   defaultBuildBody,
@@ -99,14 +104,37 @@ export class OpenAIProviderAdapter implements ILLMProviderAdapter {
 
   constructor(private readonly deps: OpenAIProviderAdapterDeps = {}) {}
 
+  /**
+   * US-J9-04 : normalisation de la requête AVANT l'appel HTTP sortant, pilotée
+   * par le descripteur (règles `checkCompatibility`/`disables`). Ajustements
+   * retournés pour être émis en chunk `normalization_adjustments` (jamais en
+   * silence).
+   */
+  normalizeRequest(req: UnifiedChatRequest, descriptor: ModelDescriptor): NormalizeRequestResult {
+    return normalizeUnifiedRequest(descriptor, req);
+  }
+
   async *streamChat(req: UnifiedChatRequest, apiKey: string, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
     if (!apiKey) throw new LlmProxyError(LLMProxyErrorCode.PROVIDER_KEY_INVALID, 'API Key for OpenAI is missing.');
+
+    // US-J9-04 : normalisation jamais silencieuse — ajustements loggés (champs
+    // + règles uniquement, jamais de valeur de secret) puis émis en 1er chunk.
+    const { request: nReq, adjustments } = this.normalizeRequest(req, resolveModelDescriptor(this.provider, req.model));
+    if (adjustments.length > 0) {
+      logger.info('[OpenAIAdapter] normalizeRequest : ajustements appliqués et remontés', {
+        model: req.model,
+        fields: adjustments.map((a) => a.field),
+        rules: adjustments.map((a) => a.rule),
+      });
+      yield { type: 'normalization_adjustments', model: req.model, adjustments };
+    }
+
     const createClient = this.deps.createClient ?? createOpenAIClient;
     const client = createClient(apiKey);
 
-    const systemPrompt = resolveSystemPrompt(req, {});
-    const messages = defaultFormatMessages({ ...req, systemPrompt });
-    const body = buildBody(req, messages);
+    const systemPrompt = resolveSystemPrompt(nReq, {});
+    const messages = defaultFormatMessages({ ...nReq, systemPrompt });
+    const body = buildBody(nReq, messages);
 
     let stream: AsyncIterable<OpenAIStreamChunkLike>;
     try {

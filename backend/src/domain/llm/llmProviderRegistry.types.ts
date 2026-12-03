@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import type { UnifiedChatRequest } from './unifiedChat.types';
 import type { UnifiedStreamChunk } from './unifiedStream.types';
+import type { ModelDescriptor } from './modelDescriptor';
+import type { NormalizeRequestResult } from './normalization.contract';
 
 /**
  * Contrat du registre d'adapters providers + de l'adapter (J8-SEC / US-SEC-00).
@@ -31,6 +33,14 @@ export interface ILLMProviderAdapter {
   readonly capabilities: string[];
   streamChat(req: UnifiedChatRequest, apiKey: string, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk>;
   validateKey(apiKey: string): Promise<ValidateKeyResult>;
+  /**
+   * US-J9-04 (ajout rétrocompatible, optionnel) : passe de normalisation de la
+   * requête AVANT l'appel HTTP sortant, pilotée par le descripteur du modèle
+   * (règles `checkCompatibility`/`disables` de US-J9-01). Retourne la requête
+   * corrigée + les `NormalizationAdjustment[]` — JAMAIS appliqués en silence :
+   * l'adapter les émet en premier chunk `normalization_adjustments` (SSE).
+   */
+  normalizeRequest?(req: UnifiedChatRequest, descriptor: ModelDescriptor): NormalizeRequestResult;
 }
 
 export interface LLMProviderRegistry {
