@@ -3,9 +3,11 @@ import { describe, expect, it } from '@jest/globals';
 import {
   UnifiedChatRequestSchema,
   UnifiedChatMessageSchema,
+  UnifiedContentPartSchema,
   UnifiedOutputConfigSchema,
   UnifiedRoleSchema,
   UnifiedToolSchema,
+  UnifiedTranscriptBlockSchema,
   hasForbiddenSecretKey,
 } from '../unifiedChat.types';
 
@@ -112,5 +114,89 @@ describe('UnifiedChatRequestSchema (contrat requête unifiée)', () => {
     expect(hasForbiddenSecretKey(validRequest)).toBe(false);
     expect(hasForbiddenSecretKey('string')).toBe(false);
     expect(hasForbiddenSecretKey(null)).toBe(false);
+  });
+});
+
+describe('US-J9-03 — extensions rétrocompatibles du contrat message', () => {
+  it('RÉTROCOMPAT : un ancien payload (content string seule, sans contentParts ni blocks) reste valide tel quel', () => {
+    const legacy = UnifiedChatMessageSchema.safeParse({ role: 'user', content: 'Bonjour' });
+    expect(legacy.success).toBe(true);
+    if (legacy.success) {
+      expect(legacy.data.content).toBe('Bonjour');
+      expect(legacy.data.contentParts).toBeUndefined();
+      expect(legacy.data.blocks).toBeUndefined();
+    }
+    const legacyAssistant = UnifiedChatMessageSchema.safeParse({
+      role: 'assistant',
+      content: '',
+      toolCalls: [{ id: 'call_1', name: 'web_search', arguments: { q: 'x' } }],
+    });
+    expect(legacyAssistant.success).toBe(true);
+    expect(UnifiedChatRequestSchema.safeParse(validRequest).success).toBe(true);
+  });
+
+  it('accepte contentParts multimodal (texte/image/pdf/audio, base64 ou URL, métadonnées optionnelles)', () => {
+    const result = UnifiedChatMessageSchema.safeParse({
+      role: 'user',
+      content: 'Analyse ce document',
+      contentParts: [
+        { type: 'text', text: 'page 1' },
+        { type: 'image', source: { type: 'base64', mediaType: 'image/png', data: 'aW1hZ2U=' }, metadata: { filename: 'schema.png' } },
+        { type: 'image', source: { type: 'url', mediaType: 'image/jpeg', url: 'https://example.test/pic.jpg' } },
+        { type: 'pdf', source: { type: 'base64', mediaType: 'application/pdf', data: 'JVBERi0=' } },
+        { type: 'audio', source: { type: 'url', mediaType: 'audio/mpeg', url: 'https://example.test/voix.mp3' } },
+      ],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.contentParts).toHaveLength(5);
+      expect(result.data.contentParts?.[1].type).toBe('image');
+    }
+  });
+
+  it('rejette un contentPart invalide (type inconnu, source sans data/url, mediaType vide)', () => {
+    expect(UnifiedContentPartSchema.safeParse({ type: 'video', source: { type: 'url', mediaType: 'video/mp4', url: 'x' } }).success).toBe(false);
+    expect(
+      UnifiedContentPartSchema.safeParse({ type: 'image', source: { type: 'base64', mediaType: 'image/png', data: '' } }).success,
+    ).toBe(false);
+    expect(UnifiedContentPartSchema.safeParse({ type: 'pdf', source: { type: 'url', mediaType: '', url: 'x' } }).success).toBe(false);
+    expect(UnifiedContentPartSchema.safeParse({ type: 'text' }).success).toBe(false);
+  });
+
+  it('accepte les blocs du transcript : thinking signé, tool_result explicite, server_tool_use, web_search_tool_result', () => {
+    const result = UnifiedChatMessageSchema.safeParse({
+      role: 'assistant',
+      content: 'Je cherche…',
+      blocks: [
+        { type: 'thinking', thinking: 'raisonnement', signature: 'sig-abc' },
+        { type: 'server_tool_use', id: 'srvtoolu_01', name: 'web_search', input: { query: 'ia' } },
+        { type: 'tool_result', toolUseId: 'toolu_01', content: 'résultat', isError: false },
+        { type: 'web_search_tool_result', toolUseId: 'srvtoolu_01', encryptedContent: 'ENC-opaque-blob', content: [{ type: 'text', text: '…' }] },
+      ],
+      toolCalls: [{ id: 'toolu_01', name: 'calc', arguments: {} }],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      const thinking = result.data.blocks?.find((b) => b.type === 'thinking');
+      expect(thinking && thinking.type === 'thinking' && thinking.signature).toBe('sig-abc');
+      const ws = result.data.blocks?.find((b) => b.type === 'web_search_tool_result');
+      expect(ws && ws.type === 'web_search_tool_result' && ws.encryptedContent).toBe('ENC-opaque-blob');
+    }
+  });
+
+  it('rejette un bloc thinking sans signature, un tool_result sans toolUseId, un web_search_tool_result sans encryptedContent', () => {
+    expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'thinking', thinking: 'x' }).success).toBe(false);
+    expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'thinking', thinking: 'x', signature: '' }).success).toBe(false);
+    expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'tool_result', content: 'x' }).success).toBe(false);
+    expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'web_search_tool_result', toolUseId: 't', encryptedContent: '' }).success).toBe(false);
+    expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'server_tool_use', id: '', name: 'web_search' }).success).toBe(false);
+  });
+
+  it('ZERO-SECRET : hasForbiddenSecretKey rejette toujours toute clé, y compris avec les nouveaux champs', () => {
+    expect(hasForbiddenSecretKey({ ...validRequest, secret: 'x' })).toBe(true);
+    expect(hasForbiddenSecretKey({ ...validRequest, messages: [{ role: 'user', content: 'x', contentParts: [] }], token: 'x' })).toBe(true);
+    const parsed = UnifiedChatRequestSchema.safeParse({ ...validRequest, apiKey: FAKE_KEY });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) expect(JSON.stringify(parsed.data)).not.toContain(FAKE_KEY);
   });
 });

@@ -59,6 +59,40 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
   it('expose thinking dans l\u2019enum des types de chunk', () => {
     expect(UnifiedStreamChunkTypeSchema.options).toContain('thinking');
   });
+
+  it('US-J9-03 : accepte les nouveaux chunks thinking_signed et content_part (ajouts uniquement)', () => {
+    expect(
+      UnifiedStreamChunkSchema.safeParse({ type: 'thinking_signed', text: 'raisonnement', signature: 'sig-abc' }).success,
+    ).toBe(true);
+    expect(
+      UnifiedStreamChunkSchema.safeParse({
+        type: 'content_part',
+        part: { type: 'image', source: { type: 'base64', mediaType: 'image/png', data: 'aW1hZ2U=' } },
+      }).success,
+    ).toBe(true);
+    expect(UnifiedStreamChunkTypeSchema.options).toContain('thinking_signed');
+    expect(UnifiedStreamChunkTypeSchema.options).toContain('content_part');
+  });
+
+  it('US-J9-03 : rejette thinking_signed sans signature et content_part invalide ; chunks delta/thinking historiques inchangés', () => {
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking_signed', text: 'x' }).success).toBe(false);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking_signed', text: 'x', signature: '' }).success).toBe(false);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'content_part', part: { type: 'video' } }).success).toBe(false);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'delta', text: 'Hello' }).success).toBe(true);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking', text: 'raisonnement' }).success).toBe(true);
+  });
+
+  it('US-J9-03 : sérialise les nouveaux chunks en frames SSE avec round-trip re-parse', () => {
+    const signed = formatSseFrame({ type: 'thinking_signed', text: 'Je réfléchis', signature: 'sig-xyz' });
+    expect(signed).toBe('event: thinking_signed\ndata: {"type":"thinking_signed","text":"Je réfléchis","signature":"sig-xyz"}\n\n');
+    const part = formatSseFrame({ type: 'content_part', part: { type: 'text', text: 'légende' } });
+    const dataLine = part.split('\n').find((line) => line.startsWith('data: '));
+    const parsed = UnifiedStreamChunkSchema.safeParse(JSON.parse((dataLine as string).slice('data: '.length)));
+    expect(parsed.success).toBe(true);
+    if (parsed.success && parsed.data.type === 'content_part') {
+      expect(parsed.data.part).toEqual({ type: 'text', text: 'légende' });
+    }
+  });
 });
 
 describe('Wire SSE (contrat réseau)', () => {
