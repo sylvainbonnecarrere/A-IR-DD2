@@ -220,6 +220,25 @@ describe('llmProxyClient — contrat requête (zero-secret)', () => {
     expect(response.finishReason).toBe('stop');
     expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body)).stream).toBe(false);
   });
+
+  it('US-J9-04 : completeChat remonte la métadonnée normalizationAdjustments (jamais de secret)', async () => {
+    const adjustments = [
+      { field: 'outputConfig.temperature', rule: 'temperature-vs-reasoning', reason: 'temperature retirée (raison)', previousValue: 0.8 },
+    ];
+    const fetchMock = jest.fn(async () =>
+      jsonResponse(200, {
+        provider: 'openai',
+        model: 'gpt-5',
+        finishReason: 'stop',
+        text: 'Ok',
+        toolCalls: [],
+        normalizationAdjustments: adjustments,
+      }),
+    );
+
+    const response = await completeChat({ ...baseRequest, model: 'gpt-5', stream: false }, { fetchImpl: fetchMock as unknown as typeof fetch });
+    expect(response.normalizationAdjustments).toEqual(adjustments);
+  });
 });
 
 describe('llmProxyClient — credentials write-only', () => {
@@ -363,6 +382,16 @@ describe('llmProxyClient — mapping front → contrat unifié', () => {
     expect(parseSseFrame('data: [DONE]\n\n')).toBeNull();
     expect(parseSseFrame(': keep-alive\n\n')).toBeNull();
     expect(parseSseFrame('data: {"type":"inconnu"}\n\n')).toBeNull();
+  });
+
+  it('US-J9-04 : parseSseFrame accepte le chunk normalization_adjustments (remontée des ajustements, jamais silencieux)', () => {
+    const frame =
+      'event: normalization_adjustments\ndata: {"type":"normalization_adjustments","model":"gpt-5","adjustments":[{"field":"outputConfig.temperature","rule":"temperature-vs-reasoning","reason":"temperature retirée","previousValue":0.8}]}\n\n';
+    expect(parseSseFrame(frame)).toEqual({
+      type: 'normalization_adjustments',
+      model: 'gpt-5',
+      adjustments: [{ field: 'outputConfig.temperature', rule: 'temperature-vs-reasoning', reason: 'temperature retirée', previousValue: 0.8 }],
+    });
   });
 });
 
