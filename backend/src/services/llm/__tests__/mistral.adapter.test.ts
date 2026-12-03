@@ -218,3 +218,26 @@ describe('MistralProviderAdapter (US-SEC-04)', () => {
     await expect(adapter.validateKey('')).resolves.toEqual({ valid: false });
   });
 });
+
+describe('MistralProviderAdapter (US-J9-07 : réévaluation quirk mistralFormatMessages, insight-03 §3)', () => {
+  it('décision conservée : `content: null` avec tool_calls (fix 422 documenté) — le golden Mistral reste byte-identique', () => {
+    const messages = mistralFormatMessages({
+      provider: 'mistral',
+      model: 'mistral-large-latest',
+      stream: true,
+      messages: [
+        { role: 'user', content: 'Calcule' },
+        { role: 'assistant', content: 'Je vais calculer.', toolCalls: [{ id: 'call_1', name: 'calc', arguments: { a: 1 } }] },
+        { role: 'tool', content: '2', toolCallId: 'call_1', name: 'calc' },
+      ],
+    });
+    // Le texte de l'assistant est volontairement non émis avec les tool_calls :
+    // `content: null` requis par l'API Mistral (422 sinon) — quirk documenté, inchangé.
+    expect(messages[1]).toEqual({
+      role: 'assistant',
+      content: null,
+      tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'calc', arguments: '{"a":1}' } }],
+    });
+    expect(messages[2]).toEqual({ role: 'tool', tool_call_id: 'call_1', name: 'calc', content: '2' });
+  });
+});

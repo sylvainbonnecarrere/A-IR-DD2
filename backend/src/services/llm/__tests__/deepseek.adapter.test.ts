@@ -64,14 +64,14 @@ describe('DeepSeekProviderAdapter (US-SEC-04)', () => {
     fetchMock.mockRestore();
   });
 
-  it('déclare le provider et ses capabilities, et est enregistré dans le registre — les 9 providers cloud sont enregistrés', () => {
+  it('déclare le provider et ses capabilities, et est enregistré dans le registre — les 10 providers cloud sont enregistrés (US-J9-07 : + glm)', () => {
     const adapter = createDeepSeekProviderAdapter();
     expect(adapter.provider).toBe('deepseek');
-    expect(adapter.capabilities).toEqual(['chat', 'stream', 'tools']);
+    expect(adapter.capabilities).toEqual(expect.arrayContaining(['chat', 'stream', 'tools', 'reasoning']));
     expect(llmProviderRegistry.get('deepseek')?.provider).toBe('deepseek');
     expect(llmProviderRegistry.get('DeepSeek')?.provider).toBe('deepseek');
     expect(new LLMProviderRegistryImpl().list().sort()).toEqual(
-      ['anthropic', 'deepseek', 'gemini', 'grok', 'kimi', 'mistral', 'openai', 'perplexity', 'qwen'].sort(),
+      ['anthropic', 'deepseek', 'gemini', 'glm', 'grok', 'kimi', 'mistral', 'openai', 'perplexity', 'qwen'].sort(),
     );
   });
 
@@ -112,7 +112,7 @@ describe('DeepSeekProviderAdapter (US-SEC-04)', () => {
     expect(body.tools).toHaveLength(1);
   });
 
-  it('modèle reasoning : max_tokens 32000, AUCUN tool envoyé (doc DeepSeek, idem front) ; reasoning_content ignoré (pas de chunk thinking)', async () => {
+  it('modèle reasoning : max_tokens 32000, AUCUN tool envoyé (doc DeepSeek, idem front) ; US-J9-07 : reasoning_content -> canal thinking (jamais dans delta)', async () => {
     expect(isReasoningModel('deepseek-reasoner')).toBe(true);
     expect(isReasoningModel('deepseek-chat')).toBe(false);
 
@@ -137,9 +137,9 @@ describe('DeepSeekProviderAdapter (US-SEC-04)', () => {
     expect(body.tools).toBeUndefined();
     expect(body.tool_choice).toBeUndefined();
 
-    // reasoning_content ignoré (idem front) : delta ne contient que le texte de réponse
+    // US-J9-07 (report J8-SEC §10) : reasoning_content mappé sur le canal `thinking`.
     expect(chunks.filter((c) => c.type === 'delta')).toEqual([{ type: 'delta', text: 'réponse' }]);
-    expect(chunks.some((c) => c.type === 'thinking')).toBe(false);
+    expect(chunks.filter((c) => c.type === 'thinking')).toEqual([{ type: 'thinking', text: 'je réfléchis' }]);
     expect(chunks[chunks.length - 1]).toEqual({ type: 'done', finishReason: 'stop' });
   });
 
