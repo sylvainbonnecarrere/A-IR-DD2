@@ -28,6 +28,10 @@ import type {
 } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedFinishReason, UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../../domain/llm/llmProxyErrors';
+import type { ModelDescriptor } from '../../../domain/llm/modelDescriptor';
+import type { NormalizeRequestResult } from '../../../domain/llm/normalization.contract';
+import { normalizeUnifiedRequest } from '../../../domain/llm/normalization.contract';
+import { resolveModelDescriptor } from '../../../domain/llm/modelRegistry.curated';
 import { UpstreamHttpError } from './upstreamHttpError';
 import { logger } from '../../logger';
 
@@ -279,24 +283,46 @@ export class AnthropicProviderAdapter implements ILLMProviderAdapter {
   readonly provider = ANTHROPIC_PROVIDER_ID;
   readonly capabilities = ['chat', 'stream', 'tools', 'vision', 'web_search', 'web_fetch', 'json_schema'];
 
+  /**
+   * US-J9-04 : normalisation de la requête AVANT l'appel HTTP sortant, pilotée
+   * par le descripteur (règles `checkCompatibility`/`disables`). Les
+   * ajustements sont retournés pour être émis en chunk `normalization_adjustments`
+   * (jamais appliqués en silence).
+   */
+  normalizeRequest(req: UnifiedChatRequest, descriptor: ModelDescriptor): NormalizeRequestResult {
+    return normalizeUnifiedRequest(descriptor, req);
+  }
+
   async *streamChat(req: UnifiedChatRequest, apiKey: string, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
+    // US-J9-04 : normalisation jamais silencieuse — ajustements loggés (champs
+    // + règles uniquement, jamais de valeur de secret) puis émis en 1er chunk.
+    const { request: nReq, adjustments } = this.normalizeRequest(req, resolveModelDescriptor(this.provider, req.model));
+    if (adjustments.length > 0) {
+      logger.info('[AnthropicAdapter] normalizeRequest : ajustements appliqués et remontés', {
+        model: req.model,
+        fields: adjustments.map((a) => a.field),
+        rules: adjustments.map((a) => a.rule),
+      });
+      yield { type: 'normalization_adjustments', model: req.model, adjustments };
+    }
+
     const headers = getHeaders(apiKey);
-    const formattedTools = formatTools(req.tools);
-    const { systemParts, messages } = formatMessages(req.messages);
-    if (req.systemPrompt) systemParts.unshift(req.systemPrompt);
-    const { system, responseFormat } = applyOutputConfig(systemParts, req.outputConfig);
+    const formattedTools = formatTools(nReq.tools);
+    const { systemParts, messages } = formatMessages(nReq.messages);
+    if (nReq.systemPrompt) systemParts.unshift(nReq.systemPrompt);
+    const { system, responseFormat } = applyOutputConfig(systemParts, nReq.outputConfig);
 
     const body = JSON.stringify({
-      model: req.model,
+      model: nReq.model,
       system,
       messages,
-      max_tokens: req.outputConfig?.maxTokens ?? DEFAULT_MAX_TOKENS,
+      max_tokens: nReq.outputConfig?.maxTokens ?? DEFAULT_MAX_TOKENS,
       stream: true,
       ...(formattedTools && { tools: formattedTools }),
       ...(responseFormat && { response_format: responseFormat }),
-      ...(req.outputConfig?.temperature !== undefined && { temperature: req.outputConfig.temperature }),
-      ...(req.outputConfig?.stopSequences &&
-        req.outputConfig.stopSequences.length > 0 && { stop_sequences: req.outputConfig.stopSequences }),
+      ...(nReq.outputConfig?.temperature !== undefined && { temperature: nReq.outputConfig.temperature }),
+      ...(nReq.outputConfig?.stopSequences &&
+        nReq.outputConfig.stopSequences.length > 0 && { stop_sequences: nReq.outputConfig.stopSequences }),
     });
 
     let response: Response;

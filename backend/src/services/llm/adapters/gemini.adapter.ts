@@ -46,7 +46,12 @@ import type { ILLMProviderAdapter, ValidateKeyResult } from '../../../domain/llm
 import type { UnifiedChatMessage, UnifiedChatRequest, UnifiedTool } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedFinishReason, UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../../domain/llm/llmProxyErrors';
+import type { ModelDescriptor } from '../../../domain/llm/modelDescriptor';
+import type { NormalizeRequestResult } from '../../../domain/llm/normalization.contract';
+import { normalizeUnifiedRequest } from '../../../domain/llm/normalization.contract';
+import { resolveModelDescriptor } from '../../../domain/llm/modelRegistry.curated';
 import { UpstreamHttpError } from './upstreamHttpError';
+import { logger } from '../../logger';
 import { mapFinishReason, safeParseToolArguments } from './openaiCompatible.adapter';
 
 export const GEMINI_PROVIDER_ID = 'gemini';
@@ -196,15 +201,38 @@ export class GeminiProviderAdapter implements ILLMProviderAdapter {
 
   constructor(private readonly deps: GeminiProviderAdapterDeps = {}) {}
 
+  /**
+   * US-J9-04 : normalisation de la requête AVANT l'appel HTTP sortant, pilotée
+   * par le descripteur (règles `checkCompatibility`/`disables`). Ajustements
+   * retournés pour être émis en chunk `normalization_adjustments` (jamais en
+   * silence).
+   */
+  normalizeRequest(req: UnifiedChatRequest, descriptor: ModelDescriptor): NormalizeRequestResult {
+    return normalizeUnifiedRequest(descriptor, req);
+  }
+
   async *streamChat(req: UnifiedChatRequest, apiKey: string, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
     if (!apiKey) throw new LlmProxyError(LLMProxyErrorCode.PROVIDER_KEY_INVALID, 'API key is required for Gemini service');
+
+    // US-J9-04 : normalisation jamais silencieuse — ajustements loggés (champs
+    // + règles uniquement, jamais de valeur de secret) puis émis en 1er chunk.
+    const { request: nReq, adjustments } = this.normalizeRequest(req, resolveModelDescriptor(this.provider, req.model));
+    if (adjustments.length > 0) {
+      logger.info('[GeminiAdapter] normalizeRequest : ajustements appliqués et remontés', {
+        model: req.model,
+        fields: adjustments.map((a) => a.field),
+        rules: adjustments.map((a) => a.rule),
+      });
+      yield { type: 'normalization_adjustments', model: req.model, adjustments };
+    }
+
     const createClient = this.deps.createClient ?? createGeminiClient;
     const client = await createClient(apiKey);
 
     const systemParts: string[] = [];
-    if (req.systemPrompt) systemParts.push(req.systemPrompt);
-    const contents = formatHistory(req.messages, systemParts);
-    const config = buildConfig(req, systemParts, formatTools(req.tools));
+    if (nReq.systemPrompt) systemParts.push(nReq.systemPrompt);
+    const contents = formatHistory(nReq.messages, systemParts);
+    const config = buildConfig(nReq, systemParts, formatTools(nReq.tools));
 
     let stream: AsyncGenerator<GeminiStreamChunkLike>;
     try {

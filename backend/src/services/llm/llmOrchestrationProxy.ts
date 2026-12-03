@@ -23,6 +23,7 @@ import { UnifiedChatRequestSchema, UnifiedToolCallSchema } from '../../domain/ll
 import type { UnifiedChatRequest } from '../../domain/llm/unifiedChat.types';
 import { UnifiedFinishReasonSchema } from '../../domain/llm/unifiedStream.types';
 import type { UnifiedStreamChunk } from '../../domain/llm/unifiedStream.types';
+import { NormalizationAdjustmentSchema, type NormalizationAdjustment } from '../../domain/llm/normalization.contract';
 import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyErrors';
 import { AgentInstance } from '../../models/AgentInstance.model';
 import { LlmUsageMetric } from '../../models/LlmUsageMetric.model';
@@ -75,6 +76,9 @@ export const UnifiedChatResponseSchema = z.object({
       tokensOut: z.number().int().nonnegative(),
     })
     .optional(),
+  // US-J9-04 (ajout rétrocompatible) : ajustements de normalisation appliqués
+  // par l'adapter — remontés ici en mode non-stream (tâches background futur Tim).
+  normalizationAdjustments: z.array(NormalizationAdjustmentSchema).optional(),
 });
 export type UnifiedChatResponse = z.infer<typeof UnifiedChatResponseSchema>;
 
@@ -106,6 +110,19 @@ export class LLMOrchestrationProxy {
         if (chunk.type === 'usage') {
           await this.recordUsage(userId, req, chunk);
         }
+        if (chunk.type === 'normalization_adjustments') {
+          // US-J9-04 : jamais silencieux — log sans secret (champs + règles
+          // uniquement) + remontée dans le flux SSE ; flaggué avec le runId
+          // quand la requête en porte un (tâches background futur Tim).
+          logger.info('[LLMProxy] ajustements de normalisation remontés', {
+            provider: req.provider,
+            model: chunk.model,
+            ...(req.runId ? { runId: req.runId } : {}),
+            count: chunk.adjustments.length,
+            fields: chunk.adjustments.map((a) => a.field),
+            rules: chunk.adjustments.map((a) => a.rule),
+          });
+        }
         yield chunk;
       }
     } catch (error) {
@@ -121,6 +138,7 @@ export class LLMOrchestrationProxy {
     let text = '';
     let finishReason: UnifiedChatResponse['finishReason'] = 'stop';
     let usage: UsageChunk | undefined;
+    let normalizationAdjustments: NormalizationAdjustment[] | undefined;
     const toolNames = new Map<string, string>();
     const toolArgs = new Map<string, Record<string, unknown>>();
 
@@ -131,6 +149,7 @@ export class LLMOrchestrationProxy {
         toolNames.set(chunk.id, toolNames.get(chunk.id) ?? '');
         toolArgs.set(chunk.id, chunk.arguments);
       } else if (chunk.type === 'usage') usage = chunk;
+      else if (chunk.type === 'normalization_adjustments') normalizationAdjustments = chunk.adjustments;
       else if (chunk.type === 'done') finishReason = chunk.finishReason;
     }
 
@@ -147,6 +166,7 @@ export class LLMOrchestrationProxy {
       text,
       toolCalls,
       ...(usage && { usage: { provider: usage.provider, model: usage.model, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut } }),
+      ...(normalizationAdjustments && normalizationAdjustments.length > 0 && { normalizationAdjustments }),
     };
   }
 
