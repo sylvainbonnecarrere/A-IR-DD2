@@ -65,3 +65,15 @@ SettingsModal.tsx:458 [SettingsModal] Failed to save configs: LlmProxyClientErro
      vault expose désormais `enabled` (contrat + `listStatus`), mappé côté front
      (`credentialStatusToLLMApiKey`). Tests : gating runs, `buildRuntimeConfigsFromApiKeys`,
      contrat backend `GET /status` (enabled true/false).
+
+## Résolutions vague 2 — 2026-12-03 (branche fix/qa-2026-12-03-credentials-400)
+
+4. **POST /api/llm/credentials → 400 à l'enregistrement** :
+   - cause principale côté testeur : clé de test < 8 caractères → 400 `too_small`, mais le front
+     affichait un « HTTP 400 » opaque. Fix : pré-validation client (min 8, message explicite) +
+     `parseErrorBody` expose désormais le `details[].message` du contrat Zod ;
+   - trou latent corrigé : une valeur masquée ('…' maskedHint ou '•' legacy) pouvait être
+     postée comme une vraie clé et écraser la credential réelle dans le vault → refus 400
+     explicite côté backend (`ApiKeyValueSchema.refine`) + helper front `isMaskedSecretValue`
+     ('…' ET '•') utilisé partout (settings, modales, service). Vérifié en live : masquée → 400,
+     courte → 400 avec détail, valide → 201.

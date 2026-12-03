@@ -10,6 +10,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { isMaskedSecretValue } from '../../utils/llmProviderUtils';
 import { useLLMConfigs } from '../../hooks/useLLMConfigs';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useAuth } from '../../hooks/useAuth';
@@ -150,7 +151,7 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
     }
     setIsTesting(true);
     try {
-      const result = await testCredential(provider, apiKey && !apiKey.includes('•') ? apiKey : undefined);
+      const result = await testCredential(provider, apiKey && !isMaskedSecretValue(apiKey) ? apiKey : undefined);
       setTestResult(
         result.valid
           ? `✅ Clé valide côté serveur${result.maskedHint ? ` (${result.maskedHint})` : ''}`

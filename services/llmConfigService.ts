@@ -13,6 +13,7 @@
 import { ILLMConfigUI } from '../types';
 import { getBackendUrl } from '../config/api.config';
 import { GUEST_STORAGE_KEYS, readGuestSecret, removeGuestSecret, writeGuestSecret } from '../utils/guestDataUtils';
+import { isMaskedSecretValue } from '../utils/llmProviderUtils';
 import {
   deleteCredential as proxyDeleteCredential,
   getCredentialStatuses as proxyGetCredentialStatuses,
@@ -161,7 +162,15 @@ export async function upsertLLMConfig(
     try {
       let credentialResult: { hasKey: boolean; maskedHint?: string } | null = null;
       const apiKey = data.apiKey?.trim();
-      if (apiKey && !apiKey.includes('•')) {
+      // QA 2026-12-03 : ne jamais poster une valeur masquée ('…'/'•') comme clé réelle, et
+      // pré-valider la longueur (contrat : min 8) avec un message explicite côté client.
+      if (apiKey && isMaskedSecretValue(apiKey)) {
+        throw new Error('Valeur masquée non valide : saisissez la clé réelle (le serveur ne renvoie jamais la clé enregistrée)');
+      }
+      if (apiKey && apiKey.length < 8) {
+        throw new Error(`Clé API trop courte (${apiKey.length} car.) : minimum 8 caractères requis par le contrat`);
+      }
+      if (apiKey) {
         // Write-only : la clé part uniquement vers /api/llm/credentials (jamais renvoyée)
         const saved = await proxySaveCredential(provider, apiKey);
         credentialResult = { hasKey: saved.hasKey, maskedHint: saved.maskedHint };

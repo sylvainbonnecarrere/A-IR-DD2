@@ -18,7 +18,14 @@ import { useSaveMode } from '../../hooks/useSaveMode';
 import { useLocalLLMProfiles } from '../../hooks/useLocalLLMProfiles';
 import { useCloudConnectionProfiles } from '../../hooks/useCloudConnectionProfiles';
 import { locales, Locale } from '../../i18n/locales';
-import { isLocalProvider, getInputLabel, getInputPlaceholder, getInputType, getProviderHelperText } from '../../utils/llmProviderUtils';
+import {
+  isLocalProvider,
+  getInputLabel,
+  getInputPlaceholder,
+  getInputType,
+  getProviderHelperText,
+  isMaskedSecretValue,
+} from '../../utils/llmProviderUtils';
 import { LocalLLMProfileCard } from '../settings/LocalLLMProfileCard';
 import { CloudConnectionProfileCard } from '../settings/CloudConnectionProfileCard';
 
@@ -237,7 +244,7 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
       // Cold start OR migration: check if legacy single endpoint exists
       const localConfig = currentLLMConfigs.find((c) => isLocalProvider(c.provider));
       const legacyEndpoint = localConfig?.localEndpoint;
-      if (legacyEndpoint && !legacyEndpoint.includes('•')) {
+      if (legacyEndpoint && !isMaskedSecretValue(legacyEndpoint)) {
         // Idempotent migration: show legacy endpoint as "Premier LLM"
         const migratedProfiles = [
           {
@@ -372,7 +379,7 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
     setTestingProvider(provider);
     try {
       const apiKey = typedKey.trim();
-      const result = await testCredential(provider, apiKey && !apiKey.includes('•') ? apiKey : undefined);
+      const result = await testCredential(provider, apiKey && !isMaskedSecretValue(apiKey) ? apiKey : undefined);
       addNotification({
         type: result.valid ? 'success' : 'error',
         title: result.valid ? `Clé ${provider} valide` : `Clé ${provider} invalide`,
@@ -403,9 +410,9 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
 
         // Determine if config changed - FIXED: Don't require endpoint to be non-empty
         const enabledChanged = !originalConfig || originalConfig.enabled !== config.enabled;
-        const apiKeyChanged = config.apiKey && !config.apiKey.includes('•') && config.apiKey !== originalConfig?.apiKey;
+        const apiKeyChanged = !!config.apiKey && !isMaskedSecretValue(config.apiKey) && config.apiKey !== originalConfig?.apiKey;
         const endpointChanged =
-          !originalConfig || (config.localEndpoint !== originalConfig?.localEndpoint && !config.localEndpoint?.includes('•'));
+          !originalConfig || (config.localEndpoint !== originalConfig?.localEndpoint && !isMaskedSecretValue(config.localEndpoint));
         const capabilitiesChanged = JSON.stringify(config.capabilities) !== JSON.stringify(originalConfig?.capabilities);
 
         // Save if ANY field changed

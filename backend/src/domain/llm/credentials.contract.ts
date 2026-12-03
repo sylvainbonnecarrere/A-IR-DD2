@@ -16,7 +16,16 @@ export const CredentialProviderSchema = z.string().min(1);
 export type CredentialProvider = z.infer<typeof CredentialProviderSchema>;
 
 /** Valeur de clé telle que reçue sur TLS (jamais loggée, jamais renvoyée). */
-export const ApiKeyValueSchema = z.string().min(8).max(512);
+export const ApiKeyValueSchema = z
+  .string()
+  .min(8)
+  .max(512)
+  // QA 2026-12-03 : une valeur masquée ('…' maskedHint ou '•' repli legacy) renvoyée telle
+  // quelle par un client ne doit JAMAIS être stockée comme une vraie clé (elle écraserait la
+  // credential réelle dans le vault). Refus 400 explicite, comme sur /api/llm-configs.
+  .refine((value) => !value.includes('…') && !value.includes('•'), {
+    message: 'Valeur masquée interdite : saisissez la clé réelle (jamais la valeur masquée renvoyée par le serveur)',
+  });
 
 /** `maskedHint` : jamais plus de 4 caractères de la clé, préfixe du provider. */
 export const MaskedHintSchema = z.string().min(1).max(24);
