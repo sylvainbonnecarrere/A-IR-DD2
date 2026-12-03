@@ -65,6 +65,24 @@ export interface UnifiedOutputConfig {
   temperature?: number;
   maxTokens?: number;
   stopSequences?: string[];
+  // US-J9-04 (ajouts rétrocompatibles) : champs legacy — la normalisation
+  // serveur s'appuie dessus (ex. temperature retirée si reasoningEffort réglé).
+  reasoningEffort?: 'none' | 'low' | 'medium' | 'high';
+  thinkingBudgetTokens?: number;
+}
+
+/**
+ * US-J9-04 : ajustement de normalisation appliqué côté serveur par l'adapter
+ * avant l'appel provider (champ, ancienne→nouvelle valeur, raison) — remonté
+ * pour être affiché à l'utilisateur, JAMAIS appliqué en silence. Valeurs de
+ * configuration uniquement, jamais de secret.
+ */
+export interface NormalizationAdjustment {
+  field: string;
+  rule: string;
+  reason: string;
+  previousValue?: unknown;
+  newValue?: unknown;
 }
 
 export interface ProxyCompletionRequest {
@@ -88,6 +106,8 @@ export type UnifiedStreamChunk =
   | { type: 'tool_call_delta'; id: string; argumentsDelta: string }
   | { type: 'tool_call_end'; id: string; arguments: Record<string, unknown> }
   | { type: 'usage'; provider: string; model: string; tokensIn: number; tokensOut: number }
+  // US-J9-04 : premier chunk émis quand l'adapter a normalisé la requête.
+  | { type: 'normalization_adjustments'; model: string; adjustments: NormalizationAdjustment[] }
   | { type: 'error'; code: string; message: string; retryable: boolean }
   | { type: 'done'; finishReason: 'stop' | 'tool_calls' | 'length' | 'error' | 'aborted' };
 
@@ -105,6 +125,8 @@ export interface UnifiedChatResponse {
   text: string;
   toolCalls: UnifiedToolCall[];
   usage?: UnifiedUsage;
+  // US-J9-04 : ajustements de normalisation remontés en mode non-stream.
+  normalizationAdjustments?: NormalizationAdjustment[];
 }
 
 // ── Erreurs proxy : codes stables + retryable (miroir llmProxyErrors.ts) ──
@@ -392,7 +414,9 @@ function isUnifiedStreamChunk(value: unknown): value is UnifiedStreamChunk {
   const type = (value as { type?: unknown }).type;
   return (
     typeof type === 'string' &&
-    ['delta', 'thinking', 'tool_call_start', 'tool_call_delta', 'tool_call_end', 'usage', 'error', 'done'].includes(type)
+    ['delta', 'thinking', 'tool_call_start', 'tool_call_delta', 'tool_call_end', 'usage', 'normalization_adjustments', 'error', 'done'].includes(
+      type,
+    )
   );
 }
 
@@ -520,6 +544,7 @@ export async function completeChat(request: ProxyCompletionRequest, options: Fet
     text: typeof payload.text === 'string' ? payload.text : '',
     toolCalls: Array.isArray(payload.toolCalls) ? (payload.toolCalls as UnifiedToolCall[]) : [],
     ...(payload.usage ? { usage: payload.usage } : {}),
+    ...(Array.isArray(payload.normalizationAdjustments) ? { normalizationAdjustments: payload.normalizationAdjustments } : {}),
   };
 }
 

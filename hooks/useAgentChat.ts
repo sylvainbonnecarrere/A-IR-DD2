@@ -13,6 +13,7 @@ import { selectAgentExecutionSelectionContext, useDesignStore } from '../stores/
 import { executeAgentToolCall } from '../services/agentToolExecution';
 import { useAgentJournalPersistence } from './useAgentJournalPersistence';
 import { prepareConversationHistoryForAPI } from '../services/historySynthesisService';
+import { useNotificationsOptional } from '../contexts/NotificationContext';
 
 // ⭐ J4.5: Global counter to ensure unique message IDs even if Date.now() returns same value
 let messageIdCounter = 0;
@@ -78,6 +79,8 @@ export const useAgentChat = ({
   const selectedIdSet = useMemo(() => new Set(selectedToolIds), [selectedToolIds]);
 
   const [loadingMessage, setLoadingMessage] = useState('');
+  // US-J9-04 : toast « ajusté pour le modèle X » quand le serveur a normalisé la requête.
+  const notifications = useNotificationsOptional();
   const [isHistorySynthesisActive, setIsHistorySynthesisActive] = useState(false);
   // J8-SEC / US-SEC-05 : AbortController par envoi — le stop fait reader.cancel()/abort()
   // côté llmProxyClient, le serveur coupe le flux fournisseur (res.on('close') → abort amont)
@@ -356,6 +359,23 @@ export const useAgentChat = ({
       let toolCalls: ToolCall[] = [];
 
       for await (const chunk of stream) {
+        // US-J9-04 : normalisation jamais silencieuse — chaque ajustement est
+        // signalé (toast, duration 0 = fermer soi-même « accepter » ; « corriger »
+        // = modifier la config LLM du nœud, UI dédiée en US-J9-08).
+        if (chunk.normalizationAdjustments && notifications) {
+          const { model, adjustments } = chunk.normalizationAdjustments;
+          const lines = adjustments.map((a) => {
+            const before = a.previousValue === undefined ? 'absent' : JSON.stringify(a.previousValue);
+            const after = a.newValue === undefined ? 'retiré' : JSON.stringify(a.newValue);
+            return `• ${a.field} : ${before} → ${after} (${a.reason})`;
+          });
+          notifications.addNotification({
+            type: 'warning',
+            title: `Ajusté pour le modèle ${model}`,
+            message: `${lines.join('\n')}\nCorriger : configuration LLM du nœud.`,
+            duration: 0,
+          });
+        }
         if (chunk.error) {
           const errorMessage: ChatMessage = {
             id: agentMessageId,
