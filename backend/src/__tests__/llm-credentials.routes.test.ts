@@ -109,6 +109,30 @@ describe('LLM credentials routes (US-SEC-02)', () => {
     await request(app).post('/api/llm/credentials').set(auth).send({ provider: 'LLM local (on premise)', apiKey: FIXTURE_KEY }).expect(400);
   });
 
+  it('QA 2026-12-03 — POST /credentials refuse une valeur masquée renvoyée telle quelle (400 explicite, jamais stockée)', async () => {
+    const { accessToken } = await createUserFixture('masked-key');
+    const auth = { Authorization: `Bearer ${accessToken}` };
+
+    for (const masked of ['sk-ant-\u20266789', '\u2022'.repeat(20)]) {
+      const r = await request(app).post('/api/llm/credentials').set(auth).send({ provider: 'Anthropic', apiKey: masked });
+      expect(r.status).toBe(400);
+      expect(JSON.stringify(r.body)).toMatch(/masqu/i);
+    }
+    // aucune credential créée
+    const status = await request(app).get('/api/llm/credentials/status').set(auth).expect(200);
+    expect(status.body.find((s: { provider: string }) => s.provider === 'Anthropic')).toBeUndefined();
+  });
+
+  it('QA 2026-12-03 — clé < 8 car. -> 400 avec détail du champ apiKey (message exploitable côté UI)', async () => {
+    const { accessToken } = await createUserFixture('short-key');
+    const r = await request(app)
+      .post('/api/llm/credentials')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ provider: 'Anthropic', apiKey: 'short' });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toMatch(/apiKey/);
+  });
+
   it('GET /status -> 200 tableau masqué conforme au contrat, sans aucune clé', async () => {
     const { user, accessToken } = await createUserFixture('status');
     await request(app)
