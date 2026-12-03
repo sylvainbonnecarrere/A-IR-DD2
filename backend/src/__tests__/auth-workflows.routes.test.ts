@@ -715,4 +715,83 @@ describe('Auth and workflow routes', () => {
             ])
         }));
     });
+
+    // US-J9-05 : garde-fous web_fetch bloquants à l'activation/publication.
+    async function createWebFetchWorkflowFixture(label: string, webSearchParams?: object) {
+        const fixture = await createUserFixture(label);
+        const workflow = await Workflow.create({
+            userId: fixture.user._id,
+            name: `WebFetch ${label}`,
+            isActive: false,
+            isDefault: false,
+            canvasState: { zoom: 1, panX: 0, panY: 0 }
+        });
+        const instanceId = new mongoose.Types.ObjectId();
+        await AgentInstance.create({
+            workflowId: workflow._id,
+            userId: fixture.user._id,
+            prototypeId: new mongoose.Types.ObjectId(),
+            executionId: new mongoose.Types.ObjectId().toString(),
+            status: 'running',
+            name: 'WebAgent',
+            role: 'assistant',
+            systemPrompt: 'assistant',
+            llmProvider: 'anthropic',
+            llmModel: 'claude-sonnet-5-5',
+            capabilities: ['Web Fetch Tool'],
+            ...(webSearchParams ? { webSearchParams } : {}),
+            robotId: 'AR_001',
+            position: { x: 10, y: 20 },
+            isMinimized: false,
+            isMaximized: false,
+            zIndex: 0,
+            metrics: { totalTokens: 0, totalErrors: 0, totalMediaGenerated: 0, callCount: 0 },
+            persistenceConfig: { saveChat: true, saveErrors: true, saveHistorySummary: false, saveLinks: false, saveTasks: false, saveMedia: false, allowWorkspaceWrite: false, mediaStorage: 'db', cloudStorageConfig: null },
+            _id: instanceId,
+        });
+        await WorkflowNodeV2.create({
+            workflowId: workflow._id,
+            ownerId: fixture.user._id,
+            nodeType: 'agent',
+            instanceId,
+            position: { x: 10, y: 20 },
+            uiConfig: { label: 'WebAgent', expanded: true }
+        });
+        return { fixture, workflow };
+    }
+
+    it('US-J9-05 : refuse l\u2019activation (422 WEB_FETCH_GUARDRAILS_MISSING) d\u2019un workflow web_fetch sans allowed_domains/max_uses', async () => {
+        const { fixture, workflow } = await createWebFetchWorkflowFixture('webfetch-noguard');
+
+        const response = await request(app)
+            .post(`/api/workflows/${workflow.id}/select`)
+            .set('Authorization', `Bearer ${fixture.accessToken}`)
+            .expect(422);
+
+        expect(response.body).toEqual(expect.objectContaining({
+            error: 'Workflow IR invalide',
+            code: 'INVALID_WORKFLOW_IR',
+            issues: expect.arrayContaining([
+                expect.objectContaining({
+                    code: 'WEB_FETCH_GUARDRAILS_MISSING',
+                    details: expect.objectContaining({ missing: ['allowed_domains', 'max_uses'] })
+                })
+            ])
+        }));
+    });
+
+    it('US-J9-05 : accepte l\u2019activation d\u2019un workflow web_fetch avec allowed_domains + max_uses configur\u00e9s', async () => {
+        const { fixture, workflow } = await createWebFetchWorkflowFixture('webfetch-guard', {
+            max_uses: 3,
+            allowed_domains: ['example.com']
+        });
+
+        const response = await request(app)
+            .post(`/api/workflows/${workflow.id}/select`)
+            .set('Authorization', `Bearer ${fixture.accessToken}`)
+            .expect(200);
+
+        expect(response.body.success).toBe(true);
+        expect(response.body.workflow).toEqual(expect.objectContaining({ isActive: true, isDefault: true }));
+    });
 });
