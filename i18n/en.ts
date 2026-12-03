@@ -1149,4 +1149,21 @@ export default {
   // Missing existing keys
   retry: 'Retry',
   bos_supervision_desc: 'Supervision, debugging and cost monitoring',
+
+  // US-J9-08 — Polymorphic LLM form (LLMConfigForm) + descriptor banners
+  llmConfigForm_title: 'Model parameters for {model}',
+  llmConfigForm_noDescriptor: 'No known descriptor for this model: cautious configuration, nothing imposed.',
+  llmConfigForm_noParameters: 'This model declares no adjustable parameter.',
+  llmConfigForm_defaultOption: '(default value)',
+  llmConfigForm_jsonInvalid: 'Invalid JSON',
+  llmConfigForm_jsonObjectRequired: 'A JSON object is required',
+  llmConfigForm_disabledHint: 'Disabled by the current configuration: {params}',
+  llmBanner_deprecated_title: 'Model {model} is deprecated.',
+  llmBanner_deprecated_replacedBy: 'Replaced by {replacedBy}.',
+  llmBanner_deprecated_migrateAction: 'Migrate',
+  llmBanner_inferred_notice: 'Capabilities of model {model} unverified (cautious profile): nothing imposed.',
+  llmBanner_normalization_title: 'Configuration adjusted for model {model}:',
+  llmBanner_normalization_removed: 'removed',
+  llmBanner_normalization_accept: 'Accept',
+  llmBanner_normalization_correct: 'Correct',
 };

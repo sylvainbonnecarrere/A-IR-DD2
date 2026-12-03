@@ -880,4 +880,21 @@ export default {
   // Відсутні існуючі ключі
   retry: 'Повторити',
   bos_supervision_desc: 'Контроль, налагодження та моніторинг витрат',
+
+  // US-J9-08 — Поліморфна LLM-форма (LLMConfigForm) + банери дескриптора
+  llmConfigForm_title: 'Параметри моделі {model}',
+  llmConfigForm_noDescriptor: "Невідомий дескриптор для цієї моделі: обережна конфігурація, нічого не нав'язується.",
+  llmConfigForm_noParameters: 'Ця модель не оголошує жодного настроюваного параметра.',
+  llmConfigForm_defaultOption: '(значення за замовчуванням)',
+  llmConfigForm_jsonInvalid: 'Невалідний JSON',
+  llmConfigForm_jsonObjectRequired: "Потрібен JSON-об'єкт",
+  llmConfigForm_disabledHint: 'Вимкнено поточною конфігурацією: {params}',
+  llmBanner_deprecated_title: 'Модель {model} застаріла.',
+  llmBanner_deprecated_replacedBy: 'Замінена на {replacedBy}.',
+  llmBanner_deprecated_migrateAction: 'Мігрувати',
+  llmBanner_inferred_notice: "Можливості моделі {model} не перевірені (обережний профіль): нічого не нав'язується.",
+  llmBanner_normalization_title: 'Конфігурацію скориговано для моделі {model}:',
+  llmBanner_normalization_removed: 'видалено',
+  llmBanner_normalization_accept: 'Прийняти',
+  llmBanner_normalization_correct: 'Виправити',
 };

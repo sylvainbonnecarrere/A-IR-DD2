@@ -872,4 +872,21 @@ export default {
   // Fehlende bestehende Schlüssel
   retry: 'Erneut versuchen',
   bos_supervision_desc: 'Überwachung, Debugging und Kostenmonitoring',
+
+  // US-J9-08 — Polymorphes LLM-Formular (LLMConfigForm) + Deskriptor-Banner
+  llmConfigForm_title: 'Modellparameter für {model}',
+  llmConfigForm_noDescriptor: 'Kein bekannter Deskriptor für dieses Modell: vorsichtige Konfiguration, nichts erzwungen.',
+  llmConfigForm_noParameters: 'Dieses Modell deklariert keine einstellbaren Parameter.',
+  llmConfigForm_defaultOption: '(Standardwert)',
+  llmConfigForm_jsonInvalid: 'Ungültiges JSON',
+  llmConfigForm_jsonObjectRequired: 'Ein JSON-Objekt ist erforderlich',
+  llmConfigForm_disabledHint: 'Durch die aktuelle Konfiguration deaktiviert: {params}',
+  llmBanner_deprecated_title: 'Das Modell {model} ist veraltet.',
+  llmBanner_deprecated_replacedBy: 'Ersetzt durch {replacedBy}.',
+  llmBanner_deprecated_migrateAction: 'Migrieren',
+  llmBanner_inferred_notice: 'Fähigkeiten des Modells {model} ungeprüft (vorsichtiges Profil): nichts erzwungen.',
+  llmBanner_normalization_title: 'Konfiguration für Modell {model} angepasst:',
+  llmBanner_normalization_removed: 'entfernt',
+  llmBanner_normalization_accept: 'Akzeptieren',
+  llmBanner_normalization_correct: 'Korrigieren',
 };

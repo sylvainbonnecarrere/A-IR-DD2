@@ -99,9 +99,26 @@ export interface ProxyCompletionRequest {
   agentInstanceId?: string;
 }
 
+/** Source média d'une part multimodale (miroir de `UnifiedMediaSource` backend, US-J9-03). */
+export interface UnifiedMediaSource {
+  kind: 'base64' | 'url';
+  data?: string;
+  url?: string;
+  mimeType?: string;
+}
+
+/** Part de contenu multimodal (miroir de `UnifiedContentPart` backend, US-J9-03). */
+export type UnifiedContentPart =
+  | { type: 'text'; text: string; metadata?: Record<string, unknown> }
+  | { type: 'image' | 'pdf' | 'audio'; source: UnifiedMediaSource; metadata?: Record<string, unknown> };
+
 export type UnifiedStreamChunk =
   | { type: 'delta'; text: string }
   | { type: 'thinking'; text: string }
+  // US-J9-03/08 : thinking signé (signature conservée, jamais réémise dans un `delta`).
+  | { type: 'thinking_signed'; text: string; signature: string }
+  // US-J9-03/08 : part de contenu multimodal émise en flux.
+  | { type: 'content_part'; part: UnifiedContentPart }
   | { type: 'tool_call_start'; id: string; name: string }
   | { type: 'tool_call_delta'; id: string; argumentsDelta: string }
   | { type: 'tool_call_end'; id: string; arguments: Record<string, unknown> }
@@ -417,6 +434,8 @@ function isUnifiedStreamChunk(value: unknown): value is UnifiedStreamChunk {
     [
       'delta',
       'thinking',
+      'thinking_signed',
+      'content_part',
       'tool_call_start',
       'tool_call_delta',
       'tool_call_end',

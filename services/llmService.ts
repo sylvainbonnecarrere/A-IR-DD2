@@ -27,6 +27,8 @@ export interface LLMStreamChunk {
     text?: string;
     toolCalls?: ToolCall[];
     thinking?: string;
+    /** US-J9-08 : thinking signé (US-J9-03) — la signature n'est jamais réémise dans `text`. */
+    thinkingSignature?: string;
   };
   error?: string;
   /** US-J9-04 : ajustements de normalisation appliqués côté serveur (remontés, jamais silencieux). */
@@ -61,6 +63,14 @@ async function* proxyStreamToLlmChunks(handle: ProxyStreamHandle): AsyncIterable
           break;
         case 'thinking':
           // handler par défaut = ignorer (J9-LLM)
+          break;
+        case 'thinking_signed':
+          // US-J9-08 : l'UI affiche le thinking signé (chunk US-J9-03) — signature conservée à part.
+          if (chunk.text) yield { response: { thinking: chunk.text, thinkingSignature: chunk.signature } };
+          break;
+        case 'content_part':
+          // US-J9-08 : contentParts rendus en flux ; seule la part texte alimente le texte courant.
+          if (chunk.part.type === 'text' && chunk.part.text) yield { response: { text: chunk.part.text } };
           break;
         case 'tool_call_start':
           pending.set(chunk.id, { id: chunk.id, name: chunk.name, argsDelta: '' });
