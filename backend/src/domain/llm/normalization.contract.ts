@@ -77,10 +77,7 @@ const adjustment = (field: string, rule: string, reason: string, previousValue: 
  * `checkCompatibility` (la résolution garde le raisonnement, retire la
  * `temperature` en conflit, etc.).
  */
-export function normalizeExecutionConfig(
-  descriptor: ModelDescriptor,
-  config: LLMExecutionConfig,
-): NormalizeExecutionConfigResult {
+export function normalizeExecutionConfig(descriptor: ModelDescriptor, config: LLMExecutionConfig): NormalizeExecutionConfigResult {
   const next: LLMExecutionConfig = { ...config };
   const adjustments: NormalizationAdjustment[] = [];
   const configRecord = next as Record<string, unknown>;
@@ -89,7 +86,9 @@ export function normalizeExecutionConfig(
   for (const disabledParam of getDisabledParameters(descriptor, next)) {
     if (configRecord[disabledParam] === undefined) continue;
     const disabler = descriptor.supportedParameters.find((p) =>
-      (p.disables ?? []).some((rule) => rule.parameters.includes(disabledParam) && (rule.when === undefined || rule.when === configRecord[p.name])),
+      (p.disables ?? []).some(
+        (rule) => rule.parameters.includes(disabledParam) && (rule.when === undefined || rule.when === configRecord[p.name]),
+      ),
     );
     adjustments.push(
       adjustment(
@@ -156,13 +155,25 @@ export function normalizeExecutionConfig(
         break;
       case 'prompt-caching-unsupported':
         adjustments.push(
-          adjustment('enablePromptCaching', violation.rule, `enablePromptCaching désactivé : non supporté par le modèle '${descriptor.id}'`, next.enablePromptCaching, false),
+          adjustment(
+            'enablePromptCaching',
+            violation.rule,
+            `enablePromptCaching désactivé : non supporté par le modèle '${descriptor.id}'`,
+            next.enablePromptCaching,
+            false,
+          ),
         );
         next.enablePromptCaching = false;
         break;
       case 'tools-unsupported':
         adjustments.push(
-          adjustment('enableTools', violation.rule, `enableTools désactivé : toolCalling non supporté par le modèle '${descriptor.id}'`, next.enableTools, false),
+          adjustment(
+            'enableTools',
+            violation.rule,
+            `enableTools désactivé : toolCalling non supporté par le modèle '${descriptor.id}'`,
+            next.enableTools,
+            false,
+          ),
         );
         next.enableTools = false;
         break;
@@ -170,7 +181,13 @@ export function normalizeExecutionConfig(
         const param = violation.parameters[0];
         if (configRecord[param] === undefined) break; // déjà retiré par une règle précédente
         adjustments.push(
-          adjustment(param, violation.rule, `Le paramètre '${param}' n'est pas supporté par le modèle '${descriptor.id}' : retiré`, configRecord[param], undefined),
+          adjustment(
+            param,
+            violation.rule,
+            `Le paramètre '${param}' n'est pas supporté par le modèle '${descriptor.id}' : retiré`,
+            configRecord[param],
+            undefined,
+          ),
         );
         delete configRecord[param];
         break;
@@ -238,7 +255,8 @@ export function normalizeUnifiedRequest(descriptor: ModelDescriptor, req: Unifie
   if (outputConfig.temperature !== undefined && fixed.temperature === undefined) delete nextOutputConfig.temperature;
   if (outputConfig.maxTokens !== undefined && fixed.maxTokens === undefined) delete nextOutputConfig.maxTokens;
   if (outputConfig.reasoningEffort !== undefined && fixed.reasoningEffort === undefined) delete nextOutputConfig.reasoningEffort;
-  if (outputConfig.thinkingBudgetTokens !== undefined && fixed.thinkingBudgetTokens === undefined) delete nextOutputConfig.thinkingBudgetTokens;
+  if (outputConfig.thinkingBudgetTokens !== undefined && fixed.thinkingBudgetTokens === undefined)
+    delete nextOutputConfig.thinkingBudgetTokens;
   if (outputConfig.jsonSchema !== undefined && fixed.jsonSchema === undefined) delete nextOutputConfig.jsonSchema;
   if (outputConfig.jsonSchema !== undefined && fixed.responseFormat === 'json') nextOutputConfig.format = 'json';
   if (req.tools !== undefined && req.tools.length > 0 && fixed.enableTools === false) nextTools = undefined;

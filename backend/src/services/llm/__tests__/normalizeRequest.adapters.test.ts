@@ -43,7 +43,11 @@ function sseStreamResponse(events: string[]): Response {
   return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } });
 }
 
-const OPENAI_SSE = ['data: {"choices":[{"delta":{"content":"Ok"}}]}\n\n', 'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}\n\n', 'data: [DONE]\n\n'];
+const OPENAI_SSE = [
+  'data: {"choices":[{"delta":{"content":"Ok"}}]}\n\n',
+  'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2}}\n\n',
+  'data: [DONE]\n\n',
+];
 
 async function collect(gen: AsyncIterable<UnifiedStreamChunk>): Promise<UnifiedStreamChunk[]> {
   const chunks: UnifiedStreamChunk[] = [];
@@ -86,7 +90,12 @@ describe('US-J9-04 — passe requête avant appel HTTP (adapters fetch)', () => 
   });
 
   it('Anthropic + claude-sonnet-5-5 legacy (thinkingBudgetTokens + temperature) → 1er chunk ajustements, body sans temperature', async () => {
-    fetchMock.mockResolvedValue(sseStreamResponse(['data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}\n\n', 'data: {"type":"message_stop"}\n\n']));
+    fetchMock.mockResolvedValue(
+      sseStreamResponse([
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":5,"output_tokens":1}}}\n\n',
+        'data: {"type":"message_stop"}\n\n',
+      ]),
+    );
     const adapter = createAnthropicProviderAdapter();
     const req: UnifiedChatRequest = UnifiedChatRequestSchema.parse({
       provider: 'anthropic',

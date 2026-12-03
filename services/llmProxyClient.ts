@@ -414,9 +414,17 @@ function isUnifiedStreamChunk(value: unknown): value is UnifiedStreamChunk {
   const type = (value as { type?: unknown }).type;
   return (
     typeof type === 'string' &&
-    ['delta', 'thinking', 'tool_call_start', 'tool_call_delta', 'tool_call_end', 'usage', 'normalization_adjustments', 'error', 'done'].includes(
-      type,
-    )
+    [
+      'delta',
+      'thinking',
+      'tool_call_start',
+      'tool_call_delta',
+      'tool_call_end',
+      'usage',
+      'normalization_adjustments',
+      'error',
+      'done',
+    ].includes(type)
   );
 }
 

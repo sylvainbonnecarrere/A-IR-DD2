@@ -287,9 +287,7 @@ export function curatedModelsForProvider(providerId: string): ModelDescriptor[] 
  */
 export function resolveModelDescriptor(providerId: string, modelId: string): ModelDescriptor {
   const normalizedId = modelId.trim().toLowerCase();
-  const providerScoped = CURATED_MODEL_REGISTRY.find(
-    (model) => model.providerId === providerId && model.id.toLowerCase() === normalizedId,
-  );
+  const providerScoped = CURATED_MODEL_REGISTRY.find((model) => model.providerId === providerId && model.id.toLowerCase() === normalizedId);
   const curated = providerScoped ?? findCuratedModel(modelId);
   if (curated) return curated;
   return buildInferredDescriptor({ id: modelId, providerId, family: providerId });

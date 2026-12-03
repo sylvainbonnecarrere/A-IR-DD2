@@ -236,7 +236,10 @@ describe('llmProxyClient — contrat requête (zero-secret)', () => {
       }),
     );
 
-    const response = await completeChat({ ...baseRequest, model: 'gpt-5', stream: false }, { fetchImpl: fetchMock as unknown as typeof fetch });
+    const response = await completeChat(
+      { ...baseRequest, model: 'gpt-5', stream: false },
+      { fetchImpl: fetchMock as unknown as typeof fetch },
+    );
     expect(response.normalizationAdjustments).toEqual(adjustments);
   });
 });
@@ -390,7 +393,9 @@ describe('llmProxyClient — mapping front → contrat unifié', () => {
     expect(parseSseFrame(frame)).toEqual({
       type: 'normalization_adjustments',
       model: 'gpt-5',
-      adjustments: [{ field: 'outputConfig.temperature', rule: 'temperature-vs-reasoning', reason: 'temperature retirée', previousValue: 0.8 }],
+      adjustments: [
+        { field: 'outputConfig.temperature', rule: 'temperature-vs-reasoning', reason: 'temperature retirée', previousValue: 0.8 },
+      ],
     });
   });
 });

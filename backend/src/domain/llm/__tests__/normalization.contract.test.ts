@@ -1,11 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import {
-  checkCompatibility,
-  buildInferredDescriptor,
-  type LLMExecutionConfig,
-  type ModelDescriptor,
-} from '../modelDescriptor';
+import { checkCompatibility, buildInferredDescriptor, type LLMExecutionConfig, type ModelDescriptor } from '../modelDescriptor';
 import { findCuratedModel, resolveModelDescriptor } from '../modelRegistry.curated';
 import {
   NormalizationAdjustmentSchema,
@@ -95,7 +90,12 @@ describe('normalization.contract — US-J9-04', () => {
     });
 
     it('thinkingBudgetTokens réglé désactive temperature (règle disables du descripteur, claude-sonnet-5-5)', () => {
-      const legacy: LLMExecutionConfig = { modelId: 'claude-sonnet-5-5', providerId: 'anthropic', temperature: 0.8, thinkingBudgetTokens: 8_192 };
+      const legacy: LLMExecutionConfig = {
+        modelId: 'claude-sonnet-5-5',
+        providerId: 'anthropic',
+        temperature: 0.8,
+        thinkingBudgetTokens: 8_192,
+      };
       const { config, adjustments } = normalizeExecutionConfig(claudeSonnet, legacy);
       expect(config.temperature).toBeUndefined();
       expect(config.thinkingBudgetTokens).toBe(8_192);
