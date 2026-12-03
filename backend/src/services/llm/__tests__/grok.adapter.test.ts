@@ -144,3 +144,89 @@ describe('GrokProviderAdapter (US-SEC-04)', () => {
     await expect(adapter.validateKey('')).resolves.toEqual({ valid: false });
   });
 });
+
+describe('GrokProviderAdapter (US-J9-06 : grok-4 reasoning_effort natif)', () => {
+  let fetchMock: jest.SpyInstance;
+
+  beforeEach(() => {
+    fetchMock = jest.spyOn(globalThis, 'fetch');
+  });
+
+  afterEach(() => {
+    fetchMock.mockRestore();
+  });
+
+  const lastBody = (): Record<string, unknown> => JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+
+  it('golden natif : grok-4 + reasoningEffort high -> body.reasoning_effort transmis tel quel', async () => {
+    fetchMock.mockImplementation(async () => sseStreamResponse(GOLDEN_SSE_LINES));
+    const adapter = createGrokProviderAdapter();
+    const chunks = await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'grok-4', outputConfig: { reasoningEffort: 'high' } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect(chunks).toEqual(GOLDEN_EXPECTED_CHUNKS.map((c) => (c.type === 'usage' ? { ...c, model: 'grok-4' } : c)));
+    expect(lastBody().reasoning_effort).toBe('high');
+  });
+
+  it('grok-4 + reasoningEffort none -> aucun champ émis (comportement par défaut) ; modèle non grok-4 -> aucun champ (repli)', async () => {
+    fetchMock.mockImplementation(async () => sseStreamResponse(GOLDEN_SSE_LINES));
+    const adapter = createGrokProviderAdapter();
+
+    await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'grok-4', outputConfig: { reasoningEffort: 'none' } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect('reasoning_effort' in lastBody()).toBe(false);
+
+    await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'grok-x', outputConfig: { reasoningEffort: 'high' } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect('reasoning_effort' in lastBody()).toBe(false);
+  });
+
+  it('normalisation pilotée par le descripteur curaté grok-4 : temperature + reasoningEffort medium -> temperature retirée (chunk en tête) et body sans temperature', async () => {
+    fetchMock.mockImplementation(async () => sseStreamResponse(GOLDEN_SSE_LINES));
+    const adapter = createGrokProviderAdapter();
+    const chunks = await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'grok-4', outputConfig: { temperature: 0.5, reasoningEffort: 'medium' } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect(chunks[0].type).toBe('normalization_adjustments');
+    if (chunks[0].type === 'normalization_adjustments') {
+      expect(chunks[0].adjustments).toEqual([
+        expect.objectContaining({ field: 'outputConfig.temperature', rule: 'parameter-disabled-by-descriptor' }),
+      ]);
+    }
+    const body = lastBody();
+    expect(body.reasoning_effort).toBe('medium');
+    expect('temperature' in body).toBe(false);
+  });
+
+  it('règle conservatrice : modèle non curaté (grok-x, provenance inferred) = pass-through, aucun ajustement', async () => {
+    fetchMock.mockImplementation(async () => sseStreamResponse(GOLDEN_SSE_LINES));
+    const adapter = createGrokProviderAdapter();
+    const chunks = await collect(
+      adapter.streamChat(
+        { ...baseRequest, model: 'grok-x', outputConfig: { temperature: 0.5, reasoningEffort: 'high' } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect(chunks[0].type).toBe('delta');
+    expect(lastBody().temperature).toBe(0.5);
+  });
+});

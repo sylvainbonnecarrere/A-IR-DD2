@@ -23,6 +23,8 @@
 interface GenaiPart {
   text?: string;
   thought?: boolean;
+  inlineData?: { mimeType?: string; data?: string };
+  fileData?: { fileUri?: string; mimeType?: string };
   functionCall?: { name?: string; args?: Record<string, unknown> };
   functionResponse?: { name?: string; response?: Record<string, unknown> };
 }
@@ -40,10 +42,13 @@ interface GenaiConfig {
   responseMimeType?: string;
   tools?: Array<{ functionDeclarations?: GenaiFunctionDeclaration[] }>;
   thinkingLevel?: string;
+  temperature?: number;
+  maxOutputTokens?: number;
+  cachedContent?: string;
 }
 
 import type { ILLMProviderAdapter, ValidateKeyResult } from '../../../domain/llm/llmProviderRegistry.types';
-import type { UnifiedChatMessage, UnifiedChatRequest, UnifiedTool } from '../../../domain/llm/unifiedChat.types';
+import type { UnifiedChatMessage, UnifiedChatRequest, UnifiedContentPart, UnifiedTool } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedFinishReason, UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import { LLMProxyErrorCode, LlmProxyError } from '../../../domain/llm/llmProxyErrors';
 import type { ModelDescriptor } from '../../../domain/llm/modelDescriptor';
@@ -70,6 +75,10 @@ export interface GeminiStreamChunkLike {
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 }
 
+export interface GeminiCachesLike {
+  create(params: { model: string; contents?: GenaiContent[]; config?: { systemInstruction?: string } }): Promise<{ name?: string }>;
+}
+
 export interface GeminiClientLike {
   models: {
     generateContentStream(params: {
@@ -79,6 +88,8 @@ export interface GeminiClientLike {
     }): Promise<AsyncGenerator<GeminiStreamChunkLike>>;
     list(): Promise<unknown>;
   };
+  /** US-J9-06 : context caching natif (`caches.create` -> `cachedContent`). Optionnel : sans lui, repli émulé. */
+  caches?: GeminiCachesLike;
 }
 
 export interface GeminiProviderAdapterDeps {
@@ -102,6 +113,24 @@ const formatTools = (tools?: UnifiedTool[]): { functionDeclarations: GenaiFuncti
     })),
   };
 };
+
+/**
+ * US-J9-06 (insight-03 §1) : mapping d'un `contentPart` multimodal vers un part
+ * natif Gemini. L'audio est supporté nativement par Gemini (`inlineData` /
+ * `fileData`), comme l'image et le PDF.
+ */
+export function mapContentPartToGemini(part: UnifiedContentPart): GenaiPart {
+  switch (part.type) {
+    case 'text':
+      return { text: part.text };
+    case 'image':
+    case 'pdf':
+    case 'audio':
+      return part.source.type === 'base64'
+        ? { inlineData: { mimeType: part.source.mediaType, data: part.source.data } }
+        : { fileData: { fileUri: part.source.url, mimeType: part.source.mediaType } };
+  }
+}
 
 const safeParseJsonObject = (raw: string): Record<string, unknown> => {
   try {
@@ -131,7 +160,15 @@ const formatHistory = (messages: UnifiedChatMessage[], systemParts: string[]): G
       continue;
     }
     if (msg.role === 'user') {
-      contents.push({ role: 'user', parts: [{ text: msg.content }] });
+      if (msg.contentParts && msg.contentParts.length > 0) {
+        // US-J9-06 : multimodal — le texte `content` reste en tête des parts.
+        const parts: GenaiPart[] = [];
+        if (msg.content) parts.push({ text: msg.content });
+        parts.push(...msg.contentParts.map(mapContentPartToGemini));
+        contents.push({ role: 'user', parts });
+      } else {
+        contents.push({ role: 'user', parts: [{ text: msg.content }] });
+      }
     } else if (msg.role === 'assistant') {
       if (msg.toolCalls && msg.toolCalls.length > 0) {
         contents.push({
@@ -168,8 +205,22 @@ const buildConfig = (
   if (finalSystemInstruction) config.systemInstruction = finalSystemInstruction;
   if (req.outputConfig?.format === 'json') config.responseMimeType = 'application/json';
   if (formattedTools) config.tools = [formattedTools];
-  // Gemini 3 specific: thinking_level for reasoning models (idem front)
-  if (req.model.includes('gemini-3')) config.thinkingLevel = 'high';
+  if (req.outputConfig?.temperature !== undefined) config.temperature = req.outputConfig.temperature;
+  if (req.outputConfig?.maxTokens !== undefined) config.maxOutputTokens = req.outputConfig.maxTokens;
+  // Gemini 3 specific: thinking_level for reasoning models (idem front).
+  // US-J9-06 : `reasoningEffort` du contrat mappé sur `thinkingLevel` natif
+  // ('low' -> 'low', 'medium'/'high' -> 'high', 'none' = aucun champ émis) ;
+  // sans `reasoningEffort`, défaut inchangé = 'high' pour les modèles gemini-3.
+  if (req.model.includes('gemini-3')) {
+    const effort = req.outputConfig?.reasoningEffort;
+    if (effort === 'none') {
+      // aucun champ émis (choix explicite)
+    } else if (effort === 'low') {
+      config.thinkingLevel = 'low';
+    } else {
+      config.thinkingLevel = 'high';
+    }
+  }
   return config;
 };
 
@@ -197,7 +248,8 @@ const FINISH_REASON_GEMINI_MAP: Record<string, UnifiedFinishReason> = {
 
 export class GeminiProviderAdapter implements ILLMProviderAdapter {
   readonly provider = GEMINI_PROVIDER_ID;
-  readonly capabilities = ['chat', 'stream', 'tools', 'vision', 'web_search'];
+  // US-J9-06 : gemini-3 = audio natif (contentParts), reasoning (thinking_level), prompt caching (cachedContent).
+  readonly capabilities = ['chat', 'stream', 'tools', 'vision', 'audio', 'reasoning', 'prompt_caching', 'web_search'];
 
   constructor(private readonly deps: GeminiProviderAdapterDeps = {}) {}
 
@@ -233,6 +285,31 @@ export class GeminiProviderAdapter implements ILLMProviderAdapter {
     if (nReq.systemPrompt) systemParts.push(nReq.systemPrompt);
     const contents = formatHistory(nReq.messages, systemParts);
     const config = buildConfig(nReq, systemParts, formatTools(nReq.tools));
+
+    // US-J9-06 : context caching. Mode NATIF = `caches.create` puis
+    // `config.cachedContent` ; repli ÉMULÉ = aucun champ émis (comportement
+    // actuel). Le mode est loggé (diagnostic natif vs émulé) — jamais silencieux.
+    if (nReq.outputConfig?.enablePromptCaching) {
+      if (client.caches?.create) {
+        try {
+          const cache = await client.caches.create({
+            model: req.model,
+            ...(contents.length > 0 && { contents }),
+            ...(systemParts.length > 0 && { config: { systemInstruction: systemParts.join('\n\n') } }),
+          });
+          if (cache.name) {
+            config.cachedContent = cache.name;
+            logger.info('[GeminiAdapter] prompt caching : mode natif (cachedContent)', { model: req.model });
+          } else {
+            logger.info('[GeminiAdapter] prompt caching : repli émulé (caches.create sans name)', { model: req.model });
+          }
+        } catch {
+          logger.info('[GeminiAdapter] prompt caching : repli émulé (échec caches.create)', { model: req.model });
+        }
+      } else {
+        logger.info("[GeminiAdapter] prompt caching : repli émulé (pas d'API caches côté client)", { model: req.model });
+      }
+    }
 
     let stream: AsyncGenerator<GeminiStreamChunkLike>;
     try {
