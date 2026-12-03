@@ -136,6 +136,7 @@ le premier PR mergé gagne, l'autre rebase et résout ; jamais de force-push sur
 - Preuves rejouées à chaque US : `npx tsc --noEmit` (front + backend) 0 erreur ; suites jest vertes ; `npm run format:changed` vert ; `npm run audit:workflow-architecture:strict` OK ; **tous les gates J8-SEC restent PASS** (`guard-no-provider-fetch`, `anti-secret-bundle`, `guard-no-secret-localstorage`, `guard-vault-only-decrypt`, `guard-sanitized-render`, `guard-no-sourcemaps`, audits, CodeQL 0 alerte nouvelle) ; contrat `domain/llm/` : diff = ajouts rétrocompatibles uniquement.
 - Règles transverses vérifiées à chaque US : 0 ligne ajoutée dans `V2AgentNode`/`App.tsx` (god component) ; modèles `provenance: 'inferred'` = profil conservateur ; normalisation jamais silencieuse (ajustements remontés) ; aucun run background en guest.
 - Aucun secret committé (hook `anti-secret-scan.sh` exit 0).
+- **Leçon campagne QA 2026-12-03 (à généraliser)** : toute US livrant une fonctionnalité visible déclare dans son `État d'avancement` ses **scénarios de recette manuelle** (compte neuf / compte existant / guest ; parcours nominaux + erreurs attendues avec codes HTTP), et le responsable fait rejouer au moins le scénario nominal sur une build à jour **avant** de demander le merge. Les erreurs console navigateur (pageerror, 401 inattendus, warnings React controlled/uncontrolled, CSP ignorée) comptent comme des non-qualités bloquantes.
 
 ## 9. Gate de clôture J9-LLM
 

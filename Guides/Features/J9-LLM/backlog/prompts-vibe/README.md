@@ -5,7 +5,10 @@ Un prompt par US, prêt à copier-coller dans une session Vibe. Chaque prompt es
 validations à rejouer, et **rapport obligatoire en fin d'US** : `État d'avancement` + bloc
 `Handoff US-J9-XX` dans `backlog/j9-llm-backlog.md`, pistes dans `../insight/`, incidents dans
 `../erreurs/`. Règle reprise de J8-SEC : avant chaque merge, les nouveaux `insight/*.md` sont évalués
-et consignés au §10 du backlog.
+et consignés au §10 du backlog. Chaque US livrant une fonctionnalité visible doit déclarer ses
+**scénarios de recette manuelle** (compte neuf / existant / guest, parcours nominaux + erreurs
+attendues) dans son `État d'avancement` — leçon campagne QA 2026-12-03 : une dette qui
+n'apparaît qu'en recette manuelle est une dette non détectée (voir `../erreurs/Erreur-QA.md`).
 
 ## Prompts prêts
 
