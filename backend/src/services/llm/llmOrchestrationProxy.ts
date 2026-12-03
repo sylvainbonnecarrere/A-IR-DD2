@@ -26,6 +26,7 @@ import type { UnifiedStreamChunk } from '../../domain/llm/unifiedStream.types';
 import { NormalizationAdjustmentSchema, type NormalizationAdjustment } from '../../domain/llm/normalization.contract';
 import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyErrors';
 import { AgentInstance } from '../../models/AgentInstance.model';
+import { LegacyModelAlias } from '../../models/LegacyModelAlias.model';
 import { LlmUsageMetric } from '../../models/LlmUsageMetric.model';
 import { UpstreamHttpError } from './adapters/upstreamHttpError';
 import { llmProviderRegistry } from './llmProviderRegistry';
@@ -42,6 +43,21 @@ export interface LLMOrchestrationProxyDeps {
   registry: LLMProviderRegistry;
   vault: CredentialVaultService;
   usageAudit?: UsageAuditPort;
+  /**
+   * US-J9-05 (insight-13 §2) : résolution des `legacyAliases` Mongo AVANT
+   * l'appel adapter (scoping proxy, où le userId est connu) — un vieux workflow
+   * `gpt-4o`/`claude-3-5-sonnet` est normalisé via le descripteur curaté de la
+   * cible. Injectable en test ; défaut = lecture Mongo (index unique sur alias).
+   */
+  resolveModelAlias?: (providerId: string, modelId: string) => Promise<string | undefined>;
+}
+
+/** Résolution par défaut : alias en minuscules, scopé provider si l'alias le déclare. */
+async function defaultResolveModelAlias(providerId: string, modelId: string): Promise<string | undefined> {
+  const row = await LegacyModelAlias.findOne({ alias: modelId.trim().toLowerCase() }).lean();
+  if (!row) return undefined;
+  if (row.providerId && row.providerId !== providerId) return undefined;
+  return row.targetModelId;
 }
 
 type UsageChunk = Extract<UnifiedStreamChunk, { type: 'usage' }>;
@@ -91,7 +107,44 @@ export class LLMOrchestrationProxy {
    * envoie le chunk `done/aborted`).
    */
   async *stream(userId: string, rawReq: unknown, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
-    const req = UnifiedChatRequestSchema.parse(rawReq);
+    let req = UnifiedChatRequestSchema.parse(rawReq);
+
+    // US-J9-05 (insight-13 §2) : résolution d'alias legacy avant l'appel adapter,
+    // jamais silencieuse — l'ajustement est émis en chunk `normalization_adjustments`
+    // (champ `model`, règle `legacy-alias-resolved`) et loggé sans secret.
+    const resolveAlias = this.deps.resolveModelAlias ?? defaultResolveModelAlias;
+    let canonicalModel: string | undefined;
+    try {
+      canonicalModel = await resolveAlias(req.provider, req.model);
+    } catch (error) {
+      logger.warn('[LLMProxy] résolution alias legacy échouée (repli sur le modèle demandé)', {
+        provider: req.provider,
+        model: req.model,
+        reason: errorMessageOf(error),
+      });
+    }
+    if (canonicalModel && canonicalModel !== req.model) {
+      logger.info('[LLMProxy] alias legacy résolu vers le modèle canonique', {
+        provider: req.provider,
+        from: req.model,
+        to: canonicalModel,
+      });
+      yield {
+        type: 'normalization_adjustments',
+        model: canonicalModel,
+        adjustments: [
+          {
+            field: 'model',
+            rule: 'legacy-alias-resolved',
+            reason: `Alias '${req.model}' résolu vers le modèle canonique '${canonicalModel}' (table legacyAliases)`,
+            previousValue: req.model,
+            newValue: canonicalModel,
+          },
+        ],
+      };
+      req = { ...req, model: canonicalModel };
+    }
+
     const adapter = this.deps.registry.get(req.provider);
     if (!adapter) {
       throw new LlmProxyError(LLMProxyErrorCode.FORBIDDEN, `Provider non supporté par le proxy: ${req.provider}`);
