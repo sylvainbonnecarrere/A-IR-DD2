@@ -46,6 +46,7 @@ const LLMConfigSchema = new Schema<ILLMConfig>(
         'Qwen',
         'Kimi K2',
         'DeepSeek',
+        'GLM', // US-J9-07 : 10e provider (Zhipu) — parité providerUtils / routes
         'LLM local (on premise)',
         'Arc-LLM',
       ],

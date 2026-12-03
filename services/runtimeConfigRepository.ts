@@ -13,6 +13,9 @@ export const SERVER_CAPABILITY_TO_LLM_CAPABILITY: Record<string, LLMCapability> 
   web_search: LLMCapability.WebSearch,
   web_fetch: LLMCapability.WebFetchTool,
   json_schema: LLMCapability.StructuredOutputs,
+  // US-J9-06/07 : capabilities émises par les adapters vague 2/3
+  reasoning: LLMCapability.Reasoning,
+  prompt_caching: LLMCapability.CacheOptimization,
 };
 
 /** Convertit la liste `capabilities` du statut serveur en record `LLMCapability → boolean`. */
@@ -144,6 +147,18 @@ export const INITIAL_RUNTIME_LLM_CONFIGS: LLMConfig[] = [
       [LLMCapability.OutputFormatting]: true,
       [LLMCapability.Reasoning]: true,
       [LLMCapability.CacheOptimization]: true,
+    },
+  },
+  {
+    // US-J9-07 : GLM (Zhipu) = 10e provider — parité avec le backend (registry + vault)
+    provider: LLMProvider.GLM,
+    enabled: false,
+    apiKey: '',
+    capabilities: {
+      [LLMCapability.Chat]: true,
+      [LLMCapability.FunctionCalling]: true,
+      [LLMCapability.OutputFormatting]: true,
+      [LLMCapability.Reasoning]: true,
     },
   },
   {

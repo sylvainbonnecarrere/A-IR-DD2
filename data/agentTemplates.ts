@@ -97,6 +97,7 @@ const getProviderCapabilities = (provider: LLMProvider): LLMCapability[] => {
     [LLMProvider.Anthropic]: [LLMCapability.Chat, LLMCapability.FileUpload, LLMCapability.FunctionCalling],
     [LLMProvider.Mistral]: [LLMCapability.Chat, LLMCapability.FileUpload, LLMCapability.FunctionCalling, LLMCapability.Embedding],
     [LLMProvider.DeepSeek]: [LLMCapability.Chat, LLMCapability.FunctionCalling, LLMCapability.Reasoning],
+    [LLMProvider.GLM]: [LLMCapability.Chat, LLMCapability.FunctionCalling, LLMCapability.Reasoning],
     [LLMProvider.Gemini]: [
       LLMCapability.Chat,
       LLMCapability.FileUpload,
@@ -477,6 +478,7 @@ const adaptLLMProvider = (templateProvider: LLMProvider, availableProviders: LLM
     [LLMProvider.Anthropic]: [LLMProvider.OpenAI, LLMProvider.DeepSeek, LLMProvider.Mistral, LLMProvider.Gemini],
     [LLMProvider.Mistral]: [LLMProvider.DeepSeek, LLMProvider.OpenAI, LLMProvider.Anthropic, LLMProvider.Gemini],
     [LLMProvider.DeepSeek]: [LLMProvider.Mistral, LLMProvider.OpenAI, LLMProvider.Anthropic, LLMProvider.Gemini],
+    [LLMProvider.GLM]: [LLMProvider.OpenAI, LLMProvider.Anthropic, LLMProvider.DeepSeek, LLMProvider.Mistral],
     [LLMProvider.Grok]: [LLMProvider.OpenAI, LLMProvider.Anthropic, LLMProvider.DeepSeek, LLMProvider.Mistral],
     [LLMProvider.Perplexity]: [LLMProvider.OpenAI, LLMProvider.Anthropic, LLMProvider.DeepSeek, LLMProvider.Mistral],
     [LLMProvider.Qwen]: [LLMProvider.DeepSeek, LLMProvider.Mistral, LLMProvider.OpenAI, LLMProvider.Anthropic],
