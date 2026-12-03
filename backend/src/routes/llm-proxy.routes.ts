@@ -5,6 +5,7 @@ import { LLMConfig } from '../models/LLMConfig.model';
 import { requireAuth } from '../middleware/auth.middleware';
 import { validateRequest } from '../middleware/validation.middleware';
 import { credentialsEndpointRemovedPayload } from '../domain/llm/llmProxyErrors';
+import { normalizeCredentialProvider } from '../utils/providerUtils';
 import type { IUser } from '../models/User.model';
 
 const router = Router();
@@ -56,12 +57,15 @@ router.post('/validate-provider', requireAuth, validateRequest(getApiKeySchema),
     const user = req.user as IUser;
     const { provider } = req.body;
 
-    const config = await LLMConfig.findOne({ userId: user.id, provider });
+    // QA 2026-12-03 : le front peut envoyer l'id proxy en minuscules ('anthropic') ou le
+    // nom d'affichage ('Anthropic') — normaliser avant la recherche (sinon « non configuré »).
+    const normalized = normalizeCredentialProvider(provider) ?? provider;
+    const config = await LLMConfig.findOne({ userId: user.id, provider: normalized });
 
     if (!config) {
       return res.json({
         valid: false,
-        provider,
+        provider: normalized,
         enabled: false,
         hasApiKey: false,
         capabilities: {},
@@ -69,11 +73,13 @@ router.post('/validate-provider', requireAuth, validateRequest(getApiKeySchema),
       });
     }
 
+    // QA 2026-12-03 : source de vérité = le vault (apiKeyEncrypted via hasApiKey()), pas un
+    // champ legacy. Post-J8 la clé vit dans le vault ; enabled && hasApiKey() = activé.
     res.json({
-      valid: config.enabled && !!config.apiKeyEncrypted,
+      valid: config.enabled && config.hasApiKey(),
       provider: config.provider,
       enabled: config.enabled,
-      hasApiKey: !!config.apiKeyEncrypted,
+      hasApiKey: config.hasApiKey(),
       capabilities: config.capabilities,
     });
   } catch (error) {

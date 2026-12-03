@@ -26,6 +26,7 @@ const upsertConfigSchema = z.object({
     'Qwen',
     'Kimi K2',
     'DeepSeek',
+    'GLM', // US-J9-07 : 10e provider (Zhipu) — parité avec providerUtils.CLOUD_PROVIDER_NAMES
     'LLM local (on premise)',
     'Arc-LLM',
   ]),
@@ -187,13 +188,17 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
       config.capabilities = capabilities;
 
       if (isLocal) {
-        if (!isMaskedEndpoint) {
+        // QA 2026-12-03 : un champ ABSENT (undefined) ne doit JAMAIS écraser la valeur
+        // stockée — le front J8 envoie la clé write-only via /api/llm/credentials et
+        // poste ici SANS apiKey : un setLocalEndpoint('') / setApiKey('') effaçait la
+        // credential vault (hasApiKey repassait à false, provider « non activé »).
+        if (localEndpoint !== undefined && !isMaskedEndpoint) {
           config.setLocalEndpoint(localEndpoint || '');
           logger.debug(`[LLMConfig] Updated local endpoint for user ${userId}, provider ${provider}`);
         }
       } else {
-        if (!isMaskedKey) {
-          config.setApiKey(apiKey || '');
+        if (apiKey !== undefined && !isMaskedKey) {
+          config.setApiKey(apiKey);
           logger.debug(`[LLMConfig] Updated API key for user ${userId}, provider ${provider}`);
         }
       }

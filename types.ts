@@ -13,6 +13,7 @@ export enum LLMProvider {
   Qwen = 'Qwen',
   Kimi = 'Kimi K2',
   DeepSeek = 'DeepSeek',
+  GLM = 'GLM', // US-J9-07 : 10e provider (Zhipu) — parité backend providerUtils
   LMStudio = 'LLM local (on premise)',
   ArcLLM = 'Arc-LLM',
 }

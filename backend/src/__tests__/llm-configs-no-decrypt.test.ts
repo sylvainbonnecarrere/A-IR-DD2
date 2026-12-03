@@ -17,6 +17,7 @@ import llmConfigsRoutes from '../routes/llm-configs.routes';
 import { User } from '../models/User.model';
 import { LLMConfig } from '../models/LLMConfig.model';
 import { generateAccessToken } from '../utils/jwt';
+import { credentialVaultService } from '../services/llm/credentialVault.service';
 
 const CANARY = `sk-canary${'K'.repeat(24)}`;
 const EXPECTED_HINT = `sk-ant-\u2026${CANARY.slice(-4)}`;
@@ -119,5 +120,43 @@ describe('US-SEC-10 — /api/llm-configs masque sans déchiffrer (vault seul dé
 
     const stored = await LLMConfig.findOne({ userId: user.id, provider: 'Gemini' });
     expect(stored).toBeNull();
+  });
+
+  it('QA 2026-12-03 — update SANS apiKey (champ absent, flux write-only J8) : la credential vault est CONSERVÉE', async () => {
+    const { user, accessToken } = await createUserFixture('no-wipe');
+    const auth = { Authorization: `Bearer ${accessToken}` };
+
+    // 1. la clé part write-only via le vault (POST /api/llm/credentials)
+    await credentialVaultService.setCredential(user.id, { provider: 'anthropic', apiKey: CANARY });
+    const withKey = await LLMConfig.findOne({ userId: user.id, provider: 'Anthropic' });
+    expect(withKey?.hasApiKey()).toBe(true);
+
+    // 2. le front poste ensuite /api/llm-configs SANS apiKey (enable/capabilities seuls)
+    const upd = await request(app)
+      .post('/api/llm-configs')
+      .set(auth)
+      .send({ provider: 'Anthropic', enabled: true, capabilities: {} })
+      .expect(200);
+    expect(upd.body.hasApiKey).toBe(true);
+    expect(upd.body.apiKey).toBe(EXPECTED_HINT);
+
+    // 3. la clé chiffrée n'a PAS été effacée (bug QA : setApiKey('') vidait le vault)
+    const after = await LLMConfig.findOne({ userId: user.id, provider: 'Anthropic' });
+    expect(after?.apiKeyEncrypted).toBe(withKey?.apiKeyEncrypted);
+    expect(after?.hasApiKey()).toBe(true);
+    expect(after?.getDecryptedApiKey()).toBe(CANARY);
+  });
+
+  it("QA 2026-12-03 — provider GLM (10e provider, US-J9-07) accepté par le schéma d'upsert", async () => {
+    const { accessToken } = await createUserFixture('glm');
+    const auth = { Authorization: `Bearer ${accessToken}` };
+
+    const post = await request(app)
+      .post('/api/llm-configs')
+      .set(auth)
+      .send({ provider: 'GLM', enabled: true, capabilities: {} })
+      .expect(200);
+    expect(post.body.provider).toBe('GLM');
+    expect(post.body.hasApiKey).toBe(false); // pas de clé fournie : aucune credential créée
   });
 });
