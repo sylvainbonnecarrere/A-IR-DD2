@@ -18,10 +18,29 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
     for (const model of CURATED_MODEL_REGISTRY) {
       expect(model.provenance).toBe('curated');
       expect(model.verifiedAt).toBeDefined();
-      if (model.status === 'active') {
+      // US-J9-05 : les modèles actifs de la vague 1 (anthropic/openai) font du raisonnement.
+      if (model.status === 'active' && (model.providerId === 'anthropic' || model.providerId === 'openai')) {
         expect(model.capabilities.reasoning).toBe(true);
       }
     }
+  });
+
+  it('US-J9-07 (vague 3) : chaque provider glm/mistral/deepseek/qwen/kimi/perplexity a un descripteur de famille curaté', () => {
+    for (const providerId of ['glm', 'mistral', 'deepseek', 'qwen', 'kimi', 'perplexity']) {
+      const models = curatedModelsForProvider(providerId);
+      expect(models.length).toBeGreaterThanOrEqual(1);
+      for (const model of models) {
+        expect(model.family).toBe(providerId);
+        expect(model.provenance).toBe('curated');
+        expect(model.verifiedAt).toBeDefined();
+      }
+    }
+    expect(curatedModelsForProvider('glm').map((m) => m.id)).toEqual(expect.arrayContaining(['glm-4.6']));
+    expect(curatedModelsForProvider('deepseek').map((m) => m.id)).toEqual(expect.arrayContaining(['deepseek-chat', 'deepseek-reasoner']));
+    // deepseek-reasoner : reasoning sans toolCalling (l'adapter DeepSeek ne envoie pas les tools aux modèles reasoning).
+    const reasoner = resolveModelDescriptor('deepseek', 'deepseek-reasoner');
+    expect(reasoner.capabilities.reasoning).toBe(true);
+    expect(reasoner.capabilities.toolCalling).toBe(false);
   });
 
   it('resolveModelDescriptor : curaté scope provider d\u2019abord, fallback profil inferred conservateur', () => {

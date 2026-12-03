@@ -8,9 +8,9 @@
  * - body : `temperature: 0.1`, `max_tokens` 32000 pour les modèles reasoning
  *   (`reasoner`/`reasoning` dans le nom) sinon 4000, `tools`/`tool_choice` UNIQUEMENT
  *   pour les modèles non-reasoning (doc DeepSeek) ;
- * - parsing SSE standard `choices[0].delta` ; le `reasoning_content` des modèles
- *   reasoning est ignoré comme dans le front (le canal `thinking` reste réservé
- *   à Anthropic/Gemini — piste J9-LLM, voir insight US-SEC-04).
+ * - parsing SSE standard `choices[0].delta` ; US-J9-07 (report J8-SEC §10) :
+ *   le `reasoning_content` des modèles reasoning est mappé sur le canal
+ *   `thinking` du contrat (jamais dans `delta`) via `deepseekParseChunk`.
  *
  * Le chemin streaming du front ne reçoit pas d'`options.reasoning` (le
  * dispatcher `llmService.generateContentStream` ne le passe pas) : le modèle
@@ -21,10 +21,12 @@
  */
 import type { UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
 import {
+  applyDefaultOpenAIChunk,
   createOpenAICompatibleAdapter,
   defaultFormatMessages,
   defaultFormatTools,
   type OpenAICompatibleAdapter,
+  type OpenAICompatibleChunkContext,
   type OpenAICompatibleMessage,
 } from './openaiCompatible.adapter';
 
@@ -59,15 +61,31 @@ export function deepseekBuildBody(req: UnifiedChatRequest, messages: OpenAICompa
   return body;
 }
 
+/**
+ * US-J9-07 (report J8-SEC §10) : le `reasoning_content` des modèles reasoning
+ * DeepSeek est mappé sur le canal `thinking` du contrat unifié (jamais dans
+ * `delta`, qui ne porte que le texte de réponse).
+ */
+export function deepseekParseChunk(chunk: Record<string, unknown>, ctx: OpenAICompatibleChunkContext): void {
+  applyDefaultOpenAIChunk(chunk, ctx);
+  const choices = chunk.choices;
+  const choice = Array.isArray(choices) && choices.length > 0 ? (choices[0] as Record<string, unknown>) : undefined;
+  const delta = choice?.delta as Record<string, unknown> | undefined;
+  if (delta && typeof delta.reasoning_content === 'string' && delta.reasoning_content) {
+    ctx.emit({ type: 'thinking', text: delta.reasoning_content });
+  }
+}
+
 export function createDeepSeekProviderAdapter(): OpenAICompatibleAdapter {
   return createOpenAICompatibleAdapter({
     provider: DEEPSEEK_PROVIDER_ID,
     label: 'DeepSeek',
     baseURL: DEEPSEEK_BASE_URL,
     staticHeaders: { 'User-Agent': 'A-IR-DD2/1.0' },
-    capabilities: ['chat', 'stream', 'tools'],
+    capabilities: ['chat', 'stream', 'tools', 'reasoning'],
     retryOn429: { maxRetries: 3, initialDelayMs: 1000 },
     formatMessages: defaultFormatMessages,
     buildBody: deepseekBuildBody,
+    parseChunk: deepseekParseChunk,
   });
 }

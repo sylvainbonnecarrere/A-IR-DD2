@@ -16,6 +16,7 @@ import { createQwenProviderAdapter } from './adapters/qwen.adapter';
 import { createPerplexityProviderAdapter } from './adapters/perplexity.adapter';
 import { createKimiProviderAdapter } from './adapters/kimi.adapter';
 import { createDeepSeekProviderAdapter } from './adapters/deepseek.adapter';
+import { createGlmProviderAdapter } from './adapters/glm.adapter';
 
 const PROVIDER_ID_ALIASES: Record<string, string> = {
   anthropic: 'anthropic',
@@ -31,6 +32,8 @@ const PROVIDER_ID_ALIASES: Record<string, string> = {
   deepseek: 'deepseek',
   kimi: 'kimi',
   'kimi k2': 'kimi',
+  glm: 'glm',
+  zhipu: 'glm',
 };
 
 export function normalizeProviderId(provider: string): string {
@@ -51,6 +54,7 @@ export class LLMProviderRegistryImpl implements LLMProviderRegistry {
       createPerplexityProviderAdapter(),
       createKimiProviderAdapter(),
       createDeepSeekProviderAdapter(),
+      createGlmProviderAdapter(),
     ],
   ) {
     for (const adapter of adapters) {

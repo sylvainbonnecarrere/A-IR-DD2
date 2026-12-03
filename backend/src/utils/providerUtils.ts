@@ -16,7 +16,19 @@ export enum ProviderType {
 const LOCAL_PROVIDER_NAMES = ['LLM local (on premise)'];
 
 // Providers that use API keys
-const CLOUD_PROVIDER_NAMES = ['Gemini', 'OpenAI', 'Mistral', 'Anthropic', 'Grok', 'Perplexity', 'Qwen', 'Kimi K2', 'DeepSeek', 'Arc-LLM'];
+const CLOUD_PROVIDER_NAMES = [
+  'Gemini',
+  'OpenAI',
+  'Mistral',
+  'Anthropic',
+  'Grok',
+  'Perplexity',
+  'Qwen',
+  'Kimi K2',
+  'DeepSeek',
+  'GLM',
+  'Arc-LLM',
+];
 
 /**
  * Normalize provider string for comparison
@@ -104,6 +116,9 @@ const CREDENTIAL_PROVIDER_ALIASES: Record<string, string> = {
   claude: 'Anthropic',
   xai: 'Grok',
   kimi: 'Kimi K2',
+  glm: 'GLM',
+  zhipu: 'GLM',
+  'z.ai': 'GLM',
   lmstudio: 'LLM local (on premise)',
   ollama: 'LLM local (on premise)',
   jan: 'LLM local (on premise)',
