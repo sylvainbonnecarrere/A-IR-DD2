@@ -69,7 +69,12 @@ export function useAgentInstanceCreation({ isAuthenticated, accessToken, resolve
               capabilities: agent.capabilities && agent.capabilities.length > 0 ? agent.capabilities : [LLMCapability.Chat], // Fallback: minimum Chat capability
               // Include history config if template defined it
               historyConfig: agent.historyConfig || undefined,
+              // J9-LLM / US-J9-09 : config LLM autonome de l'instance (copy-on-write)
+              llmExecutionConfig: agent.llmExecutionConfig || undefined,
             },
+            // J9-LLM / US-J9-09 : detach-on-edit — version du prototype figée, aucun champ personnalisé
+            prototypeVersion: agent.updated_at || undefined,
+            customizedFields: [],
             // ⭐ Pass persistenceConfig override if provided from WorkflowValidationModal
             persistenceConfig: agent.persistenceConfig,
           },
@@ -94,6 +99,10 @@ export function useAgentInstanceCreation({ isAuthenticated, accessToken, resolve
             const backendInstance: AgentInstance = {
               id: persistedBackendId,
               prototypeId: agent.id,
+              // J9-LLM / US-J9-09 : detach-on-edit — champs repris du backend (fallback prototype)
+              prototypeVersion:
+                typeof result.instance.prototypeVersion === 'string' ? result.instance.prototypeVersion : agent.updated_at || undefined,
+              customizedFields: Array.isArray(result.instance.customizedFields) ? (result.instance.customizedFields as string[]) : [],
               name: instanceName,
               position,
               workflowId,

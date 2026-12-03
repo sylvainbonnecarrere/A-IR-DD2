@@ -405,6 +405,9 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
       webSearchParams: JSON.parse(JSON.stringify(prototype.webSearchParams || defaultWebSearchParams)),
       capabilities: prototype.capabilities ? [...prototype.capabilities] : undefined,
       historyConfig: prototype.historyConfig ? JSON.parse(JSON.stringify(prototype.historyConfig)) : undefined,
+      // J9-LLM / US-J9-09 : config LLM autonome (copy-on-write) — l'instance reste
+      // exécutable même si le prototype évolue ou est supprimé
+      llmExecutionConfig: prototype.llmExecutionConfig ? JSON.parse(JSON.stringify(prototype.llmExecutionConfig)) : undefined,
       position,
       // Sections futures
       links: [],
@@ -416,6 +419,9 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
     const instance: AgentInstance = {
       id: instanceId,
       prototypeId,
+      // J9-LLM / US-J9-09 : detach-on-edit — version du prototype figée, aucun champ personnalisé
+      prototypeVersion: prototype.updated_at || undefined,
+      customizedFields: [],
       workflowId, // ⭐ NOUVEAU: Stocker workflowId pour persistance journal
       name: name || prototype.name,
       position,
