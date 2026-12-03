@@ -9,22 +9,27 @@ et consignés au §10 du backlog.
 
 ## Prompts prêts
 
-- `us-j9-00.prompt.md` — quick wins bloquants avant J10 (sandbox `none`/`restricted` par outil via
-  egress filtré + cap-drop/non-root/RO/limites, `express.json` par route, `TaskLeaseService` Map) —
-  agents `@02-securite` + `@03-backend` + `@04-cicd-installation`, branche `feat/j9-llm-00`.
-- `us-j9-01.prompt.md` — contrat pivot `ModelDescriptor` + règles de compatibilité — agents
-  `@09-architecte-applicatif` + `@03-backend`, branche `feat/j9-llm-01`. ✅ **livré et mergé (PR #61)**.
-- `us-j9-02.prompt.md` — `ModelCatalogService` hybride + `GET /api/llm/models` + `legacyAliases` +
-  registre curaté versionné + script CI miroir — agents `@03-backend` + `@13-providers-llm` +
-  `@04-cicd-installation`, branche `feat/j9-llm-02`.
-- `us-j9-03…10.prompt.md` — à rédiger au lancement de chaque US (même modèle).
+- `us-j9-00.prompt.md` — quick wins bloquants avant J10 (sandbox, limites HTTP, lease mémoire) —
+  branche `feat/j9-llm-00`. ✅ **mergé (PR #62)**.
+- `us-j9-01.prompt.md` — contrat pivot `ModelDescriptor` — branche `feat/j9-llm-01`. ✅ **mergé (PR #61)**.
+- `us-j9-02.prompt.md` — catalogue hybride + `GET /api/llm/models` + alias + gate miroir — branche
+  `feat/j9-llm-02`. ✅ **mergé (PR #63)**.
+- `us-j9-03.prompt.md` — contrat étendu (`contentParts`/thinking signé/`tool_result`, round-trip,
+  test live nocturne) — branche `feat/j9-llm-03`. ✅ **mergé (PR #64)**.
+- `us-j9-04.prompt.md` — `normalizeRequest` jamais silencieuse + validateur brouillon/release — branche `feat/j9-llm-04` (**suivant**, cœur séquentiel).
+- `us-j9-05.prompt.md` — vague 1 Anthropic/OpenAI + E2E prioritaire + web_fetch — branche `feat/j9-llm-05`.
+- `us-j9-06.prompt.md` — vague 2 Gemini 3 + Grok 4 — branche `feat/j9-llm-06`.
+- `us-j9-07.prompt.md` — vague 3 GLM/Mistral/DeepSeek/Qwen/Kimi/Perplexity + locaux — branche `feat/j9-llm-07`.
+- `us-j9-08.prompt.md` — UI polymorphe `<LLMConfigForm />` (anti-god-component) — branche `feat/j9-llm-08`.
+- `us-j9-09.prompt.md` — detach-on-edit prototype/instance (**reportable**) — branche `feat/j9-llm-09`.
+- `us-j9-10.prompt.md` — migration écrans depuis le catalogue + dépréciation/alias — branche `feat/j9-llm-10`.
 
 ## Organisation du parallélisme
 
-- **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05 — **00, 01, 02 mergés ✅ (PR #62, #61, #63)** ;
-  suivant : `feat/j9-llm-03` depuis `main` à jour (rebase avant merge).
-- **Après le cœur, en parallèle** : US-J9-06/07 (adapters, `@13-providers-llm`), US-J9-08/09/10 (UI,
-  `@06-frontend`) — zones disjointes (`services/llm/adapters/` vs `components/llm/` + écrans).
+- **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05 — **00, 01, 02, 03 mergés ✅ (PR #62, #61, #63, #64)** ;
+  suivant : `feat/j9-llm-04` depuis `main` à jour (rebase avant merge).
+- **En parallèle** : US-J9-06 ∥ US-J9-07 ∥ US-J9-08 (adapters vs front, zones disjointes) ; US-J9-09 ∥ US-J9-10
+  **après** US-J9-08 (mêmes écrans).
 - **Règle de conflit** : si deux US parallèles touchent le même fichier (ex. `package.json`,
   `AGENTS.md`, docs centrales), le premier PR mergé gagne ; l'autre rebase sur `main` et résout en
   gardant les deux contenus. Jamais de force-push sur une branche de PR partagée.
