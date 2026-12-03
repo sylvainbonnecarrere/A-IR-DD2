@@ -29,6 +29,11 @@ import { useFunctionStore } from '../../stores/useFunctionStore';
 import { deriveSelectedToolIds, normalizeToolSelections } from '../../services/toolSelectionResolver';
 import { HISTORY_LIMIT_KEYS } from '../../services/historySynthesisPolicy';
 import { createDefaultHistoryConfig } from '../../utils/historyConfigDefaults';
+import { useResolvedLLMConfig } from '../../hooks/useResolvedLLMConfig';
+import { LLMConfigForm, ModelDeprecatedBanner, InferredModelNotice, NormalizationAdjustmentsBanner } from '../llm';
+import type { ConfigAdjustment } from '../../utils/llm/reconcileConfigWithDescriptor';
+import type { LLMExecutionConfig } from '../../types/llm/modelDescriptor.types';
+import { normalizeProviderId } from '../../utils/llm/providerId';
 
 interface AgentFormModalProps {
   onClose: () => void;
@@ -145,6 +150,8 @@ export const AgentFormModal = ({
   const [tools, setTools] = useState<Tool[]>([]);
   const [selectedToolSelections, setSelectedToolSelections] = useState<ToolSelection[]>([]);
   const [outputConfig, setOutputConfig] = useState<OutputConfig>(defaultOutputConfig);
+  // US-J9-08 : config d'exécution résolue via le descripteur du catalogue (rétrocompatible : optionnelle)
+  const [llmExecutionConfig, setLlmExecutionConfig] = useState<LLMExecutionConfig | undefined>(existingAgent?.llmExecutionConfig);
   const [historyConfig, setHistoryConfig] = useState<HistoryConfig>(() => {
     const defaultHistoryConfig = createDefaultHistoryConfig();
     const availableModels = getAvailableModels(enabledLLMProvider);
@@ -308,6 +315,7 @@ export const AgentFormModal = ({
       setTools(existingAgent.tools || []);
       setSelectedToolSelections(normalizeToolSelections(existingAgent.toolSelections, existingAgent.functionIds, availableFunctions));
       setOutputConfig(existingAgent.outputConfig || defaultOutputConfig);
+      setLlmExecutionConfig(existingAgent.llmExecutionConfig);
     }
   }, [isEditing, existingAgent, localLLMProfiles, availableFunctions]);
 
@@ -456,6 +464,23 @@ export const AgentFormModal = ({
     setCapabilitiesExpanded(false);
   };
 
+  // US-J9-08 : config résolue depuis le catalogue + reconcile au changement de modèle
+  const resolvedLlm = useResolvedLLMConfig({
+    providerId: llmProvider ? normalizeProviderId(llmProvider) : undefined,
+    modelId: model || undefined,
+    storedConfig: llmExecutionConfig,
+  });
+  const [reconcileAdjustments, setReconcileAdjustments] = useState<ConfigAdjustment[] | null>(null);
+  const [adjustmentsAccepted, setAdjustmentsAccepted] = useState(false);
+
+  const handleModelChange = (nextModelId: string) => {
+    setModel(nextModelId);
+    const result = resolvedLlm.reconcileToModel(nextModelId);
+    setLlmExecutionConfig(result.config);
+    setAdjustmentsAccepted(false);
+    setReconcileAdjustments(result.adjustments.length > 0 ? result.adjustments : null);
+  };
+
   // Inline model detection for local profiles
   const handleInlineDetect = async () => {
     const profile = localLLMProfiles.find((p) => p.id === localLLMProfileId);
@@ -554,6 +579,7 @@ export const AgentFormModal = ({
         toolSelections,
         outputConfig,
         localLLMProfileId: isLMStudio(llmProvider) ? localLLMProfileId || undefined : undefined,
+        llmExecutionConfig,
       },
       existingAgent?.id,
     );
@@ -726,7 +752,7 @@ export const AgentFormModal = ({
                     <select
                       id="llm-model"
                       value={model}
-                      onChange={(e) => setModel(e.target.value)}
+                      onChange={(e) => handleModelChange(e.target.value)}
                       className="w-full p-2 bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
                       disabled={isLoadingLMStudioModels}
                     >
@@ -745,6 +771,28 @@ export const AgentFormModal = ({
                   )}
                 </div>
               </div>
+
+              {/* US-J9-08 : formulaire polymorphe piloté par le descripteur + bannières d'état */}
+              {resolvedLlm.descriptor && (
+                <div className="mt-4 flex flex-col gap-3" data-testid="agent-form-llm-exec-section">
+                  <ModelDeprecatedBanner descriptor={resolvedLlm.descriptor} onMigrate={(target) => handleModelChange(target)} />
+                  <InferredModelNotice descriptor={resolvedLlm.descriptor} />
+                  {reconcileAdjustments && !adjustmentsAccepted && (
+                    <NormalizationAdjustmentsBanner
+                      model={resolvedLlm.descriptor.displayName || resolvedLlm.descriptor.id}
+                      adjustments={reconcileAdjustments}
+                      onAccept={() => setAdjustmentsAccepted(true)}
+                      onCorrect={() => setAdjustmentsAccepted(false)}
+                    />
+                  )}
+                  <LLMConfigForm
+                    variant="full"
+                    descriptor={resolvedLlm.descriptor}
+                    config={resolvedLlm.config}
+                    onChange={setLlmExecutionConfig}
+                  />
+                </div>
+              )}
 
               {/* Model Capabilities Info (Universal Collapsible) */}
               {availableCapabilities.length > 0 && (

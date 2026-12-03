@@ -1,6 +1,8 @@
 // types.ts
 import React from 'react';
 
+import type { LLMExecutionConfig } from './types/llm/modelDescriptor.types';
+
 export enum LLMProvider {
   Gemini = 'Gemini',
   OpenAI = 'OpenAI',
@@ -474,6 +476,8 @@ export interface Agent {
   webSearchParams?: WebSearchParams;
   persistenceConfig?: PersistenceConfig;
   localLLMProfileId?: string; // Only set when llmProvider === LLMProvider.LMStudio
+  // J9-LLM / US-J9-08 : config d'exécution résolue via le descripteur (optionnelle, rétrocompatible)
+  llmExecutionConfig?: LLMExecutionConfig;
   // V2 Governance: Robot creator validation
   creator_id: RobotId;
   created_at: string; // ISO timestamp
@@ -577,6 +581,8 @@ export interface AgentInstance {
     capabilities?: LLMCapability[];
     historyConfig?: HistoryConfig;
     localLLMProfileId?: string; // Which local LLM profile is used for this instance
+    // J9-LLM / US-J9-08 : config d'exécution résolue via le descripteur (optionnelle, rétrocompatible)
+    llmExecutionConfig?: LLMExecutionConfig;
 
     // V2: Function Inheritance (J6)
     functionInheritance?: {

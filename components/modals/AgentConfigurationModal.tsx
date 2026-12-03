@@ -45,6 +45,10 @@ import {
   type CanonicalAgentInstanceConfiguration,
 } from '../../services/agentContractAdapters';
 import TabIconNeon, { type AgentTabIconName } from '../agent-tabs/TabIconNeon';
+import { useResolvedLLMConfig } from '../../hooks/useResolvedLLMConfig';
+import { LLMConfigForm, ModelDeprecatedBanner, InferredModelNotice, NormalizationAdjustmentsBanner } from '../llm';
+import type { ConfigAdjustment } from '../../utils/llm/reconcileConfigWithDescriptor';
+import { normalizeProviderId } from '../../utils/llm/providerId';
 
 type TabId = AgentTabIconName;
 
@@ -742,6 +746,23 @@ const ConfigurationTab: React.FC<{
     return getModelCapabilities(config.llmProvider as LLMProvider, config.model);
   }, [config.llmProvider, config.model]);
 
+  // US-J9-08 : config d'exécution résolue depuis le catalogue (descripteur) + reconcile au changement de modèle
+  const resolvedLlm = useResolvedLLMConfig({
+    providerId: config.llmProvider ? normalizeProviderId(config.llmProvider) : undefined,
+    modelId: config.model || undefined,
+    storedConfig: config.llmExecutionConfig,
+  });
+  const [reconcileAdjustments, setReconcileAdjustments] = useState<ConfigAdjustment[] | null>(null);
+  const [adjustmentsAccepted, setAdjustmentsAccepted] = useState(false);
+
+  const handleModelChange = (nextModelId: string) => {
+    onChange('model', nextModelId);
+    const result = resolvedLlm.reconcileToModel(nextModelId);
+    onChange('llmExecutionConfig', result.config);
+    setAdjustmentsAccepted(false);
+    setReconcileAdjustments(result.adjustments.length > 0 ? result.adjustments : null);
+  };
+
   const handleProviderChange = (value: string) => {
     if (value.startsWith('local:')) {
       const profileId = value.replace('local:', '');
@@ -937,7 +958,7 @@ const ConfigurationTab: React.FC<{
               /* Cloud / legacy LMStudio path */
               <select
                 value={config.model || ''}
-                onChange={(e) => onChange('model', e.target.value)}
+                onChange={(e) => handleModelChange(e.target.value)}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none"
                 disabled={!config.llmProvider || availableModels.length === 0 || isLoadingLMStudioModels}
               >
@@ -967,6 +988,28 @@ const ConfigurationTab: React.FC<{
             placeholder={t('agentConfig_llm_systemPromptPlaceholder')}
           />
         </div>
+
+        {/* US-J9-08 : formulaire polymorphe piloté par le descripteur + bannières d'état */}
+        {resolvedLlm.descriptor && (
+          <div className="mt-4 flex flex-col gap-3">
+            <ModelDeprecatedBanner descriptor={resolvedLlm.descriptor} onMigrate={(target) => handleModelChange(target)} />
+            <InferredModelNotice descriptor={resolvedLlm.descriptor} />
+            {reconcileAdjustments && !adjustmentsAccepted && (
+              <NormalizationAdjustmentsBanner
+                model={resolvedLlm.descriptor.displayName || resolvedLlm.descriptor.id}
+                adjustments={reconcileAdjustments}
+                onAccept={() => setAdjustmentsAccepted(true)}
+                onCorrect={() => setAdjustmentsAccepted(false)}
+              />
+            )}
+            <LLMConfigForm
+              variant="full"
+              descriptor={resolvedLlm.descriptor}
+              config={resolvedLlm.config}
+              onChange={(next) => onChange('llmExecutionConfig', next)}
+            />
+          </div>
+        )}
       </div>
 
       {/* LMStudio Auto-Detection Panel — legacy mode only */}
