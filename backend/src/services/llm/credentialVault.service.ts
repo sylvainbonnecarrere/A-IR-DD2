@@ -184,6 +184,9 @@ export class CredentialVaultServiceImpl implements CredentialVaultService {
       statuses.push({
         provider: config.provider,
         hasKey,
+        // QA 2026-12-03 : le toggle `enabled` du provider (doc LLMConfig) est exposé au
+        // boot front — sans lui, tous les providers apparaissaient OFF dans les paramètres.
+        enabled: config.enabled,
         ...(maskedHint !== undefined ? { maskedHint } : {}),
         ...(isValid !== undefined ? { isValid } : {}),
         ...(capabilities.length > 0 ? { capabilities } : {}),

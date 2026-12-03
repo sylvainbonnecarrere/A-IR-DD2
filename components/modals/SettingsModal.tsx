@@ -205,6 +205,10 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
 
         return {
           provider: defaultConfig.provider,
+          // QA 2026-12-03 : `enabled` était perdu dans ce merge (champ absent du littéral)
+          // → tous les toggles on/off apparaissaient OFF + warning React
+          // "controlled input to uncontrolled" (UI.tsx ToggleSwitch checked=undefined).
+          enabled: userConfig.enabled ?? defaultConfig.enabled ?? false,
           // J8-SEC : en mode authentifié, aucune clé n'est jamais en state (write-only)
           apiKey: userConfig.apiKey || '',
           localEndpoint: userConfig.localEndpoint || '',

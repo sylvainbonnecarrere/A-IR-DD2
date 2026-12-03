@@ -70,6 +70,10 @@ export type TestCredentialResponse = z.infer<typeof TestCredentialResponseSchema
 export const CredentialStatusSchema = z.object({
   provider: CredentialProviderSchema,
   hasKey: z.boolean(),
+  // QA 2026-12-03 : `enabled` (état du toggle provider sur le doc LLMConfig) doit être
+  // exposé ici — le boot front fusionne ce statut dans les configs runtime et un
+  // `enabled` absent faisait apparaître tous les providers comme désactivés.
+  enabled: z.boolean().optional(),
   maskedHint: MaskedHintSchema.optional(),
   isValid: z.boolean().optional(),
   capabilities: z.array(z.string().min(1)).optional(),

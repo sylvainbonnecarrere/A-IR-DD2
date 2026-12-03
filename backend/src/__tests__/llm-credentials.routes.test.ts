@@ -123,6 +123,8 @@ describe('LLM credentials routes (US-SEC-02)', () => {
     expect(statuses).toHaveLength(1);
     expect(statuses[0].provider).toBe('OpenAI');
     expect(statuses[0].hasKey).toBe(true);
+    // QA 2026-12-03 : le statut expose aussi le toggle `enabled` du doc LLMConfig
+    expect(statuses[0].enabled).toBe(true);
     expect(statuses[0].maskedHint).toBe(`sk-…${FIXTURE_KEY.slice(-4)}`);
     expect(statuses[0].isValid).toBe(true);
     expect(response.text).not.toContain(FIXTURE_KEY);
@@ -130,6 +132,23 @@ describe('LLM credentials routes (US-SEC-02)', () => {
     const audit = await CredentialAccessAudit.findOne({ userId: user.id, provider: 'OpenAI' }).lean();
     expect(audit).not.toBeNull();
     expect(JSON.stringify(audit)).not.toContain(FIXTURE_KEY);
+  });
+
+  it('QA 2026-12-03 — GET /status propage le toggle enabled=false du doc LLMConfig', async () => {
+    const { user, accessToken } = await createUserFixture('status-disabled');
+    await request(app)
+      .post('/api/llm/credentials')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ provider: 'Anthropic', apiKey: FIXTURE_KEY })
+      .expect(201);
+    // désactive le provider côté config (comme le toggle des paramètres)
+    await LLMConfig.updateOne({ userId: user.id, provider: 'Anthropic' }, { $set: { enabled: false } });
+
+    const response = await request(app).get('/api/llm/credentials/status').set('Authorization', `Bearer ${accessToken}`).expect(200);
+    const statuses = CredentialsStatusResponseSchema.parse(response.body);
+    const anthropic = statuses.find((s) => s.provider === 'Anthropic');
+    expect(anthropic?.hasKey).toBe(true);
+    expect(anthropic?.enabled).toBe(false);
   });
 
   it('POST /test -> teste la clé fournie ou stockée ; la réponse ne contient jamais la clé', async () => {

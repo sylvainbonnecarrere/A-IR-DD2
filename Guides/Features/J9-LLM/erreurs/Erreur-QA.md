@@ -12,3 +12,18 @@ UI.tsx:221 A component is changing a controlled input to be uncontrolled. This i
 Le testeur se connecte avec le compte test sur un workflow existant. Il a aussi l'erreur 1 mais continue et clique sur les parametres. Dans les parametres LLM, alors que certains sur son compte sont renseignes, tous les boutons 'on/off' des LLMs sont a off. En plus il a une erreur javascript.
 UI.tsx:221 A component is changing a controlled input to be uncontrolled. This is likely caused by the value changing from a defined to undefined, which should not happen. Decide between using a controlled or uncontrolled input element for the lifetime of the component. More info: https://react.dev/link/controlled-components
 
+
+## Résolutions 2026-12-03 (branche fix/qa-2026-12-03-console-errors)
+
+1. **CSP via meta ignorée** → la balise meta CSP est supprimée de `index.html` (interdite par
+   les navigateurs) ; le header `Content-Security-Policy-Report-Only` est désormais posé en
+   dev/preview par `vite.config.ts` (`server.headers`/`preview.headers`, mêmes directives que
+   helmet backend), vérifié en local : header présent, plus de meta. Prod : inchangé (helmet).
+2. **401 GET /api/runs en console** → `useWorkflowRunSync` ne appelle plus `/api/runs`
+   (requireAuth) sans session stockée (guest / hydratation en cours) — test de gating ajouté.
+3. **Toggles LLM tous OFF + warning controlled/uncontrolled (UI.tsx:221)** → deux causes :
+   - le merge du SettingsModal perdait `enabled` (champ absent du littéral) → restauré ;
+   - le boot ne lisait que `/api/llm/credentials/status` sans le toggle `enabled` → le statut
+     vault expose désormais `enabled` (contrat + `listStatus`), mappé côté front
+     (`credentialStatusToLLMApiKey`). Tests : gating runs, `buildRuntimeConfigsFromApiKeys`,
+     contrat backend `GET /status` (enabled true/false).
