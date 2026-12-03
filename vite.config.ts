@@ -32,6 +32,17 @@ function resolveVendorChunk(id: string): string | undefined {
   return 'vendor';
 }
 
+// US-SEC-07 (J8-SEC) — CSP Report-Only en header HTTP (jamais en <meta>, interdit).
+// Même directives que helmet côté backend (server.ts) ; report-uri relatif (prod
+// same-origin) + absolu localhost:3001 (dev cross-origin Vite :4000 -> API :3001).
+const CSP_REPORT_ONLY =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com; " +
+  "style-src 'self' 'unsafe-inline' https://aistudiocdn.com; img-src 'self' data: blob:; " +
+  "media-src 'self' data: blob:; font-src 'self' data:; " +
+  "connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://aistudiocdn.com; " +
+  "worker-src 'self' blob:; child-src blob:; frame-src blob:; object-src 'none'; base-uri 'self'; " +
+  'report-uri /api/csp-report http://localhost:3001/api/csp-report';
+
 export default defineConfig(() => {
   // Workaround for Windows IPv6 EACCES issues
   // Force Node to use IPv4 only
@@ -44,6 +55,10 @@ export default defineConfig(() => {
       port: 4000,
       host: '127.0.0.1',
       strictPort: true,
+      headers: { 'Content-Security-Policy-Report-Only': CSP_REPORT_ONLY },
+    },
+    preview: {
+      headers: { 'Content-Security-Policy-Report-Only': CSP_REPORT_ONLY },
     },
     plugins: [react()],
     // JAMAIS de secret ici (voir US-SEC-01 / J8-SEC) : un `define` de

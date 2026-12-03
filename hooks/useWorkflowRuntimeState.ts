@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import WorkflowRunService from '../services/workflowRunService';
 
-import {
-  getWorkflowLatestRunId,
-  useRuntimeStore,
-  type InstanceRunStatus,
-} from '../stores/useRuntimeStore';
+import { readStoredAuthDataForSession } from '../utils/authSessionService';
+
+import { getWorkflowLatestRunId, useRuntimeStore, type InstanceRunStatus } from '../stores/useRuntimeStore';
 
 import type { FunctionRunStatus } from '../types/function.types';
 
@@ -43,6 +41,12 @@ export const useWorkflowRunSync = (workflowId: string | null | undefined): { ref
 
     const load = async () => {
       if (inFlightRef.current) {
+        return;
+      }
+      // QA 2026-12-03 : ne JAMAIS appeler GET /api/runs sans session (guest ou hydratation
+      // en cours) — la route est requireAuth et produisait des 401 en console à chaque
+      // montage / poll 30 s. En guest, l'observation des runs passe par le canal WS.
+      if (!readStoredAuthDataForSession()?.accessToken) {
         return;
       }
       inFlightRef.current = true;
@@ -115,9 +119,9 @@ export interface WorkflowRunStatus {
 /** Statut du dernier run du workflow, dérivé du store runtime (REST + événements). */
 export const useWorkflowRunStatus = (workflowId: string | null | undefined): WorkflowRunStatus => {
   const runId = useRuntimeStore((state) => getWorkflowLatestRunId(state, workflowId));
-  const status = useRuntimeStore((state) => (runId ? state.runStatuses[runId] ?? null : null));
+  const status = useRuntimeStore((state) => (runId ? (state.runStatuses[runId] ?? null) : null));
   const lockHeld = useRuntimeStore((state) => (runId ? state.runLockHeld[runId] === true : false));
-  const syncState = useRuntimeStore((state) => (workflowId ? state.runSyncState[workflowId] ?? null : null));
+  const syncState = useRuntimeStore((state) => (workflowId ? (state.runSyncState[workflowId] ?? null) : null));
   const connectionState = useRuntimeStore((state) => state.runtimeConnectionState);
 
   return { runId, status, lockHeld, syncState, connectionState };
@@ -126,8 +130,8 @@ export const useWorkflowRunStatus = (workflowId: string | null | undefined): Wor
 /** Statut du run affiché sur le badge d'un nœud (agentInstanceId).
  * Sélecteurs sur primitives stables (zustand v5 : un objet neuf à chaque appel bouclerait). */
 export const useInstanceRunStatus = (instanceId?: string | null): InstanceRunStatus | null => {
-  const runId = useRuntimeStore((state) => (instanceId ? state.instanceRunIds[instanceId] ?? null : null));
-  const status = useRuntimeStore((state) => (runId ? state.runStatuses[runId] ?? null : null));
+  const runId = useRuntimeStore((state) => (instanceId ? (state.instanceRunIds[instanceId] ?? null) : null));
+  const status = useRuntimeStore((state) => (runId ? (state.runStatuses[runId] ?? null) : null));
   const lockHeld = useRuntimeStore((state) => (runId ? state.runLockHeld[runId] === true : false));
   if (!runId) {
     return null;

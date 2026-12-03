@@ -24,6 +24,8 @@ export interface RuntimeBootstrapState {
 export interface CredentialStatusItem {
   provider: string;
   hasKey: boolean;
+  // QA 2026-12-03 : toggle `enabled` du provider exposé par /api/llm/credentials/status
+  enabled?: boolean;
   maskedHint?: string;
   isValid?: boolean;
   capabilities?: string[];
@@ -105,7 +107,9 @@ async function fetchCredentialStatuses(token: string, retryCount = 0): Promise<C
 function credentialStatusToLLMApiKey(status: CredentialStatusItem): LLMApiKey {
   return {
     provider: status.provider,
-    enabled: status.hasKey,
+    // QA 2026-12-03 : le toggle réel du provider vient du statut (enabled), pas de hasKey —
+    // sinon un provider avec clé mais désactivé apparaissait ON (et inversement).
+    enabled: status.enabled ?? status.hasKey,
     hasApiKey: status.hasKey,
     // J8-SEC / US-SEC-05 : capabilities déclarées par l'adapter serveur (contrat
     // `KNOWN_PROVIDER_CAPABILITIES`) mappées vers l'enum front `LLMCapability`.
