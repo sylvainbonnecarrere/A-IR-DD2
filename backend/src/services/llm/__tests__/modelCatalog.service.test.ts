@@ -54,8 +54,15 @@ function makeFetchMock(handler: (url: string) => { ok: boolean; status: number; 
 }
 
 function defaultProviderModelsHandler(url: string): { ok: boolean; status: number; body: unknown } {
-  if (url.includes('api.openai.com')) return { ok: true, status: 200, body: OPENAI_MODELS_FIXTURE };
-  if (url.includes('api.anthropic.com')) {
+  // CodeQL incomplete-url-substring-sanitization : hostname exact, pas de substring d'URL
+  let host = '';
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    host = '';
+  }
+  if (host === 'api.openai.com') return { ok: true, status: 200, body: OPENAI_MODELS_FIXTURE };
+  if (host === 'api.anthropic.com') {
     if (url.includes('after=')) return { ok: true, status: 200, body: ANTHROPIC_PAGE_2 };
     return { ok: true, status: 200, body: ANTHROPIC_PAGE_1 };
   }

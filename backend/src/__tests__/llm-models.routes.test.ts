@@ -24,7 +24,14 @@ app.use(passport.initialize());
 
 const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation((async (url: unknown) => {
   const href = String(url);
-  if (href.includes('api.openai.com')) {
+  // CodeQL incomplete-url-substring-sanitization : comparer le hostname exact, pas un substring
+  let host = '';
+  try {
+    host = new URL(href).hostname;
+  } catch {
+    host = '';
+  }
+  if (host === 'api.openai.com') {
     return new Response(JSON.stringify({ object: 'list', data: [{ id: 'gpt-5' }, { id: 'gpt-9-ultra' }] }), {
       status: 200,
     });
