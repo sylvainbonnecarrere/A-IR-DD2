@@ -136,6 +136,9 @@ export const UnifiedOutputConfigSchema = z
     // `temperature` retirée si `reasoningEffort` est réglé, règle du descripteur).
     reasoningEffort: z.enum(['none', 'low', 'medium', 'high']).optional(),
     thinkingBudgetTokens: z.number().int().positive().optional(),
+    // US-J9-05 (ajout rétrocompatible, optionnel) : prompt caching explicite ;
+    // défaut = false = comportement actuel (aucun cache_control émis).
+    enablePromptCaching: z.boolean().optional(),
   })
   .partial()
   .optional();

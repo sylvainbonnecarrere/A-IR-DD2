@@ -13,6 +13,7 @@ import {
   type OpenAISdkClientLike,
   type OpenAIStreamChunkLike,
 } from '../adapters/openai.adapter';
+import { AnthropicProviderAdapter } from '../adapters/anthropic.adapter';
 import { LlmProxyError } from '../../../domain/llm/llmProxyErrors';
 import { LLMProviderRegistryImpl, llmProviderRegistry } from '../llmProviderRegistry';
 import type { UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
@@ -341,5 +342,61 @@ describe('OpenAIProviderAdapter — US-J9-03 (round-trip + multimodal)', () => {
         ],
       },
     ]);
+  });
+});
+
+describe('OpenAIProviderAdapter — US-J9-05 (vague 1 : reasoning natif gpt-5.x + mode natif vs repli émulé distinct)', () => {
+  const baseReq: UnifiedChatRequest = {
+    provider: OPENAI_PROVIDER_ID,
+    model: 'gpt-5',
+    stream: true,
+    messages: [{ role: 'user', content: 'Salut' }],
+  };
+
+  function capturingAdapter(capture: { body?: Record<string, unknown> }) {
+    return new OpenAIProviderAdapter({ createClient: () => fakeClient(GOLDEN_SDK_CHUNKS, capture) });
+  }
+
+  async function collect(gen: AsyncIterable<UnifiedStreamChunk>): Promise<UnifiedStreamChunk[]> {
+    const chunks: UnifiedStreamChunk[] = [];
+    for await (const chunk of gen) chunks.push(chunk);
+    return chunks;
+  }
+
+  it('reasoning natif : outputConfig.reasoningEffort (hors "none") → body.reasoning_effort', async () => {
+    const capture: { body?: Record<string, unknown> } = {};
+    const adapter = capturingAdapter(capture);
+    await collect(adapter.streamChat({ ...baseReq, outputConfig: { reasoningEffort: 'high' } }, FIXTURE_KEY, new AbortController().signal));
+    expect(capture.body?.reasoning_effort).toBe('high');
+  });
+
+  it('reasoningEffort "none" ou absent → aucun champ reasoning_effort (défaut inchangé)', async () => {
+    const captureNone: { body?: Record<string, unknown> } = {};
+    await collect(
+      capturingAdapter(captureNone).streamChat(
+        { ...baseReq, outputConfig: { reasoningEffort: 'none', temperature: 0.5 } },
+        FIXTURE_KEY,
+        new AbortController().signal,
+      ),
+    );
+    expect(captureNone.body?.reasoning_effort).toBeUndefined();
+    // 'none' = pas de raisonnement : temperature conservée (cohérent avec checkCompatibility).
+    expect(captureNone.body?.temperature).toBe(0.5);
+
+    const captureAbsent: { body?: Record<string, unknown> } = {};
+    await collect(capturingAdapter(captureAbsent).streamChat(baseReq, FIXTURE_KEY, new AbortController().signal));
+    expect(captureAbsent.body?.reasoning_effort).toBeUndefined();
+  });
+
+  it('capabilities : OpenAI déclare le tool calling natif mais PAS web_search/web_fetch (repli émulé distinct, jamais présenté comme équivalent)', async () => {
+    const openaiAdapter = new OpenAIProviderAdapter();
+    expect(openaiAdapter.capabilities).toEqual(expect.arrayContaining(['chat', 'stream', 'tools', 'vision']));
+    expect(openaiAdapter.capabilities).not.toContain('web_search');
+    expect(openaiAdapter.capabilities).not.toContain('web_fetch');
+
+    const anthropicAdapter = new AnthropicProviderAdapter();
+    expect(anthropicAdapter.capabilities).toEqual(
+      expect.arrayContaining(['chat', 'stream', 'tools', 'vision', 'web_search', 'web_fetch', 'json_schema']),
+    );
   });
 });

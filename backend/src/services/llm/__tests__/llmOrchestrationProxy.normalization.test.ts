@@ -13,6 +13,7 @@ import type { ILLMProviderAdapter } from '../../../domain/llm/llmProviderRegistr
 import { UnifiedChatRequestSchema, type UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import type { CredentialVaultService } from '../../../domain/llm/credentials.contract';
+import { LegacyModelAlias } from '../../../models/LegacyModelAlias.model';
 
 const FIXTURE_KEY = `sk-test-${'d'.repeat(24)}`;
 
@@ -179,5 +180,98 @@ describe('LLMOrchestrationProxy — remontée des ajustements US-J9-04', () => {
     } finally {
       fetchMock.mockRestore();
     }
+  });
+});
+
+describe('LLMOrchestrationProxy — US-J9-05 : résolution legacyAliases avant l\u2019appel adapter (insight-13 §2)', () => {
+  // LegacyModelAlias importé en ESM en tête de fichier (ratchet R2 : 0 warning no-require-imports)
+
+  function aliasAdapter(capture: { model?: string }): ILLMProviderAdapter {
+    return {
+      provider: 'openai',
+      capabilities: ['chat', 'stream'],
+      streamChat: async function* (req: UnifiedChatRequest): AsyncIterable<UnifiedStreamChunk> {
+        capture.model = req.model;
+        yield { type: 'delta', text: 'ok' };
+        yield { type: 'done', finishReason: 'stop' };
+      },
+      validateKey: async () => ({ valid: true }),
+    };
+  }
+
+  it('alias résolu (injecté) : req.model réécrit + 1er chunk normalization_adjustments (règle legacy-alias-resolved), jamais silencieux', async () => {
+    const capture: { model?: string } = {};
+    const proxy = createLLMOrchestrationProxy({
+      registry: new LLMProviderRegistryImpl([aliasAdapter(capture)]),
+      vault: makeVault(FIXTURE_KEY),
+      resolveModelAlias: async (_provider, model) => (model === 'gpt-4o' ? 'gpt-5' : undefined),
+    });
+
+    const chunks = await collect(
+      proxy.stream('user-1', { ...baseRequest, provider: 'openai', model: 'gpt-4o' }, new AbortController().signal),
+    );
+
+    expect(chunks[0]).toEqual({
+      type: 'normalization_adjustments',
+      model: 'gpt-5',
+      adjustments: [expect.objectContaining({ field: 'model', rule: 'legacy-alias-resolved', previousValue: 'gpt-4o', newValue: 'gpt-5' })],
+    });
+    expect(capture.model).toBe('gpt-5');
+    expect(chunks.map((c) => c.type)).toEqual(['normalization_adjustments', 'delta', 'done']);
+  });
+
+  it('alias inconnu : aucun ajustement, modèle transmis tel quel', async () => {
+    const capture: { model?: string } = {};
+    const proxy = createLLMOrchestrationProxy({
+      registry: new LLMProviderRegistryImpl([aliasAdapter(capture)]),
+      vault: makeVault(FIXTURE_KEY),
+      resolveModelAlias: async () => undefined,
+    });
+
+    const chunks = await collect(
+      proxy.stream('user-1', { ...baseRequest, provider: 'openai', model: 'gpt-5' }, new AbortController().signal),
+    );
+    expect(chunks.map((c) => c.type)).toEqual(['delta', 'done']);
+    expect(capture.model).toBe('gpt-5');
+  });
+
+  it('résolveur par défaut (Mongo legacyAliases) : gpt-4o → gpt-5 scopé provider openai ; alias d\u2019un autre provider ignoré', async () => {
+    await LegacyModelAlias.deleteMany({ alias: { $in: ['gpt-4o', 'claude-3-5-sonnet', 'other-provider-alias'] } });
+    await LegacyModelAlias.create([
+      { alias: 'gpt-4o', targetModelId: 'gpt-5', providerId: 'openai', source: 'seed' },
+      { alias: 'claude-3-5-sonnet', targetModelId: 'claude-sonnet-5-5', providerId: 'anthropic', source: 'seed' },
+      { alias: 'other-provider-alias', targetModelId: 'gpt-5', providerId: 'anthropic', source: 'manual' },
+    ]);
+
+    const capture: { model?: string } = {};
+    const proxy = createLLMOrchestrationProxy({
+      registry: new LLMProviderRegistryImpl([aliasAdapter(capture)]),
+      vault: makeVault(FIXTURE_KEY),
+    });
+
+    const chunks = await collect(
+      proxy.stream('user-1', { ...baseRequest, provider: 'openai', model: 'gpt-4o' }, new AbortController().signal),
+    );
+    expect(chunks[0]).toEqual(
+      expect.objectContaining({
+        type: 'normalization_adjustments',
+        adjustments: [expect.objectContaining({ rule: 'legacy-alias-resolved', newValue: 'gpt-5' })],
+      }),
+    );
+    expect(capture.model).toBe('gpt-5');
+
+    // Alias déclaré pour un autre provider : non résolu pour openai.
+    const capture2: { model?: string } = {};
+    const proxy2 = createLLMOrchestrationProxy({
+      registry: new LLMProviderRegistryImpl([aliasAdapter(capture2)]),
+      vault: makeVault(FIXTURE_KEY),
+    });
+    const chunks2 = await collect(
+      proxy2.stream('user-1', { ...baseRequest, provider: 'openai', model: 'other-provider-alias' }, new AbortController().signal),
+    );
+    expect(chunks2.map((c) => c.type)).toEqual(['delta', 'done']);
+    expect(capture2.model).toBe('other-provider-alias');
+
+    await LegacyModelAlias.deleteMany({ alias: { $in: ['gpt-4o', 'claude-3-5-sonnet', 'other-provider-alias'] } });
   });
 });

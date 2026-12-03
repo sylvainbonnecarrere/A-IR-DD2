@@ -61,6 +61,29 @@ describeLive('Contrat live nocturne (US-J9-03) — provider réel, clé via env 
     expect(texts.length).toBeGreaterThan(0);
   });
 
+  it('US-J9-05 live : web_search natif → payload avec web_search_20250305 + allowed_callers ["direct"] + output_config (jamais response_format)', async () => {
+    const adapter = new AnthropicProviderAdapter();
+    const req = UnifiedChatRequestSchema.parse({
+      provider: 'anthropic',
+      model: LIVE_MODEL,
+      messages: [{ role: 'user', content: 'OK ?' }],
+      tools: [{ name: 'web_search', description: '', inputSchema: { type: 'object', properties: {} } }],
+      outputConfig: { jsonSchema: { type: 'object', properties: { ok: { type: 'boolean' } } } },
+    });
+
+    for await (const _chunk of adapter.streamChat(req, LIVE_API_KEY as string, new AbortController().signal)) {
+      void _chunk;
+    }
+
+    const messagesCalls = fetchMock.mock.calls.filter((call: unknown[]) => String(call[0]).includes('/messages'));
+    expect(messagesCalls.length).toBeGreaterThan(0);
+    const body = JSON.parse(String((messagesCalls[0][1] as RequestInit).body));
+    expect(body.tools).toEqual([expect.objectContaining({ type: 'web_search_20250305', name: 'web_search', allowed_callers: ['direct'] })]);
+    expect(body.output_config?.format?.type).toBe('json_schema');
+    expect(body.response_format).toBeUndefined();
+    expect(body.max_tokens).toBe(4096);
+  });
+
   it('ZERO-SECRET live : la clé n’apparaît jamais dans le corps JSON envoyé (header x-api-key uniquement)', async () => {
     const adapter = new AnthropicProviderAdapter();
     const req = UnifiedChatRequestSchema.parse({

@@ -95,6 +95,11 @@ function mapSdkError(error: unknown): Error {
 function buildBody(req: UnifiedChatRequest, messages: OpenAICompatibleMessage[]): Record<string, unknown> {
   const body = defaultBuildBody(req, messages, 'response_format');
   body.stream_options = { include_usage: true };
+  // US-J9-05 : reasoning natif des modèles gpt-5.x — `reasoning_effort` transmis
+  // tel quel ('none' = aucun champ émis, comportement par défaut inchangé).
+  if (req.outputConfig?.reasoningEffort && req.outputConfig.reasoningEffort !== 'none') {
+    body.reasoning_effort = req.outputConfig.reasoningEffort;
+  }
   return body;
 }
 

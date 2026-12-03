@@ -1,4 +1,4 @@
-import { WorkflowValidator } from '../validators/workflow-validator';
+import { WorkflowValidator, validateWebFetchGuardrails, WEB_FETCH_TOOL_CAPABILITY } from '../validators/workflow-validator';
 import type { IWorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
 
 describe('WorkflowValidator', () => {
@@ -91,5 +91,51 @@ describe('WorkflowValidator', () => {
     };
 
     expect(() => validator.assertCanActivate(invalid)).toThrow('Workflow IR validation failed');
+  });
+});
+
+describe('WorkflowValidator — US-J9-05 : garde-fous web_fetch à la publication/activation', () => {
+  // import ESM en tête de fichier (ratchet R2 : 0 warning no-require-imports)
+
+  it('accepte une instance sans capability Web Fetch Tool (garde-fou non requis)', () => {
+    expect(validateWebFetchGuardrails([{ _id: 'i1', capabilities: ['Chat'], webSearchParams: undefined }])).toEqual([]);
+    expect(validateWebFetchGuardrails([])).toEqual([]);
+  });
+
+  it('refuse une instance Web Fetch Tool sans allowed_domains ni max_uses (webSearchParams absent)', () => {
+    const issues = validateWebFetchGuardrails([{ _id: 'i2', capabilities: [WEB_FETCH_TOOL_CAPABILITY] }]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toEqual(
+      expect.objectContaining({
+        code: 'WEB_FETCH_GUARDRAILS_MISSING',
+        details: expect.objectContaining({ instanceId: 'i2', missing: ['allowed_domains', 'max_uses'] }),
+      }),
+    );
+  });
+
+  it('refuse si allowed_domains est vide même avec max_uses renseigné, et inversement', () => {
+    const noDomains = validateWebFetchGuardrails([
+      { _id: 'i3', capabilities: [WEB_FETCH_TOOL_CAPABILITY], webSearchParams: { allowed_domains: [], max_uses: 5 } },
+    ]);
+    expect(noDomains[0]).toEqual(expect.objectContaining({ code: 'WEB_FETCH_GUARDRAILS_MISSING' }));
+    expect((noDomains[0].details as { missing: string[] }).missing).toEqual(['allowed_domains']);
+
+    const noMaxUses = validateWebFetchGuardrails([
+      { _id: 'i4', capabilities: [WEB_FETCH_TOOL_CAPABILITY], webSearchParams: { allowed_domains: ['example.com'] } },
+    ]);
+    expect(noMaxUses[0]).toEqual(expect.objectContaining({ code: 'WEB_FETCH_GUARDRAILS_MISSING' }));
+    expect((noMaxUses[0].details as { missing: string[] }).missing).toEqual(['max_uses']);
+  });
+
+  it('accepte une instance Web Fetch Tool avec allowed_domains non vide ET max_uses >= 1', () => {
+    expect(
+      validateWebFetchGuardrails([
+        {
+          _id: 'i5',
+          capabilities: [WEB_FETCH_TOOL_CAPABILITY],
+          webSearchParams: { allowed_domains: ['example.com', 'docs.example.com'], max_uses: 3 },
+        },
+      ]),
+    ).toEqual([]);
   });
 });

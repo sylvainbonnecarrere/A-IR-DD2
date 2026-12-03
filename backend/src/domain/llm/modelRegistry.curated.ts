@@ -16,7 +16,7 @@ import { buildInferredDescriptor } from './modelDescriptor';
  */
 
 /** Date de vérification de la doc provider pour les entrées ci-dessous. */
-export const CURATED_REGISTRY_VERIFIED_AT = '2026-12-02T09:00:00.000Z';
+export const CURATED_REGISTRY_VERIFIED_AT = '2026-12-03T09:00:00.000Z';
 
 /**
  * US-J9-04 : paramètres de sortie structurée déclarés pour les modèles
@@ -89,6 +89,94 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       ...STRUCTURED_OUTPUT_PARAMETERS,
     ],
     pricing: { inputPerMillion: 3, outputPerMillion: 15, currency: 'USD' },
+    provenance: 'curated',
+    verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
+  },
+  {
+    id: 'claude-opus-5-5',
+    providerId: 'anthropic',
+    displayName: 'Claude Opus 5.5',
+    family: 'claude',
+    status: 'active',
+    limits: { contextWindow: 200_000, maxOutputTokens: 64_000 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      strictStructuredOutputs: true,
+      vision: true,
+      audio: false,
+      reasoning: true,
+      promptCaching: true,
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 0.7,
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 64_000,
+        defaultValue: 4_096,
+      },
+      {
+        name: 'thinkingBudgetTokens',
+        label: 'Budget de thinking (tokens)',
+        control: 'number',
+        min: 1_024,
+        defaultValue: 8_192,
+        disables: [{ when: undefined, parameters: ['temperature'] }],
+      },
+      ...STRUCTURED_OUTPUT_PARAMETERS,
+    ],
+    pricing: { inputPerMillion: 15, outputPerMillion: 75, currency: 'USD' },
+    provenance: 'curated',
+    verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
+  },
+  {
+    id: 'claude-haiku-5-5',
+    providerId: 'anthropic',
+    displayName: 'Claude Haiku 5.5',
+    family: 'claude',
+    status: 'active',
+    limits: { contextWindow: 200_000, maxOutputTokens: 64_000 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      strictStructuredOutputs: true,
+      vision: true,
+      audio: false,
+      reasoning: true,
+      promptCaching: true,
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 0.7,
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 64_000,
+        defaultValue: 4_096,
+      },
+      ...STRUCTURED_OUTPUT_PARAMETERS,
+    ],
+    pricing: { inputPerMillion: 1, outputPerMillion: 5, currency: 'USD' },
     provenance: 'curated',
     verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
   },
@@ -177,7 +265,13 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
           { value: 'high', label: 'high' },
         ],
         defaultValue: 'medium',
-        disables: [{ parameters: ['temperature'] }],
+        // US-J9-05 (insight-13 §1) : `when` explicite excluant 'none', aligné sur
+        // `checkCompatibility` (reasoningEffort 'none' = pas de raisonnement).
+        disables: [
+          { when: 'low', parameters: ['temperature'] },
+          { when: 'medium', parameters: ['temperature'] },
+          { when: 'high', parameters: ['temperature'] },
+        ],
       },
       ...STRUCTURED_OUTPUT_PARAMETERS,
     ],

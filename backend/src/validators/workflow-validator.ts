@@ -2,10 +2,16 @@ import { AgentInstance } from '../models/AgentInstance.model';
 import { WorkflowEdge } from '../models/WorkflowEdge.model';
 import { IWorkflowNodeV2, WorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
 
+/**
+ * US-J9-05 : valeur de la capability front `LLMCapability.WebFetchTool`
+ * (`types.ts`) déclarée sur une instance d'agent quand son provider/modèle
+ * expose l'outil natif `web_fetch` — dupliquée ici pour garder le validateur
+ * sans dépendance front (domaine backend pur).
+ */
+export const WEB_FETCH_TOOL_CAPABILITY = 'Web Fetch Tool';
+
 export type WorkflowValidationIssueCode =
-  | 'MISSING_AGENT_INSTANCE'
-  | 'BROKEN_EDGE_REFERENCE'
-  | 'CYCLE_DETECTED';
+  'MISSING_AGENT_INSTANCE' | 'BROKEN_EDGE_REFERENCE' | 'CYCLE_DETECTED' | 'WEB_FETCH_GUARDRAILS_MISSING';
 
 export interface WorkflowValidationIssue {
   code: WorkflowValidationIssueCode;
@@ -23,6 +29,54 @@ export class WorkflowValidationError extends Error {
     super('Workflow IR validation failed');
     this.name = 'WorkflowValidationError';
   }
+}
+
+/** Forme minimale d'une instance pour le contrôle des garde-fous web_fetch. */
+export interface WebFetchGuardrailInstance {
+  _id?: unknown;
+  capabilities?: unknown;
+  webSearchParams?: unknown;
+}
+
+/**
+ * US-J9-05 : garde-fous `web_fetch` à la publication/activation d'un workflow.
+ * Toute instance d'agent dont les capabilities déclarent l'outil natif
+ * `web_fetch` (`Web Fetch Tool`) doit avoir des garde-fous configurés :
+ * `webSearchParams.allowed_domains` non vide ET `webSearchParams.max_uses >= 1`.
+ * Fonction pure — testée unitairement ; branchée sur `validateActivation`
+ * (bloquant avant les runs autonomes J10).
+ */
+export function validateWebFetchGuardrails(instances: WebFetchGuardrailInstance[]): WorkflowValidationIssue[] {
+  const issues: WorkflowValidationIssue[] = [];
+
+  for (const instance of instances) {
+    const capabilities = Array.isArray(instance.capabilities) ? (instance.capabilities as unknown[]) : [];
+    if (!capabilities.includes(WEB_FETCH_TOOL_CAPABILITY)) continue;
+
+    const params =
+      instance.webSearchParams && typeof instance.webSearchParams === 'object'
+        ? (instance.webSearchParams as { allowed_domains?: unknown; max_uses?: unknown })
+        : undefined;
+    const allowedDomains = Array.isArray(params?.allowed_domains) ? (params.allowed_domains as unknown[]).length : 0;
+    const maxUses = typeof params?.max_uses === 'number' ? params.max_uses : undefined;
+
+    const missing: string[] = [];
+    if (allowedDomains === 0) missing.push('allowed_domains');
+    if (maxUses === undefined || maxUses < 1) missing.push('max_uses');
+
+    if (missing.length > 0) {
+      issues.push({
+        code: 'WEB_FETCH_GUARDRAILS_MISSING',
+        message: `L'agent utilise l'outil web_fetch : les garde-fous ${missing.join(' + ')} sont obligatoires (webSearchParams) avant publication/activation.`,
+        details: {
+          instanceId: instance._id?.toString?.() ?? String(instance._id ?? ''),
+          missing,
+        },
+      });
+    }
+  }
+
+  return issues;
 }
 
 export class WorkflowValidator {
@@ -64,15 +118,25 @@ export class WorkflowValidator {
     const [nodes, edges, instances] = await Promise.all([
       WorkflowNodeV2.find({ workflowId, ownerId: userId }).lean(),
       WorkflowEdge.find({ workflowId, userId }).lean(),
-      AgentInstance.find({ workflowId, userId }).select('_id').lean(),
+      AgentInstance.find({ workflowId, userId }).select('_id capabilities webSearchParams').lean(),
     ]);
 
-    return this.validateGraph(
+    const graphResult = this.validateGraph(
       nodes,
       edges,
       instances.map((instance) => instance._id.toString()),
       true,
     );
+
+    // US-J9-05 : garde-fous web_fetch bloquants à l'activation/publication —
+    // un workflow publié avec l'outil web_fetch sans `allowed_domains` ni
+    // `max_uses` configurés est refusé (bloquant avant les runs autonomes J10).
+    const guardrailIssues = validateWebFetchGuardrails(instances);
+
+    return {
+      valid: graphResult.valid && guardrailIssues.length === 0,
+      issues: [...graphResult.issues, ...guardrailIssues],
+    };
   }
 
   assertCanActivate(result: WorkflowValidationResult): void {
