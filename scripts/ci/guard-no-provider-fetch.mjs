@@ -51,6 +51,9 @@ const PROVIDER_DOMAIN_PATTERNS = [
   { name: 'kimi-k2', re: /kimi-k2\.ai/g },
   { name: 'perplexity', re: /api\.perplexity\.ai/g },
   { name: 'deepseek', re: /api\.deepseek\.com/g },
+  // US-J9-07 : GLM (Zhipu) — endpoints natifs, jamais d'appel direct depuis le front.
+  { name: 'zhipu-glm', re: /api\.zhipu\.ai/g },
+  { name: 'zhipu-glm-bigmodel', re: /open\.bigmodel\.cn/g },
   { name: 'arc-llm-api', re: /arc-llm-api\.com/g },
   { name: 'openrouter', re: /openrouter\.ai/g },
   { name: 'together', re: /api\.together\.xyz/g },
