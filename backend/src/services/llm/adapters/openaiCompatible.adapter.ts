@@ -106,8 +106,7 @@ export function mapContentPartToOpenAI(part: UnifiedContentPart): OpenAICompatib
         type: 'file',
         file: {
           filename,
-          file_data:
-            part.source.type === 'base64' ? `data:${part.source.mediaType};base64,${part.source.data}` : part.source.url,
+          file_data: part.source.type === 'base64' ? `data:${part.source.mediaType};base64,${part.source.data}` : part.source.url,
         },
       };
     }

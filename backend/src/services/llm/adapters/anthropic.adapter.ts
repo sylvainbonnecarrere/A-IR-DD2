@@ -221,9 +221,7 @@ const formatMessages = (messages: UnifiedChatMessage[]): { systemParts: string[]
         formatted.push({ role: 'assistant', content: msg.content });
       }
     } else if (msg.role === 'tool') {
-      const parts: AnthropicContentPart[] = [
-        { type: 'tool_result', tool_use_id: msg.toolCallId ?? '', content: msg.content },
-      ];
+      const parts: AnthropicContentPart[] = [{ type: 'tool_result', tool_use_id: msg.toolCallId ?? '', content: msg.content }];
       parts.push(...(msg.blocks ?? []).map(mapToolResultBlock).filter((p) => p !== undefined));
       formatted.push({ role: 'user', content: parts });
     }

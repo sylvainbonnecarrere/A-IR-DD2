@@ -54,7 +54,10 @@ describeLive('Contrat live nocturne (US-J9-03) — provider réel, clé via env 
     }
 
     expect(chunks.some((c) => c.type === 'done')).toBe(true);
-    const texts = chunks.filter((c) => c.type === 'delta').map((c) => (c as { text: string }).text).join('');
+    const texts = chunks
+      .filter((c) => c.type === 'delta')
+      .map((c) => (c as { text: string }).text)
+      .join('');
     expect(texts.length).toBeGreaterThan(0);
   });
 

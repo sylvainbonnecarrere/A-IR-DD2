@@ -319,7 +319,11 @@ describe('OpenAIProviderAdapter — US-J9-03 (round-trip + multimodal)', () => {
           content: 'Analyse',
           contentParts: [
             { type: 'image', source: { type: 'base64', mediaType: 'image/png', data: 'aW1hZ2U=' } },
-            { type: 'pdf', source: { type: 'url', mediaType: 'application/pdf', url: 'https://example.test/doc.pdf' }, metadata: { filename: 'rapport.pdf' } },
+            {
+              type: 'pdf',
+              source: { type: 'url', mediaType: 'application/pdf', url: 'https://example.test/doc.pdf' },
+              metadata: { filename: 'rapport.pdf' },
+            },
           ],
         },
       ],

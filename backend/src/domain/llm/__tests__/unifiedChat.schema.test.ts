@@ -155,7 +155,9 @@ describe('US-J9-03 — extensions rétrocompatibles du contrat message', () => {
   });
 
   it('rejette un contentPart invalide (type inconnu, source sans data/url, mediaType vide)', () => {
-    expect(UnifiedContentPartSchema.safeParse({ type: 'video', source: { type: 'url', mediaType: 'video/mp4', url: 'x' } }).success).toBe(false);
+    expect(UnifiedContentPartSchema.safeParse({ type: 'video', source: { type: 'url', mediaType: 'video/mp4', url: 'x' } }).success).toBe(
+      false,
+    );
     expect(
       UnifiedContentPartSchema.safeParse({ type: 'image', source: { type: 'base64', mediaType: 'image/png', data: '' } }).success,
     ).toBe(false);
@@ -171,7 +173,12 @@ describe('US-J9-03 — extensions rétrocompatibles du contrat message', () => {
         { type: 'thinking', thinking: 'raisonnement', signature: 'sig-abc' },
         { type: 'server_tool_use', id: 'srvtoolu_01', name: 'web_search', input: { query: 'ia' } },
         { type: 'tool_result', toolUseId: 'toolu_01', content: 'résultat', isError: false },
-        { type: 'web_search_tool_result', toolUseId: 'srvtoolu_01', encryptedContent: 'ENC-opaque-blob', content: [{ type: 'text', text: '…' }] },
+        {
+          type: 'web_search_tool_result',
+          toolUseId: 'srvtoolu_01',
+          encryptedContent: 'ENC-opaque-blob',
+          content: [{ type: 'text', text: '…' }],
+        },
       ],
       toolCalls: [{ id: 'toolu_01', name: 'calc', arguments: {} }],
     });
@@ -188,7 +195,9 @@ describe('US-J9-03 — extensions rétrocompatibles du contrat message', () => {
     expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'thinking', thinking: 'x' }).success).toBe(false);
     expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'thinking', thinking: 'x', signature: '' }).success).toBe(false);
     expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'tool_result', content: 'x' }).success).toBe(false);
-    expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'web_search_tool_result', toolUseId: 't', encryptedContent: '' }).success).toBe(false);
+    expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'web_search_tool_result', toolUseId: 't', encryptedContent: '' }).success).toBe(
+      false,
+    );
     expect(UnifiedTranscriptBlockSchema.safeParse({ type: 'server_tool_use', id: '', name: 'web_search' }).success).toBe(false);
   });
 

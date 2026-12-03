@@ -61,9 +61,7 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
   });
 
   it('US-J9-03 : accepte les nouveaux chunks thinking_signed et content_part (ajouts uniquement)', () => {
-    expect(
-      UnifiedStreamChunkSchema.safeParse({ type: 'thinking_signed', text: 'raisonnement', signature: 'sig-abc' }).success,
-    ).toBe(true);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking_signed', text: 'raisonnement', signature: 'sig-abc' }).success).toBe(true);
     expect(
       UnifiedStreamChunkSchema.safeParse({
         type: 'content_part',

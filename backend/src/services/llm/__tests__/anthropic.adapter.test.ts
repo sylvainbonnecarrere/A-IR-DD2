@@ -337,7 +337,12 @@ describe('AnthropicProviderAdapter — US-J9-03 (contrat étendu + round-trip)',
           role: 'user',
           content: '',
           blocks: [
-            { type: 'web_search_tool_result', toolUseId: 'srvtoolu_01', encryptedContent: 'ENC-opaque-blob-123', content: [{ type: 'text', text: 'résultats' }] },
+            {
+              type: 'web_search_tool_result',
+              toolUseId: 'srvtoolu_01',
+              encryptedContent: 'ENC-opaque-blob-123',
+              content: [{ type: 'text', text: 'résultats' }],
+            },
             { type: 'tool_result', toolUseId: 'toolu_01', content: '{"temp": 21}' },
           ],
         },
@@ -366,7 +371,12 @@ describe('AnthropicProviderAdapter — US-J9-03 (contrat étendu + round-trip)',
       {
         role: 'user',
         content: [
-          { type: 'web_search_tool_result', tool_use_id: 'srvtoolu_01', encrypted_content: 'ENC-opaque-blob-123', content: [{ type: 'text', text: 'résultats' }] },
+          {
+            type: 'web_search_tool_result',
+            tool_use_id: 'srvtoolu_01',
+            encrypted_content: 'ENC-opaque-blob-123',
+            content: [{ type: 'text', text: 'résultats' }],
+          },
           { type: 'tool_result', tool_use_id: 'toolu_01', content: '{"temp": 21}' },
         ],
       },
@@ -375,7 +385,7 @@ describe('AnthropicProviderAdapter — US-J9-03 (contrat étendu + round-trip)',
     ]);
   });
 
-  it('golden round-trip legacy : assistant toolCalls avec content vide → payload identique à l\'ancien lift & shift', async () => {
+  it("golden round-trip legacy : assistant toolCalls avec content vide → payload identique à l'ancien lift & shift", async () => {
     fetchMock.mockResolvedValue(sseStreamResponse(GOLDEN_SSE_EVENTS));
     const adapter = new AnthropicProviderAdapter();
 
