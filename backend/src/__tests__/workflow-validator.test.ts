@@ -1,4 +1,4 @@
-import { WorkflowValidator } from '../validators/workflow-validator';
+import { WorkflowValidator, validateWebFetchGuardrails, WEB_FETCH_TOOL_CAPABILITY } from '../validators/workflow-validator';
 import type { IWorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
 
 describe('WorkflowValidator', () => {
@@ -95,7 +95,7 @@ describe('WorkflowValidator', () => {
 });
 
 describe('WorkflowValidator — US-J9-05 : garde-fous web_fetch à la publication/activation', () => {
-  const { validateWebFetchGuardrails, WEB_FETCH_TOOL_CAPABILITY } = require('../validators/workflow-validator') as typeof import('../validators/workflow-validator');
+  // import ESM en tête de fichier (ratchet R2 : 0 warning no-require-imports)
 
   it('accepte une instance sans capability Web Fetch Tool (garde-fou non requis)', () => {
     expect(validateWebFetchGuardrails([{ _id: 'i1', capabilities: ['Chat'], webSearchParams: undefined }])).toEqual([]);

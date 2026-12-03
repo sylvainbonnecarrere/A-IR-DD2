@@ -13,6 +13,7 @@ import type { ILLMProviderAdapter } from '../../../domain/llm/llmProviderRegistr
 import { UnifiedChatRequestSchema, type UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import type { CredentialVaultService } from '../../../domain/llm/credentials.contract';
+import { LegacyModelAlias } from '../../../models/LegacyModelAlias.model';
 
 const FIXTURE_KEY = `sk-test-${'d'.repeat(24)}`;
 
@@ -183,7 +184,7 @@ describe('LLMOrchestrationProxy — remontée des ajustements US-J9-04', () => {
 });
 
 describe('LLMOrchestrationProxy — US-J9-05 : résolution legacyAliases avant l\u2019appel adapter (insight-13 §2)', () => {
-  const { LegacyModelAlias } = require('../../../models/LegacyModelAlias.model') as typeof import('../../../models/LegacyModelAlias.model');
+  // LegacyModelAlias importé en ESM en tête de fichier (ratchet R2 : 0 warning no-require-imports)
 
   function aliasAdapter(capture: { model?: string }): ILLMProviderAdapter {
     return {
