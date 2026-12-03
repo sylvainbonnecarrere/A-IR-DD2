@@ -82,8 +82,22 @@ app.use(
       reportOnly: true,
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com'],
-        scriptSrcElem: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com'],
+        // QA 2026-12-03 : scripts inline autorisés par hash (importmap index.html +
+        // preamble react-refresh en dev) — pas de 'unsafe-inline'.
+        scriptSrc: [
+          "'self'",
+          "'wasm-unsafe-eval'",
+          'https://aistudiocdn.com',
+          "'sha256-ut6vP4936M784DHlawNHSN1+tnihLZV+DYPjnvvnkYU='",
+          "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
+        ],
+        scriptSrcElem: [
+          "'self'",
+          "'wasm-unsafe-eval'",
+          'https://aistudiocdn.com',
+          "'sha256-ut6vP4936M784DHlawNHSN1+tnihLZV+DYPjnvvnkYU='",
+          "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
+        ],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://aistudiocdn.com'],
         imgSrc: ["'self'", 'data:', 'blob:'],
         mediaSrc: ["'self'", 'data:', 'blob:'],

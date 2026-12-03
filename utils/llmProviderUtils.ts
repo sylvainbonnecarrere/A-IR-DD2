@@ -18,6 +18,33 @@ export const isMaskedSecretValue = (value: string | undefined | null): boolean =
   !!value && (value.includes('\u2026') || value.includes('\u2022'));
 
 /**
+ * QA 2026-12-03 vague 3 — validation formulaire AVANT sauvegarde des paramètres LLM :
+ * un provider cloud activé exige une clé réelle (min 8 car.) si aucune clé n'est déjà
+ * enregistrée côté serveur (vault). Retourne une map provider -> message d'erreur inline.
+ * Pure : testable unitairement.
+ */
+export const validateLLMConfigsForSave = (
+  configs: Array<{ provider: string; enabled?: boolean; apiKey?: string }>,
+  originalByProvider: Map<string, { hasApiKey?: boolean }>,
+): Record<string, string> => {
+  const errors: Record<string, string> = {};
+  for (const config of configs) {
+    if (isLocalProvider(config.provider) || !config.enabled) continue;
+    const original = originalByProvider.get(config.provider);
+    const typed = (config.apiKey || '').trim();
+    if (original?.hasApiKey && !typed) continue; // clé conservée côté serveur (write-only)
+    if (!typed) {
+      errors[config.provider] = `Clé API requise pour activer ${config.provider} (ou désactivez le provider).`;
+    } else if (isMaskedSecretValue(typed)) {
+      errors[config.provider] = 'Valeur masquée non valide : saisissez la clé réelle.';
+    } else if (typed.length < 8) {
+      errors[config.provider] = `Clé API trop courte (${typed.length} car.) : minimum 8 caractères.`;
+    }
+  }
+  return errors;
+};
+
+/**
  * Detect if a provider is local (self-hosted)
  */
 export const isLocalProvider = (provider: string): boolean => {

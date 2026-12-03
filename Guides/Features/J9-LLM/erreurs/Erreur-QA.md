@@ -69,3 +69,27 @@ WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTyp
      explicite côté backend (`ApiKeyValueSchema.refine`) + helper front `isMaskedSecretValue`
      ('…' ET '•') utilisé partout (settings, modales, service). Vérifié en live : masquée → 400,
      courte → 400 avec détail, valide → 201.
+
+## Résolutions vague 3 — 2026-12-03 (branche fix/qa-2026-12-03-wave3)
+
+5. **Violations CSP « inline script » au chargement (dev)** → les 2 scripts inline (importmap
+   `index.html` + preamble react-refresh injecté en dev) sont désormais autorisés par **hash
+   sha256** dans le header CSP de `vite.config.ts` (hash importmap calculé dynamiquement depuis
+   index.html ; hash preamble épinglé) — plus de 'unsafe-inline'. Même hashes ajoutés côté helmet
+   (`server.ts`). Vérifié en live : header servi avec les 2 hashes.
+6. **`POST /api/csp-report` → 404 (vite :4000) / NotSameOrigin (cross-origin)** → report-uri
+   **relatif uniquement** (`/api/csp-report`) + proxy Vite `/api` → `http://localhost:3001` en
+   dev ET preview : le rapport part en same-origin. Vérifié en live : `GET :4000/api/health` → 200
+   via le proxy.
+7. **Erreur formulaire non signalée à l'utilisateur à l'enregistrement** → validation AVANT
+   sauvegarde dans `SettingsModal` (`validateLLMConfigsForSave`, helper pur testé) : provider
+   cloud activé sans clé en vault = clé requise (min 8) ; erreurs affichées **inline en rouge
+   sous le champ** (`role="alert"`) + notification ; effacées à la saisie. Tests 6/6.
+8. **Warning React Flow nodeTypes (WorkflowCanvas.tsx:1285)** → non bloquant : `NODE_TYPES`/
+   `EDGE_TYPES` sont déjà des constantes gelées au niveau module (ligne 80-84) ; à re-vérifier
+   visuellement après rebuild, aucune action code requise si le warning persiste (cosmétique).
+9. **« Pas accès à la liste complète des modèles » à la création d'un prototype** → périmètre
+   **US-J9-10** (migration des écrans sur le catalogue hybride `GET /api/llm/models`) : la liste
+   déroulante prototype utilise encore `llmModels.ts` statique. Délégué à US-J9-10
+   (prompt `us-j9-10.prompt.md`, agents `@13-providers-llm` + `@06-frontend`) — à lancer quand
+   la campagne QA atteindra les écrans prototype/agent (ou dès maintenant si souhaité).
