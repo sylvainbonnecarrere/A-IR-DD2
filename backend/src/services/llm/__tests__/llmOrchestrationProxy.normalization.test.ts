@@ -214,9 +214,7 @@ describe('LLMOrchestrationProxy — US-J9-05 : résolution legacyAliases avant l
     expect(chunks[0]).toEqual({
       type: 'normalization_adjustments',
       model: 'gpt-5',
-      adjustments: [
-        expect.objectContaining({ field: 'model', rule: 'legacy-alias-resolved', previousValue: 'gpt-4o', newValue: 'gpt-5' }),
-      ],
+      adjustments: [expect.objectContaining({ field: 'model', rule: 'legacy-alias-resolved', previousValue: 'gpt-4o', newValue: 'gpt-5' })],
     });
     expect(capture.model).toBe('gpt-5');
     expect(chunks.map((c) => c.type)).toEqual(['normalization_adjustments', 'delta', 'done']);
@@ -230,7 +228,9 @@ describe('LLMOrchestrationProxy — US-J9-05 : résolution legacyAliases avant l
       resolveModelAlias: async () => undefined,
     });
 
-    const chunks = await collect(proxy.stream('user-1', { ...baseRequest, provider: 'openai', model: 'gpt-5' }, new AbortController().signal));
+    const chunks = await collect(
+      proxy.stream('user-1', { ...baseRequest, provider: 'openai', model: 'gpt-5' }, new AbortController().signal),
+    );
     expect(chunks.map((c) => c.type)).toEqual(['delta', 'done']);
     expect(capture.model).toBe('gpt-5');
   });
