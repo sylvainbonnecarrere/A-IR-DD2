@@ -16,14 +16,14 @@ export type IRecoveryPolicy = RecoveryPolicy;
 export type IPersistenceConfig = PersistedPersistenceConfig;
 
 export interface IToolSelectionVersionRef {
-    versionTag?: string;
-    versionNumber?: number;
-    workspaceId?: string | null;
+  versionTag?: string;
+  versionNumber?: number;
+  workspaceId?: string | null;
 }
 
 export interface IToolSelection {
-    toolId: string;
-    versionRef?: IToolSelectionVersionRef;
+  toolId: string;
+  versionRef?: IToolSelectionVersionRef;
 }
 
 // ============================================
@@ -32,71 +32,75 @@ export interface IToolSelection {
 
 // Type: Chat Message
 export interface IAgentInstanceChatContent {
-    type: 'chat';
-    role: 'user' | 'agent' | 'tool' | 'tool_result';
-    message: string;
-    timestamp: Date;
-    metadata?: {
-        llmProvider?: string;
-        modelUsed?: string;
-        tokensUsed?: number;
-    };
+  type: 'chat';
+  role: 'user' | 'agent' | 'tool' | 'tool_result';
+  message: string;
+  timestamp: Date;
+  metadata?: {
+    llmProvider?: string;
+    modelUsed?: string;
+    tokensUsed?: number;
+  };
 }
 
 // Type: Generated Image
 export interface IAgentInstanceImageContent {
-    type: 'image';
-    mediaId: string; // UUID pour GridFS
-    prompt: string;
-    url: string;
-    timestamp: Date;
-    metadata: {
-        model: string;
-        size: string;
-    };
+  type: 'image';
+  mediaId: string; // UUID pour GridFS
+  prompt: string;
+  url: string;
+  timestamp: Date;
+  metadata: {
+    model: string;
+    size: string;
+  };
 }
 
 // Type: Generated Video
 export interface IAgentInstanceVideoContent {
-    type: 'video';
-    mediaId: string; // UUID pour GridFS
-    prompt: string;
-    duration: number; // secondes
-    timestamp: Date;
-    metadata: {
-        model: string;
-        fps: number;
-        resolution: string;
-    };
+  type: 'video';
+  mediaId: string; // UUID pour GridFS
+  prompt: string;
+  duration: number; // secondes
+  timestamp: Date;
+  metadata: {
+    model: string;
+    fps: number;
+    resolution: string;
+  };
 }
 
 // Type: Error
 export interface IAgentInstanceErrorContent {
-    type: 'error';
-    subType: 'llm_timeout' | 'api_rate_limit' | 'invalid_tool_call' | 'authentication_error' | 'network_error' | 'validation_error' | 'unknown_error';
-    message: string;
-    timestamp: Date;
-    metadata: {
-        errorCode?: string;
-        source: 'llm_service' | 'tool_executor' | 'frontend';
-        retryable: boolean;
-        attempts: number;
-    };
+  type: 'error';
+  subType:
+    | 'llm_timeout'
+    | 'api_rate_limit'
+    | 'invalid_tool_call'
+    | 'authentication_error'
+    | 'network_error'
+    | 'validation_error'
+    | 'unknown_error';
+  message: string;
+  timestamp: Date;
+  metadata: {
+    errorCode?: string;
+    source: 'llm_service' | 'tool_executor' | 'frontend';
+    retryable: boolean;
+    attempts: number;
+  };
 }
 
 // Union de tous les types de contenu
-export type IAgentInstanceContent = 
-    | IAgentInstanceChatContent 
-    | IAgentInstanceImageContent 
-    | IAgentInstanceVideoContent 
-    | IAgentInstanceErrorContent;
+export type IAgentInstanceContent =
+  IAgentInstanceChatContent | IAgentInstanceImageContent | IAgentInstanceVideoContent | IAgentInstanceErrorContent;
 
 // Métriques d'exécution
 export interface IAgentInstanceMetrics {
-    totalTokens: number;
-    totalErrors: number;
-    totalMediaGenerated: number;
-    callCount: number;
+  totalTokens: number;
+  totalErrors: number;
+  totalMediaGenerated: number;
+  callCount: number;
 }
 
 // ============================================
@@ -104,209 +108,224 @@ export interface IAgentInstanceMetrics {
 // ============================================
 
 export interface IAgentInstance extends Document {
-    workflowId: mongoose.Types.ObjectId; // FK → Workflow (LOCAL)
-    userId: mongoose.Types.ObjectId; // FK → User (dénormalisé pour queries)
-    prototypeId?: mongoose.Types.ObjectId; // FK → AgentPrototype (optionnel)
+  workflowId: mongoose.Types.ObjectId; // FK → Workflow (LOCAL)
+  userId: mongoose.Types.ObjectId; // FK → User (dénormalisé pour queries)
+  prototypeId?: mongoose.Types.ObjectId; // FK → AgentPrototype (optionnel)
+  // ⬆ J9-LLM / US-J9-09 : detach-on-edit (champs optionnels, rétrocompatibles —
+  // absents sur les anciens documents = comportement actuel)
+  prototypeVersion?: string; // Version du prototype (updated_at ISO) à l'instanciation / synchro
+  customizedFields?: string[]; // Champs personnalisés sur l'instance vs prototype
+  llmExecutionConfig?: object; // Config LLM complète et autonome (copy-on-write)
 
-    // ⭐ NOUVEAU: Identifiant d'exécution unique (ÉTAPE 1.6)
-    executionId: string; // UUID de l'exécution (ex: "run-12345...")
+  // ⭐ NOUVEAU: Identifiant d'exécution unique (ÉTAPE 1.6)
+  executionId: string; // UUID de l'exécution (ex: "run-12345...")
 
-    // ⭐ NOUVEAU: Statut d'exécution (ÉTAPE 1.6)
-    status: 'running' | 'completed' | 'failed' | 'stopped';
+  // ⭐ NOUVEAU: Statut d'exécution (ÉTAPE 1.6)
+  status: 'running' | 'completed' | 'failed' | 'stopped';
 
-    // Snapshot config (copie indépendante du prototype)
-    name: string;
-    role: string;
-    systemPrompt: string;
-    llmProvider: string;
-    llmModel: string;
-    capabilities: string[];
-    historyConfig?: object;
-    // ⭐ Tools V2: références vers user_tools + héritage prototype
-    tools?: mongoose.Types.ObjectId[];   // Références vers user_tools._id
-    toolSelections?: IToolSelection[];   // Références versionnées effectives pour cette instance
-    legacyTools?: object[];              // Ancien format inline (migration rétrocompat)
-    functionInheritance?: {
-        inheritFromPrototype: boolean;   // true par défaut
-        overrideFunctionIds?: string[]; // Si inheritFromPrototype = false
-        overrideToolSelections?: IToolSelection[];
-    };
-    webSearchParams?: object;
-    outputConfig?: object;
-    localLLMProfileId?: string;   // Which LocalLLMProfile is used for this instance
-    robotId: string;
+  // Snapshot config (copie indépendante du prototype)
+  name: string;
+  role: string;
+  systemPrompt: string;
+  llmProvider: string;
+  llmModel: string;
+  capabilities: string[];
+  historyConfig?: object;
+  // ⭐ Tools V2: références vers user_tools + héritage prototype
+  tools?: mongoose.Types.ObjectId[]; // Références vers user_tools._id
+  toolSelections?: IToolSelection[]; // Références versionnées effectives pour cette instance
+  legacyTools?: object[]; // Ancien format inline (migration rétrocompat)
+  functionInheritance?: {
+    inheritFromPrototype: boolean; // true par défaut
+    overrideFunctionIds?: string[]; // Si inheritFromPrototype = false
+    overrideToolSelections?: IToolSelection[];
+  };
+  webSearchParams?: object;
+  outputConfig?: object;
+  localLLMProfileId?: string; // Which LocalLLMProfile is used for this instance
+  robotId: string;
 
-    // Canvas properties
-    position: { x: number; y: number };
-    isMinimized: boolean;
-    isMaximized: boolean;
-    zIndex: number;
+  // Canvas properties
+  position: { x: number; y: number };
+  isMinimized: boolean;
+  isMaximized: boolean;
+  zIndex: number;
 
-    // Legacy compatibility only.
-    // Timeline/chat authority is now agent_journals + projected chatMessages.
-    content?: IAgentInstanceContent[];
+  // Legacy compatibility only.
+  // Timeline/chat authority is now agent_journals + projected chatMessages.
+  content?: IAgentInstanceContent[];
 
-    // ⭐ NOUVEAU: Métriques d'exécution (ÉTAPE 1.6)
-    metrics: IAgentInstanceMetrics;
+  // ⭐ NOUVEAU: Métriques d'exécution (ÉTAPE 1.6)
+  metrics: IAgentInstanceMetrics;
 
-    // ⭐ NOUVEAU: Timeline (ÉTAPE 1.6)
-    startedAt?: Date;
-    completedAt?: Date;
-    duration?: number; // millisecondes
+  // ⭐ NOUVEAU: Timeline (ÉTAPE 1.6)
+  startedAt?: Date;
+  completedAt?: Date;
+  duration?: number; // millisecondes
 
-    // ⭐ NOUVEAU: Contexte utilisateur (ÉTAPE 1.6)
-    userNotes?: string;
-    tags?: string[];
+  // ⭐ NOUVEAU: Contexte utilisateur (ÉTAPE 1.6)
+  userNotes?: string;
+  tags?: string[];
 
-    // ⭐ NOUVEAU: Configuration de persistance (héritée du prototype avec override possible)
-    persistenceConfig: IPersistenceConfig;
+  // ⭐ NOUVEAU: Configuration de persistance (héritée du prototype avec override possible)
+  persistenceConfig: IPersistenceConfig;
 
-    // ⭐ J7-08: Snapshot de la recoveryPolicy du prototype (copie indépendante)
-    recoveryPolicy?: IRecoveryPolicy;
+  // ⭐ J7-08: Snapshot de la recoveryPolicy du prototype (copie indépendante)
+  recoveryPolicy?: IRecoveryPolicy;
 
-    createdAt: Date;
-    updatedAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-const AgentInstanceSchema = new Schema<IAgentInstance>({
+const AgentInstanceSchema = new Schema<IAgentInstance>(
+  {
     workflowId: {
-        type: Schema.Types.ObjectId,
-        ref: 'Workflow',
-        required: true
+      type: Schema.Types.ObjectId,
+      ref: 'Workflow',
+      required: true,
     },
     userId: {
-        type: Schema.Types.ObjectId,
-        ref: 'User',
-        required: true
-        // Removed: index: true (conflicts with composite index below)
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      // Removed: index: true (conflicts with composite index below)
     },
     prototypeId: {
-        type: Schema.Types.ObjectId,
-        ref: 'AgentPrototype'
+      type: Schema.Types.ObjectId,
+      ref: 'AgentPrototype',
     },
 
     // ⭐ NOUVEAU: Identifiant d'exécution unique (ÉTAPE 1.6)
     executionId: {
-        type: String,
-        required: true,
-        unique: true,
-        index: true
+      type: String,
+      required: true,
+      unique: true,
+      index: true,
     },
 
     // ⭐ NOUVEAU: Statut d'exécution (ÉTAPE 1.6)
     status: {
-        type: String,
-        required: true,
-        enum: ['running', 'completed', 'failed', 'stopped'],
-        default: 'running'
+      type: String,
+      required: true,
+      enum: ['running', 'completed', 'failed', 'stopped'],
+      default: 'running',
     },
 
     // Snapshot config
     name: {
-        type: String,
-        required: true,
-        trim: true
+      type: String,
+      required: true,
+      trim: true,
     },
     role: {
-        type: String,
-        required: true
+      type: String,
+      required: true,
     },
     systemPrompt: {
-        type: String,
-        required: true
+      type: String,
+      required: true,
     },
     llmProvider: {
-        type: String,
-        required: true
+      type: String,
+      required: true,
     },
     llmModel: {
-        type: String,
-        required: true
+      type: String,
+      required: true,
     },
-    capabilities: [{
-        type: String
-    }],
+    capabilities: [
+      {
+        type: String,
+      },
+    ],
     historyConfig: Schema.Types.Mixed,
     // ⭐ Tools V2: tableau de références ObjectId vers user_tools
-    tools: [{
+    tools: [
+      {
         type: Schema.Types.ObjectId,
-        ref: 'UserTool'
-    }],
-    toolSelections: [{
+        ref: 'UserTool',
+      },
+    ],
+    toolSelections: [
+      {
         toolId: { type: String, required: true, trim: true },
         versionRef: {
-            versionTag: { type: String, required: false, trim: true },
-            versionNumber: { type: Number, required: false },
-            workspaceId: { type: String, required: false, default: null }
+          versionTag: { type: String, required: false, trim: true },
+          versionNumber: { type: Number, required: false },
+          workspaceId: { type: String, required: false, default: null },
         },
-        _id: false
-    }],
+        _id: false,
+      },
+    ],
     // ⭐ Tools V2: conservation des anciens tools inline (migration rétrocompat)
     legacyTools: {
-        type: [Schema.Types.Mixed],
-        default: undefined
+      type: [Schema.Types.Mixed],
+      default: undefined,
     },
     // ⭐ Tools V2: configuration d'héritage des fonctions depuis le prototype
     functionInheritance: {
-        inheritFromPrototype: { type: Boolean, default: true },
-        overrideFunctionIds: [{ type: String }],
-        overrideToolSelections: [{
-            toolId: { type: String, required: true, trim: true },
-            versionRef: {
-                versionTag: { type: String, required: false, trim: true },
-                versionNumber: { type: Number, required: false },
-                workspaceId: { type: String, required: false, default: null }
-            },
-            _id: false
-        }],
-        _id: false
+      inheritFromPrototype: { type: Boolean, default: true },
+      overrideFunctionIds: [{ type: String }],
+      overrideToolSelections: [
+        {
+          toolId: { type: String, required: true, trim: true },
+          versionRef: {
+            versionTag: { type: String, required: false, trim: true },
+            versionNumber: { type: Number, required: false },
+            workspaceId: { type: String, required: false, default: null },
+          },
+          _id: false,
+        },
+      ],
+      _id: false,
     },
     webSearchParams: Schema.Types.Mixed,
     outputConfig: Schema.Types.Mixed,
     // ⭐ LOCAL LLM: Profil LLM local sélectionné pour cette instance
     localLLMProfileId: {
-        type: String,
-        default: null
+      type: String,
+      default: null,
     },
     robotId: {
-        type: String,
-        required: true,
-        enum: [...CANONICAL_ROBOT_IDS]
+      type: String,
+      required: true,
+      enum: [...CANONICAL_ROBOT_IDS],
     },
 
     // Canvas properties
     position: {
-        type: {
-            x: { type: Number, required: true },
-            y: { type: Number, required: true }
-        },
-        required: true
+      type: {
+        x: { type: Number, required: true },
+        y: { type: Number, required: true },
+      },
+      required: true,
     },
     isMinimized: {
-        type: Boolean,
-        default: false
+      type: Boolean,
+      default: false,
     },
     isMaximized: {
-        type: Boolean,
-        default: false
+      type: Boolean,
+      default: false,
     },
     zIndex: {
-        type: Number,
-        default: 0
+      type: Number,
+      default: 0,
     },
 
     // Legacy compatibility only.
     // This field is no longer emitted by frontend-facing read models.
-    content: [{
+    content: [
+      {
         type: {
-            type: String,
-            required: true,
-            enum: ['chat', 'image', 'video', 'error']
+          type: String,
+          required: true,
+          enum: ['chat', 'image', 'video', 'error'],
         },
         // Chat fields
         role: {
-            type: String,
-            enum: ['user', 'agent', 'tool', 'tool_result']
+          type: String,
+          enum: ['user', 'agent', 'tool', 'tool_result'],
         },
         message: String,
         // Image/Video fields
@@ -316,99 +335,115 @@ const AgentInstanceSchema = new Schema<IAgentInstance>({
         duration: Number,
         // Error fields
         subType: {
-            type: String,
-            enum: ['llm_timeout', 'api_rate_limit', 'invalid_tool_call', 'authentication_error', 'network_error', 'validation_error', 'unknown_error']
+          type: String,
+          enum: [
+            'llm_timeout',
+            'api_rate_limit',
+            'invalid_tool_call',
+            'authentication_error',
+            'network_error',
+            'validation_error',
+            'unknown_error',
+          ],
         },
         // Common fields
         timestamp: {
-            type: Date,
-            default: Date.now
+          type: Date,
+          default: Date.now,
         },
-        metadata: Schema.Types.Mixed
-    }],
+        metadata: Schema.Types.Mixed,
+      },
+    ],
 
     // ⭐ NOUVEAU: Métriques d'exécution (ÉTAPE 1.6)
     metrics: {
-        type: {
-            totalTokens: { type: Number, default: 0 },
-            totalErrors: { type: Number, default: 0 },
-            totalMediaGenerated: { type: Number, default: 0 },
-            callCount: { type: Number, default: 0 }
-        },
-        default: {
-            totalTokens: 0,
-            totalErrors: 0,
-            totalMediaGenerated: 0,
-            callCount: 0
-        }
+      type: {
+        totalTokens: { type: Number, default: 0 },
+        totalErrors: { type: Number, default: 0 },
+        totalMediaGenerated: { type: Number, default: 0 },
+        callCount: { type: Number, default: 0 },
+      },
+      default: {
+        totalTokens: 0,
+        totalErrors: 0,
+        totalMediaGenerated: 0,
+        callCount: 0,
+      },
     },
 
     // ⭐ NOUVEAU: Timeline (ÉTAPE 1.6)
     startedAt: {
-        type: Date,
-        default: Date.now
+      type: Date,
+      default: Date.now,
     },
     completedAt: Date,
     duration: Number, // millisecondes
 
     // ⭐ NOUVEAU: Contexte utilisateur (ÉTAPE 1.6)
     userNotes: {
-        type: String,
-        maxlength: 2000
+      type: String,
+      maxlength: 2000,
     },
-    tags: [{
+    tags: [
+      {
         type: String,
-        maxlength: 50
-    }],
+        maxlength: 50,
+      },
+    ],
 
     // ⭐ NOUVEAU: Configuration de persistance (héritée du prototype avec override possible)
     persistenceConfig: {
-        type: {
-            saveChat: { type: Boolean, default: true },
-            saveErrors: { type: Boolean, default: true },
-            saveHistorySummary: { type: Boolean, default: false },
-            saveLinks: { type: Boolean, default: false },
-            saveTasks: { type: Boolean, default: false },
-            // ⭐ FIX QA: Added saveMedia field for media persistence toggle
-            saveMedia: { type: Boolean, default: false },
-            allowWorkspaceWrite: { type: Boolean, default: false },
-            cloudConnectionProfileId: { type: String, default: undefined },
-            mediaStorage: { 
-                type: String, 
-                enum: ['db', 'local', 'cloud'], 
-                default: 'db' 
-            },
-            // ⭐ FIX QA: Added cloudStorageConfig for S3/GCS configuration
-            cloudStorageConfig: {
-                type: Schema.Types.Mixed,
-                default: null
-            }
+      type: {
+        saveChat: { type: Boolean, default: true },
+        saveErrors: { type: Boolean, default: true },
+        saveHistorySummary: { type: Boolean, default: false },
+        saveLinks: { type: Boolean, default: false },
+        saveTasks: { type: Boolean, default: false },
+        // ⭐ FIX QA: Added saveMedia field for media persistence toggle
+        saveMedia: { type: Boolean, default: false },
+        allowWorkspaceWrite: { type: Boolean, default: false },
+        cloudConnectionProfileId: { type: String, default: undefined },
+        mediaStorage: {
+          type: String,
+          enum: ['db', 'local', 'cloud'],
+          default: 'db',
         },
-        default: {
-            saveChat: true,
-            saveErrors: true,
-            saveHistorySummary: false,
-            saveLinks: false,
-            saveTasks: false,
-            saveMedia: false,
-            allowWorkspaceWrite: false,
-            mediaStorage: 'db',
-            cloudStorageConfig: null
-        }
+        // ⭐ FIX QA: Added cloudStorageConfig for S3/GCS configuration
+        cloudStorageConfig: {
+          type: Schema.Types.Mixed,
+          default: null,
+        },
+      },
+      default: {
+        saveChat: true,
+        saveErrors: true,
+        saveHistorySummary: false,
+        saveLinks: false,
+        saveTasks: false,
+        saveMedia: false,
+        allowWorkspaceWrite: false,
+        mediaStorage: 'db',
+        cloudStorageConfig: null,
+      },
     },
 
     // ⭐ J7-08: recoveryPolicy snapshotée depuis le prototype (défaut off)
     recoveryPolicy: {
-        type: new Schema<IRecoveryPolicy>({
-            autoFenceAndRetry: { type: Boolean, required: true, default: DEFAULT_RECOVERY_POLICY.autoFenceAndRetry },
-            maxAttempts: { type: Number, required: true, min: 0, max: 10, default: DEFAULT_RECOVERY_POLICY.maxAttempts }
-        }, { _id: false }),
-        default: () => ({ ...DEFAULT_RECOVERY_POLICY })
-    }
-}, {
+      type: new Schema<IRecoveryPolicy>(
+        {
+          autoFenceAndRetry: { type: Boolean, required: true, default: DEFAULT_RECOVERY_POLICY.autoFenceAndRetry },
+          maxAttempts: { type: Number, required: true, min: 0, max: 10, default: DEFAULT_RECOVERY_POLICY.maxAttempts },
+        },
+        { _id: false },
+      ),
+      default: () => ({ ...DEFAULT_RECOVERY_POLICY }),
+    },
+  },
+  {
     timestamps: true,
-    collection: 'agent_instances'
-});
+    collection: 'agent_instances',
+  },
+);
 
 // Index composés pour queries optimisées
 AgentInstanceSchema.index({ workflowId: 1, createdAt: -1 });

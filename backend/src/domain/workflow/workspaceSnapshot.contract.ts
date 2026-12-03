@@ -66,6 +66,7 @@ export interface SnapshotAgentPrototypeDoc {
 export interface SnapshotAgentInstanceDoc {
   _id?: SnapshotId | null;
   id?: string | null;
+  prototypeId?: SnapshotId | null;
   name?: string;
   role?: string;
   llmProvider?: string;
@@ -79,6 +80,10 @@ export interface SnapshotAgentInstanceDoc {
   outputConfig?: unknown;
   functionInheritance?: unknown;
   localLLMProfileId?: string | null;
+  // ⬆ J9-LLM / US-J9-09 : detach-on-edit (optionnels, rétrocompatibles)
+  prototypeVersion?: string;
+  customizedFields?: string[];
+  llmExecutionConfig?: unknown;
   robotId?: string;
   position?: { x: number; y: number };
   content?: unknown;

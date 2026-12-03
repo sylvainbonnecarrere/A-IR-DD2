@@ -423,6 +423,9 @@ export interface CreateAgentInstanceData {
   name: string;
   position: { x: number; y: number };
   configuration_json?: Record<string, unknown>;
+  // J9-LLM / US-J9-09 : detach-on-edit (optionnels, rétrocompatibles)
+  prototypeVersion?: string;
+  customizedFields?: string[];
   persistenceConfig?: PersistenceConfig; // ⭐ NEW: Override config from WorkflowValidationModal
 }
 

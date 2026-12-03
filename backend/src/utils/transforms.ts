@@ -43,6 +43,7 @@ export function transformAgentInstanceForFrontend(instance: SnapshotAgentInstanc
     outputConfig,
     functionInheritance,
     localLLMProfileId,
+    llmExecutionConfig,
     robotId,
     position,
     content: _legacyContent,
@@ -96,6 +97,9 @@ export function transformAgentInstanceForFrontend(instance: SnapshotAgentInstanc
       functionInheritance: functionInheritance || { inheritFromPrototype: true, overrideFunctionIds: [], overrideToolSelections: [] },
       // ⭐ LOCAL LLM: Include localLLMProfileId for correct endpoint resolution after reload
       ...(localLLMProfileId != null && { localLLMProfileId }),
+      // ⬆ J9-LLM / US-J9-09 : config LLM autonome de l'instance (copy-on-write) —
+      // absente sur les anciens documents = comportement actuel (fallback prototype)
+      ...(llmExecutionConfig !== undefined && { llmExecutionConfig }),
     },
     ...remaining,
   };
