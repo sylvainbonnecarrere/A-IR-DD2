@@ -157,9 +157,7 @@ export const fetchLMStudioDynamicModels = async (endpoint?: string): Promise<LLM
   const currentEndpoint = endpoint || 'http://localhost:1234';
 
   // Check cache validity
-  if (lmStudioCache &&
-    lmStudioCache.endpoint === currentEndpoint &&
-    Date.now() - lmStudioCache.timestamp < CACHE_TTL) {
+  if (lmStudioCache && lmStudioCache.endpoint === currentEndpoint && Date.now() - lmStudioCache.timestamp < CACHE_TTL) {
     return lmStudioCache.models;
   }
 
@@ -173,9 +171,7 @@ export const fetchLMStudioDynamicModels = async (endpoint?: string): Promise<LLM
     try {
       const detectedModels = await detectAvailableModels({ endpoint: currentEndpoint });
 
-      const dynamicModels = detectedModels
-        .filter((m) => m.available)
-        .map(convertLMStudioModel);
+      const dynamicModels = detectedModels.filter((m) => m.available).map(convertLMStudioModel);
 
       // Update cache
       lmStudioCache = {

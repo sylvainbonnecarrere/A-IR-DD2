@@ -87,8 +87,7 @@ export const initializeHistoryConfig = (
 ): HistoryConfig => {
   // Start with full defaults
   const defaults = createDefaultHistoryConfig();
-  const resolveFirstModel = (provider: LLMProvider): string =>
-    firstModelOfProvider?.(provider) || FALLBACK_HISTORY_MODEL;
+  const resolveFirstModel = (provider: LLMProvider): string => firstModelOfProvider?.(provider) || FALLBACK_HISTORY_MODEL;
 
   // If no existing config, use defaults with first enabled provider
   if (!existingConfig) {
@@ -114,9 +113,7 @@ export const initializeHistoryConfig = (
         ? existingConfig.llmProvider
         : enabledProviders[0] || LLMProvider.Gemini,
 
-    model:
-      existingConfig.model ||
-      resolveFirstModel(existingConfig.llmProvider || enabledProviders[0] || LLMProvider.Gemini),
+    model: existingConfig.model || resolveFirstModel(existingConfig.llmProvider || enabledProviders[0] || LLMProvider.Gemini),
 
     // Synthesis Config: Use existing or defaults
     role: existingConfig.role || defaults.role,
@@ -189,7 +186,7 @@ export const prepareHistoryConfigForSave = (
   let model = config.model;
   if (!model || (enabledProviders && !enabledProviders.includes(config.llmProvider as LLMProvider))) {
     // Model pas set ou provider a changé → prendre premier modèle du provider (catalogue si dispo)
-    model = (firstModelOfProvider?.(llmProvider) || defaults.model);
+    model = firstModelOfProvider?.(llmProvider) || defaults.model;
   }
 
   return {

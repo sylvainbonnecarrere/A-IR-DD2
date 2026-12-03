@@ -155,14 +155,23 @@ export const AgentFormModal = ({
       return Array.from(caps);
     }
 
-    // PRIORITÉ 2: For new agents, load capabilities from the selected model
+    // PRIORITÉ 2: For new agents, load capabilities from the selected model (descripteur catalogue)
     const availableModels = getAvailableModels(enabledLLMProvider);
     const firstModel = availableModels.length > 0 ? availableModels[0] : '';
     const modelCaps = capabilitiesForModel(enabledLLMProvider, firstModel);
 
     // Always include Chat as the primary capability, plus model-specific capabilities
     const defaultCaps = [LLMCapability.Chat, ...modelCaps];
-    return [...new Set(defaultCaps)];
+    if (modelCaps.length > 0) return [...new Set(defaultCaps)];
+
+    // Repli (catalogue pas encore chargé) : capacités activées sur la config du provider
+    const providerConfig = llmConfigs.find((c) => c.provider === enabledLLMProvider && c.enabled);
+    const configCaps = providerConfig?.capabilities
+      ? (Object.keys(providerConfig.capabilities)
+          .filter((cap) => providerConfig.capabilities[cap as LLMCapability])
+          .map((cap) => cap as LLMCapability) as LLMCapability[])
+      : [];
+    return [...new Set([LLMCapability.Chat, ...configCaps])];
   });
   const [tools, setTools] = useState<Tool[]>([]);
   const [selectedToolSelections, setSelectedToolSelections] = useState<ToolSelection[]>([]);

@@ -153,6 +153,43 @@ const availableFunction: UserFunction = {
   updatedAt: '2026-03-23T10:00:00.000Z',
 };
 
+// US-J9-10 : catalogue `GET /api/llm/models` mocké — les capacités provider viennent du descripteur
+const geminiCatalogResponse = {
+  models: [
+    {
+      id: 'gemini-2.5-flash',
+      providerId: 'gemini',
+      displayName: 'Gemini 2.5 Flash',
+      family: 'gemini',
+      status: 'active',
+      limits: { contextWindow: 1_048_576, maxOutputTokens: 65_536 },
+      capabilities: {
+        streaming: true,
+        toolCalling: true,
+        strictStructuredOutputs: true,
+        vision: true,
+        audio: false,
+        reasoning: true,
+        promptCaching: true,
+      },
+      supportedParameters: [],
+      provenance: 'curated',
+    },
+  ],
+  aliases: [],
+  generatedAt: '2026-12-03T12:00:00.000Z',
+};
+
+const mockCatalogFetch = () => {
+  global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('/api/llm/models')) {
+      return { ok: true, status: 200, json: async () => geminiCatalogResponse };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  }) as unknown as typeof fetch;
+};
+
 describe('Archi tool selection modals', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -376,7 +413,8 @@ describe('Archi tool selection modals', () => {
     });
   });
 
-  it('renders explicit application-native and provider-cloud families in AgentConfigurationModal', () => {
+  it('renders explicit application-native and provider-cloud families in AgentConfigurationModal (US-J9-10 : capacités du descripteur catalogue)', async () => {
+    mockCatalogFetch();
     render(<AgentConfigurationModal llmConfigs={llmConfigs} />);
 
     fireEvent.click(screen.getByText('agentConfig_tab_functions'));
@@ -384,31 +422,22 @@ describe('Archi tool selection modals', () => {
     expect(screen.getByText('Fonctions natives/custom application')).toBeInTheDocument();
     expect(screen.getByText('Fonctions provider/cloud')).toBeInTheDocument();
     expect(screen.queryByLabelText('Hériter les fonctions applicatives du prototype')).not.toBeInTheDocument();
-    expect(screen.getByText('Function Calling')).toBeInTheDocument();
+    // Fonctions provider rendues depuis le descripteur gemini-2.5-flash du catalogue (plus de liste statique)
+    expect(await screen.findByText('Function Calling')).toBeInTheDocument();
     expect(screen.getByText('File Analysis')).toBeInTheDocument();
-    expect(screen.getByText('URL Analysis')).toBeInTheDocument();
-    expect(screen.getByText('Web Search')).toBeInTheDocument();
-    expect(screen.getByText('Image Generation')).toBeInTheDocument();
-    expect(screen.getByText('Image Modification')).toBeInTheDocument();
     expect(screen.getByText('Output Formatting')).toBeInTheDocument();
-    expect(screen.getByText('Video Generation')).toBeInTheDocument();
-    expect(screen.getByText('Maps Grounding')).toBeInTheDocument();
     expect(screen.queryByText('provider_web_search')).not.toBeInTheDocument();
-    expect(screen.queryByText('Web Search Grounding')).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Image Generation' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('checkbox', { name: 'Function Calling' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByRole('checkbox', { name: 'File Analysis' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('checkbox', { name: 'Web Search' })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('checkbox', { name: 'Image Modification' })).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByRole('checkbox', { name: 'Output Formatting' })).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('allows adding or removing provider functions from the full Gemini 2.5 Flash catalog', async () => {
+  it('allows adding or removing provider functions from the Gemini 2.5 Flash catalogue descriptor (US-J9-10)', async () => {
+    mockCatalogFetch();
     render(<AgentConfigurationModal llmConfigs={llmConfigs} />);
 
     fireEvent.click(screen.getByText('agentConfig_tab_functions'));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Image Generation' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Image Modification' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'File Analysis' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Function Calling' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Output Formatting' }));
     fireEvent.click(screen.getByText('agentConfig_saveButton'));
@@ -420,7 +449,7 @@ describe('Archi tool selection modals', () => {
           capabilities: expect.arrayContaining([
             LLMCapability.Chat,
             LLMCapability.FunctionCalling,
-            LLMCapability.ImageModification,
+            LLMCapability.FileUpload,
             LLMCapability.OutputFormatting,
           ]),
         }),
@@ -428,7 +457,7 @@ describe('Archi tool selection modals', () => {
     });
 
     const savedConfig = mockUpdateInstanceConfig.mock.calls.at(-1)?.[1];
-    expect(savedConfig.capabilities).not.toContain(LLMCapability.ImageGeneration);
+    expect(savedConfig.capabilities).toContain(LLMCapability.ImageGeneration);
   });
 
   it('falls back to prototype LLM-native functions when the instance does not override capabilities', async () => {

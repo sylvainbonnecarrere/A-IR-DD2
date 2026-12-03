@@ -202,7 +202,15 @@ const emptyLocalProfiles: LocalLLMProfile[] = [];
 
 describe('US-J9-10 — création agent via le catalogue (AgentFormModal)', () => {
   it('sert la liste des modèles depuis GET /api/llm/models (nouveau modèle + badges)', async () => {
-    render(<AgentFormModal onClose={jest.fn()} onSave={jest.fn()} llmConfigs={llmConfigs} existingAgent={null} localLLMProfiles={emptyLocalProfiles} />);
+    render(
+      <AgentFormModal
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+        llmConfigs={llmConfigs}
+        existingAgent={null}
+        localLLMProfiles={emptyLocalProfiles}
+      />,
+    );
 
     const modelSelect = (await screen.findByLabelText('agentForm_modelLabel')) as HTMLSelectElement;
     await waitFor(() => {
@@ -220,7 +228,15 @@ describe('US-J9-10 — création agent via le catalogue (AgentFormModal)', () =>
 
 describe('US-J9-10 — modèle déprécié : bannière + migration assistée', () => {
   it('AgentFormModal : bannière « remplacé par » + action migrer vers replacedBy', async () => {
-    render(<AgentFormModal onClose={jest.fn()} onSave={jest.fn()} llmConfigs={llmConfigs} existingAgent={existingAgent} localLLMProfiles={emptyLocalProfiles} />);
+    render(
+      <AgentFormModal
+        onClose={jest.fn()}
+        onSave={jest.fn()}
+        llmConfigs={llmConfigs}
+        existingAgent={existingAgent}
+        localLLMProfiles={emptyLocalProfiles}
+      />,
+    );
 
     const banner = await screen.findByTestId('llm-banner-deprecated');
     expect(banner.textContent).toContain('llmBanner_deprecated_replacedBy');
