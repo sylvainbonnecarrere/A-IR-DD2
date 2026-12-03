@@ -25,13 +25,11 @@ describe('upsertLLMConfig (API) — QA 2026-12-03', () => {
     saveSpy = jest
       .spyOn(llmProxyClient, 'saveCredential')
       .mockResolvedValue({ provider: 'Anthropic', hasKey: true, maskedHint: 'sk-ant-…6789', updatedAt: new Date().toISOString() });
-    global.fetch = jest
-      .fn()
-      .mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: async () => ({ id: 'c1', provider: 'Anthropic', enabled: true, capabilities: {}, hasApiKey: true }),
-      }) as unknown as typeof fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ id: 'c1', provider: 'Anthropic', enabled: true, capabilities: {}, hasApiKey: true }),
+    }) as unknown as typeof fetch;
   });
   afterEach(() => {
     saveSpy.mockRestore();
