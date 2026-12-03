@@ -279,6 +279,68 @@ describe('Docker gateway transport', () => {
     expect(runner.run).toHaveBeenCalledTimes(1);
   });
 
+  it('US-J9-00: allows non-root --user and pinned --dns on runtime run commands', async () => {
+    const runner: DockerGatewayCommandRunner = {
+      run: jest.fn().mockResolvedValue({ exitCode: 0, stdout: 'ok', stderr: '', timedOut: false }),
+    };
+    const { client } = await startGateway(runner);
+
+    await expect(
+      client.run('docker', [
+        'run',
+        '--rm',
+        '--network=bridge',
+        '--dns=1.1.1.1',
+        '--dns=8.8.8.8',
+        '--user=10001:10001',
+        '--cap-drop=ALL',
+        '--env',
+        'SANDBOX_NETWORK_MODE=restricted',
+        '--env',
+        'SANDBOX_EGRESS_ALLOWLIST=["duckduckgo.com"]',
+        'airdd2-runtime-python:3.12-ubuntu-noble',
+        'python3',
+        '-c',
+        'print(1)',
+      ]),
+    ).resolves.toMatchObject({ exitCode: 0, stdout: 'ok' });
+    expect(runner.run).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['--user=0:0'], ['--user=root'], ['--dns=8.8.4.4'], ['--dns=127.0.0.11']])(
+    'US-J9-00: rejects unsafe runtime option %s',
+    async (option) => {
+      const runner: DockerGatewayCommandRunner = { run: jest.fn() };
+      const { client } = await startGateway(runner);
+      const args = ['run', '--rm', '--network=none', 'airdd2-runtime-python:3.12-ubuntu-noble', 'python3', '-c', 'print(1)'];
+      const flag = option.slice(0, option.indexOf('='));
+      const value = option.slice(option.indexOf('=') + 1);
+      await expect(client.run('docker', [...args.slice(0, 2), flag, value, ...args.slice(2)])).resolves.toMatchObject({
+        exitCode: 1,
+        errorMessage: 'Docker gateway command is not allowed',
+      });
+      expect(runner.run).not.toHaveBeenCalled();
+    },
+  );
+
+  it('US-J9-00: rejects env names outside the allowlist (ex. LD_PRELOAD)', async () => {
+    const runner: DockerGatewayCommandRunner = { run: jest.fn() };
+    const { client } = await startGateway(runner);
+    await expect(
+      client.run('docker', [
+        'run',
+        '--rm',
+        '--env',
+        'LD_PRELOAD=/tmp/evil.so',
+        'airdd2-runtime-python:3.12-ubuntu-noble',
+        'python3',
+        '-c',
+        'print(1)',
+      ]),
+    ).resolves.toMatchObject({ exitCode: 1, errorMessage: 'Docker gateway command is not allowed' });
+    expect(runner.run).not.toHaveBeenCalled();
+  });
+
   it('rejects workspace bind mounts outside the configured host root', async () => {
     const runner: DockerGatewayCommandRunner = { run: jest.fn() };
     const { client } = await startGateway(runner);

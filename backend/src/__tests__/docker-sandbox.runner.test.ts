@@ -400,7 +400,9 @@ describe('DockerSandboxRunner', () => {
         'run',
         '--rm',
         '--interactive',
-        '--network=bridge',
+        // US-J9-00 : outil custom sans allowlist d'egress => deny-by-default => network none
+        '--network=none',
+        '--user=10001:10001',
         '--cap-drop=ALL',
         '--security-opt',
         'no-new-privileges',
@@ -411,6 +413,9 @@ describe('DockerSandboxRunner', () => {
         'airdd2-runtime-node:24.19.0-ubuntu-noble',
       ]),
     );
+    expect(call.args).toEqual(expect.arrayContaining(['--env', 'SANDBOX_NETWORK_MODE=none']));
+    expect(call.args.join(' ')).not.toContain('SANDBOX_EGRESS_ALLOWLIST=');
+    expect(call.args.join(' ')).not.toContain('--dns=');
     expect(call.args.join(' ')).toContain('type=bind,src=C:/sandbox/workspace-root,dst=/persistent-workspace');
     expect(call.timeoutMs).toBe(12000);
     expect(JSON.parse(call.stdin ?? '{}')).toEqual({
@@ -442,7 +447,56 @@ describe('DockerSandboxRunner', () => {
     );
 
     const call = processRunner.calls[0];
+    expect(call.args).toEqual(expect.arrayContaining(['--network=none', '--user=10001:10001', '--cap-drop=ALL', '--read-only']));
+    expect(call.args).toEqual(expect.arrayContaining(['--env', 'SANDBOX_NETWORK_MODE=none']));
+  });
+
+  it('US-J9-00 : politique par outil — web_search_py native en restricted => bridge + DNS épinglés + allowlist egress', async () => {
+    const processRunner = new FakeDockerProcessRunner();
+    const runner = new DockerSandboxRunner(processRunner, 'C:/repo/backend/python');
+
+    await runner.execute(
+      createRequest({
+        function: {
+          _id: '507f1f77bcf86cd799439012',
+          name: 'web_search_py',
+          language: 'python',
+          origin: 'native',
+          codePath: 'native/web_search_py.py',
+        },
+        runtime: 'python',
+        mode: 'python-native',
+        policySnapshot: {
+          networkMode: 'restricted',
+          timeoutSeconds: 180,
+          maxMemoryMb: 256,
+          secretAliases: [],
+        },
+      }),
+    );
+
+    const call = processRunner.calls[0];
+    expect(call.args).toEqual(
+      expect.arrayContaining(['--network=bridge', '--dns=1.1.1.1', '--dns=8.8.8.8', '--user=10001:10001', '--cap-drop=ALL', '--read-only']),
+    );
+    expect(call.args).toEqual(expect.arrayContaining(['--env', 'SANDBOX_NETWORK_MODE=restricted']));
+    const allowlistArg = call.args[call.args.indexOf('--env', call.args.indexOf('SANDBOX_NETWORK_MODE=restricted')) + 1];
+    expect(allowlistArg).toMatch(/^SANDBOX_EGRESS_ALLOWLIST=\[/);
+    expect(JSON.parse(allowlistArg.slice('SANDBOX_EGRESS_ALLOWLIST='.length))).toEqual(
+      expect.arrayContaining(['duckduckgo.com', 'bing.com', 'google.com', 'baidu.com', 'qwant.com']),
+    );
+  });
+
+  it('US-J9-00 : deny-by-default — un outil custom déclaré restricted sans allowlist retombe en network none', async () => {
+    const processRunner = new FakeDockerProcessRunner();
+    const runner = new DockerSandboxRunner(processRunner, 'C:/repo/backend/python');
+
+    await runner.execute(createRequest()); // ts_echo, origin custom, networkMode restricted
+
+    const call = processRunner.calls[0];
     expect(call.args).toEqual(expect.arrayContaining(['--network=none']));
+    expect(call.args.join(' ')).not.toContain('--dns=');
+    expect(call.args.join(' ')).not.toContain('SANDBOX_EGRESS_ALLOWLIST=');
   });
 
   it('classifies invalid non-JSON sandbox output as a runner contract error', async () => {
