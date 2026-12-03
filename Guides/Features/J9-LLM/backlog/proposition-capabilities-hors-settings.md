@@ -1,103 +1,98 @@
-# Proposition — Sortir les `capabilities` des paramètres LLM et les déléguer aux écrans prototype/agent
+# Proposition révisée — Capabilities hors des paramètres LLM, au niveau prototype ET agent
 
-**Statut : PROPOSITION — en attente de validation du responsable** (2026-12-03, suite campagne QA).
-Aucune code modifié ici ; plan à valider puis à découper en US.
+**Statut : PROPOSITION RÉVISÉE v2 — en attente de validation du responsable** (2026-12-03, après
+retour : la v1 ne proposait qu'une option et plaçait tout au niveau agent — insuffisant).
+Aucun code modifié ici.
 
-## 1. Constat (QA + code)
+## 1. Constat (campagne QA + code)
 
-- La campagne QA constate que les capabilities listées par modèle sont incomplètes
-  (ex. Anthropic) : elles viennent du catalogue **statique et daté** `llmModels.ts`
-  (`getModelCapabilities(provider, modelId)`), alors que le vrai catalogue hybride
-  (`ModelDescriptor.capabilities`, US-J9-01/02, servi par `GET /api/llm/models`) est à jour.
-- Logiquement, une capability dépend du **modèle** (voire du provider), pas du compte :
-  les stocker par provider dans les paramètres LLM (`LLMConfig.capabilities`, éditées dans
-  l'onglet LLM du `SettingsModal`, persistées via `POST /api/llm-configs`) crée une double
-  source de vérité (provider vs agent) et des valeurs fausses quand on change de modèle.
-- Trois niveaux existent aujourd'hui : provider (`LLMConfig.capabilities`), prototype
-  (`AgentPrototype.capabilities`), instance (`AgentInstance.capabilities`, hérite du prototype).
+- Les capabilities dépendent du **modèle** (voire du provider), pas du compte : les stocker par
+  provider dans les paramètres LLM (`LLMConfig.capabilities`, édité dans l'onglet LLM du
+  `SettingsModal`) crée une double source de vérité et des valeurs fausses au changement de
+  modèle. La liste affichée vient du catalogue statique daté `llmModels.ts` (ex. Anthropic
+  incomplet) alors que le catalogue hybride `ModelDescriptor.capabilities` (`GET /api/llm/models`)
+  est à jour.
+- Trois niveaux coexistent aujourd'hui : provider (`LLMConfig.capabilities`), prototype
+  (`AgentPrototype.capabilities`), instance (`AgentInstance.capabilities`).
 
-## 2. Cible proposée
+## 2. Spec / demandes utilisateurs à respecter
 
-**Les capabilities deviennent une propriété de l'agent (prototype/instance)**, calculées et
-éditées au niveau de l'écran de création/modification, depuis le **descripteur du modèle
-résolu** (catalogue) ∩ les capabilities du provider (adapter, via le statut credentials) :
+1. **Prototype-level** : un prototype peut être transformé en **template réutilisable sur
+   plusieurs workflows** → le prototype porte un jeu de capabilities par défaut.
+2. **Agent-level** : plusieurs agents d'un même workflow partagent la majeure partie de la
+   configuration via le **même prototype**, puis ajustent les légères différences au niveau de
+   la configuration de l'agent → l'instance peut surcharger les capabilities du prototype.
 
-- **Paramètres LLM (SettingsModal)** : on garde provider + toggle activé + clé/endpoint
-  (write-only). **L'éditeur de capabilities y est supprimé.** Le backend continue d'accepter
-  le champ `capabilities` sur `/api/llm-configs` (rétrocompatible, champ ignoré à l'exécution) ;
-  le front cesse de l'envoyer.
-- **AgentFormModal (prototype) / AgentConfigurationModal (instance)** : le sélecteur de
-  capabilities est piloté par `useResolvedLLMConfig(provider, model)` → `descriptor.capabilities`
-  (mapping `ModelCapabilities` → `LLMCapability`, helper à écrire à côté de
-  `SERVER_CAPABILITY_TO_LLM_CAPABILITY`) ∩ capabilities provider du statut vault.
-  Défaut = toutes les capabilities supportées cochées ; l'utilisateur peut réduire.
-  Persisté sur `AgentPrototype.capabilities` / `AgentInstance.capabilities` — là où le runtime
-  et les garde-fous (`validateWebFetchGuardrails`, US-J9-05) lisent déjà.
-- `getModelCapabilities` (statique) ne sert plus que de **repli** si le catalogue est
-  indisponible (descripteur `inferred` = profil conservateur).
+→ Les capabilities vivent donc à **deux niveaux** : prototype (défaut, héritable, templatable)
+et agent (surcharge). **Plus au niveau provider.**
 
-## 3. Options
+## 3. Options proposées
 
-| Option | Description | Avantages | Inconvénients |
-|---|---|---|---|
-| **A (recommandée)** | Capabilities 100 % agent-level, source = descripteur modèle ∩ provider, settings sans capabilities | Une seule source de vérité, valeurs justes (catalogue à jour), cohérent avec les garde-fous web_fetch déjà au niveau instance | Migration des anciens agents (voir vigilance), plus de code à toucher |
-| B (light) | On garde le champ provider mais on le masque dans les settings ; édition uniquement côté agent | Plus rapide | Double source conservée, confusion maintenue |
+| Option | Principe | Avis |
+|---|---|---|
+| **A — status quo (3 niveaux)** | provider + prototype + agent | ❌ rejeté : double source de vérité, valeurs fausses (constat QA) |
+| **B — prototype + agent, source = descripteur modèle ∩ provider (RECOMMANDÉE)** | `AgentPrototype.capabilities` = défaut du prototype/template ; `AgentInstance.capabilities` = surcharge agent ; calculées depuis le **descripteur du modèle résolu** (catalogue) ∩ capabilities provider (statut vault). Settings LLM = provider + activé + clé/endpoint uniquement | ✅ respecte les 2 cas d'usage, une source de vérité par niveau, valeurs justes |
+| **C — calcul runtime uniquement, rien de stocké** | capabilities déduites à l'exécution du modèle | ❌ rejeté : l'utilisateur veut les régler explicitement (spec), et les garde-fous web_fetch ont besoin du signal persisté sur l'instance |
+| **D — prototype seul, agent en lecture seule** | l'agent hérite sans pouvoir modifier | ❌ rejeté : contredit le 2e cas d'usage (ajustements fins par agent) |
 
-## 4. Plan proposé (US)
+## 4. Cible (option B)
 
-- **US-J9-11 — Settings LLM sans capabilities** : retirer l'éditeur de l'onglet LLM du
-  `SettingsModal` ; `handleSave` cesse d'envoyer `capabilities` (le backend le garde en
-  lecture/écriture pour rétrocompat) ; i18n ; tests (SettingsModal, llmConfigService).
-- **US-J9-12 — Capabilities pilotées par le descripteur dans les modales agent** :
-  `AgentFormModal`/`AgentConfigurationModal` : sélecteur depuis
-  `useResolvedLLMConfig(...).descriptor` ∩ statut provider ; persistance prototype/instance ;
-  règle « sélection explicite gagne, sinon re-dérivée au changement de modèle » (cohérent avec
-  `customizedFields` de US-J9-09 : `capabilities` en fait partie) ; tests.
-- **US-J9-13 — Runtime** : retirer `mergeCapabilities` (merge provider→runtime au boot) ;
-  la résolution par agent (`runtimeConfigResolver`) utilise `agent.capabilities ??
-  descriptor.capabilities` ; garde-fous inchangés ; tests.
+- **Paramètres LLM (SettingsModal)** : plus d'éditeur de capabilities. On garde provider +
+  toggle activé + clé/endpoint (write-only). Backend : le champ `LLMConfig.capabilities` reste
+  accepté en lecture/écriture (rétrocompatible) mais **ignoré à l'exécution** ; le front cesse
+  de l'envoyer.
+- **Prototype (AgentFormModal)** : sélecteur de capabilities piloté par
+  `useResolvedLLMConfig(provider, model).descriptor.capabilities` ∩ capabilities provider
+  (statut vault). Défaut = toutes les capabilities supportées ; persisté sur
+  `AgentPrototype.capabilities` et donc dans les **templates** dérivés.
+- **Agent (AgentConfigurationModal)** : hérite du prototype (`instance.capabilities` vide →
+  prototype), peut surcharger ; la surcharge est tracée dans `customizedFields` (US-J9-09 :
+  `capabilities` en fait partie). Règle : sélection explicite gagne ; au changement de modèle,
+  si non customizée, les capabilities sont re-dérivées du nouveau descripteur.
+- **Runtime** : effective = `instance.capabilities` (si custom) ?? `prototype.capabilities` ??
+  descripteur(model).capabilities ∩ provider. `mergeCapabilities` (merge provider au boot)
+  retiré du chemin d'exécution. Garde-fous `validateWebFetchGuardrails` (US-J9-05) lisent déjà
+  `AgentInstance.capabilities` → inchangés.
+- Repli si catalogue indisponible : descripteur `inferred` (profil conservateur), jamais de
+  déduction depuis le nom du modèle.
 
-Dépendances : à faire **après** US-J9-09 (detach-on-edit, `customizedFields`) et en
-coordination avec US-J9-10 (migration des écrans sur le catalogue) — les modales agent
-passent de `llmModels.ts` au catalogue dans J9-10, et J9-12 branche le sélecteur de
-capabilities sur ce même descripteur.
+## 5. Plan en US (après merge de J9-09/10)
 
-## 5. Points de vigilance
+- **US-J9-11** — Settings LLM sans capabilities (UI + front n'envoie plus le champ ; backend
+  l'ignore à l'exécution, champ conservé pour rétrocompat) ; tests SettingsModal/llmConfigService.
+- **US-J9-12** — Capabilities prototype-level : `AgentFormModal` piloté par le descripteur
+  catalogue ∩ provider, persisté sur `AgentPrototype.capabilities`, propagé aux templates.
+- **US-J9-13** — Capabilities agent-level : `AgentConfigurationModal` hérite du prototype,
+  surcharge tracée dans `customizedFields` ; runtime : résolution
+  instance ?? prototype ?? descripteur, `mergeCapabilities` retiré du boot ; tests resolver/garde-fous.
+- **US-J9-14** — Migration/backfill : au premier édition d'un ancien agent, si
+  `capabilities` vide → dérivées du descripteur de son modèle (jamais de l'ancien champ
+  provider) ; note de migration dans le backlog.
 
-1. **Rétrocompatibilité anciens workflows** : les agents existants ont leurs capabilities sur
-   l'instance/prototype → on continue de lire `agent.capabilities` en priorité. Les anciennes
-   valeurs **provider** (`LLMConfig.capabilities`) deviennent ignorées à l'exécution. Backfill
-   au premier édition : si `agent.capabilities` vide → dérivées du descripteur de son modèle
-   (jamais de l'ancien champ provider). À documenter dans le backlog + note de migration.
-2. **Garde-fous web_fetch (US-J9-05)** : `validateWebFetchGuardrails` lit déjà
-   `AgentInstance.capabilities` (`Web Fetch Tool`) — inchangé, et même plus fiable puisque les
-   capabilities seront réellement dérivées du modèle.
-3. **Guest mode** : capabilities agent en sessionStorage, même flux — aucun changement.
-4. **Contrat gelé `backend/src/domain/llm/`** : non touché (le changement porte sur
-   `/api/llm-configs` et le front, pas sur le contrat LLM).
-5. **Catalogue indisponible / descripteur `inferred`** : repli conservateur (profil
-   `buildInferredDescriptor`), pas de déduction depuis le nom du modèle.
-6. **Provider sans clé / statut indisponible** : capabilities provider inconnues → on se
-   contente du descripteur (les outils natifs web restent réservés aux providers qui les
-   déclarent, ex. Anthropic).
-7. **i18n** : libellés des capabilities déplacés/réutilisés ; texte explicatif « les
-   capabilities dépendent du modèle choisi » dans les modales agent.
-8. **Tests à mettre à jour** : SettingsModal (retrait éditeur), AgentFormModal /
-   AgentConfigurationModal (descripteur), `runtimeConfigRepository.mergeCapabilities`,
-   `runtimeConfigResolver`, `llmConfigService`.
-9. **Recette manuelle (DoD §8, leçon QA 2026-12-03)** : scénarios compte neuf / existant /
-   guest — créer un prototype, changer de modèle (capabilities re-dérivées), décocher une
-   capability (persistée sur l'agent, `customizedFields`), activer un workflow avec Web Fetch
-   sans garde-fous → 422 attendu.
-10. **Ne pas casser US-J9-09/10 en cours** : PR #70 gelée ; ce plan se fait après merge de
-    09/10 rebased sur main à jour.
+## 6. Points de vigilance
 
-## 6. Critères d'acceptation (proposition)
+1. Rétrocompatibilité : anciens agents → on lit d'abord `instance.capabilities`, puis
+   `prototype.capabilities` ; l'ancien champ provider n'est plus jamais lu à l'exécution.
+2. Garde-fous web_fetch (US-J9-05) : déjà au niveau instance → aucun changement, plus fiable.
+3. Templates (`customAgentTemplates`) : transportent les capabilities du prototype.
+4. Guest mode : mêmes flux en sessionStorage.
+5. Contrat gelé `backend/src/domain/llm/` : non touché.
+6. i18n + texte explicatif « les capabilities dépendent du modèle choisi » dans les modales.
+7. Tests : SettingsModal, AgentFormModal, AgentConfigurationModal, runtimeConfigResolver,
+   runtimeConfigRepository, garde-fous.
+8. Coordination US-J9-09 (`customizedFields` inclut `capabilities`) et US-J9-10 (modales agent
+   sur le catalogue — le descripteur utilisé par J9-12/J9-13 vient de là).
+9. Recette manuelle obligatoire (DoD §8, leçon QA 2026-12-03) : créer un prototype, le
+   transformer en template, créer 2 agents depuis ce prototype sur un workflow, surcharger
+   une capability sur un seul agent (vérifier `customizedFields`), changer de modèle
+   (re-dérivation), activer un workflow web_fetch sans garde-fous → 422 attendu.
+10. Ne rien casser dans J9-09/10 en cours (PR #70 gelée jusqu'à QA verte).
 
-- Onglet paramètres LLM : plus aucun éditeur de capabilities ; save fonctionne sans envoyer
-  `capabilities` ; les anciennes configs restent lisibles.
-- Modales prototype/agent : capabilities = f(descripteur modèle résolu ∩ provider), persistées
-  sur l'agent ; changement de modèle re-dérive les défauts sauf sélection explicite.
-- Runtime : aucune lecture de `LLMConfig.capabilities` à l'exécution ; garde-fous web_fetch
-  toujours bloquants au niveau instance.
-- CI verte + recette manuelle rejouée sur les 3 profils de compte.
+## 7. Critères d'acceptation
+
+- Onglet paramètres LLM sans éditeur de capabilities ; sauvegarde OK sans le champ.
+- Prototype : capabilities = f(descripteur modèle ∩ provider), persistées, templatables.
+- Agent : hérite du prototype, peut surcharger (tracé dans `customizedFields`).
+- Runtime : résolution instance ?? prototype ?? descripteur ; plus aucune lecture du champ
+  provider à l'exécution ; garde-fous web_fetch toujours bloquants.
+- CI verte + recette manuelle rejouée (compte neuf / existant / guest).
