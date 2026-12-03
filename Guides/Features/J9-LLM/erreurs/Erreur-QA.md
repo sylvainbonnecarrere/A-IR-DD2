@@ -14,38 +14,31 @@ WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTyp
 - Les capabilities listées pour plusieurs modeles sont inacceptables, il en manque la plupart. Ex : OpenAI. 
 
 2. Utilisateur test2ATtest.fr sur un workflow vide
-- Le testeur se connecte avec son compte test2, malgré les erreurs du 1, il clique sur sur parametres et arrive par défaut sur les parametres LLM. Il peut sélectionner un Cloud LLM mais l'enregistrement provoque une erreur. Erreurs console navigateur:
-llmConfigService.ts:185 [LLMConfigService] upsertLLMConfig API failed: LlmProxyClientError: Erreur proxy LLM (HTTP 400)
-    at parseErrorBody (llmProxyClient.ts:387:10)
-    at async fetchCredentialsApi (llmProxyClient.ts:597:11)
-    at async Module.upsertLLMConfig (llmConfigService.ts:166:23)
-    at async useLLMConfigs.ts:139:24
-    at async Promise.all (index 9)
-    at async handleSave (SettingsModal.tsx:433:30)
-SettingsModal.tsx:458 [SettingsModal] Failed to save configs: LlmProxyClientError: Erreur proxy LLM (HTTP 400)
-    at parseErrorBody (llmProxyClient.ts:387:10)
-    at async fetchCredentialsApi (llmProxyClient.ts:597:11)
-    at async Module.upsertLLMConfig (llmConfigService.ts:166:23)
-    at async useLLMConfigs.ts:139:24
-    at async Promise.all (index 9)
-    at async handleSave (SettingsModal.tsx:433:30)"
-- Les capabilities listées pour plusieurs modeles sont inacceptables, il en manque la plupart. Ex : Anthropic. 
+- Il y a des erreurs en console des le démarrage du serveur et le chargement de la page.
+Voici la console "Executing inline script violates the following Content Security Policy directive 'script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com'. Either the 'unsafe-inline' keyword, a hash ('sha256-ut6vP4936M784DHlawNHSN1+tnihLZV+DYPjnvvnkYU='), or a nonce ('nonce-...') is required to enable inline execution. The policy is report-only, so the violation has been logged but no further action has been taken.
+(index):19 Executing inline script violates the following Content Security Policy directive 'script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com'. Either the 'unsafe-inline' keyword, a hash ('sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='), or a nonce ('nonce-...') is required to enable inline execution. The policy is report-only, so the violation has been logged but no further action has been taken.
+(index):18  POST http://localhost:3001/api/csp-report net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin 204 (No Content)
+(index):22  POST http://localhost:3001/api/csp-report net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin 204 (No Content)
+(index):18  POST http://127.0.0.1:4000/api/csp-report 404 (Not Found)
+(index):22  POST http://127.0.0.1:4000/api/csp-report 404 (Not Found)
+react-dom_client.js?v=3ea2b5c6:15803 Download the React DevTools for a better development experience: https://react.dev/link/react-devtools
+WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them. Help: https://reactflow.dev/error#002
+WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them. Help: https://reactflow.dev/error#002
+- Le testeur se connecte avec son compte test2, malgré les erreurs du 1, il clique sur sur parametres et arrive par défaut sur les parametres LLM. Il peut sélectionner un Cloud LLM mais si l'enregistrement provoque une erreur formulaire elle n'est pas traitée en validator et signalée a l'utilisateur. L'utilisateur peut enregistrer le modele. Cependant a l'étape suivante lorsqu'il créé un prototype il n'a pas acces a la liste complete des modeles.
+
 
 3. Utilisateur testATtest.fr sur un workflow deja existant
-Le testeur se connecte avec le compte test sur un workflow existant. Il a aussi l'erreur du 1 mais continue et clique sur les parametres. Dans les parametres LLM, l'affichage de son ancienne configuration apparait, c'est corrigé. En revanche il ne peut pas en ajouter, modifier ou supprimer, l'enregistrement provoque une erreur : "llmConfigService.ts:185 [LLMConfigService] upsertLLMConfig API failed: LlmProxyClientError: Erreur proxy LLM (HTTP 400)
-    at parseErrorBody (llmProxyClient.ts:387:10)
-    at async fetchCredentialsApi (llmProxyClient.ts:597:11)
-    at async Module.upsertLLMConfig (llmConfigService.ts:166:23)
-    at async useLLMConfigs.ts:139:24
-    at async Promise.all (index 9)
-    at async handleSave (SettingsModal.tsx:433:30)
-SettingsModal.tsx:458 [SettingsModal] Failed to save configs: LlmProxyClientError: Erreur proxy LLM (HTTP 400)
-    at parseErrorBody (llmProxyClient.ts:387:10)
-    at async fetchCredentialsApi (llmProxyClient.ts:597:11)
-    at async Module.upsertLLMConfig (llmConfigService.ts:166:23)
-    at async useLLMConfigs.ts:139:24
-    at async Promise.all (index 9)
-    at async handleSave (SettingsModal.tsx:433:30)"
+- Il y a des erreurs en console des le démarrage du serveur et le chargement de la page.
+Voici la console "Executing inline script violates the following Content Security Policy directive 'script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com'. Either the 'unsafe-inline' keyword, a hash ('sha256-ut6vP4936M784DHlawNHSN1+tnihLZV+DYPjnvvnkYU='), or a nonce ('nonce-...') is required to enable inline execution. The policy is report-only, so the violation has been logged but no further action has been taken.
+(index):19 Executing inline script violates the following Content Security Policy directive 'script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com'. Either the 'unsafe-inline' keyword, a hash ('sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='), or a nonce ('nonce-...') is required to enable inline execution. The policy is report-only, so the violation has been logged but no further action has been taken.
+(index):18  POST http://localhost:3001/api/csp-report net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin 204 (No Content)
+(index):22  POST http://localhost:3001/api/csp-report net::ERR_BLOCKED_BY_RESPONSE.NotSameOrigin 204 (No Content)
+(index):18  POST http://127.0.0.1:4000/api/csp-report 404 (Not Found)
+(index):22  POST http://127.0.0.1:4000/api/csp-report 404 (Not Found)
+react-dom_client.js?v=3ea2b5c6:15803 Download the React DevTools for a better development experience: https://react.dev/link/react-devtools
+WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them. Help: https://reactflow.dev/error#002
+WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTypes or edgeTypes object. If this wasn't on purpose please define the nodeTypes/edgeTypes outside of the component or memoize them. Help: https://reactflow.dev/error#002
+- Le testeur se connecte avec son compte test2, malgré les erreurs du 1, il clique sur sur parametres et arrive par défaut sur les parametres LLM. Il peut sélectionner un Cloud LLM mais si l'enregistrement provoque une erreur formulaire elle n'est pas traitée en validator et signalée a l'utilisateur. L'utilisateur peut enregistrer le modele. Cependant a l'étape suivante lorsqu'il créé un prototype il n'a pas acces a la liste complete des modeles
 
 - Les capabilities listées pour plusieurs modeles sont inacceptables, il en manque la plupart. Ex : Anthropic. En revanche certains modeles comme gemini ont une liste plus complete mais c'etait le cas avant la feature donc c'est probableent un héritage.     
 
