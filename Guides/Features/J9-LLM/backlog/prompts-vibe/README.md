@@ -16,8 +16,9 @@ et consignés au §10 du backlog.
   `feat/j9-llm-02`. ✅ **mergé (PR #63)**.
 - `us-j9-03.prompt.md` — contrat étendu (`contentParts`/thinking signé/`tool_result`, round-trip,
   test live nocturne) — branche `feat/j9-llm-03`. ✅ **mergé (PR #64)**.
-- `us-j9-04.prompt.md` — `normalizeRequest` jamais silencieuse + validateur brouillon/release — branche `feat/j9-llm-04` (**suivant**, cœur séquentiel).
-- `us-j9-05.prompt.md` — vague 1 Anthropic/OpenAI + E2E prioritaire + web_fetch — branche `feat/j9-llm-05`.
+- `us-j9-04.prompt.md` — `normalizeRequest` jamais silencieuse + validateur brouillon/release — branche
+  `feat/j9-llm-04`. ✅ **mergé (PR #65)**.
+- `us-j9-05.prompt.md` — vague 1 Anthropic/OpenAI + E2E prioritaire + web_fetch — branche `feat/j9-llm-05` (**suivant**, cœur séquentiel).
 - `us-j9-06.prompt.md` — vague 2 Gemini 3 + Grok 4 — branche `feat/j9-llm-06`.
 - `us-j9-07.prompt.md` — vague 3 GLM/Mistral/DeepSeek/Qwen/Kimi/Perplexity + locaux — branche `feat/j9-llm-07`.
 - `us-j9-08.prompt.md` — UI polymorphe `<LLMConfigForm />` (anti-god-component) — branche `feat/j9-llm-08`.
@@ -26,8 +27,8 @@ et consignés au §10 du backlog.
 
 ## Organisation du parallélisme
 
-- **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05 — **00, 01, 02, 03 mergés ✅ (PR #62, #61, #63, #64)** ;
-  suivant : `feat/j9-llm-04` depuis `main` à jour (rebase avant merge).
+- **Cœur séquentiel strict** : 00 → 01 → 02 → 03 → 04 → 05 — **00, 01, 02, 03, 04 mergés ✅ (PR #62, #61, #63, #64, #65)** ;
+  suivant : `feat/j9-llm-05` depuis `main` à jour (rebase avant merge).
 - **En parallèle** : US-J9-06 ∥ US-J9-07 ∥ US-J9-08 (adapters vs front, zones disjointes) ; US-J9-09 ∥ US-J9-10
   **après** US-J9-08 (mêmes écrans).
 - **Règle de conflit** : si deux US parallèles touchent le même fichier (ex. `package.json`,
