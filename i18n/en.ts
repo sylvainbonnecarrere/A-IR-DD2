@@ -1168,6 +1168,8 @@ export default {
   llmBanner_deprecated_replacedBy: 'Replaced by {replacedBy}.',
   llmBanner_deprecated_migrateAction: 'Migrate',
   llmBanner_inferred_notice: 'Capabilities of model {model} unverified (cautious profile): nothing imposed.',
+  llmModelOption_deprecatedBadge: 'deprecated',
+  llmModelOption_inferredBadge: 'unverified capabilities',
   llmBanner_normalization_title: 'Configuration adjusted for model {model}:',
   llmBanner_normalization_removed: 'removed',
   llmBanner_normalization_accept: 'Accept',

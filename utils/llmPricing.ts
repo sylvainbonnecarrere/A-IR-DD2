@@ -34,7 +34,7 @@ const PROVIDER_DEFAULT_PRICING: Record<string, PricingEntry> = {
 /** Tarif global par d\u00e9faut (provider inconnu). */
 const FALLBACK_PRICING: PricingEntry = { inputUsdPer1M: 1, outputUsdPer1M: 3 };
 
-/** Tarifs sp\u00e9cifiques par mod\u00e8le, cl\u00e9 `<provider>/<model>` (ids du catalogue llmModels.ts). */
+/** Tarifs sp\u00e9cifiques par mod\u00e8le, cl\u00e9 `<provider>/<model>` (ids du catalogue `GET /api/llm/models`). */
 const MODEL_PRICING: Record<string, PricingEntry> = {
   'openai/gpt-4o': { inputUsdPer1M: 2.5, outputUsdPer1M: 10 },
   'openai/gpt-4-turbo': { inputUsdPer1M: 10, outputUsdPer1M: 30 },

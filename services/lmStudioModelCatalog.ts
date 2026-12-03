@@ -39,7 +39,7 @@ let lmStudioPendingEndpoint: string | null = null;
 // ===========================
 // STATIC FALLBACK (LMStudio local uniquement)
 // ===========================
-const LMSTUDIO_STATIC_MODELS: LLMModelDefinition[] = [
+export const LMSTUDIO_STATIC_MODELS: LLMModelDefinition[] = [
   {
     id: 'mistral-3:8b',
     name: 'Mistral 3 8B',

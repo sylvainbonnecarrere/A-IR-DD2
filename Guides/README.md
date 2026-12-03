@@ -105,7 +105,7 @@ Ces guides sont **vivants** et doivent être mis à jour à chaque changement ar
 
 ### Code Source Clé
 - [Types centralisés](../types.ts)
-- [Configuration LLM](../llmModels.ts)
+- [Catalogue LLM (backend)](../Guides/Features/J9-LLM/README.md) — `GET /api/llm/models` ; modèles locaux : `services/lmStudioModelCatalog.ts`
 - [Navigation robots](../data/robotNavigation.ts)
 - [Store Design](../stores/useDesignStore.ts)
 - [Store Runtime](../stores/useRuntimeStore.ts)
