@@ -102,4 +102,6 @@ export const PROVIDER_MODELS_ENDPOINTS: Record<string, ProviderModelsEndpoint> =
   perplexity: bearer('https://api.perplexity.ai/models'),
   kimi: bearer('https://kimi-k2.ai/api/v1/models'),
   deepseek: bearer('https://api.deepseek.com/models'),
+  // US-J9-07 : GLM (Zhipu) = 10e provider — endpoint natif Zhipu.
+  glm: bearer('https://api.zhipu.ai/api/paas/v4/models'),
 };
