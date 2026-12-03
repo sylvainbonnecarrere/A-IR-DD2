@@ -271,3 +271,71 @@ describe('OpenAIProviderAdapter (US-SEC-04)', () => {
     await expect(koAdapter.validateKey('')).resolves.toEqual({ valid: false });
   });
 });
+
+describe('OpenAIProviderAdapter — US-J9-03 (round-trip + multimodal)', () => {
+  it('golden round-trip : un message assistant avec toolCalls conserve son texte (content string, pas null)', async () => {
+    const capture: { body?: Record<string, unknown> } = {};
+    const adapter = new OpenAIProviderAdapter({
+      createClient: () => fakeClient([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }], capture),
+    });
+
+    const req: UnifiedChatRequest = {
+      ...baseRequest,
+      messages: [
+        { role: 'user', content: 'Météo à Paris ?' },
+        {
+          role: 'assistant',
+          content: 'Je consulte la météo.',
+          toolCalls: [{ id: 'call_00', name: 'get_weather', arguments: { city: 'Paris' } }],
+        },
+        { role: 'tool', content: '{"temp":21}', toolCallId: 'call_00', name: 'get_weather' },
+      ],
+    };
+
+    await collect(adapter.streamChat(req, FIXTURE_KEY, new AbortController().signal));
+
+    expect(capture.body?.messages).toEqual([
+      { role: 'user', content: 'Météo à Paris ?' },
+      {
+        role: 'assistant',
+        content: 'Je consulte la météo.',
+        tool_calls: [{ id: 'call_00', type: 'function', function: { name: 'get_weather', arguments: '{"city":"Paris"}' } }],
+      },
+      { role: 'tool', tool_call_id: 'call_00', content: '{"temp":21}' },
+    ]);
+  });
+
+  it('golden multimodal : contentParts image/pdf mappés en parts OpenAI (texte en tête)', async () => {
+    const capture: { body?: Record<string, unknown> } = {};
+    const adapter = new OpenAIProviderAdapter({
+      createClient: () => fakeClient([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }], capture),
+    });
+
+    const req: UnifiedChatRequest = {
+      ...baseRequest,
+      messages: [
+        {
+          role: 'user',
+          content: 'Analyse',
+          contentParts: [
+            { type: 'image', source: { type: 'base64', mediaType: 'image/png', data: 'aW1hZ2U=' } },
+            { type: 'pdf', source: { type: 'url', mediaType: 'application/pdf', url: 'https://example.test/doc.pdf' }, metadata: { filename: 'rapport.pdf' } },
+          ],
+        },
+      ],
+    };
+
+    await collect(adapter.streamChat(req, FIXTURE_KEY, new AbortController().signal));
+
+    expect(capture.body?.messages).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Analyse' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,aW1hZ2U=' } },
+          { type: 'file', file: { filename: 'rapport.pdf', file_data: 'https://example.test/doc.pdf' } },
+        ],
+      },
+    ]);
+  });
+});
