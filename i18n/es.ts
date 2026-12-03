@@ -870,4 +870,21 @@ export default {
   // Claves faltantes existentes
   retry: 'Reintentar',
   bos_supervision_desc: 'Supervisión, depuración y monitoreo de costos',
+
+  // US-J9-08 — Formulario LLM polimorfo (LLMConfigForm) + banners del descriptor
+  llmConfigForm_title: 'Parámetros del modelo {model}',
+  llmConfigForm_noDescriptor: 'Sin descriptor conocido para este modelo: configuración prudente, nada impuesto.',
+  llmConfigForm_noParameters: 'Este modelo no declara ningún parámetro ajustable.',
+  llmConfigForm_defaultOption: '(valor por defecto)',
+  llmConfigForm_jsonInvalid: 'JSON no válido',
+  llmConfigForm_jsonObjectRequired: 'Se requiere un objeto JSON',
+  llmConfigForm_disabledHint: 'Desactivado(s) por la configuración actual: {params}',
+  llmBanner_deprecated_title: 'El modelo {model} está obsoleto.',
+  llmBanner_deprecated_replacedBy: 'Reemplazado por {replacedBy}.',
+  llmBanner_deprecated_migrateAction: 'Migrar',
+  llmBanner_inferred_notice: 'Capacidades del modelo {model} no verificadas (perfil prudente): nada impuesto.',
+  llmBanner_normalization_title: 'Configuración ajustada para el modelo {model}:',
+  llmBanner_normalization_removed: 'eliminado',
+  llmBanner_normalization_accept: 'Aceptar',
+  llmBanner_normalization_correct: 'Corregir',
 };
