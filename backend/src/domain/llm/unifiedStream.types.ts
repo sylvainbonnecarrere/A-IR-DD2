@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { UnifiedContentPartSchema } from './unifiedChat.types';
+import { NormalizationAdjustmentSchema } from './normalization.contract';
 
 /**
  * Contrat domaine du flux unifié du proxy LLM (J8-SEC / US-SEC-00).
@@ -27,6 +28,17 @@ export const UnifiedStreamChunkSchema = z.discriminatedUnion('type', [
     tokensIn: z.number().int().nonnegative(),
     tokensOut: z.number().int().nonnegative(),
   }),
+  /**
+   * US-J9-04 (ajout rétrocompatible) : ajustements de normalisation appliqués
+   * par l'adapter AVANT l'appel HTTP sortant — émis en PREMIER chunk, jamais
+   * silencieux. Contient uniquement des valeurs de configuration (jamais de
+   * secret) pour être affiché à l'utilisateur (accepter/corriger).
+   */
+  z.object({
+    type: z.literal('normalization_adjustments'),
+    model: z.string().min(1),
+    adjustments: z.array(NormalizationAdjustmentSchema),
+  }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string(), retryable: z.boolean().default(false) }),
   z.object({ type: z.literal('done'), finishReason: z.enum(['stop', 'tool_calls', 'length', 'error', 'aborted']) }),
 ]);
@@ -41,6 +53,7 @@ export const UnifiedStreamChunkTypeSchema = z.enum([
   'tool_call_delta',
   'tool_call_end',
   'usage',
+  'normalization_adjustments',
   'error',
   'done',
 ]);

@@ -131,6 +131,11 @@ export const UnifiedOutputConfigSchema = z
     temperature: z.number().min(0).max(2).optional(),
     maxTokens: z.number().int().positive().optional(),
     stopSequences: z.array(z.string()).optional(),
+    // US-J9-04 (ajouts rétrocompatibles, optionnels) : champs legacy des anciens
+    // workflows — la normalisation `normalizeRequest` s'appuie dessus (ex.
+    // `temperature` retirée si `reasoningEffort` est réglé, règle du descripteur).
+    reasoningEffort: z.enum(['none', 'low', 'medium', 'high']).optional(),
+    thinkingBudgetTokens: z.number().int().positive().optional(),
   })
   .partial()
   .optional();
