@@ -63,6 +63,10 @@ function normalizeIncomingPersistenceConfig<T extends { persistenceConfig?: unkn
 const createAgentInstanceSchema = z.object({
   workflowId: z.string(),
   prototypeId: z.string().optional(),
+  // ⬆ J9-LLM / US-J9-09 : detach-on-edit (optionnels, rétrocompatibles)
+  prototypeVersion: z.string().optional(),
+  customizedFields: z.array(z.string()).optional(),
+  llmExecutionConfig: z.object({}).passthrough().optional(),
 
   // Snapshot config
   name: z.string().min(1).max(100),
@@ -304,7 +308,7 @@ router.post(
     try {
       const user = req.user as IUser;
       const { workflowId } = req.params;
-      const { prototypeId, position, name, persistenceConfig, configuration_json } = req.body;
+      const { prototypeId, position, name, persistenceConfig, configuration_json, prototypeVersion, customizedFields } = req.body;
 
       if (!workflowId || !mongoose.Types.ObjectId.isValid(workflowId)) {
         return res.status(400).json({ error: 'workflowId invalide' });
@@ -316,7 +320,13 @@ router.post(
         });
       }
 
+      // durcissement : prototypeId doit être un ObjectId valide (comme workflowId ci-dessus)
+      if (!mongoose.Types.ObjectId.isValid(prototypeId)) {
+        return res.status(400).json({ error: 'prototypeId invalide' });
+      }
+
       // Vérifier ownership prototype
+      // codeql[js/sql-injection]: `prototypeId` validé ObjectId ci-dessus + `userId` issu du JWT (requireAuth)
       const prototype = await AgentPrototype.findOne({ _id: prototypeId, userId: user.id });
       if (!prototype) {
         return res.status(404).json({ error: 'Prototype introuvable' });
@@ -427,6 +437,13 @@ router.post(
         workflowId,
         userId: user.id,
         prototypeId: prototype.id,
+
+        // ⬆ J9-LLM / US-J9-09 : detach-on-edit — version du prototype + champs personnalisés
+        // (copy-on-write : la config LLM autonome est snapshot'ée, l'instance reste exécutable
+        // même si le prototype évolue ou est supprimé)
+        prototypeVersion: prototypeVersion || prototype.updatedAt?.toISOString(),
+        customizedFields: Array.isArray(customizedFields) ? customizedFields : [],
+        llmExecutionConfig: configuration_json?.llmExecutionConfig !== undefined ? configuration_json.llmExecutionConfig : undefined,
 
         // ⭐ executionId unique (required)
         executionId,
@@ -646,6 +663,10 @@ router.put(
         }
         if (configuration_json.model !== undefined) {
           instance.llmModel = configuration_json.model; // Note: frontend sends 'model', schema uses 'llmModel'
+        }
+        // ⬆ J9-LLM / US-J9-09 : config LLM autonome de l'instance (copy-on-write)
+        if (configuration_json.llmExecutionConfig !== undefined) {
+          instance.llmExecutionConfig = configuration_json.llmExecutionConfig;
         }
 
         // ARRAYS: Capabilities

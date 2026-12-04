@@ -560,6 +560,9 @@ export interface EventPrototype {
 export interface AgentInstance {
   id: string; // ID unique de l'instance
   prototypeId: string; // Référence vers l'Agent prototype
+  // J9-LLM / US-J9-09 : detach-on-edit (champs optionnels, rétrocompatibles)
+  prototypeVersion?: string; // Version du prototype (updated_at) à l'instanciation / dernière synchro
+  customizedFields?: string[]; // Champs personnalisés sur l'instance vs prototype (ex. 'model', 'llmExecutionConfig.temperature')
   workflowId?: string; // Workflow ID containing this instance (for journal persistence)
   name: string; // Peut être différent du prototype (personnalisation)
   position: { x: number; y: number };

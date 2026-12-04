@@ -16,6 +16,7 @@ import React, { useMemo, useState } from 'react';
 import { useLocalization } from '../../hooks/useLocalization';
 import type { LLMExecutionConfig, ModelDescriptor, ParameterDefinition } from '../../types/llm/modelDescriptor.types';
 import { getDisabledParameters, getVisibleParameters } from '../../types/llm/modelDescriptor.types';
+import { isFieldCustomized, llmParamField } from '../../utils/llm/prototypeSync';
 
 export type LLMConfigFormVariant = 'full' | 'compact';
 
@@ -29,6 +30,12 @@ export interface LLMConfigFormProps {
   variant?: LLMConfigFormVariant;
   disabled?: boolean;
   className?: string;
+  /** US-J9-09 : champs personnalisés sur l'instance (`llmExecutionConfig.<param>`). */
+  customizedFields?: string[];
+  /** US-J9-09 : appelé à la première modification d'un champ (detach-on-edit). */
+  onFieldEdited?: (field: string) => void;
+  /** US-J9-09 : « Réinitialiser selon le prototype » pour un champ. */
+  onResetField?: (field: string) => void;
 }
 
 const serializeOptionValue = (value: unknown): string => JSON.stringify(value);
@@ -54,26 +61,56 @@ const ParameterField: React.FC<{
   compact: boolean;
   onChange: (next: LLMExecutionConfig) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
-}> = ({ param, config, disabled, compact, onChange, t }) => {
+  customizedFields?: string[];
+  onFieldEdited?: (field: string) => void;
+  onResetField?: (field: string) => void;
+}> = ({ param, config, disabled, compact, onChange, t, customizedFields, onFieldEdited, onResetField }) => {
   const record = config as Record<string, unknown>;
   const current = record[param.name];
   const [jsonError, setJsonError] = useState<string | null>(null);
+
+  const fieldId = llmParamField(param.name);
+  const customized = isFieldCustomized(customizedFields, fieldId);
 
   const setValue = (value: unknown) => {
     const next = { ...config } as Record<string, unknown>;
     if (value === undefined) delete next[param.name];
     else next[param.name] = value;
     onChange(next as LLMExecutionConfig);
+    onFieldEdited?.(fieldId);
   };
 
-  const label = (
-    <label
-      htmlFor={`llm-param-${param.name}`}
-      className={`block font-medium text-gray-300 ${compact ? 'text-xs mb-1' : 'text-sm mb-2'}`}
-      title={param.description}
-    >
-      {param.label}
-    </label>
+  // US-J9-09 : en-tête de champ avec badge « Personnalisé (Workflow) » + reset prototype
+  // (le <label> historique est fusionné dans fieldHeader — ne pas réintroduire de variable inutilisée)
+  const fieldHeader = (
+    <div className={`flex items-center gap-2 ${compact ? 'mb-1' : 'mb-2'}`}>
+      <label
+        htmlFor={`llm-param-${param.name}`}
+        className={`font-medium text-gray-300 ${compact ? 'text-xs' : 'text-sm'}`}
+        title={param.description}
+      >
+        {param.label}
+      </label>
+      {customized && (
+        <span
+          data-testid={`llm-param-${param.name}-customized`}
+          className="text-[10px] text-amber-300/90 border border-amber-500/40 rounded-full px-1.5 py-px"
+        >
+          {t('prototypeSync_customizedBadge')}
+        </span>
+      )}
+      {customized && onResetField && (
+        <button
+          type="button"
+          data-testid={`llm-param-${param.name}-reset`}
+          onClick={() => onResetField(fieldId)}
+          disabled={disabled}
+          className="text-[10px] text-cyan-400 hover:text-cyan-300 underline disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {t('prototypeSync_resetButton')}
+        </button>
+      )}
+    </div>
   );
 
   const inputClass = `w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
@@ -88,7 +125,7 @@ const ParameterField: React.FC<{
       const numeric = typeof current === 'number' ? current : ((param.defaultValue as number) ?? min);
       return (
         <div data-testid={`llm-param-${param.name}`}>
-          {label}
+          {fieldHeader}
           <div className="flex items-center gap-3">
             <input
               id={`llm-param-${param.name}`}
@@ -111,7 +148,7 @@ const ParameterField: React.FC<{
     case 'number': {
       return (
         <div data-testid={`llm-param-${param.name}`}>
-          {label}
+          {fieldHeader}
           <input
             id={`llm-param-${param.name}`}
             type="number"
@@ -132,7 +169,7 @@ const ParameterField: React.FC<{
     case 'select': {
       return (
         <div data-testid={`llm-param-${param.name}`}>
-          {label}
+          {fieldHeader}
           <select
             id={`llm-param-${param.name}`}
             value={current === undefined ? '' : serializeOptionValue(current)}
@@ -154,17 +191,38 @@ const ParameterField: React.FC<{
       const checked = current === true;
       return (
         <div data-testid={`llm-param-${param.name}`}>
-          <label className={`flex items-center gap-2 ${compact ? 'text-xs' : 'text-sm'} text-gray-300`} title={param.description}>
-            <input
-              id={`llm-param-${param.name}`}
-              type="checkbox"
-              checked={checked}
-              disabled={disabled}
-              onChange={(e) => setValue(e.target.checked)}
-              className="h-4 w-4 rounded border-gray-500 bg-gray-700 text-cyan-500 focus:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
-            />
-            {param.label}
-          </label>
+          <div className={`flex items-center gap-2 flex-wrap ${compact ? 'text-xs' : 'text-sm'}`}>
+            <label className="flex items-center gap-2 text-gray-300" title={param.description}>
+              <input
+                id={`llm-param-${param.name}`}
+                type="checkbox"
+                checked={checked}
+                disabled={disabled}
+                onChange={(e) => setValue(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-500 bg-gray-700 text-cyan-500 focus:ring-cyan-500 disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              {param.label}
+            </label>
+            {customized && (
+              <span
+                data-testid={`llm-param-${param.name}-customized`}
+                className="text-[10px] text-amber-300/90 border border-amber-500/40 rounded-full px-1.5 py-px"
+              >
+                {t('prototypeSync_customizedBadge')}
+              </span>
+            )}
+            {customized && onResetField && (
+              <button
+                type="button"
+                data-testid={`llm-param-${param.name}-reset`}
+                onClick={() => onResetField(fieldId)}
+                disabled={disabled}
+                className="text-[10px] text-cyan-400 hover:text-cyan-300 underline disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {t('prototypeSync_resetButton')}
+              </button>
+            )}
+          </div>
         </div>
       );
     }
@@ -172,7 +230,7 @@ const ParameterField: React.FC<{
       const text = current === undefined ? '' : JSON.stringify(current, null, 2);
       return (
         <div data-testid={`llm-param-${param.name}`}>
-          {label}
+          {fieldHeader}
           <textarea
             id={`llm-param-${param.name}`}
             rows={compact ? 4 : 6}
@@ -211,7 +269,7 @@ const ParameterField: React.FC<{
     default: {
       return (
         <div data-testid={`llm-param-${param.name}`}>
-          {label}
+          {fieldHeader}
           <input
             id={`llm-param-${param.name}`}
             type="text"
@@ -233,6 +291,9 @@ export const LLMConfigForm: React.FC<LLMConfigFormProps> = ({
   variant = 'full',
   disabled = false,
   className = '',
+  customizedFields,
+  onFieldEdited,
+  onResetField,
 }) => {
   const { t } = useLocalization();
   const compact = variant === 'compact';
@@ -273,6 +334,9 @@ export const LLMConfigForm: React.FC<LLMConfigFormProps> = ({
               compact={compact}
               onChange={onChange}
               t={t}
+              customizedFields={customizedFields}
+              onFieldEdited={onFieldEdited}
+              onResetField={onResetField}
             />
           ))}
         </div>
