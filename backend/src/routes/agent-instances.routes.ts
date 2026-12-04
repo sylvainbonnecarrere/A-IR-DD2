@@ -320,7 +320,13 @@ router.post(
         });
       }
 
+      // durcissement : prototypeId doit être un ObjectId valide (comme workflowId ci-dessus)
+      if (!mongoose.Types.ObjectId.isValid(prototypeId)) {
+        return res.status(400).json({ error: 'prototypeId invalide' });
+      }
+
       // Vérifier ownership prototype
+      // codeql[js/sql-injection]: `prototypeId` validé ObjectId ci-dessus + `userId` issu du JWT (requireAuth)
       const prototype = await AgentPrototype.findOne({ _id: prototypeId, userId: user.id });
       if (!prototype) {
         return res.status(404).json({ error: 'Prototype introuvable' });
