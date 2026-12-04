@@ -1,13 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import {
-  CloudConnectionProfile,
-  CloudConnectionProfileDraft,
-  LLMConfig,
-  LLMCapability,
-  LLMProvider,
-  LocalLLMProfile,
-  ILLMConfigUI,
-} from '../../types';
+import { CloudConnectionProfile, CloudConnectionProfileDraft, LLMConfig, LLMProvider, LocalLLMProfile, ILLMConfigUI } from '../../types';
+import { mapServerCapabilities } from '../../services/runtimeConfigRepository';
 import { Button, ToggleSwitch } from '../UI';
 import { CloseIcon, PlusIcon } from '../Icons';
 import { useLocalization } from '../../hooks/useLocalization';
@@ -226,6 +219,7 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
           hasApiKey: userConfig.hasApiKey,
           hasLocalEndpoint: userConfig.hasLocalEndpoint,
           maskedHint: userConfig.maskedHint,
+          serverCapabilities: userConfig.serverCapabilities,
         } as LLMConfigWithHasKey;
       });
 
@@ -366,12 +360,6 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
     setCurrentLLMConfigs((prev) => prev.map((c) => (c.provider === provider ? { ...c, enabled } : c)));
   };
 
-  const handleCapabilityToggle = (provider: LLMProvider, capability: LLMCapability, enabled: boolean) => {
-    setCurrentLLMConfigs((prev) =>
-      prev.map((c) => (c.provider === provider ? { ...c, capabilities: { ...c.capabilities, [capability]: enabled } } : c)),
-    );
-  };
-
   const handleApiKeyChange = (provider: LLMProvider, apiKey: string) => {
     setCurrentLLMConfigs((prev) => prev.map((c) => (c.provider === provider ? { ...c, apiKey } : c)));
     // QA 2026-12-03 : efface l'erreur inline du champ dès que l'utilisateur corrige
@@ -437,10 +425,10 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
         const apiKeyChanged = !!config.apiKey && !isMaskedSecretValue(config.apiKey) && config.apiKey !== originalConfig?.apiKey;
         const endpointChanged =
           !originalConfig || (config.localEndpoint !== originalConfig?.localEndpoint && !isMaskedSecretValue(config.localEndpoint));
-        const capabilitiesChanged = JSON.stringify(config.capabilities) !== JSON.stringify(originalConfig?.capabilities);
-
+        // US-J9-11 : `capabilities` n'est plus un champ éditable ici (il dépend du
+        // modèle, réglé sur le prototype/l'agent) — jamais envoyé au save.
         // Save if ANY field changed
-        if (enabledChanged || apiKeyChanged || endpointChanged || capabilitiesChanged) {
+        if (enabledChanged || apiKeyChanged || endpointChanged) {
           console.debug(`[SettingsModal] Saving ${config.provider}`);
 
           // Send both fields - backend will use the appropriate one based on provider type
@@ -451,7 +439,6 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                 apiKey: config.apiKey,
                 localEndpoint: config.localEndpoint,
                 enabled: config.enabled,
-                capabilities: config.capabilities,
               },
               false,
             ),
@@ -799,7 +786,7 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                     <p className="text-sm text-amber-400">{t('settings_guest_mode_warning')}</p>
                   </div>
                 )}
-                {currentLLMConfigs.map(({ provider, enabled, capabilities, apiKey, hasApiKey, maskedHint }) => (
+                {currentLLMConfigs.map(({ provider, enabled, apiKey, hasApiKey, maskedHint, serverCapabilities }) => (
                   <div key={provider}>
                     <div className="flex items-center justify-between">
                       <h3 className="text-lg font-semibold text-gray-200">{provider}</h3>
@@ -856,33 +843,25 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                               )}
                             </div>
 
-                            {/* Cloud provider: capabilities toggles */}
+                            {/* US-J9-11 : capacités déclarées par l'adapter serveur
+                                (/credentials/status) — LECTURE SEULE, simple information
+                                (filtre ∩ utilisé ailleurs, jamais édité ni persisté ici) */}
                             <div className="space-y-2 pt-2">
-                              {Object.keys(capabilities)
-                                .sort()
-                                .map((capStr) => {
-                                  const cap = capStr as LLMCapability;
-                                  return (
-                                    <div key={cap} className="flex items-center justify-between">
-                                      <div className="flex items-center">
-                                        <span className="text-sm text-gray-400">{cap}</span>
-                                        {cap === LLMCapability.WebSearch && provider === LLMProvider.Gemini && (
-                                          <span className="ml-2 text-xs text-gray-500">{t('settings_gemini_optimized')}</span>
-                                        )}
-                                        {cap === LLMCapability.Reasoning && provider === LLMProvider.DeepSeek && (
-                                          <span className="ml-2 text-xs text-green-500">R1 Reasoning</span>
-                                        )}
-                                        {cap === LLMCapability.CacheOptimization && provider === LLMProvider.DeepSeek && (
-                                          <span className="ml-2 text-xs text-blue-500">0.014¢/1K tokens</span>
-                                        )}
-                                      </div>
-                                      <ToggleSwitch
-                                        checked={capabilities[cap] || false}
-                                        onChange={(checked) => handleCapabilityToggle(provider, cap, checked)}
-                                      />
-                                    </div>
-                                  );
-                                })}
+                              {serverCapabilities && serverCapabilities.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {Object.keys(mapServerCapabilities(serverCapabilities) || {})
+                                    .sort()
+                                    .map((cap) => (
+                                      <span
+                                        key={cap}
+                                        className="text-xs px-2 py-0.5 rounded bg-gray-700/60 text-gray-300 border border-gray-600"
+                                      >
+                                        {cap}
+                                      </span>
+                                    ))}
+                                </div>
+                              )}
+                              <p className="text-xs text-gray-500">{t('settings_llm_capabilities_readonly')}</p>
                             </div>
                           </>
                         ) : (

@@ -21,8 +21,8 @@ export default {
   settings_llms_tab: 'LLMs',
   settings_apiKey: 'API-Schlüssel',
   settings_apiKey_placeholder: 'Geben Sie Ihren API-Schlüssel ein',
-  settings_capabilities: 'Fähigkeiten',
-  settings_gemini_optimized: '(Für Gemini optimiert)',
+  // US-J9-11: Capabilities-Editor aus den LLM-Einstellungen entfernt (verwaiste Schlüssel gelöscht)
+  settings_llm_capabilities_readonly: 'Fähigkeiten werden am Prototyp / Agenten je gewähltem Modell eingestellt (nicht hier).',
 
   // Sidebar
   sidebar_title: 'Agenten',

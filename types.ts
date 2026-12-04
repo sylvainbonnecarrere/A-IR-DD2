@@ -940,7 +940,9 @@ export interface ILLMConfigUI {
   id: string;
   provider: string; // 'OpenAI', 'Anthropic', 'Gemini', 'LLM local (on premise)', etc.
   enabled: boolean;
-  capabilities: Record<string, boolean>;
+  // US-J9-11 : champ provider-level conservé en lecture (rétrocompat base) mais plus
+  // jamais édité ni envoyé par le front — les capabilities dépendent du modèle.
+  capabilities?: Record<string, boolean>;
   hasApiKey: boolean; // Flag: API key exists
   hasLocalEndpoint?: boolean; // Flag: local endpoint exists
   createdAt: string; // ISO timestamp
@@ -953,6 +955,7 @@ export interface ILLMConfigUI {
   apiKey?: string; // API key (cloud providers) — J8-SEC: jamais rempli en mode auth (zero-secret)
   localEndpoint?: string; // Endpoint URL (local providers, not encrypted)
   maskedHint?: string; // J8-SEC: empreinte masquée renvoyée par /credentials (ex. "sk-…4f2a"), jamais la clé
+  serverCapabilities?: string[]; // J8-SEC / US-SEC-05: capacités brutes déclarées par l'adapter serveur (/credentials/status) — lecture seule
 }
 
 /**

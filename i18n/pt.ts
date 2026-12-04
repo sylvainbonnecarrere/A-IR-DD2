@@ -21,8 +21,8 @@ export default {
   settings_llms_tab: 'LLMs',
   settings_apiKey: 'Chave de API',
   settings_apiKey_placeholder: 'Digite sua chave de API',
-  settings_capabilities: 'Capacidades',
-  settings_gemini_optimized: '(Otimizado para Gemini)',
+  // US-J9-11: editor de capacidades removido das configurações LLM (chaves órfãs removidas)
+  settings_llm_capabilities_readonly: 'As capacidades são configuradas no protótipo / agente, conforme o modelo escolhido (não aqui).',
 
   // Sidebar
   sidebar_title: 'Agentes',

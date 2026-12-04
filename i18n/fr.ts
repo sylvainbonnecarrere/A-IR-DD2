@@ -22,8 +22,8 @@ export default {
   settings_apiKey: 'Clé API',
   settings_endpoint: 'Endpoint Local',
   settings_apiKey_placeholder: 'Entrez votre clé API',
-  settings_capabilities: 'Fonctionnalités',
-  settings_gemini_optimized: '(Optimisé pour Gemini)',
+  // US-J9-11 : éditeur de capabilities retiré des paramètres LLM (clés orphelines supprimées)
+  settings_llm_capabilities_readonly: 'Les capacités se règlent sur le prototype / l’agent, selon le modèle choisi (pas ici).',
 
   // Sidebar
   sidebar_title: 'Prototypes',
