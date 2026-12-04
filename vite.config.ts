@@ -85,18 +85,25 @@ function buildCspReportOnly(htmlPath?: string): string {
 }
 // Middleware posé en dev ET preview : un seul header CSP (les navigateurs intersectent les
 // headers CSP multiples — ne JAMAIS en poser deux), recalculé si index.html a changé.
+// QA 2026-12-04 : une page HTML servie en 304 (cache navigateur) avec un header CSP frais
+// produirait un mismatch hash (page périmée vs header courant) → violation « inline script ».
+// On force la revalidation des documents HTML en dev/preview.
+const isHtmlRequest = (url: string | undefined): boolean =>
+  !url || url === '/' || url.endsWith('.html') || (!url.split('?')[0].includes('.') && !url.startsWith('/api'));
 const cspReportOnlyPlugin = (): Plugin => ({
   name: 'csp-report-only-header',
   configureServer(server) {
-    server.middlewares.use((_req, res, next) => {
+    server.middlewares.use((req, res, next) => {
       res.setHeader('Content-Security-Policy-Report-Only', buildCspReportOnly());
+      if (isHtmlRequest(req.url)) res.setHeader('Cache-Control', 'no-cache');
       next();
     });
   },
   configurePreviewServer(server) {
-    server.middlewares.use((_req, res, next) => {
+    server.middlewares.use((req, res, next) => {
       // preview sert dist/index.html : hash calculé sur CE fichier (pas la source).
       res.setHeader('Content-Security-Policy-Report-Only', buildCspReportOnly(previewIndexHtmlPath()));
+      if (isHtmlRequest(req.url)) res.setHeader('Cache-Control', 'no-cache');
       next();
     });
   },
