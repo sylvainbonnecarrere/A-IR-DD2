@@ -80,17 +80,8 @@ const ParameterField: React.FC<{
     onFieldEdited?.(fieldId);
   };
 
-  const label = (
-    <label
-      htmlFor={`llm-param-${param.name}`}
-      className={`block font-medium text-gray-300 ${compact ? 'text-xs mb-1' : 'text-sm mb-2'}`}
-      title={param.description}
-    >
-      {param.label}
-    </label>
-  );
-
   // US-J9-09 : en-tête de champ avec badge « Personnalisé (Workflow) » + reset prototype
+  // (le <label> historique est fusionné dans fieldHeader — ne pas réintroduire de variable inutilisée)
   const fieldHeader = (
     <div className={`flex items-center gap-2 ${compact ? 'mb-1' : 'mb-2'}`}>
       <label
