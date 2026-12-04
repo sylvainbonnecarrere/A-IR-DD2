@@ -204,6 +204,30 @@ jobs:
             exit 1
           fi
 
+  csp-hashes:
+    name: CSP Hashes (scripts inline autorisés par hash, QA 2026-12-04)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate QA 2026-12-04 : les scripts inline (importmap index.html + preamble
+      # react-refresh dev) doivent être autorisés par hash sha256 calculé
+      # dynamiquement depuis index.html dans vite.config.ts ET backend/src/server.ts
+      # (anti dérive d'un hash codé en dur), preamble identique des deux côtés,
+      # report-uri relatif /api/csp-report. Self-test : un hit contrôlé doit échouer.
+      - name: Gate — hashes CSP inline cohérents (vite.config.ts + server.ts + index.html)
+        run: node scripts/ci/guard-csp-hashes.mjs
+
+      - name: Self-test du gate (hit contrôlé -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-csp-hashes.mjs --self-test; then
+            echo "self-test FAILED: le hit contrôlé n'a pas été bloqué" >&2
+            exit 1
+          fi
+
   model-descriptor-mirror:
     name: Model Descriptor Mirror (J9-LLM US-J9-02, insight-09 §2)
     runs-on: ubuntu-latest
