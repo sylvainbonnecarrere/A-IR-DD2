@@ -34,7 +34,9 @@ interface RuntimeConfigSource {
   enabled?: boolean;
   apiKey?: string;
   localEndpoint?: string;
-  capabilities?: Record<string, boolean>;
+  // US-J9-11 : `capabilities` du provider n'alimente plus le boot (les capabilities
+  // dépendent du modèle, réglées sur le prototype/l'agent) — champ volontairement
+  // absent de la source de fusion.
   serverCapabilities?: string[];
   maskedHint?: string;
   hasApiKey?: boolean;
@@ -175,24 +177,6 @@ export const INITIAL_RUNTIME_LLM_CONFIGS: LLMConfig[] = [
   },
 ];
 
-function mergeCapabilities(
-  baseCapabilities: LLMConfig['capabilities'],
-  incomingCapabilities?: Record<string, boolean>,
-): LLMConfig['capabilities'] {
-  if (!incomingCapabilities) {
-    return baseCapabilities;
-  }
-
-  return Object.keys(baseCapabilities).reduce(
-    (acc, capabilityKey) => {
-      const capability = capabilityKey as LLMCapability;
-      acc[capability] = capabilityKey in incomingCapabilities ? incomingCapabilities[capabilityKey] : baseCapabilities[capability];
-      return acc;
-    },
-    {} as LLMConfig['capabilities'],
-  );
-}
-
 function mergeSourceIntoDefaults(sources: RuntimeConfigSource[]): LLMConfig[] {
   const byProvider = new Map(sources.map((source) => [source.provider?.trim() || '', source]));
 
@@ -213,7 +197,8 @@ function mergeSourceIntoDefaults(sources: RuntimeConfigSource[]): LLMConfig[] {
       needsReconfig: source.needsReconfig ?? false,
       ...(source.serverCapabilities ? { serverCapabilities: source.serverCapabilities } : {}),
       ...(source.maskedHint ? { maskedHint: source.maskedHint } : {}),
-      capabilities: mergeCapabilities(initialConfig.capabilities, source.capabilities),
+      // US-J9-11 : `capabilities` reste celui des defaults du provider — le champ
+      // provider-level persisté n'est plus fusionné ici (ignoré à l'exécution).
     };
   });
 }
@@ -225,7 +210,6 @@ export function buildRuntimeConfigsFromUiConfigs(configs: ILLMConfigUI[]): LLMCo
       enabled: config.enabled,
       apiKey: config.apiKey || config.apiKeyPlaintext,
       localEndpoint: config.localEndpoint,
-      capabilities: config.capabilities,
       hasApiKey: config.hasApiKey,
       hasLocalEndpoint: config.hasLocalEndpoint,
     })),
@@ -260,5 +244,6 @@ export function mapRuntimeConfigsToUiConfigs(configs: LLMConfig[]): ILLMConfigUI
     apiKey: config.apiKey,
     localEndpoint: config.localEndpoint,
     ...(config.maskedHint ? { maskedHint: config.maskedHint } : {}),
+    ...(config.serverCapabilities ? { serverCapabilities: config.serverCapabilities } : {}),
   }));
 }

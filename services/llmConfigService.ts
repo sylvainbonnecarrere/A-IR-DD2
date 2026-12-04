@@ -153,7 +153,9 @@ export async function upsertLLMConfig(
     apiKey?: string; // For cloud providers (write-only en mode API)
     localEndpoint?: string; // For local providers
     enabled: boolean;
-    capabilities?: Record<string, boolean>;
+    // US-J9-11 : `capabilities` retiré du payload — les capabilities dépendent du
+    // modèle (prototype/agent), plus du provider. Le backend accepte encore le champ
+    // (rétrocompat) mais l'ignore.
   },
   options: LLMConfigServiceOptions,
 ): Promise<ILLMConfigUI> {
@@ -179,9 +181,9 @@ export async function upsertLLMConfig(
       const response = await apiRequest<ILLMConfigUI>('/api/llm-configs', 'POST', options.token, {
         provider,
         enabled: data.enabled,
-        capabilities: data.capabilities,
         ...(data.localEndpoint !== undefined ? { localEndpoint: data.localEndpoint } : {}),
         // J8-SEC : aucun apiKey dans ce payload (write-only via /credentials)
+        // US-J9-11 : aucun `capabilities` non plus (champ provider-level ignoré)
       });
 
       return {
@@ -203,7 +205,7 @@ export async function upsertLLMConfig(
       id: index >= 0 ? configs[index].id : `local_${Date.now()}`,
       provider,
       enabled: data.enabled,
-      capabilities: data.capabilities || {},
+      // US-J9-11 : `capabilities` n'est plus persisté en guest non plus
       hasApiKey: !!data.apiKey, // Flag: has API key
       createdAt: index >= 0 ? configs[index].createdAt : new Date().toISOString(),
       updatedAt: new Date().toISOString(),
