@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import { createHash } from 'crypto';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 function resolveVendorChunk(id: string): string | undefined {
@@ -35,32 +35,64 @@ function resolveVendorChunk(id: string): string | undefined {
 }
 
 // US-SEC-07 (J8-SEC) — CSP Report-Only en header HTTP (jamais en <meta>, interdit par les
-// navigateurs). QA 2026-12-03 vague 3 : les scripts inline (importmap + preamble react-refresh
+// navigateurs). QA 2026-12-03/04 : les scripts inline (importmap + preamble react-refresh
 // injecté par @vitejs/plugin-react en dev) provoquaient des violations console à chaque
-// chargement. Ils sont désormais autorisés par HASH sha256 (pas de 'unsafe-inline') :
-// - hash de l'importmap calculé dynamiquement depuis index.html (robuste aux évolutions) ;
+// chargement. Ils sont autorisés par HASH sha256 (pas de 'unsafe-inline') :
+// - hash de l'importmap calculé depuis index.html ;
 // - hash du preamble react-refresh (injecté à la volée en dev, stable pour la version épinglée).
+// QA 2026-12-04 : le header est posé par MIDDLEWARE à chaque réponse (et non plus figé dans
+// server.headers au démarrage) avec un cache indexé sur le mtime de index.html — comme ça le
+// hash correspond toujours aux octets réellement servis, même si index.html est édité pendant
+// que le serveur tourne (cause de violations persistantes : header calculé au démarrage sur un
+// ancien index.html).
+const INDEX_HTML_PATH = path.resolve(import.meta.dirname, 'index.html');
+const hashCache: { mtimeMs: number; hashes: string[] } = { mtimeMs: -1, hashes: [] };
 function inlineScriptHashes(): string[] {
-  const html = fs.readFileSync(path.resolve(import.meta.dirname, 'index.html'), 'utf8');
-  const hashes: string[] = [];
-  const re = /<script(?![^>]*\bsrc\b)[^>]*>([\s\S]*?)<\/script>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html))) {
-    if (m[1].trim().length > 0) hashes.push(`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  const stat = fs.statSync(INDEX_HTML_PATH);
+  if (stat.mtimeMs !== hashCache.mtimeMs) {
+    const html = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
+    const hashes: string[] = [];
+    const re = /<script(?![^>]*\bsrc\b)[^>]*>([\s\S]*?)<\/script>/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(html))) {
+      if (m[1].trim().length > 0) hashes.push(`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+    }
+    hashCache.mtimeMs = stat.mtimeMs;
+    hashCache.hashes = hashes;
   }
-  return hashes;
+  return hashCache.hashes;
 }
 const REACT_REFRESH_PREAMBLE_HASH = "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='";
 // report-uri RELATIF uniquement : en dev/preview, /api est proxé vers le backend (voir
 // server.proxy ci-dessous) -> le rapport CSP part en same-origin (plus de 404 vite ni
 // ERR_BLOCKED_BY_RESPONSE.NotSameOrigin). En prod same-origin derrière le backend (helmet).
-const CSP_REPORT_ONLY =
-  `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com ${[...inlineScriptHashes(), REACT_REFRESH_PREAMBLE_HASH].join(' ')}; ` +
-  "style-src 'self' 'unsafe-inline' https://aistudiocdn.com; img-src 'self' data: blob:; " +
-  "media-src 'self' data: blob:; font-src 'self' data:; " +
-  "connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://aistudiocdn.com; " +
-  "worker-src 'self' blob:; child-src blob:; frame-src blob:; object-src 'none'; base-uri 'self'; " +
-  'report-uri /api/csp-report';
+function buildCspReportOnly(): string {
+  return (
+    `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com ${[...inlineScriptHashes(), REACT_REFRESH_PREAMBLE_HASH].join(' ')}; ` +
+    "style-src 'self' 'unsafe-inline' https://aistudiocdn.com; img-src 'self' data: blob:; " +
+    "media-src 'self' data: blob:; font-src 'self' data:; " +
+    "connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://aistudiocdn.com; " +
+    "worker-src 'self' blob:; child-src blob:; frame-src blob:; object-src 'none'; base-uri 'self'; " +
+    'report-uri /api/csp-report'
+  );
+}
+// Middleware posé en dev ET preview : un seul header CSP (les navigateurs intersectent les
+// headers CSP multiples — ne JAMAIS en poser deux), recalculé si index.html a changé.
+const cspReportOnlyPlugin = (): Plugin => ({
+  name: 'csp-report-only-header',
+  configureServer(server) {
+    server.middlewares.use((_req, res, next) => {
+      res.setHeader('Content-Security-Policy-Report-Only', buildCspReportOnly());
+      next();
+    });
+  },
+  configurePreviewServer(server) {
+    server.middlewares.use((_req, res, next) => {
+      res.setHeader('Content-Security-Policy-Report-Only', buildCspReportOnly());
+      next();
+    });
+  },
+});
 
 export default defineConfig(() => {
   // Workaround for Windows IPv6 EACCES issues
@@ -74,16 +106,16 @@ export default defineConfig(() => {
       port: 4000,
       host: '127.0.0.1',
       strictPort: true,
-      headers: { 'Content-Security-Policy-Report-Only': CSP_REPORT_ONLY },
+      // QA 2026-12-04 : le header CSP n'est PLUS dans server.headers (figé au démarrage) mais
+      // posé par le middleware du plugin cspReportOnlyPlugin (hash = octets réellement servis).
       // QA 2026-12-03 : proxy /api -> backend en dev pour que le report-uri CSP relatif
       // (/api/csp-report) parte en same-origin (plus de 404 / NotSameOrigin en console).
       proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } },
     },
     preview: {
-      headers: { 'Content-Security-Policy-Report-Only': CSP_REPORT_ONLY },
       proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } },
     },
-    plugins: [react()],
+    plugins: [react(), cspReportOnlyPlugin()],
     // JAMAIS de secret ici (voir US-SEC-01 / J8-SEC) : un `define` de
     // `process.env.*_KEY` grave la valeur en clair dans le bundle `dist/`.
     // Les clés fournisseurs ne passent plus par le build : saisie via le
