@@ -16,7 +16,9 @@ import { buildInferredDescriptor } from './modelDescriptor';
  */
 
 /** Date de vérification de la doc provider pour les entrées ci-dessous. */
-export const CURATED_REGISTRY_VERIFIED_AT = '2026-12-03T18:30:00.000Z';
+// US-J9-12 (2026-12-04) : revue des 8 nouveaux champs capabilities (médias natifs,
+// tools web natifs, voiceInput) pour les 19 entrées ci-dessous.
+export const CURATED_REGISTRY_VERIFIED_AT = '2026-12-04T18:30:00.000Z';
 
 /**
  * US-J9-04 : paramètres de sortie structurée déclarés pour les modèles
@@ -59,6 +61,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: true,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -107,6 +117,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: true,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -155,6 +173,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: true,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -195,6 +221,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: true,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -235,6 +269,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: true,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -294,6 +336,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: true,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -335,6 +385,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: false,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -374,6 +432,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: true,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: true,
+      imageModification: true,
+      videoGeneration: false,
+      mapsGrounding: true,
+      webSearchGrounding: true,
+      webFetch: true,
+      webSearchTool: false,
+      voiceInput: true,
     },
     supportedParameters: [
       {
@@ -433,6 +499,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: true,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: true,
+      imageModification: true,
+      videoGeneration: false,
+      mapsGrounding: true,
+      webSearchGrounding: true,
+      webFetch: true,
+      webSearchTool: false,
+      voiceInput: true,
     },
     supportedParameters: [
       {
@@ -490,6 +564,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -548,6 +630,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -607,6 +697,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: false,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -647,6 +745,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: false,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -687,6 +793,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: false,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -728,6 +842,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -758,6 +880,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: false,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -797,6 +927,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: false,
       promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -836,6 +974,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: true,
+      voiceInput: false,
     },
     supportedParameters: [
       {
@@ -893,6 +1039,14 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: false,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: true,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {

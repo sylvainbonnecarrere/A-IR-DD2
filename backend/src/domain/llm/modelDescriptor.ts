@@ -101,6 +101,16 @@ export const ModelCapabilitiesSchema = z.object({
   audio: z.boolean().default(false),
   reasoning: z.boolean().default(false),
   promptCaching: z.boolean().default(false),
+  // US-J9-12 : ajout additif pur (rétrocompatible) — médias natifs, tools web
+  // natifs et entrée vocale. Tout nouveau champ DOIT être `z.boolean().default(false)`.
+  imageGeneration: z.boolean().default(false),
+  imageModification: z.boolean().default(false),
+  videoGeneration: z.boolean().default(false),
+  mapsGrounding: z.boolean().default(false),
+  webSearchGrounding: z.boolean().default(false),
+  webFetch: z.boolean().default(false),
+  webSearchTool: z.boolean().default(false),
+  voiceInput: z.boolean().default(false),
 });
 
 export type ModelCapabilities = z.infer<typeof ModelCapabilitiesSchema>;
@@ -362,6 +372,15 @@ export function buildInferredDescriptor(input: {
       audio: false,
       reasoning: false,
       promptCaching: false,
+      // US-J9-12 : profil conservateur inchangé — aucun média/tool natif déduit.
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     },
     supportedParameters: [
       {

@@ -54,6 +54,15 @@ export interface ModelCapabilities {
   audio: boolean;
   reasoning: boolean;
   promptCaching: boolean;
+  // US-J9-12 : ajout additif (rétrocompatible, défaut false côté schéma backend).
+  imageGeneration: boolean;
+  imageModification: boolean;
+  videoGeneration: boolean;
+  mapsGrounding: boolean;
+  webSearchGrounding: boolean;
+  webFetch: boolean;
+  webSearchTool: boolean;
+  voiceInput: boolean;
 }
 
 export interface ModelLimits {

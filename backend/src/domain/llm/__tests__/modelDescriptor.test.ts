@@ -38,6 +38,14 @@ const claudeReasoning: ModelDescriptor = {
     audio: false,
     reasoning: true,
     promptCaching: true,
+    imageGeneration: false,
+    imageModification: false,
+    videoGeneration: false,
+    mapsGrounding: false,
+    webSearchGrounding: false,
+    webFetch: false,
+    webSearchTool: false,
+    voiceInput: false,
   },
   supportedParameters: [
     {
@@ -118,6 +126,14 @@ const gptChat: ModelDescriptor = {
     audio: false,
     reasoning: true,
     promptCaching: false,
+    imageGeneration: false,
+    imageModification: false,
+    videoGeneration: false,
+    mapsGrounding: false,
+    webSearchGrounding: false,
+    webFetch: false,
+    webSearchTool: false,
+    voiceInput: false,
   },
   supportedParameters: [
     {
@@ -361,9 +377,83 @@ describe('buildInferredDescriptor (profil conservateur, provenance inferred)', (
       audio: false,
       reasoning: false,
       promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
     });
     expect(d.status).toBe('active');
     expect(ModelDescriptorSchema.safeParse(d).success).toBe(true);
+  });
+});
+
+describe('US-J9-12 — extension rétrocompatible de ModelCapabilitiesSchema', () => {
+  it('rétrocompat : un descripteur ancien (sans les 8 nouveaux champs) reste valide, defaults false', () => {
+    const legacy = {
+      id: 'legacy-model',
+      providerId: 'openai',
+      displayName: 'Legacy',
+      family: 'gpt',
+      status: 'active',
+      limits: { contextWindow: 8_000, maxOutputTokens: 4_096 },
+      capabilities: { streaming: true, toolCalling: true },
+      provenance: 'curated',
+    };
+    const result = ModelDescriptorSchema.safeParse(legacy);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.capabilities).toEqual({
+        streaming: true,
+        toolCalling: true,
+        strictStructuredOutputs: false,
+        vision: false,
+        audio: false,
+        reasoning: false,
+        promptCaching: false,
+        imageGeneration: false,
+        imageModification: false,
+        videoGeneration: false,
+        mapsGrounding: false,
+        webSearchGrounding: false,
+        webFetch: false,
+        webSearchTool: false,
+        voiceInput: false,
+      });
+    }
+  });
+
+  it('les 8 nouveaux champs acceptent true et restent des booleans stricts', () => {
+    const withNew = {
+      ...claudeReasoning,
+      capabilities: {
+        ...claudeReasoning.capabilities,
+        imageGeneration: true,
+        webSearchTool: true,
+        voiceInput: 'oui',
+      },
+    };
+    expect(ModelDescriptorSchema.safeParse(withNew).success).toBe(false);
+    const ok = ModelDescriptorSchema.safeParse({
+      ...claudeReasoning,
+      capabilities: { ...claudeReasoning.capabilities, imageGeneration: true, webSearchTool: true },
+    });
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.capabilities.imageGeneration).toBe(true);
+      expect(ok.data.capabilities.webSearchTool).toBe(true);
+      expect(ok.data.capabilities.voiceInput).toBe(false);
+    }
+  });
+
+  it('golden round-trip : parse(JSON) du profil inferred = descripteur inchangé', () => {
+    const inferred = buildInferredDescriptor({ id: 'm-local', providerId: 'lmstudio' });
+    const parsedInferred = ModelDescriptorSchema.safeParse(JSON.parse(JSON.stringify(inferred)));
+    expect(parsedInferred.success).toBe(true);
+    if (parsedInferred.success) expect(parsedInferred.data).toEqual(inferred);
   });
 });
 
