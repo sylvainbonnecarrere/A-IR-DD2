@@ -103,7 +103,7 @@ capability du descripteur **sans mapping UI** tombe dans `capabilities-specifiqu
 
 | PR | Contenu | Décision proposée |
 |---|---|---|
-| #76 | dependabot mongoose 8.24.9 → **9.13.1** (backend) | **Reporter** (major 8→9 : migration Mongoose à valider séparément, hors périmètre correction QA). Log §10. |
+| #76 | dependabot mongoose 8.24.9 → **9.13.1** (backend, major) | **Reporté** (major 8→9 à évaluer séparément). **Mais** l'advisory HIGH GHSA-25v4-hrwm-qj9f sur mongoose ≤8.24.9 bloque `Backend Audit` → patch intermédiaire **8.24.12** livré dans **PR #80** (dans la plage `^8.24.9`, aucun breaking). #76 reste ouverte pour l'évaluation du major. Log §10. |
 | #77 | dependabot vite 8.3.5 → 8.4.0 | **Merger** après CI verte (minor dev-dep, lockfile seul). |
 | #78 | dependabot zustand 5.0.15 → 5.1.0 | **Merger** après CI verte (minor, lockfile seul). |
 | #70 | US-J9-09 detach-on-edit (`prototypeId`, `prototypeVersion`, `customizedFields`) | **Dégeler, rebase sur main, review, merger en premier** : US-J9-13 (surcharge capabilities tracée dans `customizedFields`) en dépend. Gel maintenu jusqu'à ce que les correctifs §4.4–4.7 soient prêts à être testés dessus. |
@@ -339,7 +339,8 @@ responsable rejoue le scénario nominal sur un build courant avant demande de me
 
 1. **§4.11 LAN** : valides-tu l'assouplissement loopback → IP privées littérales + allowlist
    `VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS` (avec l'amendement documenté d'US-SEC-06) ?
-2. **§4.1** : confirmes-tu le report de #76 (mongoose 9, major) et le merge de #77/#78 ?
+2. **§4.1** : confirmes-tu le merge de #77/#78 (minor deps), le patch mongoose 8.24.12
+   (PR #80) à la place du major #76 (qui reste ouvert pour évaluation séparée) ?
 3. **§4.7** : confirmes-tu que les médias natifs (image/vidéo/maps en direct navigateur)
    restent **hors cloud proxied** en J9 (proxy text-only), la proxification étant reportée
    J10 ? Ou veux-tu que les boutons médias apparaissent aussi en cloud (nécessite de proxifier
