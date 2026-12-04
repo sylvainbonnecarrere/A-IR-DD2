@@ -121,6 +121,14 @@ export default defineConfig(() => {
     // Les clés fournisseurs ne passent plus par le build : saisie via le
     // SettingsModal -> POST /api/llm/credentials (write-only, chiffrée au repos).
     // Garde-fou CI : scripts/ci/anti-secret-bundle.mjs bloque tout `define` de clé.
+    //
+    // US-J9-19 (option A, 2026-12-04) : SEULE exception autorisée — allowlist
+    // PUBLIQUE de hostnames pour LLM locaux LAN (ex. `ollama.lan,lmstudio.lan`),
+    // NON secrète (des noms d'hôtes internes ne divulguent aucun credential ;
+    // documentée dans .env.example). Servie depuis VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS.
+    define: {
+      __LOCAL_ENDPOINT_ALLOWED_HOSTS__: JSON.stringify(process.env.VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS ?? ''),
+    },
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),

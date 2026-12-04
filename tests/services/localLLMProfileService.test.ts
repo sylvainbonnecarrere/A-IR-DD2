@@ -26,14 +26,17 @@ describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + valid
     expect(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
   });
 
-  it('rejette à la création tout endpoint non loopback (evil.com, sous-domaine, file:, sans port, avec credential)', async () => {
+  it('rejette à la création tout endpoint non local (evil.com, sous-domaine, IP publique, file:, sans port, avec credential)', async () => {
     const invalidEndpoints = [
       'http://evil.com:1234',
       'http://localhost.evil.com:1234',
       'file:///etc/passwd',
       'http://localhost',
       'http://user:pass@localhost:1234',
-      'https://192.168.1.10:11434',
+      'http://8.8.8.8:443',
+      'http://2130706433:1234',
+      'http://user:pass@10.0.0.5:1234',
+      'http://ollama.lan:11434',
     ];
 
     for (const endpoint of invalidEndpoints) {
@@ -42,6 +45,14 @@ describe('localLLMProfileService — US-SEC-06 (marquage isLocalEndpoint + valid
 
     expect(sessionStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
     expect(localStorage.getItem(GUEST_STORAGE_KEYS.LOCAL_LLM_PROFILES)).toBeNull();
+  });
+
+  it('US-J9-19 : accepte à la création un endpoint LAN privé littéral (192.168.56.1:1234 — grief QA §3b)', async () => {
+    const created = await createProfile({ name: 'Ollama LAN', endpoint: 'http://192.168.56.1:1234' }, GUEST_OPTIONS);
+    expect(created.isLocalEndpoint).toBe(true);
+
+    const all = await getAllProfiles(GUEST_OPTIONS);
+    expect(all[0].isLocalEndpoint).toBe(true);
   });
 
   it('rejette à la mise à jour un endpoint devenu non loopback', async () => {
