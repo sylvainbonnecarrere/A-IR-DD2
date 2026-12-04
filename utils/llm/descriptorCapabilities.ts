@@ -59,10 +59,9 @@ export function llmCapabilitiesFromDescriptor(descriptor: ModelDescriptor): LLMC
   }
 
   const caps = descriptor.capabilities;
-  for (const [flag, mapped] of Object.entries(DESCRIPTOR_CAPABILITY_TO_LLM_CAPABILITIES) as Array<[
-    keyof ModelCapabilities,
-    LLMCapability[],
-  ]>) {
+  for (const [flag, mapped] of Object.entries(DESCRIPTOR_CAPABILITY_TO_LLM_CAPABILITIES) as Array<
+    [keyof ModelCapabilities, LLMCapability[]]
+  >) {
     if (caps[flag]) capabilities.push(...mapped);
   }
 

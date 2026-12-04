@@ -78,10 +78,7 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
   });
 
   it('US-J9-12 : valeurs curatées retenues par provider (médias natifs / tools web natifs)', () => {
-    const capsOf = (id: string) => resolveModelDescriptor(
-      CURATED_MODEL_REGISTRY.find((m) => m.id === id)!.providerId,
-      id,
-    ).capabilities;
+    const capsOf = (id: string) => resolveModelDescriptor(CURATED_MODEL_REGISTRY.find((m) => m.id === id)!.providerId, id).capabilities;
 
     // Anthropic : web_search + web_fetch natifs
     for (const id of ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-opus-5-1']) {

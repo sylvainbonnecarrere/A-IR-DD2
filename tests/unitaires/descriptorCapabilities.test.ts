@@ -109,9 +109,7 @@ describe('llmCapabilitiesFromDescriptor (US-J9-10/12)', () => {
       ['webSearchTool', [LLMCapability.WebSearchToolAnthropic]],
     ];
     for (const [flag, expected] of cases) {
-      const caps = llmCapabilitiesFromDescriptor(
-        baseDescriptor({ capabilities: { ...ALL_FLAGS_FALSE, [flag]: true } }),
-      );
+      const caps = llmCapabilitiesFromDescriptor(baseDescriptor({ capabilities: { ...ALL_FLAGS_FALSE, [flag]: true } }));
       for (const cap of expected) {
         expect(caps).toContain(cap);
       }
@@ -120,10 +118,8 @@ describe('llmCapabilitiesFromDescriptor (US-J9-10/12)', () => {
     }
   });
 
-  it('US-J9-12 : audio et voiceInput n\'ont pas de LLMCapability (vers capabilities-specifiques.md)', () => {
-    const caps = llmCapabilitiesFromDescriptor(
-      baseDescriptor({ capabilities: { ...ALL_FLAGS_FALSE, audio: true, voiceInput: true } }),
-    );
+  it("US-J9-12 : audio et voiceInput n'ont pas de LLMCapability (vers capabilities-specifiques.md)", () => {
+    const caps = llmCapabilitiesFromDescriptor(baseDescriptor({ capabilities: { ...ALL_FLAGS_FALSE, audio: true, voiceInput: true } }));
     expect(caps).toEqual([LLMCapability.Chat]);
   });
 });
@@ -136,10 +132,7 @@ describe('Exhaustivité du mapping descripteur → LLMCapability (US-J9-12)', ()
   it('les seuls champs sans mapping LLMCapability sont audio + voiceInput, documentés dans capabilities-specifiques.md', () => {
     expect([...DESCRIPTOR_CAPABILITIES_WITHOUT_LLM_MAPPING].sort()).toEqual(['audio', 'voiceInput']);
 
-    const specifiques = readFileSync(
-      path.resolve(__dirname, '../../Guides/Features/J9-LLM/backlog/capabilities-specifiques.md'),
-      'utf8',
-    );
+    const specifiques = readFileSync(path.resolve(__dirname, '../../Guides/Features/J9-LLM/backlog/capabilities-specifiques.md'), 'utf8');
     // chaque champ sans mapping doit avoir une entrée explicite (jamais silencieux)
     expect(specifiques).toContain('voice');
     expect(specifiques).toMatch(/audio|voice/i);
