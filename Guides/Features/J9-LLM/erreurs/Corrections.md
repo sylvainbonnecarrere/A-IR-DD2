@@ -194,6 +194,7 @@ b- Erreurs apparaissant lors de la navigation de l'utilisateur :
 - apiClient.ts:117  GET http://localhost:3001/api/runs?workflowId=69a329818569331e5e37a9b9&limit=50&page=1&sortBy=createdAt&sortOrder=desc 401 (Unauthorized)
 - GET http://localhost:3001/api/runs?workflowId=69a329818569331e5e37a9b9&limit=50&page=1&sortBy=createdAt&sortOrder=desc 401 (Unauthorized)
 - apiClient.ts:117  GET http://localhost:3001/api/runs?workflowId=69a329818569331e5e37a9b9&limit=50&page=1&sortBy=createdAt&sortOrder=desc 401 (Unauthorized)
+- Corrigé US-J9-18 (feat/j9-llm-18) : anti-spam post-échec refresh — après un échec définitif du refresh, le poll /api/runs est suspendu par workflow (warn unique « session expirée, pollage des runs suspendu jusqu'à reconnexion ») et reprend à la reconnexion. Diagnostic env QA : relever JWT_EXPIRATION (défaut 24 h) — voir erreurs/2026-12-04-qa-401-api-runs-session-expiree.md
 
 3. Fenetre 'Parametres', onglet "Parametres LLM"
 a- Le fonctionnement du champ de modification de la clé n'est pas propre et professionnel. 
