@@ -1276,6 +1276,18 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
 
   const effectiveWorkflowId = workflowId === 'default-workflow' && isAuthenticated ? undefined : workflowId;
 
+  // QA 2026-12-04 (Corrections.md §2a) : @reactflow/core 11.11.4 `useNodeOrEdgeTypes`
+  // déclenche l'erreur 002 quand `shallow(prevKeys, keys) === true` ; avec React 19
+  // StrictMode le useMemo est double-invoqué au montage, donc 002 est un FAUX POSITIF
+  // systématique même avec NODE_TYPES/EDGE_TYPES gelés au niveau module (lignes 80-84).
+  // On filtre ce code ; les autres erreurs React Flow restent loguées.
+  const handleReactFlowError = useCallback((code: string, message: string) => {
+    if (code === '002') {
+      return;
+    }
+    console.warn(`[ReactFlow] ${code}: ${message}`);
+  }, []);
+
   return (
     <WorkflowCanvasProvider value={contextValue}>
       <div ref={canvasRootRef} className="h-full w-full relative overflow-hidden">
@@ -1298,6 +1310,7 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
           connectionMode={ConnectionMode.Strict}
           nodeTypes={NODE_TYPES}
           edgeTypes={EDGE_TYPES}
+          onError={handleReactFlowError}
           style={REACT_FLOW_STYLE}
           defaultViewport={mountViewport}
           onMoveEnd={(_, viewport) => lastViewportByWorkflow.set(workflowIdRef.current, viewport)}
