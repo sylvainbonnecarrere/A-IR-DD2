@@ -46,29 +46,36 @@ function resolveVendorChunk(id: string): string | undefined {
 // que le serveur tourne (cause de violations persistantes : header calculé au démarrage sur un
 // ancien index.html).
 const INDEX_HTML_PATH = path.resolve(import.meta.dirname, 'index.html');
-const hashCache: { mtimeMs: number; hashes: string[] } = { mtimeMs: -1, hashes: [] };
-function inlineScriptHashes(): string[] {
-  const stat = fs.statSync(INDEX_HTML_PATH);
-  if (stat.mtimeMs !== hashCache.mtimeMs) {
-    const html = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
-    const hashes: string[] = [];
-    const re = /<script(?![^>]*\bsrc\b)[^>]*>([\s\S]*?)<\/script>/g;
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(html))) {
-      if (m[1].trim().length > 0) hashes.push(`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-    }
-    hashCache.mtimeMs = stat.mtimeMs;
-    hashCache.hashes = hashes;
+// QA 2026-12-04 : en PREVIEW (et prod derrière le backend), c'est dist/index.html qui est servi,
+// pas la source — le hash CSP doit donc porter sur dist/index.html, sinon mismatch header/servi
+// dès que la source évolue sans rebuild (symptôme QA : header 'sha256-7r3…' vs script servi
+// 'sha256-ut6v…'). En DEV c'est la source qui est servie (vérifié : octets identiques).
+const DIST_INDEX_HTML_PATH = path.resolve(import.meta.dirname, 'dist/index.html');
+const hashCacheByPath = new Map<string, { mtimeMs: number; hashes: string[] }>();
+function inlineScriptHashes(htmlPath: string = INDEX_HTML_PATH): string[] {
+  const stat = fs.statSync(htmlPath);
+  const cached = hashCacheByPath.get(htmlPath);
+  if (cached && cached.mtimeMs === stat.mtimeMs) return cached.hashes;
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const hashes: string[] = [];
+  const re = /<script(?![^>]*\bsrc\b)[^>]*>([\s\S]*?)<\/script>/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    if (m[1].trim().length > 0) hashes.push(`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
   }
-  return hashCache.hashes;
+  hashCacheByPath.set(htmlPath, { mtimeMs: stat.mtimeMs, hashes });
+  return hashes;
+}
+function previewIndexHtmlPath(): string {
+  return fs.existsSync(DIST_INDEX_HTML_PATH) ? DIST_INDEX_HTML_PATH : INDEX_HTML_PATH;
 }
 const REACT_REFRESH_PREAMBLE_HASH = "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='";
 // report-uri RELATIF uniquement : en dev/preview, /api est proxé vers le backend (voir
 // server.proxy ci-dessous) -> le rapport CSP part en same-origin (plus de 404 vite ni
 // ERR_BLOCKED_BY_RESPONSE.NotSameOrigin). En prod same-origin derrière le backend (helmet).
-function buildCspReportOnly(): string {
+function buildCspReportOnly(htmlPath?: string): string {
   return (
-    `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com ${[...inlineScriptHashes(), REACT_REFRESH_PREAMBLE_HASH].join(' ')}; ` +
+    `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com ${[...inlineScriptHashes(htmlPath), REACT_REFRESH_PREAMBLE_HASH].join(' ')}; ` +
     "style-src 'self' 'unsafe-inline' https://aistudiocdn.com; img-src 'self' data: blob:; " +
     "media-src 'self' data: blob:; font-src 'self' data:; " +
     "connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://aistudiocdn.com; " +
@@ -88,7 +95,8 @@ const cspReportOnlyPlugin = (): Plugin => ({
   },
   configurePreviewServer(server) {
     server.middlewares.use((_req, res, next) => {
-      res.setHeader('Content-Security-Policy-Report-Only', buildCspReportOnly());
+      // preview sert dist/index.html : hash calculé sur CE fichier (pas la source).
+      res.setHeader('Content-Security-Policy-Report-Only', buildCspReportOnly(previewIndexHtmlPath()));
       next();
     });
   },
