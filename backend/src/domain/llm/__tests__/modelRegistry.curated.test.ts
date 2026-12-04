@@ -6,7 +6,24 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { CURATED_MODEL_REGISTRY, curatedModelsForProvider, resolveModelDescriptor } from '../modelRegistry.curated';
-import { checkCompatibility, getDisabledParameters, type LLMExecutionConfig } from '../modelDescriptor';
+import {
+  checkCompatibility,
+  getDisabledParameters,
+  ModelDescriptorSchema,
+  type LLMExecutionConfig,
+  type ModelCapabilities,
+} from '../modelDescriptor';
+
+const NEW_CAPABILITY_FLAGS: Array<keyof ModelCapabilities> = [
+  'imageGeneration',
+  'imageModification',
+  'videoGeneration',
+  'mapsGrounding',
+  'webSearchGrounding',
+  'webFetch',
+  'webSearchTool',
+  'voiceInput',
+];
 
 describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
   it('expose les modèles curatés 5.x Anthropic et gpt-5.x OpenAI', () => {
@@ -46,6 +63,60 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
   it('resolveModelDescriptor : curaté scope provider d\u2019abord, fallback profil inferred conservateur', () => {
     expect(resolveModelDescriptor('anthropic', 'claude-sonnet-5-5').id).toBe('claude-sonnet-5-5');
     expect(resolveModelDescriptor('anthropic', 'modele-inconnu-x').provenance).toBe('inferred');
+  });
+
+  it('US-J9-12 : les 19 entrées valident ModelDescriptorSchema (golden) et les 8 nouveaux champs sont des booleans', () => {
+    expect(CURATED_MODEL_REGISTRY.length).toBe(19);
+    for (const model of CURATED_MODEL_REGISTRY) {
+      const parsed = ModelDescriptorSchema.safeParse(JSON.parse(JSON.stringify(model)));
+      expect(parsed.success).toBe(true);
+      if (parsed.success) expect(parsed.data).toEqual(model);
+      for (const flag of NEW_CAPABILITY_FLAGS) {
+        expect(typeof model.capabilities[flag]).toBe('boolean');
+      }
+    }
+  });
+
+  it('US-J9-12 : valeurs curatées retenues par provider (médias natifs / tools web natifs)', () => {
+    const capsOf = (id: string) => resolveModelDescriptor(
+      CURATED_MODEL_REGISTRY.find((m) => m.id === id)!.providerId,
+      id,
+    ).capabilities;
+
+    // Anthropic : web_search + web_fetch natifs
+    for (const id of ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5', 'claude-opus-5-1']) {
+      expect(capsOf(id).webSearchTool).toBe(true);
+      expect(capsOf(id).webFetch).toBe(true);
+      expect(capsOf(id).imageGeneration).toBe(false);
+    }
+    // OpenAI gpt-5.x : web_search + web_fetch natifs ; gpt-4o déprécié = conservateur
+    expect(capsOf('gpt-5').webSearchTool).toBe(true);
+    expect(capsOf('gpt-5').webFetch).toBe(true);
+    expect(capsOf('gpt-5-mini').webSearchTool).toBe(true);
+    expect(capsOf('gpt-4o').webSearchTool).toBe(false);
+    expect(capsOf('gpt-4o').webFetch).toBe(false);
+    // Gemini 3 : image natif + grounding Search/Maps + url_context + entrée vocale
+    for (const id of ['gemini-3-pro', 'gemini-3-flash']) {
+      const c = capsOf(id);
+      expect(c.imageGeneration).toBe(true);
+      expect(c.imageModification).toBe(true);
+      expect(c.mapsGrounding).toBe(true);
+      expect(c.webSearchGrounding).toBe(true);
+      expect(c.webFetch).toBe(true);
+      expect(c.voiceInput).toBe(true);
+      expect(c.videoGeneration).toBe(false);
+    }
+    // Sonar (Perplexity) = web search groundé par conception ; grok/glm/mistral/kimi = web_search natif
+    expect(capsOf('sonar').webSearchGrounding).toBe(true);
+    expect(capsOf('grok-4').webSearchTool).toBe(true);
+    expect(capsOf('glm-4.6').webSearchTool).toBe(true);
+    expect(capsOf('mistral-large-latest').webSearchTool).toBe(true);
+    expect(capsOf('kimi-k2').webSearchTool).toBe(true);
+    // Conservateurs : aucun média natif
+    for (const id of ['glm-4-plus', 'deepseek-chat', 'deepseek-reasoner', 'qwen-plus', 'qwen-max']) {
+      const c = capsOf(id);
+      for (const flag of NEW_CAPABILITY_FLAGS) expect(c[flag]).toBe(false);
+    }
   });
 
   it('insight-13 §1 : gpt-5 reasoningEffort "none" ne désactive PAS temperature (cohérent avec checkCompatibility)', () => {
