@@ -56,3 +56,32 @@ cd backend && npm run dev    # back :3001   (helmet CSP avec hashes calculés de
 Smoke attendu : `curl -sI http://127.0.0.1:4000/ | grep -i content-security` → le header
 contient `'sha256-ut6v…'` et `'sha256-Z2/iFzh…'` ; console navigateur sans violation inline ;
 `POST /api/csp-report` joignable (204/200, plus de CONNECTION_REFUSED).
+
+## Mise à jour 2026-12-04 (v2) — analyse définitive après retour QA
+
+Le QA voyait encore les violations alors que `curl :4000` montrait le header AVEC hashes :
+
+- **Cause 1 (header figé au démarrage)** : `server.headers`/`preview.headers` posaient le CSP une
+  fois au démarrage du process Vite. Un serveur lancé avant un pull/édition de `index.html` sert
+  indéfiniment l'ancien header (report-uri absolu `:3001` + aucun hash) → violations `ut6v…`/`Z2…`
+  (hash calculés par le navigateur sur le script servi) + `csp-report NotSameOrigin`. Le header
+  `7r3…` vu au curl venait d'un index.html local modifié après le démarrage du serveur.
+  **Fix** : le header est désormais posé par **middleware à chaque réponse** (`cspReportOnlyPlugin`
+  dans vite.config.ts), hash recalculé depuis index.html avec cache mtime — le hash correspond
+  toujours aux octets servis. Vérifié en live : header = `ut6v…`+`Z2…` = hashes exacts des scripts
+  inline servis. Côté prod (helmet), `server.ts` préfère désormais `dist/index.html` (fichier
+  réellement servi) à la source.
+- **Cause 2 (warning React Flow 002 persistant)** : le prop `onError` de `<ReactFlow>` est posé via
+  `useDirectStoreUpdater` = `useEffect` → installé APRÈS le premier rendu ; or l'erreur 002 part
+  pendant le rendu de montage (double `useMemo` StrictMode React 19, `shallow(prevKeys,keys)===true`
+  dans @reactflow/core 11.11.4 — dernière version 11.x, pas de patch). Le prop ne peut donc pas
+  l'attraper. **Fix** : `React.StrictMode` retiré de `index.tsx` (check dev-only, aucun impact prod ;
+  le filtre `onError` '002' reste en place dans WorkflowCanvas pour tout déclenchement post-montage).
+
+## Procédure QA (inchangée, mais le redémarrage des process reste INDISPENSABLE)
+
+Tuer tous les process node → `git pull` → `npm ci` (root + backend) → `npm --prefix backend run build`
+→ Mongo up → `npm run dev` (front :4000) + `cd backend && npm run dev` (:3001).
+Smoke : `curl -sI http://127.0.0.1:4000/` → UN SEUL header CSP contenant `'sha256-ut6v…'` ET
+`'sha256-Z2/iFzh…'` ; console navigateur sans violation inline ni warning React Flow 002 ;
+`POST /api/csp-report` via le proxy Vite (same-origin :4000), plus de NotSameOrigin/REFUSED.

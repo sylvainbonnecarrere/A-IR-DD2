@@ -75,8 +75,13 @@ const PORT = config.port;
 const REACT_REFRESH_PREAMBLE_HASH = "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='";
 const computeInlineScriptHashes = (): string[] => {
   const candidates = [
+    // QA 2026-12-04 : le hash doit porter sur le FICHIER SERVÉ (dist/index.html en prod build)
+    // avant la source — sinon dérive si le build re-sérialise l'importmap.
+    resolvePath(__dirname, '../../../dist/index.html'), // backend/dist/src -> <root>/dist (npm start)
+    resolvePath(__dirname, '../../dist/index.html'), // backend/src -> <root>/dist (tsx dev)
     resolvePath(__dirname, '../../../index.html'), // backend/dist/src -> racine dépôt (npm start)
     resolvePath(__dirname, '../../index.html'), // backend/src -> racine dépôt (tsx dev)
+    resolvePath(process.cwd(), '../dist/index.html'), // cwd = backend -> <root>/dist
     resolvePath(process.cwd(), '../index.html'), // cwd = backend -> racine dépôt
     resolvePath(process.cwd(), 'index.html'),
   ];
