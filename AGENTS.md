@@ -23,6 +23,11 @@ cd backend/docker && docker-compose --env-file ../.env up -d   # MongoDB
 # Après chaque `git pull` qui touche package.json / package-lock.json (root ou backend/) :
 # relancer `npm ci` dans le package concerné AVANT de démarrer (sinon "Cannot find module '<dep>'").
 # Node pinné 24.22.1 requis ; sous npm < 11 : npx --yes npm@11 ci --no-audit --no-fund
+# ⚠️ TOUJOURS tuer les processus node (vite dev + backend) avant/après un pull : la config
+# Vite (dont le header CSP) est chargée AU DÉMARRAGE — un serveur non redémarré sert l'ancien
+# header. En mode prod (`npm start` = node backend/dist/... compilé) : `npm run build` dans
+# backend/ AVANT de relancer, sinon c'est l'ancien dist (ex: ancien header CSP helmet) qui
+# est servi. Voir Guides/Features/J9-LLM/erreurs/2026-12-04-qa-csp-inline-stale-server.md.
 
 # Tests
 npm test                         # front (Jest)

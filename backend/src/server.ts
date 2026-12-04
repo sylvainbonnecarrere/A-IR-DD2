@@ -37,7 +37,9 @@ import { initializeDatabase } from './services/databaseInit';
 import { createProductionRunWorker } from './services/runtime/productionRunWorker';
 import type { DurableRunWorker } from './services/runtime/DurableRunWorker';
 import os from 'os';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
+import { existsSync, readFileSync } from 'fs';
+import { resolve as resolvePath } from 'path';
 import {
   activateDockerGatewayWorker,
   closeDockerGatewayWorker,
@@ -66,11 +68,40 @@ const app = express();
 const PORT = config.port;
 
 // ===== SECURITY MIDDLEWARE =====
+// QA 2026-12-04 (vague QA Corrections.md §2a) : les hashes CSP des scripts inline sont
+// calculés depuis index.html à la racine du dépôt (aucun hash codé en dur côté serveur,
+// donc plus de dérive si index.html évolue) + preamble react-refresh épinglé (injecté
+// par @vitejs/plugin-react en DEV uniquement ; inactif en prod build).
+const REACT_REFRESH_PREAMBLE_HASH = "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='";
+const computeInlineScriptHashes = (): string[] => {
+  const candidates = [
+    resolvePath(__dirname, '../../../index.html'), // backend/dist/src -> racine dépôt (npm start)
+    resolvePath(__dirname, '../../index.html'), // backend/src -> racine dépôt (tsx dev)
+    resolvePath(process.cwd(), '../index.html'), // cwd = backend -> racine dépôt
+    resolvePath(process.cwd(), 'index.html'),
+  ];
+  const htmlPath = candidates.find((candidate) => existsSync(candidate));
+  if (!htmlPath) return [];
+  const html = readFileSync(htmlPath, 'utf8');
+  const hashes: string[] = [];
+  const re = /<script(?![^>]*\bsrc\b)[^>]*>([\s\S]*?)<\/script>/g;
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(html))) {
+    if (match[1].trim().length > 0) {
+      hashes.push(`'sha256-${createHash('sha256').update(match[1]).digest('base64')}'`);
+    }
+  }
+  return hashes;
+};
+const SCRIPT_INLINE_HASHES = [...computeInlineScriptHashes(), REACT_REFRESH_PREAMBLE_HASH];
+
 // Helmet: Sécurise les headers HTTP
 // US-SEC-07 (J8-SEC) : CSP en **Report-Only uniquement** (jamais bloquante dans cette US —
 // le durcissement hors Report-Only est une US séparée, cf. backlog SECURITE §7).
 // Le header `Content-Security-Policy-Report-Only` couvre le front servi en prod derrière
-// ce backend ; en dev (front Vite sur :4000), le meta équivalent est dans index.html.
+// ce backend ; en dev/preview (front Vite sur :4000), le même header est posé par
+// vite.config.ts (server.headers / preview.headers) — JAMAIS de <meta> CSP dans
+// index.html (interdit par les navigateurs, US-SEC-07).
 // Ajustements Monaco (éditeur code) : `worker-src blob:` (workers) + `'wasm-unsafe-eval'`
 // (wasm). `index.html` charge l'importmap react depuis le CDN AI Studio (aistudiocdn.com).
 // Endpoint de rapport documenté : POST /api/csp-report (voir ci-dessous) — violations
@@ -84,20 +115,8 @@ app.use(
         defaultSrc: ["'self'"],
         // QA 2026-12-03 : scripts inline autorisés par hash (importmap index.html +
         // preamble react-refresh en dev) — pas de 'unsafe-inline'.
-        scriptSrc: [
-          "'self'",
-          "'wasm-unsafe-eval'",
-          'https://aistudiocdn.com',
-          "'sha256-ut6vP4936M784DHlawNHSN1+tnihLZV+DYPjnvvnkYU='",
-          "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
-        ],
-        scriptSrcElem: [
-          "'self'",
-          "'wasm-unsafe-eval'",
-          'https://aistudiocdn.com',
-          "'sha256-ut6vP4936M784DHlawNHSN1+tnihLZV+DYPjnvvnkYU='",
-          "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='",
-        ],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com', ...SCRIPT_INLINE_HASHES],
+        scriptSrcElem: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com', ...SCRIPT_INLINE_HASHES],
         styleSrc: ["'self'", "'unsafe-inline'", 'https://aistudiocdn.com'],
         imgSrc: ["'self'", 'data:', 'blob:'],
         mediaSrc: ["'self'", 'data:', 'blob:'],

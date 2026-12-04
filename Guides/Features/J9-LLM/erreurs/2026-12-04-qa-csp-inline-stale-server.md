@@ -1,0 +1,58 @@
+# 2026-12-04 — QA : violations CSP inline persistantes + csp-report ERR_CONNECTION_REFUSED
+
+## Symptôme QA (après pull de main ec38f5e)
+
+```
+Executing inline script violates ... 'script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com'.
+Either ... a hash ('sha256-ut6vP4936M784DHlawNHSN1+tnihLZV+DYPjnvvnkYU=') ... (index):4
+... hash ('sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk=') ... (index):19
+localhost:3001/api/csp-report:1  Failed to load resource: net::ERR_CONNECTION_REFUSED
+```
+
+## Diagnostic (cause racine)
+
+Les deux hashes cités par le navigateur sont **exactement ceux autorisés** par le header
+corrigé (#75 + fix du jour) : `ut6v…` = importmap de `index.html` (recalculé à l'identique),
+`Z2/iFzh…` = preamble react-refresh injecté en dev. **Mais la directive citée dans
+l'erreur ne contient AUCUN hash** → le header réellement servi est l'**ancien** (pré-#75).
+Deux causes opérationnelles, prouvées :
+
+1. **Processus stale** : la config Vite (dont `CSP_REPORT_ONLY` avec les hashes) est chargée
+   **au démarrage du serveur**. Un `vite dev` lancé avant le pull sert indéfiniment
+   l'ancien header. Idem en prod : `npm start` exécute `backend/dist/src/server.js`
+   **compilé** — sans `npm run build` après le pull, c'est l'ancien helmet (sans hashes)
+   qui est servi.
+2. **`ERR_CONNECTION_REFUSED` sur `localhost:3001/api/csp-report`** : le backend n'était pas
+   en écoute (processus tué/non relancé, ou crash) au moment du chargement de la page —
+   le report-uri absolu/relatif vers :3001 échoue alors que le front répond.
+
+## Correctif code (branche fix/qa-2026-12-04-csp-dynamic-hashes)
+
+- `backend/src/server.ts` : hashes des scripts inline **calculés depuis index.html au
+  démarrage** (plus de hash codé en dur côté serveur → plus de dérive possible) ;
+  `REACT_REFRESH_PREAMBLE_HASH` conservé (dev uniquement).
+- `vite.config.ts` : inchangé (déjà dynamique).
+- **Nouveau gate CI `guard-csp-hashes.mjs`** (job `csp-hashes` dans security.yml + self-test) :
+  bloque toute régression (hash codé en dur périmé, preamble divergent entre
+  vite.config.ts et server.ts, report-uri non relatif).
+
+## Procédure exacte de redéploiement QA (à exécuter dans l'ordre)
+
+```bash
+# 1. tuer TOUS les processus node (vite dev + backend)
+pkill -f "vite" ; pkill -f "node.*server" ; pkill -f tsx   # ou fermer les terminaux
+# 2. récupérer main
+git pull --ff-only origin main
+# 3. deps (lockfiles modifiés par #80)
+npm ci                       # racine
+cd backend && npm ci && npm run build && cd ..   # backend : build OBLIGATOIRE (npm start = dist compilé)
+# 4. Mongo up
+cd backend/docker && docker-compose --env-file ../.env up -d && cd ../..
+# 5. redémarrer
+npm run dev                  # front :4000  (header CSP avec hashes, proxy /api -> :3001)
+cd backend && npm run dev    # back :3001   (helmet CSP avec hashes calculés depuis index.html)
+```
+
+Smoke attendu : `curl -sI http://127.0.0.1:4000/ | grep -i content-security` → le header
+contient `'sha256-ut6v…'` et `'sha256-Z2/iFzh…'` ; console navigateur sans violation inline ;
+`POST /api/csp-report` joignable (204/200, plus de CONNECTION_REFUSED).
