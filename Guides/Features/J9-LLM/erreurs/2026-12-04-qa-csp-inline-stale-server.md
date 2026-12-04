@@ -85,3 +85,24 @@ Tuer tous les process node → `git pull` → `npm ci` (root + backend) → `npm
 Smoke : `curl -sI http://127.0.0.1:4000/` → UN SEUL header CSP contenant `'sha256-ut6v…'` ET
 `'sha256-Z2/iFzh…'` ; console navigateur sans violation inline ni warning React Flow 002 ;
 `POST /api/csp-report` via le proxy Vite (same-origin :4000), plus de NotSameOrigin/REFUSED.
+
+## Mise à jour 2026-12-04 (v3) — cause architecturale du hash `7r3…` et fix définitif
+
+Le hash `7r3BI0vJ…` vu dans le header QA ≠ `ut6vP…` du script servi venait d'un **`index.html`
+reformaté localement** (un `npm run format` / prettier --write . reformate le HTML, même un espace
+change le hash sha256 de l'importmap inline). Tant que la source servie et le fichier hashé
+pouvaient diverger (édition locale, page 304 en cache navigateur avec header frais, dist non
+rebuildé), la violation persistait.
+
+Fix définitif livré :
+
+- **`index.html` ajouté à `.prettierignore`** : plus aucun `npm run format` ne le reformate →
+  le hash de l'importmap (`ut6v…`) est stable. Toute édition volontaire = commit dédié.
+- **Middlewares CSP (dev + preview)** : `Cache-Control: no-cache` sur les documents HTML → plus
+  de page 304 périmée servie avec un header CSP courant (mismatch garanti sinon).
+- Rappel des invariants déjà en place (#82/#86) : dev hashe la **source** servie telle quelle ;
+  preview/prod hashent **`dist/index.html`** (fichier réellement servi) ; un seul header CSP.
+
+Procédure QA : arbre propre (`git status` — aucun `index.html` modifié localement), tuer les
+process node, pull, `npm ci`, rebuild front si preview/prod (`npm run build`), rebuild backend,
+restart. La console doit être vierge de toute violation inline après rechargement.

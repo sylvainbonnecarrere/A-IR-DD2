@@ -9,3 +9,8 @@ public/icons/
 package-lock.json
 backend/package-lock.json
 **/*.md
+# index.html : JAMAIS reformatté par prettier — l'importmap inline est hashé (sha256) dans le
+# header CSP Report-Only (script-src). Toute retouche (même un espace) change le hash et
+# provoque une violation console "Executing inline script" côté QA (vu le 2026-12-04 :
+# hash 7r3… vs ut6v…). Éditer index.html = commit dédié + rebuild dist si preview/prod.
+index.html
