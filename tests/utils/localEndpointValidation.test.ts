@@ -87,14 +87,14 @@ describe('localEndpointValidation (US-SEC-06 assoupli par US-J9-19 — local = l
       expect(validateLocalEndpoint('http://OLLAMA.LAN:11434').valid).toBe(true);
     });
 
-    it('refuse un hostname non listé même si l\'allowlist est configurée (pas de sous-domaine implicite)', () => {
+    it("refuse un hostname non listé même si l'allowlist est configurée (pas de sous-domaine implicite)", () => {
       process.env[ALLOWED_HOSTS_ENV] = 'ollama.lan';
       expect(validateLocalEndpoint('http://sub.ollama.lan:11434').valid).toBe(false);
       expect(validateLocalEndpoint('http://evil-ollama.lan:11434').valid).toBe(false);
       expect(validateLocalEndpoint('http://ollama.lan.evil.com:11434').valid).toBe(false);
     });
 
-    it('refuse tout hostname quand l\'allowlist est vide', () => {
+    it("refuse tout hostname quand l'allowlist est vide", () => {
       expect(validateLocalEndpoint('http://ollama.lan:11434').valid).toBe(false);
       expect(validateLocalEndpoint('http://lmstudio.lan:1234').valid).toBe(false);
     });
@@ -105,7 +105,7 @@ describe('localEndpointValidation (US-SEC-06 assoupli par US-J9-19 — local = l
       expect(parseAllowedLocalHosts(' Ollama.LAN ,lmstudio.lan,ollama.lan,,bad host!,..')).toEqual(['ollama.lan', 'lmstudio.lan']);
     });
 
-    it('borne le nombre d\'entrées à 32', () => {
+    it("borne le nombre d'entrées à 32", () => {
       const many = Array.from({ length: 50 }, (_, i) => `host${i}.lan`).join(',');
       expect(parseAllowedLocalHosts(many)).toHaveLength(32);
     });
@@ -123,31 +123,49 @@ describe('localEndpointValidation (US-SEC-06 assoupli par US-J9-19 — local = l
     });
   });
 
-  describe('classifieurs d\'IP littérales — parsing strict', () => {
-    it.each([
-      ['127.0.0.1'], ['127.1.2.3'], ['10.0.0.5'], ['172.16.0.1'], ['172.31.9.9'],
-      ['192.168.56.1'], ['169.254.0.1'],
-    ])('IPv4 privée/loopback acceptée : %s', (host) => {
-      expect(isPrivateOrLoopbackIPv4(host)).toBe(true);
-    });
+  describe("classifieurs d'IP littérales — parsing strict", () => {
+    it.each([['127.0.0.1'], ['127.1.2.3'], ['10.0.0.5'], ['172.16.0.1'], ['172.31.9.9'], ['192.168.56.1'], ['169.254.0.1']])(
+      'IPv4 privée/loopback acceptée : %s',
+      (host) => {
+        expect(isPrivateOrLoopbackIPv4(host)).toBe(true);
+      },
+    );
 
     it.each([
-      ['8.8.8.8'], ['172.32.0.1'], ['172.15.0.1'], ['192.167.1.1'], ['11.0.0.1'],
-      ['169.253.1.1'], ['0.0.0.0'], ['100.64.0.1'],
-      ['2130706433'], ['0x7f000001'], ['0177.0.0.1'], ['127.1'], ['127.0.0.256'], ['1.2.3.4.5'], ['01.2.3.4'],
+      ['8.8.8.8'],
+      ['172.32.0.1'],
+      ['172.15.0.1'],
+      ['192.167.1.1'],
+      ['11.0.0.1'],
+      ['169.253.1.1'],
+      ['0.0.0.0'],
+      ['100.64.0.1'],
+      ['2130706433'],
+      ['0x7f000001'],
+      ['0177.0.0.1'],
+      ['127.1'],
+      ['127.0.0.256'],
+      ['1.2.3.4.5'],
+      ['01.2.3.4'],
     ])('IPv4 refusée (publique ou déguisée) : %s', (host) => {
       expect(isPrivateOrLoopbackIPv4(host)).toBe(false);
     });
 
-    it.each([
-      ['[::1]'], ['[fe80::1]'], ['[febf::1]'], ['[fc00::1]'], ['[fd12:3456::1]'],
-    ])('IPv6 privée/loopback acceptée : %s', (host) => {
+    it.each([['[::1]'], ['[fe80::1]'], ['[febf::1]'], ['[fc00::1]'], ['[fd12:3456::1]']])('IPv6 privée/loopback acceptée : %s', (host) => {
       expect(isPrivateOrLoopbackIPv6(host)).toBe(true);
     });
 
     it.each([
-      ['[2001:db8::1]'], ['[::2]'], ['[::]'], ['[fe7f::1]'], ['[fec0::1]'],
-      ['[0:0:0:0:0:0:0:1]'], ['[fe80:0:0:0:0:0:0:1]'], ['[fe80::1%25eth0]'], ['fe80::1'], ['[::1::]'],
+      ['[2001:db8::1]'],
+      ['[::2]'],
+      ['[::]'],
+      ['[fe7f::1]'],
+      ['[fec0::1]'],
+      ['[0:0:0:0:0:0:0:1]'],
+      ['[fe80:0:0:0:0:0:0:1]'],
+      ['[fe80::1%25eth0]'],
+      ['fe80::1'],
+      ['[::1::]'],
     ])('IPv6 refusée (publique, longue, zone, malformée) : %s', (host) => {
       expect(isPrivateOrLoopbackIPv6(host)).toBe(false);
     });
