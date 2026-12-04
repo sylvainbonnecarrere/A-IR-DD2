@@ -218,7 +218,11 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Clé API</label>
             <input
-              type="password"
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               value={formData.apiKey}
               onChange={(e) => setFormData({ ...formData, apiKey: e.target.value })}
               placeholder={
@@ -249,7 +253,11 @@ export const LLMConfigModal: React.FC<LLMConfigModalProps> = ({ provider, onClos
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Confirmer la clé API</label>
             <input
-              type="password"
+              type="text"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               value={formData.apiKeyConfirm}
               onChange={(e) => setFormData({ ...formData, apiKeyConfirm: e.target.value })}
               placeholder="sk-..."

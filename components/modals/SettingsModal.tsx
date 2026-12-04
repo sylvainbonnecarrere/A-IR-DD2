@@ -818,6 +818,10 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                               <input
                                 id={`${provider}-credentials`}
                                 type={getInputType(provider)}
+                                autoComplete="off"
+                                autoCorrect="off"
+                                autoCapitalize="off"
+                                spellCheck={false}
                                 value={apiKey || ''}
                                 onChange={(e) => handleApiKeyChange(provider as LLMProvider, e.target.value)}
                                 placeholder={

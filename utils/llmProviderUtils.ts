@@ -74,10 +74,15 @@ export const getInputPlaceholder = (provider: string): string => {
 };
 
 /**
- * Get input type based on provider type
+ * Get input type based on provider type.
+ *
+ * QA 2026-12-04 (Corrections.md §3a) : toujours `text`, y compris pour les clés cloud.
+ * La clé est write-only (J8-SEC) : jamais réaffichée après sauvegarde, jamais en
+ * localStorage. Un champ `password` déclenchait la popup « sauvegarder ce mot de passe ? »
+ * du navigateur, inutile et contre-productif ici. `autoComplete="off"` côté champ.
  */
-export const getInputType = (provider: string): 'text' | 'password' => {
-  return isLocalProvider(provider) ? 'text' : 'password';
+export const getInputType = (_provider: string): 'text' | 'password' => {
+  return 'text';
 };
 
 /**
