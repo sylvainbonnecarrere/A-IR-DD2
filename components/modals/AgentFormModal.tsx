@@ -15,7 +15,7 @@ import {
   ToolSelection,
 } from '../../types';
 import { Button, Modal, ToggleSwitch } from '../UI';
-import { LLM_MODELS, getModelCapabilities, getLMStudioMergedModels, type LLMModelDefinition } from '../../llmModels';
+import { getLMStudioMergedModels, LMSTUDIO_STATIC_MODELS, type LLMModelDefinition } from '../../services/lmStudioModelCatalog';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useAuth } from '../../hooks/useAuth';
 import { validateAgentCapabilities, type CapabilityValidationResult } from '../../utils/lmStudioCapabilityValidator';
@@ -30,10 +30,12 @@ import { deriveSelectedToolIds, normalizeToolSelections } from '../../services/t
 import { HISTORY_LIMIT_KEYS } from '../../services/historySynthesisPolicy';
 import { createDefaultHistoryConfig } from '../../utils/historyConfigDefaults';
 import { useResolvedLLMConfig } from '../../hooks/useResolvedLLMConfig';
+import { useModelCatalog } from '../../hooks/useModelCatalog';
 import { LLMConfigForm, ModelDeprecatedBanner, InferredModelNotice, NormalizationAdjustmentsBanner } from '../llm';
 import type { ConfigAdjustment } from '../../utils/llm/reconcileConfigWithDescriptor';
-import type { LLMExecutionConfig } from '../../types/llm/modelDescriptor.types';
+import type { LLMExecutionConfig, ModelDescriptor } from '../../types/llm/modelDescriptor.types';
 import { normalizeProviderId } from '../../utils/llm/providerId';
+import { llmCapabilitiesFromDescriptor } from '../../utils/llm/descriptorCapabilities';
 
 interface AgentFormModalProps {
   onClose: () => void;
@@ -98,17 +100,32 @@ export const AgentFormModal = ({
 
   const enabledLLMProvider = enabledAndUsable[0]?.provider || llmConfigs.find((c) => c.enabled)?.provider || LLMProvider.Gemini;
 
-  // Get available models for a provider
+  // US-J9-10 : catalogue `GET /api/llm/models` — listes de modèles + descripteurs (plus de llmModels.ts)
+  const { modelsForProvider, findDescriptor } = useModelCatalog();
+
+  // Get available models for a provider (catalogue pour le cloud, liste statique locale pour LMStudio legacy)
   const getAvailableModels = useCallback(
     (provider: LLMProvider): string[] => {
       const config = llmConfigs.find((c) => c.provider === provider && c.enabled);
       if (!config) {
         return [];
       }
-      const models = LLM_MODELS[provider] || [];
-      return models;
+      if (isLMStudio(provider)) {
+        return LMSTUDIO_STATIC_MODELS.map((m) => m.id);
+      }
+      return modelsForProvider(normalizeProviderId(provider)).map((m) => m.id);
     },
-    [llmConfigs],
+    [llmConfigs, modelsForProvider],
+  );
+
+  // Capabilities d'un modèle lues depuis le descripteur du catalogue (jamais depuis une liste statique)
+  const capabilitiesForModel = useCallback(
+    (provider: LLMProvider, modelId: string): LLMCapability[] => {
+      if (!modelId || isLMStudio(provider)) return [];
+      const descriptor = findDescriptor(normalizeProviderId(provider), modelId);
+      return descriptor ? llmCapabilitiesFromDescriptor(descriptor) : [];
+    },
+    [findDescriptor],
   );
 
   // For new agents with only local LLMs configured, pre-select first enabled profile.
@@ -138,14 +155,23 @@ export const AgentFormModal = ({
       return Array.from(caps);
     }
 
-    // PRIORITÉ 2: For new agents, load capabilities from the selected model
+    // PRIORITÉ 2: For new agents, load capabilities from the selected model (descripteur catalogue)
     const availableModels = getAvailableModels(enabledLLMProvider);
     const firstModel = availableModels.length > 0 ? availableModels[0] : '';
-    const modelCaps = getModelCapabilities(enabledLLMProvider, firstModel);
+    const modelCaps = capabilitiesForModel(enabledLLMProvider, firstModel);
 
     // Always include Chat as the primary capability, plus model-specific capabilities
     const defaultCaps = [LLMCapability.Chat, ...modelCaps];
-    return [...new Set(defaultCaps)];
+    if (modelCaps.length > 0) return [...new Set(defaultCaps)];
+
+    // Repli (catalogue pas encore chargé) : capacités activées sur la config du provider
+    const providerConfig = llmConfigs.find((c) => c.provider === enabledLLMProvider && c.enabled);
+    const configCaps = providerConfig?.capabilities
+      ? (Object.keys(providerConfig.capabilities)
+          .filter((cap) => providerConfig.capabilities[cap as LLMCapability])
+          .map((cap) => cap as LLMCapability) as LLMCapability[])
+      : [];
+    return [...new Set([LLMCapability.Chat, ...configCaps])];
   });
   const [tools, setTools] = useState<Tool[]>([]);
   const [selectedToolSelections, setSelectedToolSelections] = useState<ToolSelection[]>([]);
@@ -264,9 +290,9 @@ export const AgentFormModal = ({
         return detectedCaps;
       }
 
-      // PRIORITÉ 2: If a specific model is selected, use its capabilities from LLM_MODELS_DETAILED
+      // PRIORITÉ 2: If a specific model is selected, use its capabilities from the catalogue descriptor
       if (selectedModel) {
-        const modelCapabilities = getModelCapabilities(provider, selectedModel);
+        const modelCapabilities = capabilitiesForModel(provider, selectedModel);
         if (modelCapabilities.length > 0) {
           return modelCapabilities;
         }
@@ -278,7 +304,7 @@ export const AgentFormModal = ({
         .map((cap) => cap as LLMCapability);
       return caps;
     },
-    [llmConfigs, lmStudioDetection],
+    [llmConfigs, lmStudioDetection, capabilitiesForModel],
   );
 
   useEffect(() => {
@@ -372,6 +398,20 @@ export const AgentFormModal = ({
 
     // CASE 3: NO providers are enabled at all → don't change, let parent component fix this
   }, [llmConfigs, isEditing, llmProvider, getAvailableModels, getAvailableCapabilities]);
+
+  // US-J9-10 : le catalogue arrive en async — pour un nouvel agent cloud sans modèle encore
+  // sélectionné, prendre le premier modèle du catalogue dès qu'il est disponible.
+  useEffect(() => {
+    if (isEditing) return;
+    if (isLMStudio(llmProvider)) return; // LMStudio géré par la détection locale
+    if (model) return;
+    const catalogModels = modelsForProvider(normalizeProviderId(llmProvider));
+    if (catalogModels.length === 0) return;
+    const first = catalogModels[0];
+    setModel(first.id);
+    const descriptorCaps = llmCapabilitiesFromDescriptor(first);
+    setSelectedCapabilities((prev) => [...new Set([...prev, ...descriptorCaps])]);
+  }, [isEditing, llmProvider, model, modelsForProvider]);
 
   // Validate LMStudio capability — legacy mode only (no local profiles configured).
   // Debounced 500ms: this effect has 12 deps including all form fields (name, role, model…).
@@ -762,9 +802,11 @@ export const AgentFormModal = ({
                               {modelDef.name} {modelDef.isDynamic ? '' : '(Statique)'}
                             </option>
                           ))
-                        : getAvailableModels(llmProvider).map((modelName) => (
-                            <option key={modelName} value={modelName}>
-                              {modelName}
+                        : modelsForProvider(normalizeProviderId(llmProvider)).map((descriptor: ModelDescriptor) => (
+                            <option key={descriptor.id} value={descriptor.id}>
+                              {descriptor.displayName || descriptor.id}
+                              {descriptor.status === 'deprecated' ? ` (${t('llmModelOption_deprecatedBadge')})` : ''}
+                              {descriptor.provenance === 'inferred' ? ` (${t('llmModelOption_inferredBadge')})` : ''}
                             </option>
                           ))}
                     </select>

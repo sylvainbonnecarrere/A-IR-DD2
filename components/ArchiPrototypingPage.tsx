@@ -13,6 +13,9 @@ import { PlusIcon, EditIcon, CloseIcon, WrenchIcon } from './Icons';
 import { useLocalization } from '../hooks/useLocalization';
 import { useNotifications } from '../contexts/NotificationContext';
 import { AgentTemplate, createAgentFromTemplateObject } from '../data/agentTemplates';
+import { useModelCatalog } from '../hooks/useModelCatalog';
+import { normalizeProviderId } from '../utils/llm/providerId';
+import type { LLMProvider } from '../types';
 import { GovernanceTestModal } from './modals/GovernanceTestModal';
 import { TodoModal } from './modals/TodoModal';
 import { savePrototypeAsTemplateHybrid } from '../services/templateService';
@@ -46,6 +49,13 @@ export const ArchiPrototypingPage: React.FC<ArchiPrototypingPageProps> = ({
 
   // ⭐ Auth context pour persistence MongoDB (users connectés uniquement)
   const { isAuthenticated, accessToken } = useAuth();
+
+  // US-J9-10 : catalogue `GET /api/llm/models` — premier modèle par provider pour les templates
+  const { modelsForProvider } = useModelCatalog();
+  const firstModelOfProvider = useCallback(
+    (provider: LLMProvider): string | undefined => modelsForProvider(normalizeProviderId(provider))[0]?.id,
+    [modelsForProvider],
+  );
 
   // ⭐ V2: current workflow identity comes exclusively from the design store
   const currentWorkflowId = useDesignStore((state) => state.currentWorkflowId);
@@ -184,7 +194,7 @@ export const ArchiPrototypingPage: React.FC<ArchiPrototypingPageProps> = ({
 
   const handleTemplateSelected = (template: AgentTemplate) => {
     // Utiliser createAgentFromTemplateObject pour supporter templates prédéfinis ET personnalisés
-    const agentData = createAgentFromTemplateObject(template, undefined, llmConfigs);
+    const agentData = createAgentFromTemplateObject(template, undefined, llmConfigs, firstModelOfProvider);
 
     if (agentData) {
       setEditingAgent({ ...agentData, id: 'temp' } as Agent);

@@ -20,7 +20,7 @@ import {
   normalizePersistenceConfig,
   sanitizePersistenceConfigForApi,
 } from '../../types';
-import { LLM_MODELS, getModelCapabilities, getLMStudioMergedModels, getCapabilitiesForLLM } from '../../llmModels';
+import { getLMStudioMergedModels, LMSTUDIO_STATIC_MODELS } from '../../services/lmStudioModelCatalog';
 import { useLMStudioDetection } from '../../hooks/useLMStudioDetection';
 import {
   createDefaultHistoryConfig,
@@ -46,9 +46,12 @@ import {
 } from '../../services/agentContractAdapters';
 import TabIconNeon, { type AgentTabIconName } from '../agent-tabs/TabIconNeon';
 import { useResolvedLLMConfig } from '../../hooks/useResolvedLLMConfig';
+import { useModelCatalog } from '../../hooks/useModelCatalog';
 import { LLMConfigForm, ModelDeprecatedBanner, InferredModelNotice, NormalizationAdjustmentsBanner, PrototypeSyncPanel } from '../llm';
 import type { ConfigAdjustment } from '../../utils/llm/reconcileConfigWithDescriptor';
 import { normalizeProviderId } from '../../utils/llm/providerId';
+import { llmCapabilitiesFromDescriptor } from '../../utils/llm/descriptorCapabilities';
+import type { ModelDescriptor } from '../../types/llm/modelDescriptor.types';
 import {
   hasPrototypeLink,
   markFieldCustomized,
@@ -111,6 +114,18 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
   const { configModalInstanceId, setConfigModalInstanceId } = useRuntimeStore();
   const { user, accessToken } = useAuth();
   const { addNotification } = useNotifications();
+
+  // US-J9-10 : catalogue `GET /api/llm/models` — descripteurs (plus de llmModels.ts)
+  const { findDescriptor } = useModelCatalog();
+  // Capabilities d'un modèle lues depuis le descripteur du catalogue
+  const capabilitiesForModel = React.useCallback(
+    (provider: LLMProvider, modelId: string): LLMCapability[] => {
+      if (!modelId || isLocalProvider(provider)) return [];
+      const descriptor = findDescriptor(normalizeProviderId(provider), modelId);
+      return descriptor ? llmCapabilitiesFromDescriptor(descriptor) : [];
+    },
+    [findDescriptor],
+  );
 
   // Tous les hooks DOIVENT être appelés avant les early returns
   const [activeTab, setActiveTab] = useState<TabId>('config');
@@ -259,8 +274,8 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
       return [];
     }
 
-    return getModelCapabilities(editedConfig.llmProvider as LLMProvider, editedConfig.model);
-  }, [editedConfig.llmProvider, editedConfig.model]);
+    return capabilitiesForModel(editedConfig.llmProvider as LLMProvider, editedConfig.model);
+  }, [editedConfig.llmProvider, editedConfig.model, capabilitiesForModel]);
   const functionTabBadgeCount = activeApplicationFunctionCount + activeNativeProviderFunctions.length;
 
   // Only initialize capabilities from model defaults when no explicit selection was saved.
@@ -269,7 +284,7 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
     if (!editedConfig.llmProvider || !editedConfig.model) return;
     if (Array.isArray(editedConfig.capabilities) && editedConfig.capabilities.length > 0) return;
 
-    const newCapabilities = getCapabilitiesForLLM(editedConfig.llmProvider as LLMProvider, editedConfig.model);
+    const newCapabilities = capabilitiesForModel(editedConfig.llmProvider as LLMProvider, editedConfig.model);
 
     if (newCapabilities.length === 0) {
       return;
@@ -285,7 +300,7 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
         capabilities: newCapabilities,
       };
     });
-  }, [editedConfig.capabilities, editedConfig.llmProvider, editedConfig.model]);
+  }, [editedConfig.capabilities, editedConfig.llmProvider, editedConfig.model, capabilitiesForModel]);
 
   // Early returns APRÈS tous les hooks
   if (!configModalInstanceId) return null;
@@ -723,6 +738,32 @@ const ConfigurationTab: React.FC<{
 }> = ({ config, onChange, llmConfigs, localLLMProfiles, agentName, onNameChange, t, prototypeSync }) => {
   const { user: _user, accessToken } = useAuth();
 
+  // US-J9-10 : catalogue `GET /api/llm/models` — listes de modèles + descripteurs (plus de llmModels.ts)
+  const { modelsForProvider, findDescriptor } = useModelCatalog();
+  // Capabilities d'un modèle lues depuis le descripteur du catalogue
+  const capabilitiesForModel = React.useCallback(
+    (provider: LLMProvider, modelId: string): LLMCapability[] => {
+      if (!modelId || isLocalProvider(provider)) return [];
+      const descriptor = findDescriptor(normalizeProviderId(provider), modelId);
+      return descriptor ? llmCapabilitiesFromDescriptor(descriptor) : [];
+    },
+    [findDescriptor],
+  );
+  // Options de modèles d'un provider cloud depuis le catalogue (avec badges déprécié/inferred)
+  const catalogModelOptions = React.useCallback(
+    (provider: LLMProvider): ModelOption[] => {
+      if (isLocalProvider(provider)) return LMSTUDIO_STATIC_MODELS.map((m) => ({ id: m.id, name: m.name }));
+      return modelsForProvider(normalizeProviderId(provider)).map((descriptor: ModelDescriptor) => ({
+        id: descriptor.id,
+        name:
+          (descriptor.displayName || descriptor.id) +
+          (descriptor.status === 'deprecated' ? ` (${t('llmModelOption_deprecatedBadge')})` : '') +
+          (descriptor.provenance === 'inferred' ? ` (${t('llmModelOption_inferredBadge')})` : ''),
+      }));
+    },
+    [modelsForProvider, t],
+  );
+
   // Transient detection states for inline model detection
   const [isDetectingLocalModel, setIsDetectingLocalModel] = useState(false);
   const [inlineDetectionError, setInlineDetectionError] = useState<string | null>(null);
@@ -807,7 +848,7 @@ const ConfigurationTab: React.FC<{
 
   const hasCapabilityChanges = capabilityChanges.added.length > 0 || capabilityChanges.removed.length > 0;
 
-  // Obtenir les modèles disponibles pour le provider sélectionné
+  // Obtenir les modèles disponibles pour le provider sélectionné (catalogue pour le cloud)
   const availableModels = useMemo<ModelOption[]>(() => {
     if (!config.llmProvider) return [];
 
@@ -815,16 +856,14 @@ const ConfigurationTab: React.FC<{
       return lmStudioDynamicModels;
     }
 
-    // Fallback: Modèles statiques
-    const staticModels = LLM_MODELS[config.llmProvider as LLMProvider] || [];
-    return staticModels.map((id) => ({ id, name: id }));
-  }, [config.llmProvider, lmStudioDynamicModels]);
+    return catalogModelOptions(config.llmProvider as LLMProvider);
+  }, [config.llmProvider, lmStudioDynamicModels, catalogModelOptions]);
 
-  // Obtenir les capacités disponibles pour le modèle sélectionné
+  // Obtenir les capacités disponibles pour le modèle sélectionné (descripteur du catalogue)
   const modelCapabilities = useMemo(() => {
     if (!config.llmProvider || !config.model) return [];
-    return getModelCapabilities(config.llmProvider as LLMProvider, config.model);
-  }, [config.llmProvider, config.model]);
+    return capabilitiesForModel(config.llmProvider as LLMProvider, config.model);
+  }, [config.llmProvider, config.model, capabilitiesForModel]);
 
   // US-J9-08 : config d'exécution résolue depuis le catalogue (descripteur) + reconcile au changement de modèle
   const resolvedLlm = useResolvedLLMConfig({
@@ -864,7 +903,7 @@ const ConfigurationTab: React.FC<{
     if (provider === LLMProvider.LMStudio && lmStudioDynamicModels.length > 0) {
       models = lmStudioDynamicModels;
     } else {
-      models = (LLM_MODELS[provider] || []).map((id: string) => ({ id }));
+      models = catalogModelOptions(provider);
     }
     const modelIds = models.map((m: ModelOption) => (typeof m === 'string' ? m : m.id));
     if (models.length > 0 && !modelIds.includes(config.model)) {
@@ -1350,6 +1389,9 @@ const HistoryTab: React.FC<{
   // J8-SEC / US-SEC-05 : providers utilisables (hasApiKey côté serveur pour les cloud)
   const availableProviders = llmConfigs.filter((c) => isProviderUsable(c)).map((c) => c.provider);
 
+  // US-J9-10 : catalogue `GET /api/llm/models` pour la liste des modèles d'historique (cloud)
+  const { modelsForProvider } = useModelCatalog();
+
   const [lmStudioDynamicModelsHistory, setLmStudioDynamicModelsHistory] = useState<ModelOption[]>([]);
   const [isLoadingLMStudioModelsHistory, setIsLoadingLMStudioModelsHistory] = useState(false);
   // Alias local (const) pour bénéficier du narrowing dans les callbacks JSX ci-dessous
@@ -1378,17 +1420,28 @@ const HistoryTab: React.FC<{
       return lmStudioDynamicModelsHistory;
     }
 
-    const staticModels = LLM_MODELS[historyConfig.llmProvider as LLMProvider] || [];
-    return staticModels.map((id) => ({ id, name: id }));
-  }, [historyConfig?.llmProvider, lmStudioDynamicModelsHistory]);
+    if (historyConfig.llmProvider === LLMProvider.LMStudio) {
+      return LMSTUDIO_STATIC_MODELS.map((m) => ({ id: m.id, name: m.name }));
+    }
+
+    return modelsForProvider(normalizeProviderId(historyConfig.llmProvider as LLMProvider)).map((descriptor) => ({
+      id: descriptor.id,
+      name:
+        (descriptor.displayName || descriptor.id) +
+        (descriptor.status === 'deprecated' ? ` (${t('llmModelOption_deprecatedBadge')})` : '') +
+        (descriptor.provenance === 'inferred' ? ` (${t('llmModelOption_inferredBadge')})` : ''),
+    }));
+  }, [historyConfig?.llmProvider, lmStudioDynamicModelsHistory, modelsForProvider, t]);
 
   const handleProviderChange = (provider: LLMProvider) => {
     let models: ModelOption[] = [];
 
     if (provider === LLMProvider.LMStudio && lmStudioDynamicModelsHistory.length > 0) {
       models = lmStudioDynamicModelsHistory;
+    } else if (provider === LLMProvider.LMStudio) {
+      models = LMSTUDIO_STATIC_MODELS.map((m) => ({ id: m.id, name: m.name }));
     } else {
-      models = (LLM_MODELS[provider] || []).map((id) => ({ id }));
+      models = modelsForProvider(normalizeProviderId(provider)).map((d) => ({ id: d.id }));
     }
 
     const modelIds = models.map((m) => (typeof m === 'string' ? m : m.id));

@@ -10,7 +10,13 @@
  */
 
 import { HistoryConfig, HistoryLimitEnabledMap, HistoryLimitValues, LLMProvider } from '../types';
-import { LLM_MODELS } from '../llmModels';
+
+// US-J9-10 : plus de liste statique `llmModels.ts` — le modèle par défaut provient du
+// catalogue (`GET /api/llm/models`) via un résolveur injecté ; repli constant sinon.
+export const FALLBACK_HISTORY_MODEL = 'gemini-2.0-flash';
+
+/** Résout le premier modèle d'un provider depuis le catalogue — injecté par l'appelant (hook `useModelCatalog`). */
+export type FirstModelResolver = (provider: LLMProvider) => string | undefined;
 
 const HISTORY_LIMIT_KEYS: Array<keyof HistoryLimitValues> = ['char', 'word', 'token', 'sentence', 'message'];
 
@@ -53,7 +59,7 @@ const hasCompleteEnabledLimits = (enabledLimits: unknown): enabledLimits is Hist
 export const createDefaultHistoryConfig = (): HistoryConfig => ({
   enabled: false, // Désactivé par défaut (user doit explicitement activer)
   llmProvider: LLMProvider.Gemini, // Fallback provider
-  model: 'gemini-2.0-flash', // Default model
+  model: FALLBACK_HISTORY_MODEL, // Default model (repli hors catalogue)
   role: 'Archiviste Concis', // Archiviste role (neutral, factual summarization)
   systemPrompt:
     'Résume la conversation suivante de manière factuelle et concise, en conservant les points clés et les décisions prises. Le résumé servira de mémoire pour un autre agent IA. Sois bref mais complet (max 500 mots).',
@@ -77,19 +83,21 @@ export const createDefaultHistoryConfig = (): HistoryConfig => ({
 export const initializeHistoryConfig = (
   existingConfig: Partial<HistoryConfig> | undefined,
   enabledProviders: LLMProvider[],
+  firstModelOfProvider?: FirstModelResolver,
 ): HistoryConfig => {
   // Start with full defaults
   const defaults = createDefaultHistoryConfig();
+  const resolveFirstModel = (provider: LLMProvider): string => firstModelOfProvider?.(provider) || FALLBACK_HISTORY_MODEL;
 
   // If no existing config, use defaults with first enabled provider
   if (!existingConfig) {
     const firstEnabledProvider = enabledProviders[0] || LLMProvider.Gemini;
-    const firstModelOfProvider = LLM_MODELS[firstEnabledProvider]?.[0] || 'gemini-2.0-flash';
+    const firstModel = resolveFirstModel(firstEnabledProvider);
 
     return {
       ...defaults,
       llmProvider: firstEnabledProvider,
-      model: firstModelOfProvider,
+      model: firstModel,
     };
   }
 
@@ -105,10 +113,7 @@ export const initializeHistoryConfig = (
         ? existingConfig.llmProvider
         : enabledProviders[0] || LLMProvider.Gemini,
 
-    model:
-      existingConfig.model ||
-      LLM_MODELS[existingConfig.llmProvider || enabledProviders[0] || LLMProvider.Gemini]?.[0] ||
-      'gemini-2.0-flash',
+    model: existingConfig.model || resolveFirstModel(existingConfig.llmProvider || enabledProviders[0] || LLMProvider.Gemini),
 
     // Synthesis Config: Use existing or defaults
     role: existingConfig.role || defaults.role,
@@ -137,9 +142,13 @@ export const initializeHistoryConfig = (
  * Valide une HistoryConfig et la répare si incomplète
  * Utilisé lors du load depuis backend (peut avoir partial data)
  */
-export const validateAndRepairHistoryConfig = (config: unknown, enabledProviders: LLMProvider[]): HistoryConfig => {
+export const validateAndRepairHistoryConfig = (
+  config: unknown,
+  enabledProviders: LLMProvider[],
+  firstModelOfProvider?: FirstModelResolver,
+): HistoryConfig => {
   if (!config || typeof config !== 'object') {
-    return initializeHistoryConfig(undefined, enabledProviders);
+    return initializeHistoryConfig(undefined, enabledProviders, firstModelOfProvider);
   }
 
   // Check for missing critical fields
@@ -148,7 +157,7 @@ export const validateAndRepairHistoryConfig = (config: unknown, enabledProviders
 
   if (isPartial) {
     // Merge with defaults to restore completeness
-    return initializeHistoryConfig(cfg, enabledProviders);
+    return initializeHistoryConfig(cfg, enabledProviders, firstModelOfProvider);
   }
 
   return cfg as HistoryConfig;
@@ -159,7 +168,11 @@ export const validateAndRepairHistoryConfig = (config: unknown, enabledProviders
  * Assure que tous les champs requis sont présents
  * Valide que le provider est toujours dans la liste des providers disponibles
  */
-export const prepareHistoryConfigForSave = (config: Partial<HistoryConfig>, enabledProviders?: LLMProvider[]): HistoryConfig => {
+export const prepareHistoryConfigForSave = (
+  config: Partial<HistoryConfig>,
+  enabledProviders?: LLMProvider[],
+  firstModelOfProvider?: FirstModelResolver,
+): HistoryConfig => {
   const defaults = createDefaultHistoryConfig();
 
   // Déterminer le provider: utiliser celui du user s'il est toujours valide, sinon fallback
@@ -172,8 +185,8 @@ export const prepareHistoryConfigForSave = (config: Partial<HistoryConfig>, enab
   // Déterminer le modèle : si provider a changé, prendre le premier modèle du nouveau provider
   let model = config.model;
   if (!model || (enabledProviders && !enabledProviders.includes(config.llmProvider as LLMProvider))) {
-    // Model pas set ou provider a changé → prendre premier modèle du provider
-    model = LLM_MODELS[llmProvider]?.[0] || defaults.model;
+    // Model pas set ou provider a changé → prendre premier modèle du provider (catalogue si dispo)
+    model = firstModelOfProvider?.(llmProvider) || defaults.model;
   }
 
   return {

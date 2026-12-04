@@ -889,6 +889,8 @@ export default {
   llmBanner_deprecated_replacedBy: 'Reemplazado por {replacedBy}.',
   llmBanner_deprecated_migrateAction: 'Migrar',
   llmBanner_inferred_notice: 'Capacidades del modelo {model} no verificadas (perfil prudente): nada impuesto.',
+  llmModelOption_deprecatedBadge: 'obsoleto',
+  llmModelOption_inferredBadge: 'capacidades no verificadas',
   llmBanner_normalization_title: 'Configuración ajustada para el modelo {model}:',
   llmBanner_normalization_removed: 'eliminado',
   llmBanner_normalization_accept: 'Aceptar',

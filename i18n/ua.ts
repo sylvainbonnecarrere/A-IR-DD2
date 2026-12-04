@@ -899,6 +899,8 @@ export default {
   llmBanner_deprecated_replacedBy: 'Замінена на {replacedBy}.',
   llmBanner_deprecated_migrateAction: 'Мігрувати',
   llmBanner_inferred_notice: "Можливості моделі {model} не перевірені (обережний профіль): нічого не нав'язується.",
+  llmModelOption_deprecatedBadge: 'застарілий',
+  llmModelOption_inferredBadge: 'неперевірені можливості',
   llmBanner_normalization_title: 'Конфігурацію скориговано для моделі {model}:',
   llmBanner_normalization_removed: 'видалено',
   llmBanner_normalization_accept: 'Прийняти',

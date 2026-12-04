@@ -55,7 +55,7 @@ npm run audit:all                # npm audit root + backend (gate avec allowlist
 
 ## Layout
 
-- Front : `components/`, `hooks/`, `stores/`, `services/`, `contexts/`, `types.ts`, `llmModels.ts`, `App.tsx`
+- Front : `components/`, `hooks/`, `stores/`, `services/`, `contexts/`, `types.ts`, `App.tsx` (catalogue LLM : `GET /api/llm/models`, voir `Guides/Features/J9-LLM/`)
 - Back : `backend/src/` avec `application/` (use cases), `domain/` (contrats purs, state machines), `repositories/`, `services/` (dont `runtime/` : orchestrator, gateway, leases, fencing), `routes/` (minces), `websocket/`
 - Docs/specs/backlogs : `Guides/Features/**` (ex. `Guides/Features/feature/refonte/` pour la refonte V1→V2, `Guides/Features/feature/j8/` à venir)
 - Agents : `.vibe/agents/` + `.vibe/prompts/` (Mistral Vibe), `.github/agents/` (Copilot), config Vibe : `.vibe/config.toml`, `.vibe/hooks.toml`
