@@ -18,6 +18,8 @@ WorkflowCanvas.tsx:1285 [React Flow]: It looks like you've created a new nodeTyp
 
 2. capabilities prototypes LLM + instance LLM
 
+3. validateurs sur formulaire
+
 
 3. Utilisateur testATtest.fr sur un workflow deja existant
 - Il y a des erreurs en console des le démarrage du serveur et le chargement de la page.
