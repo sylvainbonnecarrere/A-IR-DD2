@@ -43,3 +43,6 @@ n'apparaît qu'en recette manuelle est une dette non détectée (voir `../erreur
 - `us-j9-18.prompt.md` — 401 `/api/runs` : anti-spam post-échec refresh + poll suspendu — branche `feat/j9-llm-18`. ⏳ vague W1.
 - `us-j9-19.prompt.md` — LLM locaux LAN : IP privées littérales + allowlist `VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS` (option A validée) — branche `feat/j9-llm-19`. ⏳ vague W1.
 - `us-j9-12…17, 20.prompt.md` — à écrire après merge de #70/#71 et de la vague W1 (US-J9-12 fondation descripteur↔LLMCapability, 13 prototype, 14 instance, 15 boutons canvas, 16 plafond hard, 17 backfill, 20 Bedrock/Ergo).
+- `us-j9-12.prompt.md` — fondation descripteur↔LLMCapability (schéma rétrocompatible + mapping exhaustif + registre) — branche `feat/j9-llm-12`. ⏳ vague W2 (lancer seule d'abord).
+- `us-j9-13.prompt.md` — prototype : catalogue dynamique + capabilities descripteur-driven (QA tests 2/4) — branche `feat/j9-llm-13`. ⏳ W2 (parallèle avec 14, après 12 et #71).
+- `us-j9-14.prompt.md` — instance : héritage prototype + surcharge tracée + catalogue dynamique (QA test 3) — branche `feat/j9-llm-14`. ⏳ W2 (après 12 et #70/#71).
