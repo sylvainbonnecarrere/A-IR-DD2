@@ -63,6 +63,14 @@ function runChecks(viteConfigSrc, serverSrc, indexHtml) {
     }
   }
 
+  // 4. preview/prod doivent hasher le fichier SERVÉ (dist/index.html), pas la source
+  if (!viteConfigSrc.includes('dist/index.html')) {
+    errors.push('vite.config.ts: le middleware preview doit hasher dist/index.html (fichier servi), pas la source index.html');
+  }
+  if (!serverSrc.includes('dist/index.html')) {
+    errors.push('backend/src/server.ts: helmet doit préférer dist/index.html (fichier servi en prod)');
+  }
+
   // 2. constante preamble identique des deux côtés
   const viteHash = extractPreambleHash(viteConfigSrc);
   const serverHash = extractPreambleHash(serverSrc);
