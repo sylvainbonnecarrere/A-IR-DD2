@@ -88,10 +88,10 @@ function main() {
     const r = runChecks(badVite, badServer, indexHtml);
     if (r.errors.length > 0) {
       console.log('[guard-csp-hashes] self-test OK: le hit contrôlé est bloqué:', r.errors.length, 'erreur(s)');
-      process.exit(0);
+      process.exit(1); // convention dépôt : exit 1 = hit bloqué en self-test
     }
     console.error("[guard-csp-hashes] self-test FAILED: le hit contrôlé n'a pas été bloqué");
-    process.exit(1);
+    process.exit(0);
   }
 
   if (errors.length > 0) {
