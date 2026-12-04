@@ -21,8 +21,8 @@ export default {
   settings_llms_tab: 'LLMs',
   settings_apiKey: 'API ключ',
   settings_apiKey_placeholder: 'Введіть ваш API ключ',
-  settings_capabilities: 'Можливості',
-  settings_gemini_optimized: '(Оптимізовано для Gemini)',
+  // US-J9-11: редагтор можливості видалений з налаштувань LLM (сиротні ключі видалено),
+  settings_llm_capabilities_readonly: 'Можливості налаштовуються на прототипі / агенті залежно обраної моделі (не тут).',
 
   // Sidebar
   sidebar_title: 'Агенти',

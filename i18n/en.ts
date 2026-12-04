@@ -21,8 +21,8 @@ export default {
   settings_llms_tab: 'LLMs',
   settings_apiKey: 'API Key',
   settings_apiKey_placeholder: 'Enter your API key',
-  settings_capabilities: 'Capabilities',
-  settings_gemini_optimized: '(Gemini Optimized)',
+  // US-J9-11: capabilities editor removed from LLM settings (orphan keys removed)
+  settings_llm_capabilities_readonly: 'Capabilities are set on the prototype / agent, based on the selected model (not here).',
 
   // Sidebar
   sidebar_title: 'Agents',

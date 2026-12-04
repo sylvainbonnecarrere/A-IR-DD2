@@ -33,6 +33,9 @@ const upsertConfigSchema = z.object({
   enabled: z.boolean(),
   apiKey: z.string().optional(), // For cloud providers
   localEndpoint: z.string().optional(), // For local providers (e.g., http://localhost:3928)
+  // US-J9-11 : champ accepté pour rétrocompat (vieux clients) mais IGNORÉ à
+  // l'exécution — les capabilities dépendent du modèle (prototype/agent), plus du
+  // provider. Aucune écriture du champ en base depuis cette route.
   capabilities: z.record(z.string(), z.boolean()).optional().default({}),
 });
 
@@ -171,7 +174,9 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
   try {
     const user = req.user as IUser;
     const userId = user.id || user._id;
-    const { provider, apiKey, localEndpoint, enabled, capabilities } = req.body;
+    // US-J9-11 : `capabilities` est volontairement non destructuré/utilisé — le champ
+    // reste accepté par le schéma (rétrocompat) mais n'est plus écrit en base.
+    const { provider, apiKey, localEndpoint, enabled } = req.body;
 
     // Check for masked values (user didn't change the field)
     // US-SEC-10 : '•' (repli legacy) ou '…' (maskedHint) = valeur masquée, jamais une clé
@@ -180,12 +185,14 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
     const isLocal = isLocalProvider(provider);
 
     // Upsert: find existing config
+    // codeql[js/sql-injection]: `provider` est validé par l'enum Zod de upsertConfigSchema via
+    // validateRequest avant cette route — c'est un littéral sûr, pas un objet injectable.
     let config = await LLMConfig.findOne({ userId, provider });
 
     if (config) {
       // CASE: Update existing config
       config.enabled = enabled;
-      config.capabilities = capabilities;
+      // US-J9-11 : `capabilities` laissé tel quel en base (non lu, non écrasé)
 
       if (isLocal) {
         // QA 2026-12-03 : un champ ABSENT (undefined) ne doit JAMAIS écraser la valeur
@@ -214,7 +221,7 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
         userId,
         provider,
         enabled,
-        capabilities,
+        // US-J9-11 : pas de `capabilities` depuis le body (default {} du schéma)
       });
 
       if (isLocal) {
