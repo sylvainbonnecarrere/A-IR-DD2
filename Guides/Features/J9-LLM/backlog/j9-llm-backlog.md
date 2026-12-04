@@ -193,3 +193,122 @@ Règle reprise de J8-SEC : avant chaque merge sur `main`, évaluer tous les nouv
 | 2026-12-04 | Revue CI PR #79 : `Root Audit`/`Backend Audit` rouges sur main depuis le 2026-12-03 — 2 nouveaux advisories HIGH publiés : dompurify ≤3.4.18 (GHSA-hrxw-jjj6-2g2j / CVE-2026-144292, SAFE_FOR_TEMPLATES bypass, fix ≥3.5.0) et mongoose ≤8.24.9 (GHSA-25v4-hrwm-qj9f sanitizeFilter bypass, fix 8.24.10+) | bloquants pour tout merge (gate `audit:all`), pré-existants sur main | **CORRIGÉ** PR #80 (branche `fix/deps-audit-2026-12-04`) : dompurify `^3.5.0` direct + override (transitif monaco couvert, une seule entrée 3.5.0 dans le lock) ; mongoose lock 8.24.12 dans la plage `^8.24.9` (patch, PAS le major). Gates root+backend PASS, tests front 376/376 + sanitizeHtml 51/51, backend 1152/1184, tsc 0/0. Incident : `Guides/Features/SECURITE/erreurs/2026-12-04-audit-dompurify-mongoose-advisories.md`. Décision : PR dependabot #76 (mongoose 9.13.1 major) **reportée** à évaluation séparée — le patch 8.24.12 débloque le gate. Proposition v3 §4.1 amendée en conséquence |
 | 2026-12-04 | Proposition v3 finalisée et pushée (`a765e45`) : périmètre complet Corrections.md, option B, waves W0–W5, 6 questions ouvertes §7 | en attente de validation responsable avant découpage en US (avec flag « QA testable » par US) | **EN ATTENTE VALIDATION** — puis découpage US + prompts |
 | 2026-12-04 | PR #80 mergée (`4c464aa`) : dompurify ^3.5.0 + mongoose 8.24.12 — audit gates root/backend de nouveau PASS en CI. PR #79 mergée (`d9245c4`, CI 22/22 SUCCESS) : champ clé API en `text` + `autoComplete="off"`, filtre faux positif React Flow 002 | livrées et validées | **VALIDÉ** — mergées. main = `d9245c4`. Prochaine vague QA à redéployer sur ce main (CSP #75 + champ texte + console RF propre + audit gates verts) |
+
+---
+
+## 11. Plan de correction QA validé 2026-12-04 — US-J9-11 à US-J9-20 (découpe de la proposition v4 validée)
+
+Contexte : campagne QA catastrophique sur J9 (`erreurs/Erreur-QA.md`, `erreurs/Corrections.md`).
+Proposition complète : `backlog/proposition-capabilities-hors-settings.md` (v4 VALIDÉE).
+Règles : contrat `backend/src/domain/llm/` gelé (ajouts rétrocompatibles uniquement) ;
+zero-secret browser ; aucune logique d'agent-loop ajoutée au front ; recette manuelle
+rejouée avant merge (DoD §8 : compte neuf / existant / guest). **Flag « QA testable »** =
+l'US livre un parcours que la campagne QA manuelle peut rejouer seule.
+
+### US-J9-11 — Paramètres LLM sans capabilities (provider + activé + clé/endpoint write-only uniquement)
+- **Agent responsable** : `@06-frontend` (UI SettingsModal) + `@03-backend` (routes llm-configs, runtime).
+- **Criticité** : haute (livrable QA a / test 1).
+- **Dépendances** : aucune (indépendante de #70/#71). Ne pas toucher `domain/llm/`.
+- **Risques et conséquences** : si le champ `LLMConfig.capabilities` restait lu à l'exécution, double source de vérité persistante → garder le champ accepté en lecture/écriture (rétrocompat) mais **ignoré à l'exécution** ; retirer `mergeCapabilities` du chemin de boot (`services/runtimeConfigRepository.ts:178/216`). Risque de régression si un écran lit encore le champ → grep exhaustif + tests.
+- **Impacts/tests** : `SettingsModal.tsx` (bloc toggles ~lignes 855-877, `handleCapabilityToggle` :371, save :440-473), `services/llmConfigService.ts` (payload :182/206/278/323), `backend/src/routes/llm-configs.routes.ts`, `runtimeConfigRepository.ts`. Tests : SettingsModal sans éditeur de caps, save sans le champ → 200, resolver sans mergeCapabilities, garde-fous web_fetch intacts (422).
+- **Critères d'acceptation** : QA test 1 — modale Paramètres/Paramètres LLM sans aucune capability affichée ni enregistrée ; sauvegarde OK ; guest idem.
+- **QA testable** : ✅ oui (test QA 1).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-12 — Fondation capabilities : extension rétrocompatible du descripteur + mapping descripteur ↔ LLMCapability
+- **Agent responsable** : `@13-providers-llm` + `@01-architecte-applicatif` (revue).
+- **Criticité** : haute (fondation de J9-13/14/15).
+- **Dépendances** : US-J9-01/02 livrées (schéma + miroir + gate). Contrat gelé : ajouts de champs `z.boolean().default(false)` uniquement.
+- **Risques et conséquences** : ajouter des champs au schéma sans miroir front casse le gate miroir → synchroniser `types/llm/modelDescriptor.types.ts` + `scripts/ci/guard-model-descriptor-mirror.mjs`. Toute capability sans mapping UI doit tomber dans `backlog/capabilities-specifiques.md` (jamais silencieuse).
+- **Impacts/tests** : `backend/src/domain/llm/modelDescriptor.ts` (`ModelCapabilitiesSchema` += `imageGeneration, imageModification, videoGeneration, mapsGrounding, webSearchGrounding, webFetch, webSearchTool, voiceInput` — tous `.default(false)`), miroir front, nouveau mapping testé `descriptor.capabilities → LLMCapability[]` (ex. vision → FileUpload/URLAnalysis/OCR ; audio → voiceInput → capabilities-specifiques), registre curaté mis à jour, tests golden + contrat additif vérifié.
+- **Critères d'acceptation** : schéma étendu rétrocompatible (anciens descripteurs valides), mapping couvrant 100 % des champs du schéma (test d'exhaustivité), gate miroir vert.
+- **QA testable** : ❌ non (fondation interne) — couvert indirectement par tests 2/3.
+- **État d'avancement** : À FAIRE.
+
+### US-J9-13 — Prototype : catalogue dynamique + capabilities pilotées par le descripteur, persistées sur le prototype
+- **Agent responsable** : `@06-frontend`.
+- **Criticité** : haute (livrables QA e/g / tests 2 et 4).
+- **Dépendances** : **PR #71 mergée** (migration écrans catalogue, suppression `llmModels.ts`); US-J9-12.
+- **Risques et conséquences** : `AgentFormModal.tsx` lit encore `LLM_MODELS` statique (:108) et `getModelCapabilities` (:267) → remplacer par `useModelCatalog()` + `useResolvedLLMConfig()`; au changement de provider, select modèle dynamique (alias résolu, badge deprecated); au choix du modèle, capabilities = descripteur ∩ provider affichées dynamiquement; défaut = toutes supportées; persistance `AgentPrototype.capabilities` (propagée aux templates). Risque : casser la création d'agent local (Ollama/LMStudio) → modèles locaux via catalogue hybride (`getLMStudioMergedModels` à brancher côté `modelCatalog.service.ts` si absent).
+- **Impacts/tests** : `AgentFormModal.tsx`, `hooks/useModelCatalog.ts`, `hooks/useResolvedLLMConfig.ts`, `services/agentPrototypeService.ts` (persist), tests jest des 3 parcours (cloud/local/template), i18n.
+- **Critères d'acceptation** : QA test 2 — création/modification prototype : select modèle = tous les modèles actifs à jour du catalogue ; au choix du modèle, ses capabilities apparaissent dynamiquement, sélectionnables et enregistrées; QA test 4 — listes modèles/capabilities à jour.
+- **QA testable** : ✅ oui (tests QA 2 et 4).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-14 — Instance d'agent : héritage prototype + surcharge tracée + catalogue dynamique
+- **Agent responsable** : `@06-frontend` + `@03-backend` (persist instance).
+- **Criticité** : haute (livrable QA f / test 3).
+- **Dépendances** : **PR #70 ET #71 mergées**; US-J9-12, US-J9-13.
+- **Risques et conséquences** : `AgentConfigurationModal.tsx` lit encore `LLM_MODELS` (:23) et hérite déjà instance ?? prototype (:180-183) → surcharge tracée dans `customizedFields.capabilities` (PR #70) ; au changement de modèle, si non customizé → re-dérivation du nouveau descripteur (jamais de l'ancien champ provider). Règle runtime unique : `instance ?? prototype ?? descripteur ∩ provider`. Risque : perdre la config d'instances existantes → backfill US-J9-17 + tests de non-régression.
+- **Impacts/tests** : `AgentConfigurationModal.tsx`, resolver runtime (fonction pure testée), `services/agentInstanceService.ts`, garde-fous web_fetch (inchangés, lisent `AgentInstance.capabilities`).
+- **Critères d'acceptation** : QA test 3 — onglet Configuration de l'instance : select modèle dynamique à jour, capabilities du modèle dynamiques, surcharge enregistrée et tracée dans `customizedFields`.
+- **QA testable** : ✅ oui (test QA 3, partie formulaire).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-15 — Bloc agent du canvas : boutons pilotés par les capabilities effectives + formulaires par modèle
+- **Agent responsable** : `@06-frontend` + `@05-designer` (charte APP_DESIGN, styles par élément).
+- **Criticité** : haute (livrable QA b / test 3).
+- **Dépendances** : US-J9-12, US-J9-14. Décision Q2 : médias natifs (image/vidéo/maps) **restent masqués en cloud proxied** (`mediaActionsAvailable = !cloudProxied` conservé) — spec J10 préparée dans `capabilities-specifiques.md` ; web_search/web_fetch natifs deviennent `descriptor ∩ serverHas` (plus `!cloudProxied` seul).
+- **Risques et conséquences** : `V2AgentNode.tsx:2027-2125` — visibilité = capability effective résolue (US-J9-14) mappée par bouton ; options spécifiques par modèle persistées dans `configuration_json.capabilityConfig: Record<LLMCapability, Record<string, unknown>>` (champ optionnel rétrocompatible) lues par chaque panel (ImageGenerationModal, vidéo, maps, WebSearchParamsModal) avec défauts descripteur/provider (ex. image Gemini vs OpenAI). Règle d'or J9 : **0 ligne de logique d'agent-loop ajoutée au front**.
+- **Impacts/tests** : `V2AgentNode.tsx` (section boutons uniquement), panels média/web, `types.ts` (capabilityConfig), tests jest visibilité boutons × (cloud proxied / local / capacité on/off), semi-e2e canvas existant à rejouer.
+- **Critères d'acceptation** : QA test 3 — une capability à bouton sélectionnée sur l'instance → le bouton apparaît sur le bloc canvas → le panel s'ouvre avec le formulaire conforme au modèle (ex. création/modification d'image).
+- **QA testable** : ✅ oui (test QA 3, partie boutons/panels).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-16 — Plafond tokens/coût par instance d'agent, enforcement hard côté proxy
+- **Agent responsable** : `@03-backend` (proxy) + `@13-providers-llm` (pricing descripteur).
+- **Criticité** : moyenne-haute (livrable QA h).
+- **Dépendances** : US-J9-14 (formulaire instance). Décision Q3 : **hard** dès J9.
+- **Risques et conséquences** : `LLMExecutionConfig.maxTokens` existe déjà → éditable par instance dans le bloc « Paramètres du modèle » (`LLMConfigForm` via `AgentConfigurationModal` ~:753), clampé à `descriptor.limits.maxOutputTokens`. Nouveau champ optionnel `configuration_json.maxCostUsd` (rétrocompatible). Enforcement dans `llmOrchestrationProxy` : somme des usages enregistrés pour l'`agentInstanceId` (`recordUsage`) + estimation vs plafond → arrêt du run avec **chunk d'erreur dédié (ajout rétrocompatible au contrat SSE)** + statut `budget_exceeded`. Risque : compter sur des usages manquants → test avec usage simulé; ne jamais bloquer un run local (pas de coût) sauf maxTokens.
+- **Impacts/tests** : `LLMConfigForm.tsx`, `AgentConfigurationModal.tsx`, `types.ts`, backend `llmOrchestrationProxy.ts` + contrat SSE (+1 type de chunk, 0 ligne supprimée) + tests (maxTokens=100 → run stoppé proprement ; maxCostUsd → idem).
+- **Critères d'acceptation** : QA test h — champ présent dans « Paramètres du modèle XXX », plafond effectif au run avec message clair.
+- **QA testable** : ✅ oui (test QA h).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-17 — Backfill / migration des anciens agents et providers
+- **Agent responsable** : `@03-backend`.
+- **Criticité** : moyenne.
+- **Dépendances** : US-J9-11 (champ provider plus jamais lu), US-J9-13/14.
+- **Risques et conséquences** : anciens agents sans `capabilities` → dérivées du descripteur de leur modèle à la **première édition** (jamais depuis l'ancien champ provider) ; aucune écriture destructive en base ; note de migration dans le backlog. Guest : mêmes flux en sessionStorage.
+- **Impacts/tests** : migration one-shot ou lazy à l'édition + tests (ancien workflow `gpt-4o` → alias résolu → descripteur → caps dérivées).
+- **Critères d'acceptation** : un ancien compte (testATtest.fr) retrouve des capabilities cohérentes avec son modèle actuel, sans action manuelle.
+- **QA testable** : ✅ oui (compte existant de la campagne QA).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-18 — 401 `GET /api/runs` : anti-spam post-échec refresh + diagnostic
+- **Agent responsable** : `@03-backend` (front hooks) — en pratique `@06-frontend` pour les hooks, `@03-backend` pour le diagnostic env.
+- **Criticité** : moyenne (bruit console QA, pas de casse fonctionnelle).
+- **Dépendances** : aucune.
+- **Risques et conséquences** : `useWorkflowRuntimeState.ts` : après un échec définitif du refresh (`refreshStoredSessionAccessToken` → clear + `emitAuthSessionDegraded`), poser un flag `runSyncSuspended` par workflow et **ne plus poller** `/api/runs` tant qu'aucune reconnexion (événement WS session) ; reprendre ensuite. Ne pas masquer une vraie 401 applicative (403/500 restent loguées). Diagnostic QA : relever `JWT_EXPIRATION` de l'env QA (défaut 24h, `backend/src/config/environment.ts:59`).
+- **Impacts/tests** : `hooks/useWorkflowRuntimeState.ts`, `utils/apiClient.ts`, `utils/authSessionService.ts`. Tests jest : token expiré → 1 refresh → retry OK ; refresh expiré → clear + dégradation + poll suspendu (compteur d'appels stable).
+- **Critères d'acceptation** : plus de rafale de 401 en console après expiration de session ; un seul refresh tenté (promesse dédupliquée).
+- **QA testable** : ✅ oui (console propre en navigation compte connecté).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-19 — LLM locaux LAN : assouplissement contrôlé d'US-SEC-06 (option A validée)
+- **Agent responsable** : `@02-securite` + `@06-frontend`.
+- **Criticité** : haute (régression fonctionnelle QA §3b : `192.168.56.1:1234` bloqué).
+- **Dépendances** : aucune. **Amendement documenté d'US-SEC-06** (README SECURITE + §10) : le navigateur peut joindre le LAN de l'utilisateur (but recherché) ; les IP publiques restent refusées (SSRF externe bloquée).
+- **Risques et conséquences** : `utils/localEndpointValidation.ts` : autoriser les IP **littérales** privées/loopback — `127/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `::1`, `fc00::/7`, `fe80::/10` — parsing strict (formes déguisées refusées : IPv4 décimal/hex/octal, IPv6 longues), port explicite, `http(s)`, aucun credential dans l'URL, hostnames refusés hors `localhost` (pas de DNS client → DNS rebinding). Allowlist optionnelle de hostnames nommés via variable **publique** `VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS` (servie par `define`, documentée `.env.example`, jamais un secret). Backend : même politique dans `backend/src/services/urlValidator.ts` et le chemin `validate-provider` pour endpoints locaux.
+- **Impacts/tests** : `localEndpointValidation.ts` + tests exhaustifs (192.168.56.1:1234 ✅, 8.8.8.8 ❌, 2130706433 ❌, localhost.evil.com ❌, user:pass@10.0.0.5 ❌, [fe80::1]:11434 ✅, [fd00::1]:1234 ✅, allowlist ollama.lan ✅ si configurée), backend équivalent, `guard-no-provider-fetch` toujours PASS (locaux = loopback/LAN privé sans clé uniquement).
+- **Critères d'acceptation** : QA §3b — endpoint `http://192.168.56.1:1234` accepté dans les paramètres LLM et fonctionnel sur un agent en test de chat.
+- **QA testable** : ✅ oui (test QA §3b).
+- **État d'avancement** : À FAIRE.
+
+### US-J9-20 — Provider Amazon Bedrock + modèles Nova/Ergo (wave W5)
+- **Agent responsable** : `@13-providers-llm`.
+- **Criticité** : moyenne (livrable QA i).
+- **Dépendances** : US-J9-11…15 mergées (liste providers à jour). Pattern éprouvé = GLM (PR #72) : 1 adapter + 1 entrée registre + endpoint `/models` + descripteurs curatés + enums (front `LLMProvider`, Mongoose, Zod upsert, contrat credentials) — ajouts rétrocompatibles, contrat `domain/lmm/` non touché. Cloud → **proxy uniquement** (domaines AWS au `guard-no-provider-fetch`), clé vault write-only.
+- **Risques et conséquences** : SigV4 via `@aws-sdk/client-bedrock-runtime` (Converse API) côté backend uniquement ; jamais de clé AWS au navigateur. Golden tests + test de contrat live nocturne (comme US-J9-03).
+- **Impacts/tests** : nouvel adapter `bedrock.adapter.ts`, registre, `PROVIDER_MODELS_ENDPOINTS`, descripteurs curatés (famille Nova + **Ergo**), enums, tests golden + audit PASS.
+- **Critères d'acceptation** : QA test i — Amazon présent dans la liste des providers des paramètres LLM, clé enregistrable (vault), modèle Ergo sélectionnable dans prototype/agent.
+- **QA testable** : ✅ oui (test QA i).
+- **État d'avancement** : À FAIRE.
+
+### Ordre de lancement proposé (waves)
+
+- **W1 (parallèle, fichiers disjoints)** : US-J9-11 (`@06`+`@03`), US-J9-18 (`@06`), US-J9-19 (`@02`+`@06`) + merges #77/#78 (moi, après CI verte) + rebase/merge #70 puis #71 (moi, après W1).
+- **W2** : US-J9-12 (fondation) puis US-J9-13 || US-J9-14 (après #71/#70).
+- **W3** : US-J9-15 (boutons/panels) + US-J9-16 (plafond) en parallèle (fichiers disjoints : V2AgentNode/panels vs proxy/contrat).
+- **W4** : US-J9-17 (backfill) — campagne QA compte existant à rejouer.
+- **W5** : US-J9-20 (Bedrock/Ergo).

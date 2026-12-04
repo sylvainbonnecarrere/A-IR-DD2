@@ -1,8 +1,10 @@
-# Proposition v3 — Capabilities hors des paramètres LLM + plan de correction J9 à périmètre complet
+# Proposition v4 — Capabilities hors des paramètres LLM + plan de correction J9 à périmètre complet
 
-**Statut : PROPOSITION v3 — présentée pour accord (2026-12-04).** Option **B validée** par le
-responsable (capabilities **prototype-level ET agent-level**, source = descripteur modèle ∩
-provider). Cette v3 couvre **tout le périmètre de l'application** demandé par
+**Statut : VALIDÉE par le responsable le 2026-12-04** (plan satisfaisant + 4 décisions :
+Q1 = option A, Q2 = médias cloud en J10 avec solution préparée, Q3 = option a (hard),
+Q4 = option a (W5)). Le découpage en US est acté dans le backlog §11 (US-J9-11…20).
+Option **B validée** (capabilities **prototype-level ET agent-level**, source = descripteur
+modèle ∩ provider). Cette v4 couvre **tout le périmètre de l'application** demandé par
 `erreurs/Corrections.md` (222 lignes, commit `93a9523`) : PRs ouvertes, erreurs JS, fenêtre
 Paramètres LLM, gestion des capabilities (livrables QA a–i). **Aucun découpage en US ici** :
 il interviendra après validation de ce document, avec pour chaque US un flag « livrable
@@ -335,18 +337,19 @@ responsable rejoue le scénario nominal sur un build courant avant demande de me
   (0 ligne supprimée, ajouts purs), zero-secret (guards PASS), CI 100 % verte, recette
   manuelle compte neuf / existant / guest rejouée.
 
-## 7. Questions ouvertes à valider avant découpage en US
+## 7. Décisions du responsable (2026-12-04) — actées
 
-1. **§4.11 LAN** : valides-tu l'assouplissement loopback → IP privées littérales + allowlist
-   `VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS` (avec l'amendement documenté d'US-SEC-06) ?
-2. **§4.1** : confirmes-tu le merge de #77/#78 (minor deps), le patch mongoose 8.24.12
-   (PR #80) à la place du major #76 (qui reste ouvert pour évaluation séparée) ?
-3. **§4.7** : confirmes-tu que les médias natifs (image/vidéo/maps en direct navigateur)
-   restent **hors cloud proxied** en J9 (proxy text-only), la proxification étant reportée
-   J10 ? Ou veux-tu que les boutons médias apparaissent aussi en cloud (nécessite de proxifier
-   ces appels — plus lourd) ?
-4. **§4.9** : enforcement du plafond de coût **hard** (run stoppé) dès J9, ou soft
-   (avertissement) avec hard en J10 ?
-5. **§4.10** : Amazon/Ergo dans ce plan de correction (W5) ou report J10 ?
-6. **§4.3** : la valeur de `JWT_EXPIRATION` sur l'env QA est-elle < 24h (ce qui expliquerait
-   les 401 « normaux ») ? À relever côté QA.
+1. **§4.11 LAN = option A** : IP privées/loopback littérales autorisées (formes déguisées,
+   hostnames externes, credentials dans l'URL toujours refusés) + allowlist optionnelle
+   `VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS` + amendement documenté d'US-SEC-06 → **US-J9-19**.
+2. **§4.1** : #77/#78 (minor deps) mergées dès CI verte ; patch mongoose 8.24.12 via PR #80
+   (fait) ; major #76 ouvert pour évaluation séparée.
+3. **§4.7 médias cloud** : les médias natifs restent **masqués en cloud proxied** en J9
+   (proxy text-only) ; la proxification est **reportée J10 avec une solution déjà préparée**
+   (spec dans `capabilities-specifiques.md` — on ne se retrouvera pas coincé en J10) →
+   web_search/web_fetch natifs deviennent descripteur ∩ adapter en J9 → **US-J9-15**.
+4. **§4.9 plafond** = **option a (hard)** dès J9 : run stoppé au dépassement, chunk d'erreur
+   dédié (ajout rétrocompatible SSE) + statut `budget_exceeded` → **US-J9-16**.
+5. **§4.10 Amazon/Ergo** = **option a** : wave W5 de ce plan → **US-J9-20**.
+6. **§4.3** : diagnostic côté QA (`JWT_EXPIRATION` de l'env ; défaut backend 24h) + anti-spam
+   post-échec refresh → **US-J9-18**.

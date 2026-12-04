@@ -39,3 +39,7 @@ n'apparaît qu'en recette manuelle est une dette non détectée (voir `../erreur
   gardant les deux contenus. Jamais de force-push sur une branche de PR partagée.
 - **Merge** : un merge commit par PR (`--no-ff`), message « Merge PR #N: … » ; la revue (CI + diff +
   insights §10) est faite avant chaque merge.
+- `us-j9-11.prompt.md` — **plan de correction QA validé (§11)** : Paramètres LLM sans capabilities — branche `feat/j9-llm-11`. ⏳ vague W1 (parallèle avec 18/19).
+- `us-j9-18.prompt.md` — 401 `/api/runs` : anti-spam post-échec refresh + poll suspendu — branche `feat/j9-llm-18`. ⏳ vague W1.
+- `us-j9-19.prompt.md` — LLM locaux LAN : IP privées littérales + allowlist `VITE_LOCAL_ENDPOINT_ALLOWED_HOSTS` (option A validée) — branche `feat/j9-llm-19`. ⏳ vague W1.
+- `us-j9-12…17, 20.prompt.md` — à écrire après merge de #70/#71 et de la vague W1 (US-J9-12 fondation descripteur↔LLMCapability, 13 prototype, 14 instance, 15 boutons canvas, 16 plafond hard, 17 backfill, 20 Bedrock/Ergo).
