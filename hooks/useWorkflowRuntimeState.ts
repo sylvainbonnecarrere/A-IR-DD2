@@ -2,13 +2,30 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import WorkflowRunService from '../services/workflowRunService';
 
-import { readStoredAuthDataForSession } from '../utils/authSessionService';
+import {
+  AUTH_SESSION_DEGRADED_EVENT,
+  AUTH_SESSION_REFRESHED_EVENT,
+  readStoredAuthDataForSession,
+  type SessionDegradedReason,
+} from '../utils/authSessionService';
 
 import { getWorkflowLatestRunId, useRuntimeStore, type InstanceRunStatus } from '../stores/useRuntimeStore';
 
 import type { FunctionRunStatus } from '../types/function.types';
 
 export type RunSyncState = 'loading' | 'ready' | 'error';
+
+/**
+ * ⛔ US-J9-18 — anti-spam post-échec refresh : workflowId dont le poll `GET /api/runs` est
+ * suspendu après un échec définitif du refresh de session (`auth:session-degraded`). Le flag
+ * est au niveau module : il survit aux remontages du hook (navigation) et n'est levé que
+ * quand une reconnexion est signalée (`auth:session-refreshed` ou canal WS repassé à
+ * `connected`), afin d'éviter la rafale de 401 toutes les 30 s.
+ */
+const runSyncSuspendedWorkflows = new Set<string>();
+
+/** Vrai si le poll des runs de ce workflow est suspendu (session dégradée, en attente de reconnexion). */
+export const isRunSyncSuspended = (workflowId: string): boolean => runSyncSuspendedWorkflows.has(workflowId);
 
 /**
  * ⭐ US-J7-13 — Synchronise l'état d'observation des runs d'un workflow :
@@ -41,6 +58,11 @@ export const useWorkflowRunSync = (workflowId: string | null | undefined): { ref
 
     const load = async () => {
       if (inFlightRef.current) {
+        return;
+      }
+      // US-J9-18 : session dégradée (échec définitif du refresh) — ne plus appeler
+      // GET /api/runs pour ce workflow tant qu'aucune reconnexion n'est signalée.
+      if (runSyncSuspendedWorkflows.has(workflowId)) {
         return;
       }
       // QA 2026-12-03 : ne JAMAIS appeler GET /api/runs sans session (guest ou hydratation
@@ -100,10 +122,55 @@ export const useWorkflowRunSync = (workflowId: string | null | undefined): { ref
       return undefined;
     }
     const timer = window.setInterval(() => {
+      // US-J9-18 : tick ignoré tant que le poll est suspendu (session dégradée).
+      if (runSyncSuspendedWorkflows.has(workflowId)) {
+        return;
+      }
       setRefreshCounter((counter) => counter + 1);
     }, 30_000);
     return () => window.clearInterval(timer);
   }, [workflowId]);
+
+  // US-J9-18 : après un échec définitif du refresh (`auth:session-degraded`), poser le flag
+  // `runSyncSuspended` pour ce workflow (warn unique) ; lever le flag et relancer un poll
+  // dès qu'une reconnexion est signalée (`auth:session-refreshed`).
+  useEffect(() => {
+    if (!workflowId) {
+      return;
+    }
+    const handleSessionDegraded = (event: Event) => {
+      const reason = (event as CustomEvent<{ reason?: SessionDegradedReason }>).detail?.reason;
+      if (runSyncSuspendedWorkflows.has(workflowId)) {
+        return;
+      }
+      runSyncSuspendedWorkflows.add(workflowId);
+      console.warn("[useWorkflowRunSync] session expirée, pollage des runs suspendu jusqu'à reconnexion", {
+        workflowId,
+        reason,
+      });
+    };
+    const handleSessionRefreshed = () => {
+      if (runSyncSuspendedWorkflows.delete(workflowId)) {
+        setRefreshCounter((counter) => counter + 1);
+      }
+    };
+    window.addEventListener(AUTH_SESSION_DEGRADED_EVENT, handleSessionDegraded);
+    window.addEventListener(AUTH_SESSION_REFRESHED_EVENT, handleSessionRefreshed);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_DEGRADED_EVENT, handleSessionDegraded);
+      window.removeEventListener(AUTH_SESSION_REFRESHED_EVENT, handleSessionRefreshed);
+    };
+  }, [workflowId]);
+
+  // US-J9-18 : reprendre le poll quand le canal WS repasse à `connected` (reconnexion).
+  useEffect(() => {
+    if (!workflowId || connectionState !== 'connected') {
+      return;
+    }
+    if (runSyncSuspendedWorkflows.delete(workflowId)) {
+      setRefreshCounter((counter) => counter + 1);
+    }
+  }, [workflowId, connectionState]);
 
   return { refresh };
 };
