@@ -46,3 +46,6 @@ n'apparaît qu'en recette manuelle est une dette non détectée (voir `../erreur
 - `us-j9-12.prompt.md` — fondation descripteur↔LLMCapability (schéma rétrocompatible + mapping exhaustif + registre) — branche `feat/j9-llm-12`. ⏳ vague W2 (lancer seule d'abord).
 - `us-j9-13.prompt.md` — prototype : catalogue dynamique + capabilities descripteur-driven (QA tests 2/4) — branche `feat/j9-llm-13`. ⏳ W2 (parallèle avec 14, après 12 et #71).
 - `us-j9-14.prompt.md` — instance : héritage prototype + surcharge tracée + catalogue dynamique (QA test 3) — branche `feat/j9-llm-14`. ⏳ W2 (après 12 et #70/#71).
+- `us-j9-15.prompt.md` — boutons canvas pilotés par les capabilities effectives + formulaires par modèle (QA test 3) — branche `feat/j9-llm-15`. ⏳ W3 (parallèle avec 16, après 12/13/14).
+- `us-j9-16.prompt.md` — plafond tokens/coût par instance, enforcement hard côté proxy (QA test h) — branche `feat/j9-llm-16`. ⏳ W3 (parallèle avec 15).
+- `us-j9-17.prompt.md` (backfill anciens agents) et `us-j9-20.prompt.md` (Bedrock/Ergo) — à écrire après W2/W3 mergées.
