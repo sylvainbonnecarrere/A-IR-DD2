@@ -202,6 +202,28 @@ describe('apiClient Interceptors', () => {
       dispatchSpy.mockRestore();
     });
 
+    test('should still log a 401 without refresh token (real error not masked) and not attempt a refresh', async () => {
+      localStorage.setItem(
+        'auth_data_v1',
+        JSON.stringify({
+          user: { id: '123', email: 'test@example.com', role: 'user' },
+          accessToken: 'expired-token',
+        }),
+      );
+
+      instanceMock.onGet('/api/protected').reply(401, { error: 'Unauthorized' });
+
+      await expect(apiClient.get('/api/protected')).rejects.toMatchObject({
+        response: expect.objectContaining({ status: 401 }),
+      });
+
+      expect(transportMock.history.post).toHaveLength(0);
+      expect(consoleWarnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[apiClient] 401 Unauthorized'),
+        expect.objectContaining({ url: '/api/protected' }),
+      );
+    });
+
     test('should handle 403 Forbidden', async () => {
       instanceMock.onGet('/api/admin').reply(403, { error: 'Forbidden' });
 
