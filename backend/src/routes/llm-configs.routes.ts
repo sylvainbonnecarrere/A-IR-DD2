@@ -185,6 +185,8 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
     const isLocal = isLocalProvider(provider);
 
     // Upsert: find existing config
+    // codeql[js/sql-injection]: `provider` est validé par l'enum Zod de upsertConfigSchema via
+    // validateRequest avant cette route — c'est un littéral sûr, pas un objet injectable.
     let config = await LLMConfig.findOne({ userId, provider });
 
     if (config) {
