@@ -893,6 +893,7 @@ export default {
   llmBanner_inferred_notice: 'Fähigkeiten des Modells {model} ungeprüft (vorsichtiges Profil): nichts erzwungen.',
   llmModelOption_deprecatedBadge: 'veraltet',
   llmModelOption_inferredBadge: 'ungeprüfte Fähigkeiten',
+  searchableSelect_searchPlaceholder: 'Suchen…',
   llmBanner_normalization_title: 'Konfiguration für Modell {model} angepasst:',
   llmBanner_normalization_removed: 'entfernt',
   llmBanner_normalization_accept: 'Akzeptieren',

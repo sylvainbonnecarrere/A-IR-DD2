@@ -891,6 +891,7 @@ export default {
   llmBanner_inferred_notice: 'Capacidades do modelo {model} não verificadas (perfil cauteloso): nada imposto.',
   llmModelOption_deprecatedBadge: 'obsoleto',
   llmModelOption_inferredBadge: 'capacidades não verificadas',
+  searchableSelect_searchPlaceholder: 'Pesquisar…',
   llmBanner_normalization_title: 'Configuração ajustada para o modelo {model}:',
   llmBanner_normalization_removed: 'removido',
   llmBanner_normalization_accept: 'Aceitar',

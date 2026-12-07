@@ -1221,6 +1221,7 @@ export default {
   llmBanner_inferred_notice: 'Capacités du modèle {model} non vérifiées (profil prudent) : aucun ajustement imposé.',
   llmModelOption_deprecatedBadge: 'déprécié',
   llmModelOption_inferredBadge: 'capacités non vérifiées',
+  searchableSelect_searchPlaceholder: 'Rechercher…',
   llmBanner_normalization_title: 'Configuration ajustée pour le modèle {model} :',
   llmBanner_normalization_removed: 'retiré',
   llmBanner_normalization_accept: 'Accepter',
