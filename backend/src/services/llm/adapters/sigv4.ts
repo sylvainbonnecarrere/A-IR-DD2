@@ -73,9 +73,8 @@ export function sha256Hex(data: string | Buffer): string {
 }
 
 function hmacSha256(key: string | Buffer, data: string): Buffer {
-  // codeql[js/insufficient-password-hash]: HMAC-SHA256 keyed with the secret access key =
-  // protocole AWS SigV4 (dérivation de clé signante), PAS un hash de mot de passe à stocker.
-  return createHmac('sha256', key).update(data, 'utf8').digest();
+  // codeql[js/insufficient-password-hash]: HMAC-SHA256 keyed with the secret = protocole AWS SigV4 (dérivation de clé signante), PAS un hash de mot de passe.
+  return createHmac('sha256', key).update(data, 'utf8').digest(); // codeql[js/insufficient-password-hash]: protocole SigV4, pas un hash de mot de passe
 }
 
 /** Encodage RFC 3986 strict d'un segment / d'une valeur de query. */
@@ -159,8 +158,7 @@ export function signRequest(input: SigV4RequestInput): SigV4SignedRequest {
   key = hmacSha256(key, input.region);
   key = hmacSha256(key, input.service);
   key = hmacSha256(key, 'aws4_request');
-  // codeql[js/insufficient-password-hash]: idem — dérivation de clé AWS4-HMAC-SHA256 (protocole), pas un hash de mot de passe.
-  const signature = createHmac('sha256', key).update(stringToSign, 'utf8').digest('hex');
+  const signature = createHmac('sha256', key).update(stringToSign, 'utf8').digest('hex'); // codeql[js/insufficient-password-hash]: dérivation de clé AWS4-HMAC-SHA256 (protocole), pas un hash de mot de passe
 
   const authorization = `AWS4-HMAC-SHA256 Credential=${input.credentials.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
