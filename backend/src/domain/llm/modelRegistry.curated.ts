@@ -42,6 +42,16 @@ export const BEDROCK_REGISTRY_VERIFIED_AT = '2026-12-07T12:00:00.000Z';
 export const MISTRAL_REGISTRY_VERIFIED_AT = '2026-12-07T18:00:00.000Z';
 
 /**
+ * US-J9-23 (2026-12-07) : entrée xAI/Grok vérifiée contre la doc officielle
+ * (https://docs.grok.com/overview) : `grok-4` — génération/modification d'images
+ * (API images xAI `/v1/images`), génération vidéo (API vidéo xAI `/v1/videos`),
+ * recherche X/Twitter native (`x_search`, réponses avec citations = grounding).
+ * `grok-4-0709` / `grok-code-fast-1` non curatés : retirés de l'API xAI le
+ * 2026-05-15 (redirection automatique), non pertinents en entrée active.
+ */
+export const GROK_REGISTRY_VERIFIED_AT = '2026-12-07T18:30:00.000Z';
+
+/**
  * US-J9-04 : paramètres de sortie structurée déclarés pour les modèles
  * `strictStructuredOutputs: true` — sinon la règle `parameter-not-supported-by-model`
  * de `checkCompatibility` retirerait un `responseFormat` pourtant valide.
@@ -570,6 +580,9 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
     provenance: 'curated',
     verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
   },
+  // US-J9-23 (2026-12-07) : vérifié doc https://docs.grok.com/overview — médias
+  // natifs xAI (images `/v1/images`, vidéo `/v1/videos`) + recherche X native
+  // (`x_search` avec citations). Exécution cloud proxied masquée en J9 (décision Q2).
   {
     id: 'grok-4',
     providerId: 'grok',
@@ -585,13 +598,13 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: false,
-      imageGeneration: false,
-      imageModification: false,
-      videoGeneration: false,
+      imageGeneration: true, // API images xAI (grok-imagine)
+      imageModification: true, // édition d'images (prompt + images source)
+      videoGeneration: true, // API vidéo xAI (grok-imagine-video)
       mapsGrounding: false,
-      webSearchGrounding: false,
+      webSearchGrounding: true, // x_search : réponses avec citations (grounding)
       webFetch: false,
-      webSearchTool: true,
+      webSearchTool: true, // web_search + x_search natifs (tools serveur xAI)
       voiceInput: false,
     },
     supportedParameters: [
@@ -634,7 +647,7 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
     ],
     pricing: { inputPerMillion: 3, outputPerMillion: 15, currency: 'USD' },
     provenance: 'curated',
-    verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
+    verifiedAt: GROK_REGISTRY_VERIFIED_AT,
   },
   {
     id: 'glm-4.6',
