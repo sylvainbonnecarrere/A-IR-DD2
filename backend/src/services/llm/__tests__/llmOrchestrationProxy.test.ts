@@ -15,6 +15,7 @@ import type { UnifiedChatRequest } from '../../../domain/llm/unifiedChat.types';
 import type { UnifiedStreamChunk } from '../../../domain/llm/unifiedStream.types';
 import type { CredentialVaultService } from '../../../domain/llm/credentials.contract';
 import { AgentInstance } from '../../../models/AgentInstance.model';
+import { LLMConfig } from '../../../models/LLMConfig.model';
 import { LlmUsageMetric } from '../../../models/LlmUsageMetric.model';
 
 const FIXTURE_KEY = `sk-ant-${'b'.repeat(24)}`;
@@ -54,6 +55,14 @@ async function collect(gen: AsyncIterable<UnifiedStreamChunk>): Promise<UnifiedS
   const chunks: UnifiedStreamChunk[] = [];
   for await (const chunk of gen) chunks.push(chunk);
   return chunks;
+}
+
+/** US-J9-21 : fixture LLMConfig activée avec clé (le verrouillage run exige enabled + clé vault). */
+async function createEnabledLlmConfig(userId: string, provider = 'Anthropic') {
+  const config = new LLMConfig({ userId, provider, enabled: true, capabilities: {} });
+  config.setApiKey(FIXTURE_KEY);
+  await config.save();
+  return config;
 }
 
 describe('LLMOrchestrationProxy (US-SEC-03)', () => {
@@ -183,6 +192,7 @@ describe('LLMOrchestrationProxy (US-SEC-03)', () => {
       position: { x: 0, y: 0 },
     });
 
+    await createEnabledLlmConfig(userId);
     const usageAudit: UsageAuditPort = { recordAccess: jest.fn(async () => undefined) };
     const proxy = new LLMOrchestrationProxy({
       registry: new LLMProviderRegistryImpl([makeAdapter()]),
@@ -218,6 +228,7 @@ describe('LLMOrchestrationProxy (US-SEC-03)', () => {
       robotId: 'AR_001',
       position: { x: 0, y: 0 },
     });
+    await createEnabledLlmConfig(userId);
     const proxy = new LLMOrchestrationProxy({
       registry: new LLMProviderRegistryImpl([makeAdapter()]),
       vault: makeVault(FIXTURE_KEY),
