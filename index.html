@@ -10,21 +10,9 @@
          par helmet côté backend ; en dev/preview il est posé par vite.config.ts
          (server.headers / preview.headers). Rapport : POST /api/csp-report. -->
     <title>AIR-DD2</title>
-    <script type="importmap">
-      {
-        "imports": {
-          "react": "https://aistudiocdn.com/react@^19.1.1",
-          "react-dom/": "https://aistudiocdn.com/react-dom@^19.1.1/",
-          "react/": "https://aistudiocdn.com/react@^19.1.1/",
-          "@google/genai": "https://aistudiocdn.com/@google/genai@^1.19.0",
-          "path": "https://aistudiocdn.com/path@^0.12.7",
-          "express": "https://aistudiocdn.com/express@^5.1.0",
-          "url": "https://aistudiocdn.com/url@^0.11.4",
-          "child_process": "https://aistudiocdn.com/child_process@^1.0.2",
-          "cors": "https://aistudiocdn.com/cors@^2.8.5"
-        }
-      }
-    </script>
+    <!-- QA 2026-12-07 (wave 5) : importmap inline CDN (aistudiocdn, résidu AI Studio) SUPPRIMÉ —
+         Vite résout react/react-dom depuis node_modules ; plus de script inline = plus de hash
+         CSP à suivre = la console est propre au démarrage sur tout environnement. -->
     <link rel="stylesheet" href="/index.css" />
   </head>
   <body class="bg-gray-900 text-white">

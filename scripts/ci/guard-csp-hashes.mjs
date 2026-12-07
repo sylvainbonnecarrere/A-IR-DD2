@@ -47,7 +47,12 @@ function extractPreambleHash(src) {
 function runChecks(viteConfigSrc, serverSrc, indexHtml) {
   const errors = [];
   const hashes = computeInlineScriptHashes(indexHtml);
-  if (hashes.length === 0) errors.push('index.html: aucun script inline détecté (regex rompue ?)');
+  // QA 2026-12-07 (wave 5) : l'importmap CDN inline a été supprimé d'index.html — 0 script inline
+  // source est DÉSORMAIS l'état nominal. Le guard vérifie surtout que tout script inline restant
+  // est hashé dynamiquement côté middleware + preamble (le self-test couvre la dérive).
+  if (hashes.length === 0) {
+    console.log('  index.html: 0 script inline source (importmap CDN supprimé, wave 5) — OK');
+  }
 
   // 1. calcul dynamique côté front et serveur (anti hash codé en dur périmé)
   for (const [name, src] of [

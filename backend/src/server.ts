@@ -108,7 +108,7 @@ const SCRIPT_INLINE_HASHES = [...computeInlineScriptHashes(), REACT_REFRESH_PREA
 // vite.config.ts (server.headers / preview.headers) — JAMAIS de <meta> CSP dans
 // index.html (interdit par les navigateurs, US-SEC-07).
 // Ajustements Monaco (éditeur code) : `worker-src blob:` (workers) + `'wasm-unsafe-eval'`
-// (wasm). `index.html` charge l'importmap react depuis le CDN AI Studio (aistudiocdn.com).
+// (wasm). QA 2026-12-07 : l'importmap CDN inline a été supprimé d'index.html (résidu AI Studio) — plus d'origine externe dans script-src.
 // Endpoint de rapport documenté : POST /api/csp-report (voir ci-dessous) — violations
 // loguées en métadonnées uniquement, jamais de contenu de prompt stocké.
 app.use(
@@ -120,15 +120,15 @@ app.use(
         defaultSrc: ["'self'"],
         // QA 2026-12-03 : scripts inline autorisés par hash (importmap index.html +
         // preamble react-refresh en dev) — pas de 'unsafe-inline'.
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com', ...SCRIPT_INLINE_HASHES],
-        scriptSrcElem: ["'self'", "'wasm-unsafe-eval'", 'https://aistudiocdn.com', ...SCRIPT_INLINE_HASHES],
-        styleSrc: ["'self'", "'unsafe-inline'", 'https://aistudiocdn.com'],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", '', ...SCRIPT_INLINE_HASHES],
+        scriptSrcElem: ["'self'", "'wasm-unsafe-eval'", '', ...SCRIPT_INLINE_HASHES],
+        styleSrc: ["'self'", "'unsafe-inline'", ''],
         imgSrc: ["'self'", 'data:', 'blob:'],
         mediaSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
         // API backend (dev cross-origin localhost:3001), WebSocket, modèles locaux
         // (loopback uniquement, sans clé — règle US-SEC-06), CDN importmap.
-        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*', 'https://aistudiocdn.com'],
+        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*', ''],
         workerSrc: ["'self'", 'blob:'],
         childSrc: ['blob:'],
         frameSrc: ['blob:'],

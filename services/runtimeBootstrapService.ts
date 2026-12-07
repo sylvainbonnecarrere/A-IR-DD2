@@ -8,6 +8,7 @@ import {
   mapServerCapabilities,
 } from './runtimeConfigRepository';
 import { getErrorMessage, isTransientNetworkError } from '../utils/transientNetworkError';
+import { isBackendDown } from '../utils/backendReachability';
 import type { LLMConfig, LocalLLMProfile } from '../types';
 import type { LLMApiKey } from '../contexts/types/auth.types';
 
@@ -90,12 +91,17 @@ async function fetchCredentialStatuses(token: string, retryCount = 0): Promise<C
     if (e.name === 'AbortError' || e.code === 'ERR_CANCELED') {
       console.warn('[runtimeBootstrapService] Runtime credential status fetch timeout');
     } else if (e.response?.status === 401 && retryCount < 2) {
+      // QA 2026-12-07 (wave 5) : le retry 401 passe désormais par apiClient + refresh proactif
+      // (ensureFreshAccessToken) ; on garde un retry espacé pour le cas limite.
       clearTimeout(timeoutId);
       await new Promise((resolve) => setTimeout(resolve, 500));
       return fetchCredentialStatuses(token, retryCount + 1);
+    } else if (isBackendDown()) {
+      // backend down : aucune erreur console supplémentaire (sonde reachability en cours)
+      return [];
     } else {
-      const log = isTransientNetworkError(err) ? console.warn : console.error;
-      log('[runtimeBootstrapService] Runtime credential status fetch failed:', getErrorMessage(err));
+      // QA 2026-12-07 (wave 5) : jamais de console.error au bootstrap — warn uniquement.
+      console.warn('[runtimeBootstrapService] Runtime credential status fetch failed:', getErrorMessage(err));
     }
 
     return [];
@@ -127,8 +133,14 @@ async function loadLocalLLMProfiles(token?: string): Promise<LocalLLMProfile[]> 
       token,
     });
   } catch (err) {
-    const log = isTransientNetworkError(err) ? console.warn : console.error;
-    log('[runtimeBootstrapService] Local LLM profile load failed:', getErrorMessage(err));
+    // QA 2026-12-07 (wave 5) : jamais de console.error ici — une erreur réseau (backend down,
+    // déjà tracée par backendReachability + loguée par le navigateur) ou un 401 post-refresh
+    // (session dégradée, event auth:session-degraded émis) ne doit pas polluer la console.
+    // Un warn unique suffit ; le bootstrap retombe sur [] et sera rejoué à la reconnexion.
+    if (isBackendDown()) {
+      return [];
+    }
+    console.warn('[runtimeBootstrapService] Local LLM profile load failed:', getErrorMessage(err));
     return [];
   }
 }
