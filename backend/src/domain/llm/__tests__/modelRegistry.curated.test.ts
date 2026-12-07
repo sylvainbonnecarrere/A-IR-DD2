@@ -5,7 +5,13 @@
  */
 import { describe, expect, it } from '@jest/globals';
 
-import { CURATED_MODEL_REGISTRY, curatedModelsForProvider, resolveModelDescriptor } from '../modelRegistry.curated';
+import {
+  CURATED_MODEL_REGISTRY,
+  curatedModelsForProvider,
+  resolveModelDescriptor,
+  GROK_REGISTRY_VERIFIED_AT,
+  MISTRAL_REGISTRY_VERIFIED_AT,
+} from '../modelRegistry.curated';
 import {
   checkCompatibility,
   getDisabledParameters,
@@ -65,8 +71,8 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
     expect(resolveModelDescriptor('anthropic', 'modele-inconnu-x').provenance).toBe('inferred');
   });
 
-  it('US-J9-12 : les entrées (19 + 5 Bedrock US-J9-20 = 24) valident ModelDescriptorSchema (golden) et les 8 nouveaux champs sont des booleans', () => {
-    expect(CURATED_MODEL_REGISTRY.length).toBe(24);
+  it('US-J9-12 : les entrées (19 + 5 Bedrock US-J9-20 + 2 Voxtral US-J9-23 = 26) valident ModelDescriptorSchema (golden) et les 8 nouveaux champs sont des booleans', () => {
+    expect(CURATED_MODEL_REGISTRY.length).toBe(26);
     for (const model of CURATED_MODEL_REGISTRY) {
       const parsed = ModelDescriptorSchema.safeParse(JSON.parse(JSON.stringify(model)));
       expect(parsed.success).toBe(true);
@@ -150,6 +156,55 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
     const unknown = resolveModelDescriptor('bedrock', 'amazon.quelquechose-inconnu');
     expect(unknown.provenance).toBe('inferred');
     expect(unknown.capabilities.toolCalling).toBe(false);
+  });
+
+  it('US-J9-23 : Mistral — Voxtral curaté (audio + voiceInput) et mistral-large-latest re-vérifié 2026-12-07', () => {
+    const mistralIds = curatedModelsForProvider('mistral').map((m) => m.id);
+    expect(mistralIds).toEqual(expect.arrayContaining(['mistral-large-latest', 'voxtral-small-latest', 'voxtral-mini-latest']));
+
+    // Voxtral : entrée audio native + voice input exposés (bouton micro = J10, décision Q1)
+    for (const id of ['voxtral-small-latest', 'voxtral-mini-latest']) {
+      const descriptor = resolveModelDescriptor('mistral', id);
+      expect(descriptor.provenance).toBe('curated');
+      expect(descriptor.verifiedAt).toBe(MISTRAL_REGISTRY_VERIFIED_AT);
+      expect(descriptor.capabilities.audio).toBe(true);
+      expect(descriptor.capabilities.voiceInput).toBe(true);
+      expect(descriptor.capabilities.toolCalling).toBe(true); // function calling natif (doc Voxtral)
+      expect(descriptor.capabilities.vision).toBe(false);
+      expect(descriptor.capabilities.imageGeneration).toBe(false);
+      expect(descriptor.limits).toEqual({ contextWindow: 32_000, maxOutputTokens: 8_192 });
+      // tarif au minute audio -> hors schéma per-1M-tokens, volontairement omis
+      expect(descriptor.pricing).toBeUndefined();
+    }
+    // mistral-large-latest : re-vérifié doc Mistral 2026-12-07
+    const large = resolveModelDescriptor('mistral', 'mistral-large-latest');
+    expect(large.verifiedAt).toBe(MISTRAL_REGISTRY_VERIFIED_AT);
+    expect(large.capabilities.vision).toBe(true);
+    expect(large.capabilities.webSearchTool).toBe(true);
+  });
+
+  it('US-J9-23 : xAI — grok-4 médias natifs (image/vidéo) + recherche X groundée, re-vérifié 2026-12-07', () => {
+    const grok4 = resolveModelDescriptor('grok', 'grok-4');
+    expect(grok4.provenance).toBe('curated');
+    expect(grok4.verifiedAt).toBe(GROK_REGISTRY_VERIFIED_AT);
+    expect(grok4.capabilities.imageGeneration).toBe(true); // API images xAI /v1/images
+    expect(grok4.capabilities.imageModification).toBe(true);
+    expect(grok4.capabilities.videoGeneration).toBe(true); // API vidéo xAI /v1/videos
+    expect(grok4.capabilities.webSearchTool).toBe(true); // web_search + x_search natifs
+    expect(grok4.capabilities.webSearchGrounding).toBe(true); // x_search : réponses avec citations
+    // grok-4-0709 / grok-code-fast-1 volontairement ABSENTS : retirés de l'API xAI le 2026-05-15
+    const grokIds = curatedModelsForProvider('grok').map((m) => m.id);
+    expect(grokIds).not.toContain('grok-4-0709');
+    expect(grokIds).not.toContain('grok-code-fast-1');
+  });
+
+  it('US-J9-23 / insight-22 : toute entrée curated a un verifiedAt ISO valide (fraîcheur tracée)', () => {
+    for (const model of CURATED_MODEL_REGISTRY) {
+      expect(model.provenance).toBe('curated');
+      expect(model.verifiedAt).toBeDefined();
+      expect(() => new Date(model.verifiedAt as string).toISOString()).not.toThrow();
+      expect(new Date(model.verifiedAt as string).toISOString()).toBe(model.verifiedAt);
+    }
   });
 
   it('insight-13 §1 : gpt-5 reasoningEffort "none" ne désactive PAS temperature (cohérent avec checkCompatibility)', () => {
