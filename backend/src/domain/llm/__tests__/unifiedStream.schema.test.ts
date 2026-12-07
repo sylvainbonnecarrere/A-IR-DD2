@@ -90,8 +90,12 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
   it('US-J9-16 : accepte le chunk error dédié budget_exceeded + le statut de run done/budget_exceeded (ajouts uniquement)', () => {
     expect(STREAM_ERROR_CODE_BUDGET_EXCEEDED).toBe('budget_exceeded');
     expect(
-      UnifiedStreamChunkSchema.safeParse({ type: 'error', code: 'budget_exceeded', message: 'Run stoppé : plafond dépassé', retryable: false })
-        .success,
+      UnifiedStreamChunkSchema.safeParse({
+        type: 'error',
+        code: 'budget_exceeded',
+        message: 'Run stoppé : plafond dépassé',
+        retryable: false,
+      }).success,
     ).toBe(true);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'done', finishReason: 'budget_exceeded' }).success).toBe(true);
     expect(UnifiedFinishReasonSchema.safeParse('budget_exceeded').success).toBe(true);

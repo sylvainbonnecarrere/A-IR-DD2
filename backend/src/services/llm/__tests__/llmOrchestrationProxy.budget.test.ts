@@ -87,9 +87,10 @@ function makeDescriptor(overrides: Partial<ModelDescriptor> = {}): ModelDescript
   };
 }
 
-function makeAdapter(
-  chunks: UnifiedStreamChunk[] | ((signal: AbortSignal) => AsyncIterable<UnifiedStreamChunk>),
-): { adapter: ILLMProviderAdapter; streamChatSpy: ReturnType<typeof jest.fn> } {
+function makeAdapter(chunks: UnifiedStreamChunk[] | ((signal: AbortSignal) => AsyncIterable<UnifiedStreamChunk>)): {
+  adapter: ILLMProviderAdapter;
+  streamChatSpy: ReturnType<typeof jest.fn>;
+} {
   const streamChatSpy = jest.fn(async function* (_req: UnifiedChatRequest, _key: string, signal: AbortSignal) {
     if (typeof chunks === 'function') {
       yield* chunks(signal);
@@ -285,12 +286,18 @@ describe('US-J9-16 — enforcement hard côté proxy (stream)', () => {
       resolveDescriptor: () => makeDescriptor(),
     });
 
-    const chunks = await collect(proxy.stream('user-1', { ...baseRequest, agentInstanceId: 'pas-un-objectid!!' }, new AbortController().signal));
+    const chunks = await collect(
+      proxy.stream('user-1', { ...baseRequest, agentInstanceId: 'pas-un-objectid!!' }, new AbortController().signal),
+    );
     expect(chunks.map((c) => c.type)).toEqual(['usage', 'done']);
     expect(resolveInstanceBudget).not.toHaveBeenCalled();
 
     const chunks2 = await collect(
-      proxy.stream('user-1', { provider: 'anthropic', model: 'claude-x', messages: [{ role: 'user', content: 'hi' }] }, new AbortController().signal),
+      proxy.stream(
+        'user-1',
+        { provider: 'anthropic', model: 'claude-x', messages: [{ role: 'user', content: 'hi' }] },
+        new AbortController().signal,
+      ),
     );
     expect(chunks2.map((c) => c.type)).toEqual(['usage', 'done']);
     expect(resolveInstanceBudget).not.toHaveBeenCalled();

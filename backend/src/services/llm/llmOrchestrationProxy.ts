@@ -104,7 +104,10 @@ export function estimateCostUsd(pricing: ModelPricing | undefined, tokensIn: num
  * `maxTokens` configuré sur l'instance et la limite hard du descripteur
  * (`limits.maxOutputTokens`). Fonction pure ; `undefined` = aucun plafond.
  */
-export function effectiveOutputTokenCap(budget: AgentInstanceBudget | undefined, descriptor: ModelDescriptor | undefined): number | undefined {
+export function effectiveOutputTokenCap(
+  budget: AgentInstanceBudget | undefined,
+  descriptor: ModelDescriptor | undefined,
+): number | undefined {
   const candidates = [budget?.maxTokens, descriptor?.limits.maxOutputTokens].filter(
     (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0,
   );

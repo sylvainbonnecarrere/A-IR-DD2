@@ -57,9 +57,7 @@ describe('US-J9-16 — plafond tokens/coût dans <LLMConfigForm />', () => {
 
   it('rend le champ maxCostUsd quand budgetCap est fourni et remonte la valeur (nombre, ou undefined si vidé)', () => {
     const onChange = jest.fn();
-    render(
-      <LLMConfigForm descriptor={model} config={config} onChange={() => {}} budgetCap={{ value: 2.5, onChange }} />,
-    );
+    render(<LLMConfigForm descriptor={model} config={config} onChange={() => {}} budgetCap={{ value: 2.5, onChange }} />);
     const input = screen.getByTestId('llm-budget-cap').querySelector('input#llm-budget-cap-maxCostUsd') as HTMLInputElement;
     expect(input).not.toBeNull();
     expect(input.value).toBe('2.5');
