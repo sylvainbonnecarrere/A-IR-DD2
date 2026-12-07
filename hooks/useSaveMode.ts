@@ -18,6 +18,7 @@
 import { useEffect, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { API_BASE_URL } from '../config/api.config';
+import { isBackendDown } from '../utils/backendReachability';
 import { useSaveModeStore, SaveMode, loadGuestSaveMode, saveGuestSaveMode } from '../stores/useSaveModeStore';
 
 const DEFAULT_SAVE_MODE: SaveMode = 'manual';
@@ -41,6 +42,13 @@ export function useSaveMode(): UseSaveModeReturn {
     // Ne pas recharger si déjà initialisé avec le même état auth
     const loadSaveMode = async () => {
       if (isAuthenticated && accessToken) {
+        // QA 2026-12-07 : backend down -> aucune requête (évite l'erreur console XHR) ;
+        // on garde le mode par défaut, rechargé au retour du backend via la sonde.
+        if (isBackendDown()) {
+          initialize(DEFAULT_SAVE_MODE);
+          setLoading(false);
+          return;
+        }
         // Mode authentifié: charger depuis API
         setLoading(true);
         try {
@@ -59,7 +67,12 @@ export function useSaveMode(): UseSaveModeReturn {
             initialize(DEFAULT_SAVE_MODE);
           }
         } catch (err) {
-          console.error('[useSaveMode] Failed to load from API:', err);
+          // QA 2026-12-07 : TypeError "Failed to fetch" = erreur réseau (backend down, déjà
+          // tracé par backendReachability + logué par le navigateur) -> pas de console.error
+          // ici pour éviter la cascade en session longue.
+          if (!(err instanceof TypeError)) {
+            console.warn('[useSaveMode] Failed to load from API:', err);
+          }
           initialize(DEFAULT_SAVE_MODE);
         } finally {
           setLoading(false);

@@ -8,6 +8,7 @@ import {
   readStoredAuthDataForSession,
   type SessionDegradedReason,
 } from '../utils/authSessionService';
+import { isBackendDown, subscribeBackendReachability } from '../utils/backendReachability';
 
 import { getWorkflowLatestRunId, useRuntimeStore, type InstanceRunStatus } from '../stores/useRuntimeStore';
 
@@ -71,6 +72,11 @@ export const useWorkflowRunSync = (workflowId: string | null | undefined): { ref
       if (!readStoredAuthDataForSession()?.accessToken) {
         return;
       }
+      // QA 2026-12-07 : backend down -> AUCUNE requête (le navigateur loguerait chaque XHR
+      // en erreur console). La sonde reachability relance le poll au retour du backend.
+      if (isBackendDown()) {
+        return;
+      }
       inFlightRef.current = true;
       setRunSyncState(workflowId, 'loading');
       try {
@@ -89,7 +95,13 @@ export const useWorkflowRunSync = (workflowId: string | null | undefined): { ref
         setRunSnapshot(workflowId, response.items);
       } catch (error) {
         if (!cancelled) {
-          console.warn('[useWorkflowRunSync] Unable to fetch workflow runs:', error);
+          // QA 2026-12-07 : erreur réseau (pas de réponse HTTP) = backend down, déjà tracé par
+          // apiClient/backendReachability — on ne warn PAS ici (évite la cascade console en
+          // session longue). Warn uniquement pour une réponse HTTP en erreur.
+          const hasHttpResponse = Boolean((error as { response?: unknown })?.response);
+          if (hasHttpResponse) {
+            console.warn('[useWorkflowRunSync] Unable to fetch workflow runs:', error);
+          }
           setRunSyncState(workflowId, 'error');
         }
       } finally {
@@ -126,9 +138,26 @@ export const useWorkflowRunSync = (workflowId: string | null | undefined): { ref
       if (runSyncSuspendedWorkflows.has(workflowId)) {
         return;
       }
+      // QA 2026-12-07 : backend down -> tick ignoré (pas de requête, pas d'erreur console).
+      if (isBackendDown()) {
+        return;
+      }
       setRefreshCounter((counter) => counter + 1);
     }, 30_000);
     return () => window.clearInterval(timer);
+  }, [workflowId]);
+
+  // QA 2026-12-07 : backend de retour (sonde reachability) -> relancer un poll immédiatement
+  // au lieu d'attendre le prochain tick 30 s.
+  useEffect(() => {
+    if (!workflowId) {
+      return undefined;
+    }
+    return subscribeBackendReachability((reachable) => {
+      if (reachable && !runSyncSuspendedWorkflows.has(workflowId)) {
+        setRefreshCounter((counter) => counter + 1);
+      }
+    });
   }, [workflowId]);
 
   // US-J9-18 : après un échec définitif du refresh (`auth:session-degraded`), poser le flag

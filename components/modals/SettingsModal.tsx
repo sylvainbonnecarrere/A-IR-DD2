@@ -18,6 +18,7 @@ import {
   getInputType,
   getProviderHelperText,
   isMaskedSecretValue,
+  sortLLMConfigsForDisplay,
   validateLLMConfigsForSave,
 } from '../../utils/llmProviderUtils';
 import { LocalLLMProfileCard } from '../settings/LocalLLMProfileCard';
@@ -786,116 +787,119 @@ export const SettingsModal = ({ llmConfigs: propConfigs, onClose, onSave }: Sett
                     <p className="text-sm text-amber-400">{t('settings_guest_mode_warning')}</p>
                   </div>
                 )}
-                {currentLLMConfigs.map(({ provider, enabled, apiKey, hasApiKey, maskedHint, serverCapabilities }) => (
-                  <div key={provider}>
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold text-gray-200">{provider}</h3>
-                      <ToggleSwitch checked={enabled} onChange={(checked) => handleProviderToggle(provider, checked)} />
-                    </div>
-                    {enabled && (
-                      <div className="pl-4 mt-4 space-y-4 border-l-2 border-gray-700">
-                        {!isLocalProvider(provider) ? (
-                          <>
-                            {/* Cloud provider: saisie WRITE-ONLY (J8-SEC) — la clé part à
+                {/* QA 2026-12-07 : LLMs cloud par ordre alphabétique (fr), puis locaux en bas. */}
+                {sortLLMConfigsForDisplay(currentLLMConfigs).map(
+                  ({ provider, enabled, apiKey, hasApiKey, maskedHint, serverCapabilities }) => (
+                    <div key={provider}>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-semibold text-gray-200">{provider}</h3>
+                        <ToggleSwitch checked={enabled} onChange={(checked) => handleProviderToggle(provider, checked)} />
+                      </div>
+                      {enabled && (
+                        <div className="pl-4 mt-4 space-y-4 border-l-2 border-gray-700">
+                          {!isLocalProvider(provider) ? (
+                            <>
+                              {/* Cloud provider: saisie WRITE-ONLY (J8-SEC) — la clé part à
                                 POST /api/llm/credentials, n'est jamais renvoyée ni conservée en state */}
-                            <div>
-                              <label htmlFor={`${provider}-credentials`} className="block text-sm font-medium text-gray-400 mb-1">
-                                {getInputLabel(provider)}
-                              </label>
-                              <input
-                                id={`${provider}-credentials`}
-                                type={getInputType(provider)}
-                                autoComplete="off"
-                                autoCorrect="off"
-                                autoCapitalize="off"
-                                spellCheck={false}
-                                value={apiKey || ''}
-                                onChange={(e) => handleApiKeyChange(provider as LLMProvider, e.target.value)}
-                                placeholder={
-                                  hasApiKey && maskedHint
-                                    ? `Clé enregistrée (${maskedHint}) — saisir pour remplacer`
-                                    : getInputPlaceholder(provider)
-                                }
-                                className="w-full p-2 text-sm bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                              />
-                              {fieldErrors[provider] && (
-                                <p className="text-xs text-red-400 mt-1" role="alert">
-                                  {fieldErrors[provider]}
-                                </p>
-                              )}
-                              {isAuthenticated && hasApiKey && (
-                                <p className="text-xs text-green-500 mt-1">
-                                  🔒 Clé chiffrée côté serveur ({maskedHint ?? 'enregistrée'}) — jamais renvoyée au navigateur.
-                                </p>
-                              )}
-                              {getProviderHelperText(provider) && (
-                                <p className="text-xs text-gray-500 mt-1">{getProviderHelperText(provider)}</p>
-                              )}
-                              {isAuthenticated && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleTestApiKey(provider as LLMProvider, apiKey || '')}
-                                  disabled={testingProvider === provider}
-                                  className="mt-2 px-3 py-1.5 text-xs text-indigo-300 border border-indigo-600/50 rounded-md hover:bg-indigo-900/40 disabled:opacity-50"
-                                >
-                                  {testingProvider === provider ? 'Test en cours…' : 'Tester la clé (côté serveur)'}
-                                </button>
-                              )}
-                            </div>
+                              <div>
+                                <label htmlFor={`${provider}-credentials`} className="block text-sm font-medium text-gray-400 mb-1">
+                                  {getInputLabel(provider)}
+                                </label>
+                                <input
+                                  id={`${provider}-credentials`}
+                                  type={getInputType(provider)}
+                                  autoComplete="off"
+                                  autoCorrect="off"
+                                  autoCapitalize="off"
+                                  spellCheck={false}
+                                  value={apiKey || ''}
+                                  onChange={(e) => handleApiKeyChange(provider as LLMProvider, e.target.value)}
+                                  placeholder={
+                                    hasApiKey && maskedHint
+                                      ? `Clé enregistrée (${maskedHint}) — saisir pour remplacer`
+                                      : getInputPlaceholder(provider)
+                                  }
+                                  className="w-full p-2 text-sm bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                                {fieldErrors[provider] && (
+                                  <p className="text-xs text-red-400 mt-1" role="alert">
+                                    {fieldErrors[provider]}
+                                  </p>
+                                )}
+                                {isAuthenticated && hasApiKey && (
+                                  <p className="text-xs text-green-500 mt-1">
+                                    🔒 Clé chiffrée côté serveur ({maskedHint ?? 'enregistrée'}) — jamais renvoyée au navigateur.
+                                  </p>
+                                )}
+                                {getProviderHelperText(provider) && (
+                                  <p className="text-xs text-gray-500 mt-1">{getProviderHelperText(provider)}</p>
+                                )}
+                                {isAuthenticated && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTestApiKey(provider as LLMProvider, apiKey || '')}
+                                    disabled={testingProvider === provider}
+                                    className="mt-2 px-3 py-1.5 text-xs text-indigo-300 border border-indigo-600/50 rounded-md hover:bg-indigo-900/40 disabled:opacity-50"
+                                  >
+                                    {testingProvider === provider ? 'Test en cours…' : 'Tester la clé (côté serveur)'}
+                                  </button>
+                                )}
+                              </div>
 
-                            {/* US-J9-11 : capacités déclarées par l'adapter serveur
+                              {/* US-J9-11 : capacités déclarées par l'adapter serveur
                                 (/credentials/status) — LECTURE SEULE, simple information
                                 (filtre ∩ utilisé ailleurs, jamais édité ni persisté ici) */}
-                            <div className="space-y-2 pt-2">
-                              {serverCapabilities && serverCapabilities.length > 0 && (
-                                <div className="flex flex-wrap gap-1.5">
-                                  {Object.keys(mapServerCapabilities(serverCapabilities) || {})
-                                    .sort()
-                                    .map((cap) => (
-                                      <span
-                                        key={cap}
-                                        className="text-xs px-2 py-0.5 rounded bg-gray-700/60 text-gray-300 border border-gray-600"
-                                      >
-                                        {cap}
-                                      </span>
-                                    ))}
-                                </div>
+                              <div className="space-y-2 pt-2">
+                                {serverCapabilities && serverCapabilities.length > 0 && (
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {Object.keys(mapServerCapabilities(serverCapabilities) || {})
+                                      .sort()
+                                      .map((cap) => (
+                                        <span
+                                          key={cap}
+                                          className="text-xs px-2 py-0.5 rounded bg-gray-700/60 text-gray-300 border border-gray-600"
+                                        >
+                                          {cap}
+                                        </span>
+                                      ))}
+                                  </div>
+                                )}
+                                <p className="text-xs text-gray-500">{t('settings_llm_capabilities_readonly')}</p>
+                              </div>
+                            </>
+                          ) : (
+                            /* Local provider: profile cards */
+                            <div className="space-y-3">
+                              {hookProfilesLoading ? (
+                                <p className="text-xs text-gray-400 animate-pulse">Chargement des profils...</p>
+                              ) : (
+                                <>
+                                  {localProfiles.length === 0 && <p className="text-xs text-gray-500 italic">Aucun LLM local configuré.</p>}
+                                  {localProfiles.map((profile, index) => (
+                                    <LocalLLMProfileCard
+                                      key={profile.id || `new-${index}`}
+                                      profile={profile}
+                                      onChange={(updated) => handleProfileChange(index, updated)}
+                                      onDelete={() => handleDeleteProfile(index)}
+                                    />
+                                  ))}
+                                </>
                               )}
-                              <p className="text-xs text-gray-500">{t('settings_llm_capabilities_readonly')}</p>
+                              <button
+                                type="button"
+                                onClick={handleAddProfile}
+                                className="flex items-center gap-2 px-3 py-2 text-sm text-indigo-400 hover:text-indigo-300 hover:bg-gray-700/50 rounded-md border border-dashed border-indigo-600/50 hover:border-indigo-400 transition-colors w-full justify-center"
+                              >
+                                <PlusIcon width={14} height={14} />
+                                Ajouter un LLM local
+                              </button>
                             </div>
-                          </>
-                        ) : (
-                          /* Local provider: profile cards */
-                          <div className="space-y-3">
-                            {hookProfilesLoading ? (
-                              <p className="text-xs text-gray-400 animate-pulse">Chargement des profils...</p>
-                            ) : (
-                              <>
-                                {localProfiles.length === 0 && <p className="text-xs text-gray-500 italic">Aucun LLM local configuré.</p>}
-                                {localProfiles.map((profile, index) => (
-                                  <LocalLLMProfileCard
-                                    key={profile.id || `new-${index}`}
-                                    profile={profile}
-                                    onChange={(updated) => handleProfileChange(index, updated)}
-                                    onDelete={() => handleDeleteProfile(index)}
-                                  />
-                                ))}
-                              </>
-                            )}
-                            <button
-                              type="button"
-                              onClick={handleAddProfile}
-                              className="flex items-center gap-2 px-3 py-2 text-sm text-indigo-400 hover:text-indigo-300 hover:bg-gray-700/50 rounded-md border border-dashed border-indigo-600/50 hover:border-indigo-400 transition-colors w-full justify-center"
-                            >
-                              <PlusIcon width={14} height={14} />
-                              Ajouter un LLM local
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  ),
+                )}
               </div>
             )}
           </div>

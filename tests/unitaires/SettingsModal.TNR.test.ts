@@ -100,6 +100,7 @@ jest.mock('../../i18n/locales', () => ({
 }));
 
 jest.mock('../../utils/llmProviderUtils', () => ({
+  ...jest.requireActual('../../utils/llmProviderUtils'),
   isLocalProvider: jest.fn(() => false),
   getInputLabel: jest.fn(() => 'API key'),
   getInputPlaceholder: jest.fn(() => 'placeholder'),

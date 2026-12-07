@@ -45,6 +45,7 @@ jest.mock('../../services/runtimeConfigResolver', () => ({
 }));
 
 jest.mock('../../utils/llmProviderUtils', () => ({
+  ...jest.requireActual('../../utils/llmProviderUtils'),
   isLLMConfigured: jest.fn(() => true),
 }));
 

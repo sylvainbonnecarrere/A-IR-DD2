@@ -131,6 +131,7 @@ jest.mock('../../utils/textUtils', () => ({
 }));
 
 jest.mock('../../utils/llmProviderUtils', () => ({
+  ...jest.requireActual('../../utils/llmProviderUtils'),
   isLLMConfigured: jest.fn(() => true),
   isLocalProvider: jest.fn(() => false),
   // J8-SEC / US-SEC-05 : helpers capabilities provider (mockés au contrat)
