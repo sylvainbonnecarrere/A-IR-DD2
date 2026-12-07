@@ -49,3 +49,5 @@ n'apparaît qu'en recette manuelle est une dette non détectée (voir `../erreur
 - `us-j9-15.prompt.md` — boutons canvas pilotés par les capabilities effectives + formulaires par modèle (QA test 3) — branche `feat/j9-llm-15`. ⏳ W3 (parallèle avec 16, après 12/13/14).
 - `us-j9-16.prompt.md` — plafond tokens/coût par instance, enforcement hard côté proxy (QA test h) — branche `feat/j9-llm-16`. ⏳ W3 (parallèle avec 15).
 - `us-j9-17.prompt.md` (backfill anciens agents) et `us-j9-20.prompt.md` (Bedrock/Ergo) — à écrire après W2/W3 mergées.
+- `us-j9-17.prompt.md` — backfill non destructif des prototypes/instances existants vers capabilities descripteur-driven (script idempotent + test round-trip Mongo) — branche `feat/j9-llm-17`. ⏳ W4 (après W3 mergée).
+- `us-j9-20.prompt.md` — provider Amazon Bedrock (modèle « Ergo ») : adapter SigV4 vault-only + registre + enums + forms descripteur — branche `feat/j9-llm-20`. ⏳ W5 (∥ US-J9-17, fichiers disjoints).
