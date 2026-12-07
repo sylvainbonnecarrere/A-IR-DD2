@@ -619,6 +619,7 @@ export default {
     },
     cancel: 'Abbrechen',
     relaunch: 'Neu starten',
+    relaunchDisabled: 'Neustart nicht verfügbar: nur fehlgeschlagene Runs (failed/timed_out) können neu gestartet werden',
     states: {
       loading: 'Laden…',
       empty: 'Kein Lauf',

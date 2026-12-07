@@ -671,7 +671,7 @@ export const AgentFormModal = ({
   const showCodestralOption = llmProvider === LLMProvider.Mistral && model === 'codestral-latest' && outputConfig.enabled;
 
   return (
-    <Modal title={isEditing ? t('agentForm_editTitle') : t('agentForm_createTitle')} isOpen={true} onClose={onClose}>
+    <Modal title={isEditing ? t('agentForm_editTitle') : t('agentForm_createTitle')} isOpen={true} onClose={onClose} size="2xl">
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor="agent-name" className="block text-sm font-medium text-gray-300 mb-1">
@@ -724,7 +724,7 @@ export const AgentFormModal = ({
           </nav>
         </div>
 
-        <div className="pt-2 max-h-[50vh] overflow-y-auto pr-2 space-y-4">
+        <div className="pt-2 max-h-[60vh] overflow-y-auto pr-2 space-y-4">
           {activeTab === 'description' && (
             <>
               <div>

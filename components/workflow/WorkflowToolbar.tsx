@@ -29,7 +29,7 @@ import { useRunCommandModals } from '../../hooks/useRunCommandModals';
 
 import { RunControls } from './RunControls';
 
-import type { FunctionRunStatus } from '../../types/function.types';
+import { FUNCTION_RUN_ACTIVE_STATUSES, FUNCTION_RUN_TERMINAL_STATUSES, type FunctionRunStatus } from '../../types/function.types';
 
 interface WorkflowToolbarProps {
   className?: string;
@@ -213,6 +213,14 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
 
   const activeRunId = latestRunId;
 
+  // ⬡ US-J9-22 : le bouton « Relancer » reste visible (désactivé, title explicatif) dès qu'un
+  // run existe et est actif ou terminal non-quarantaine — /retry n'accepte que failed/timed_out.
+  const showRelaunchButton =
+    Boolean(activeRunId) &&
+    (runtimeActionPolicy.canRelaunch ||
+      (effectiveRunStatus !== null &&
+        (FUNCTION_RUN_ACTIVE_STATUSES.includes(effectiveRunStatus) || FUNCTION_RUN_TERMINAL_STATUSES.includes(effectiveRunStatus))));
+
   return (
     <div
       className={`bg-gray-900 border-b border-gray-700 ${className}`}
@@ -286,13 +294,14 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
             </button>
           ) : null}
 
-          {runtimeActionPolicy.canRelaunch && activeRunId ? (
+          {showRelaunchButton ? (
             <button
               type="button"
-              onClick={() => void commandModals.relaunch(activeRunId)}
-              disabled={commandModals.isSubmitting}
+              onClick={() => void commandModals.relaunch(activeRunId!)}
+              disabled={!runtimeActionPolicy.canRelaunch || commandModals.isSubmitting}
               className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
-              title={t('workflow.relaunch')}
+              title={runtimeActionPolicy.canRelaunch ? t('workflow.relaunch') : t('workflow.relaunchDisabled')}
+              data-testid="relaunch-button"
             >
               <RefreshCwIcon className="w-4 h-4" />
               {t('workflow.relaunch')}

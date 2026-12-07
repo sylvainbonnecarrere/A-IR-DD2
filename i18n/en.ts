@@ -174,6 +174,7 @@ export default {
     },
     cancel: 'Cancel',
     relaunch: 'Relaunch',
+    relaunchDisabled: 'Relaunch unavailable: only terminal-failed runs (failed/timed_out) can be relaunched',
     states: {
       loading: 'Loading…',
       empty: 'No run',

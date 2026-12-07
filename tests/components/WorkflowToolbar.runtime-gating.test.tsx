@@ -6,10 +6,16 @@ import { WorkflowToolbar } from '../../components/workflow/WorkflowToolbar';
 
 import WorkflowRunService from '../../services/workflowRunService';
 
-
 let mockStoreState = {
   currentWorkflow: { id: 'wf-1', name: 'Demo workflow', description: '' },
-  execution: null as null | { id: string; workflowId: string; status: string; startedAt: string; results: Record<string, unknown>; errors: Record<string, unknown> },
+  execution: null as null | {
+    id: string;
+    workflowId: string;
+    status: string;
+    startedAt: string;
+    results: Record<string, unknown>;
+    errors: Record<string, unknown>;
+  },
   executeWorkflow: jest.fn(),
   toggleConfigPanel: jest.fn(),
   isConfigPanelOpen: false,
@@ -48,9 +54,7 @@ const mockCommandModals = {
 };
 
 jest.mock('../../stores/useDesignStore', () => ({
-  useDesignStore: (selector?: (state: typeof mockDesignState) => unknown) => (
-    selector ? selector(mockDesignState) : mockDesignState
-  ),
+  useDesignStore: (selector?: (state: typeof mockDesignState) => unknown) => (selector ? selector(mockDesignState) : mockDesignState),
 }));
 
 jest.mock('../../hooks/useLocalization', () => ({
@@ -170,14 +174,44 @@ describe('WorkflowToolbar runtime gating (US-J7-13)', () => {
     expect(screen.getByTestId('workflow-run-status')).toHaveAttribute('data-status', 'quarantined');
   });
 
-  it('shows Relaunch for a terminal non-quarantined run', async () => {
+  it('shows Relaunch enabled for a terminal failure (failed/timed_out)', async () => {
     mockRunStatus = { runId: 'run-7', status: 'failed', lockHeld: false, syncState: 'ready', connectionState: 'connected' };
 
     render(<WorkflowToolbar />);
 
     const relaunchButton = await screen.findByRole('button', { name: 'workflow.relaunch' });
     expect(relaunchButton).toBeEnabled();
+    expect(relaunchButton).toHaveAttribute('title', 'workflow.relaunch');
     expect(screen.queryByTestId('reset-and-relaunch-button')).toBeNull();
+  });
+
+  it('shows Relaunch enabled for a timed_out run', async () => {
+    mockRunStatus = { runId: 'run-8', status: 'timed_out', lockHeld: false, syncState: 'ready', connectionState: 'connected' };
+
+    render(<WorkflowToolbar />);
+
+    const relaunchButton = await screen.findByRole('button', { name: 'workflow.relaunch' });
+    expect(relaunchButton).toBeEnabled();
+  });
+
+  it('US-J9-22: disables Relaunch (with explanatory title) on a running or completed run — avoids the 409 on /retry', async () => {
+    mockRunStatus = { runId: 'run-2', status: 'running', lockHeld: false, syncState: 'ready', connectionState: 'connected' };
+
+    render(<WorkflowToolbar />);
+
+    const relaunchRunning = await screen.findByRole('button', { name: 'workflow.relaunch' });
+    expect(relaunchRunning).toBeDisabled();
+    expect(relaunchRunning).toHaveAttribute('title', 'workflow.relaunchDisabled');
+  });
+
+  it('US-J9-22: disables Relaunch (with explanatory title) on a completed run', async () => {
+    mockRunStatus = { runId: 'run-3', status: 'completed', lockHeld: false, syncState: 'ready', connectionState: 'connected' };
+
+    render(<WorkflowToolbar />);
+
+    const relaunchCompleted = await screen.findByRole('button', { name: 'workflow.relaunch' });
+    expect(relaunchCompleted).toBeDisabled();
+    expect(relaunchCompleted).toHaveAttribute('title', 'workflow.relaunchDisabled');
   });
 
   it('disables launch and shows the offline LED (with hover bubble) when the realtime channel is offline', async () => {

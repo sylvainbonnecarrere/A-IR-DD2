@@ -618,6 +618,7 @@ export default {
     },
     cancel: 'Cancelar',
     relaunch: 'Relanzar',
+    relaunchDisabled: 'Relanzamiento no disponible: solo los runs fallidos (failed/timed_out) pueden relanzarse',
     states: {
       loading: 'Cargando…',
       empty: 'Sin ejecuciones',

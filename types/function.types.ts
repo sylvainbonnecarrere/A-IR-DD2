@@ -284,6 +284,13 @@ export const FUNCTION_RUN_ACTIVE_STATUSES: readonly FunctionRunStatus[] = ['queu
 
 export const FUNCTION_RUN_TERMINAL_STATUSES: readonly FunctionRunStatus[] = ['completed', 'failed', 'stopped', 'timed_out'];
 
+/**
+ * Échecs terminaux relançables via `POST /executions/:id/retry` (US-J9-22) :
+ * le backend n'accepte le retry que pour `failed`/`timed_out` avec
+ * `error.retryable === true`, sinon 409 `RUN_NOT_RETRYABLE`.
+ */
+export const FUNCTION_RUN_RETRYABLE_STATUSES: readonly FunctionRunStatus[] = ['failed', 'timed_out'];
+
 /** Statuts de quarantaine : run incertain, verrou workspace potentiellement tenu. */
 export const FUNCTION_RUN_QUARANTINE_STATUSES: readonly FunctionRunStatus[] = ['worker_lost', 'quarantined'];
 

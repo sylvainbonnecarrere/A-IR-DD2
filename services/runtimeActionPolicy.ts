@@ -1,7 +1,7 @@
 import {
   FUNCTION_RUN_ACTIVE_STATUSES,
   FUNCTION_RUN_QUARANTINE_STATUSES,
-  FUNCTION_RUN_TERMINAL_STATUSES,
+  FUNCTION_RUN_RETRYABLE_STATUSES,
   type FunctionRunRecord,
   type FunctionRunStatus,
 } from '../types/function.types';
@@ -26,7 +26,7 @@ export interface RuntimeActionPolicy {
   canLaunch: boolean;
   /** Annuler (avec confirmation) un run `queued`/`running`. */
   canCancel: boolean;
-  /** Relancer = nouveau run via `retry` (run terminal non-quarantaine). */
+  /** Relancer = nouveau run via `retry` (uniquement échec terminal `failed`/`timed_out`, US-J9-22). */
   canRelaunch: boolean;
   /** Reset & Relance = `fence-and-retry` (run `worker_lost`/`quarantined` ou verrou tenu). */
   canResetAndRelaunch: boolean;
@@ -54,8 +54,9 @@ export function resolveRuntimeActionPolicy({
   const runtimeBlocked = isLoading || isOffline || isPartial || isError || !hasWorkflow || !hasNodes;
 
   const isActive = includes(FUNCTION_RUN_ACTIVE_STATUSES, effectiveStatus);
-  const isTerminal = includes(FUNCTION_RUN_TERMINAL_STATUSES, effectiveStatus);
   const isQuarantine = includes(FUNCTION_RUN_QUARANTINE_STATUSES, effectiveStatus);
+  // US-J9-22 : `/retry` n'accepte que les échecs terminaux (sinon 409 RUN_NOT_RETRYABLE).
+  const isRetryableFailure = includes(FUNCTION_RUN_RETRYABLE_STATUSES, effectiveStatus);
 
   return {
     status: effectiveStatus,
@@ -63,7 +64,7 @@ export function resolveRuntimeActionPolicy({
     // et tant qu'un verrou workspace est tenu (le serveur refuserait de toute façon).
     canLaunch: !runtimeBlocked && !isActive && !isQuarantine && !lockHeld,
     canCancel: !runtimeBlocked && isActive,
-    canRelaunch: !runtimeBlocked && isTerminal,
+    canRelaunch: !runtimeBlocked && isRetryableFailure,
     canResetAndRelaunch: !runtimeBlocked && (isQuarantine || lockHeld),
   };
 }

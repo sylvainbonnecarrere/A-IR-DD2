@@ -173,6 +173,7 @@ export default {
     },
     cancel: 'Скасувати',
     relaunch: 'Перезапустити',
+    relaunchDisabled: 'Перезапуск недоступний: лише завершені невдалі run-и (failed/timed_out) можна перезапустити',
     states: {
       loading: 'Завантаження…',
       empty: 'Немає запусків',

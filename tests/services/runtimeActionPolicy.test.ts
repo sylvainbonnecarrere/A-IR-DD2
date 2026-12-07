@@ -2,11 +2,8 @@ import { describe, expect, it } from '@jest/globals';
 
 import { resolveRuntimeActionPolicy } from '../../services/runtimeActionPolicy';
 
-
 describe('resolveRuntimeActionPolicy', () => {
-
   it('allows launch when the workflow is idle and the server is healthy', () => {
-
     const policy = resolveRuntimeActionPolicy({
       status: null,
       hasWorkflow: true,
@@ -20,11 +17,9 @@ describe('resolveRuntimeActionPolicy', () => {
     expect(policy.canCancel).toBe(false);
     expect(policy.canRelaunch).toBe(false);
     expect(policy.canResetAndRelaunch).toBe(false);
-
   });
 
   it('blocks launch while a run is queued or running and allows cancellation', () => {
-
     expect(resolveRuntimeActionPolicy({ status: 'queued', hasWorkflow: true, hasNodes: true }).canLaunch).toBe(false);
     expect(resolveRuntimeActionPolicy({ status: 'queued', hasWorkflow: true, hasNodes: true }).canCancel).toBe(true);
 
@@ -32,18 +27,27 @@ describe('resolveRuntimeActionPolicy', () => {
     expect(resolveRuntimeActionPolicy({ status: 'running', hasWorkflow: true, hasNodes: true }).canCancel).toBe(true);
   });
 
-  it('allows relaunch (new run via retry) after a terminal run and blocks all actions while the runtime is degraded', () => {
+  it('allows relaunch (new run via retry) only after a terminal failure and blocks all actions while the runtime is degraded', () => {
+    // US-J9-22 : `/retry` n'accepte que les échecs terminaux (failed/timed_out),
+    // sinon le backend répond 409 RUN_NOT_RETRYABLE.
+    const failed = resolveRuntimeActionPolicy({ status: 'failed', hasWorkflow: true, hasNodes: true });
+    expect(failed.canRelaunch).toBe(true);
+    expect(failed.canLaunch).toBe(true);
 
-    const policy = resolveRuntimeActionPolicy({
-      status: 'stopped',
-      hasWorkflow: true,
-      hasNodes: true,
-    });
+    const timedOut = resolveRuntimeActionPolicy({ status: 'timed_out', hasWorkflow: true, hasNodes: true });
+    expect(timedOut.canRelaunch).toBe(true);
 
-    // `Relancer` remplace `Reprendre` : nouveau run via retry, jamais de resume.
-    // Un run terminal n'empêche pas de Lancer un nouveau run.
-    expect(policy.canRelaunch).toBe(true);
-    expect(policy.canLaunch).toBe(true);
+    // Un run terminal non-échec (completed/stopped) ne se relance PAS via /retry.
+    const stopped = resolveRuntimeActionPolicy({ status: 'stopped', hasWorkflow: true, hasNodes: true });
+    expect(stopped.canRelaunch).toBe(false);
+    expect(stopped.canLaunch).toBe(true);
+
+    const completed = resolveRuntimeActionPolicy({ status: 'completed', hasWorkflow: true, hasNodes: true });
+    expect(completed.canRelaunch).toBe(false);
+    expect(completed.canLaunch).toBe(true);
+
+    const running = resolveRuntimeActionPolicy({ status: 'running', hasWorkflow: true, hasNodes: true });
+    expect(running.canRelaunch).toBe(false);
 
     const degraded = resolveRuntimeActionPolicy({
       status: null,
@@ -59,7 +63,6 @@ describe('resolveRuntimeActionPolicy', () => {
   });
 
   it('exposes Reset & Relance only for quarantined runs or a held lock, and blocks launch under lock', () => {
-
     const quarantined = resolveRuntimeActionPolicy({
       status: 'quarantined',
       hasWorkflow: true,
@@ -98,7 +101,6 @@ describe('resolveRuntimeActionPolicy', () => {
   });
 
   it('requires a real workflow and nodes before allowing execution', () => {
-
     const emptyWorkflow = resolveRuntimeActionPolicy({
       status: null,
       hasWorkflow: false,
@@ -113,6 +115,5 @@ describe('resolveRuntimeActionPolicy', () => {
 
     expect(emptyWorkflow.canLaunch).toBe(false);
     expect(emptyNodes.canLaunch).toBe(false);
-
   });
 });
