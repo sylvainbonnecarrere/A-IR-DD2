@@ -6,8 +6,17 @@ import { useLocalization } from '../../hooks/useLocalization';
 import { fileToBase64 } from '../../utils/fileUtils';
 import { sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
+import { useDesignStore } from '../../stores/useDesignStore';
 import { resolveAgentRuntimeConfig } from '../../services/runtimeConfigResolver';
 import { isLLMConfigured } from '../../utils/llmProviderUtils';
+import { useModelCatalog } from '../../hooks/useModelCatalog';
+import {
+  buildCapabilityConfigPatch,
+  capabilityFormFields,
+  readCapabilityConfig,
+  resolveCapabilityOptions,
+  type CapabilityConfigEntry,
+} from '../../utils/llm/capabilityConfig';
 import { usePanelNodeContext } from './usePanelNodeContext';
 
 interface ImageGenerationPanelProps {
@@ -43,9 +52,13 @@ export const ImageGenerationPanel = ({
   const [isLoading, setIsLoading] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // ⬡ US-J9-15 : options image spécifiques au modèle, persistées dans configuration_json.capabilityConfig
+  const [imageOptions, setImageOptions] = useState<CapabilityConfigEntry>({});
   const { t } = useLocalization();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const localLLMProfiles = useRuntimeStore((state) => state.localLLMProfiles);
+  const updateInstanceConfig = useDesignStore((state) => state.updateInstanceConfig);
+  const { findDescriptor } = useModelCatalog();
   const { normalizedNodeId, resolvedAgent, resolvedAgentInstance } = usePanelNodeContext({
     nodeId,
     agent: agentProp,
@@ -55,6 +68,23 @@ export const ImageGenerationPanel = ({
   const agent = resolvedAgent;
   const agentRuntime = resolveAgentRuntimeConfig(agent || null, llmConfigs, localLLMProfiles);
   const agentConfig = agentRuntime.config;
+
+  // Capability du formulaire : génération prioritaire, modification sinon (bouton image = ImageGeneration OU ImageModification)
+  const imageCapability =
+    agent?.capabilities?.includes(LLMCapability.ImageGeneration) || !agent?.capabilities?.includes(LLMCapability.ImageModification)
+      ? LLMCapability.ImageGeneration
+      : LLMCapability.ImageModification;
+  const imageDescriptor = agent ? findDescriptor(agent.llmProvider, agent.model) : null;
+  const imageFormFields = capabilityFormFields(imageDescriptor, imageCapability);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      // Défauts descripteur du modèle, surchargés par capabilityConfig[cap] persisté (rétrocompatible)
+      setImageOptions(
+        resolveCapabilityOptions(imageDescriptor, readCapabilityConfig(resolvedAgentInstance, imageCapability), imageCapability),
+      );
+    }
+  }, [isOpen, imageDescriptor, resolvedAgentInstance, imageCapability]);
 
   React.useEffect(() => {
     if (!isOpen) {
@@ -84,6 +114,11 @@ export const ImageGenerationPanel = ({
     setIsLoading(true);
     setError(null);
     setGeneratedImage(null);
+
+    // ⬡ US-J9-15 : persistance des options image choisies dans configuration_json.capabilityConfig[cap]
+    if (resolvedAgentInstance?.id) {
+      updateInstanceConfig?.(resolvedAgentInstance.id, buildCapabilityConfigPatch(resolvedAgentInstance, imageCapability, imageOptions));
+    }
 
     // J8-SEC / US-SEC-05 : plus de clé pour les cloud (proxy) — `credential` vaut '' en cloud
     const result = await llmService.generateImage(agentConfig.provider, agentRuntime.credential, prompt, agent.model);
@@ -133,6 +168,32 @@ export const ImageGenerationPanel = ({
 
   const formContent = (
     <div className="space-y-4">
+      {/* ⬡ US-J9-15 : options par modèle (formulaire conforme au descripteur, ex. Gemini vs OpenAI) */}
+      {imageFormFields.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {imageFormFields.map((field) => (
+            <div key={field.name}>
+              <label htmlFor={`image-option-${field.name}`} className="block text-sm font-medium text-gray-300 mb-1">
+                {field.label}
+              </label>
+              <select
+                id={`image-option-${field.name}`}
+                value={String(imageOptions[field.name] ?? field.defaultValue)}
+                onChange={(e) => setImageOptions((prev) => ({ ...prev, [field.name]: e.target.value }))}
+                disabled={isLoading}
+                className="w-full p-2 bg-gray-700 border border-gray-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
+              >
+                {field.options.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
+
       {agent.capabilities.includes(LLMCapability.ImageGeneration) && (
         <div>
           <label htmlFor="image-prompt" className="block text-sm font-medium text-gray-300 mb-1">

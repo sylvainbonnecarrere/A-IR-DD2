@@ -587,6 +587,9 @@ export interface AgentInstance {
     localLLMProfileId?: string; // Which local LLM profile is used for this instance
     // J9-LLM / US-J9-08 : config d'exécution résolue via le descripteur (optionnelle, rétrocompatible)
     llmExecutionConfig?: LLMExecutionConfig;
+    // J9-LLM / US-J9-15 : options spécifiques par modèle, indexées par capability (champ optionnel, rétrocompatible).
+    // Lus par les panneaux capability du canvas (image/vidéo/maps/web) avec défauts du descripteur.
+    capabilityConfig?: Partial<Record<LLMCapability, Record<string, unknown>>>;
 
     // V2: Function Inheritance (J6)
     functionInheritance?: {
