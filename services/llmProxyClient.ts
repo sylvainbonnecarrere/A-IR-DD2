@@ -126,7 +126,8 @@ export type UnifiedStreamChunk =
   // US-J9-04 : premier chunk émis quand l'adapter a normalisé la requête.
   | { type: 'normalization_adjustments'; model: string; adjustments: NormalizationAdjustment[] }
   | { type: 'error'; code: string; message: string; retryable: boolean }
-  | { type: 'done'; finishReason: 'stop' | 'tool_calls' | 'length' | 'error' | 'aborted' };
+  // US-J9-16 : `budget_exceeded` = run stoppé par le proxy au dépassement du plafond de l'instance.
+  | { type: 'done'; finishReason: 'stop' | 'tool_calls' | 'length' | 'error' | 'aborted' | 'budget_exceeded' };
 
 export interface UnifiedUsage {
   provider: string;
@@ -138,7 +139,8 @@ export interface UnifiedUsage {
 export interface UnifiedChatResponse {
   provider: string;
   model: string;
-  finishReason: 'stop' | 'tool_calls' | 'length' | 'error' | 'aborted';
+  // US-J9-16 : miroir du contrat backend `UnifiedFinishReasonSchema` (ajout `budget_exceeded`).
+  finishReason: 'stop' | 'tool_calls' | 'length' | 'error' | 'aborted' | 'budget_exceeded';
   text: string;
   toolCalls: UnifiedToolCall[];
   usage?: UnifiedUsage;
