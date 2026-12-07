@@ -207,6 +207,31 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
     }
   });
 
+  it('US-J9-24 / insight-22 : fraîcheur du registre curaté — verifiedAt renseigné et récent (< 90 j, warn au-delà)', () => {
+    const FRESHNESS_LIMIT_DAYS = 90;
+    const DAY_MS = 86_400_000;
+    const now = new Date();
+    const ageDays = (verifiedAt: string): number => (now.getTime() - new Date(verifiedAt).getTime()) / DAY_MS;
+
+    const stale: string[] = [];
+    for (const model of CURATED_MODEL_REGISTRY) {
+      expect(model.provenance).toBe('curated');
+      expect(model.verifiedAt).toBeDefined();
+      const verifiedAt = model.verifiedAt as string;
+      expect(new Date(verifiedAt).toISOString()).toBe(verifiedAt);
+      const age = ageDays(verifiedAt);
+      if (age > FRESHNESS_LIMIT_DAYS) {
+        stale.push(`${model.providerId}/${model.id} (verifiedAt=${verifiedAt}, ${Math.floor(age)} j)`);
+      }
+    }
+    // warn au-delà de 90 j (à durcir en erreur après la période de grâce, insight-22 §2)
+    if (stale.length > 0) {
+      console.warn(`[registre curaté] ${stale.length} entrée(s) curated avec verifiedAt > ${FRESHNESS_LIMIT_DAYS} j : ${stale.join(', ')}`);
+    }
+    // contrôle du chemin warn : une date fictive à -120 j dépasse bien la limite
+    expect(ageDays(new Date(now.getTime() - 120 * DAY_MS).toISOString())).toBeGreaterThan(FRESHNESS_LIMIT_DAYS);
+  });
+
   it('insight-13 §1 : gpt-5 reasoningEffort "none" ne désactive PAS temperature (cohérent avec checkCompatibility)', () => {
     const gpt5 = resolveModelDescriptor('openai', 'gpt-5');
     const configNone: LLMExecutionConfig = { modelId: 'gpt-5', providerId: 'openai', reasoningEffort: 'none', temperature: 0.5 };
