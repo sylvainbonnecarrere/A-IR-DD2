@@ -251,6 +251,30 @@ jobs:
             exit 1
           fi
 
+  capability-mapping-parity:
+    name: Capability Mapping Parity (J9-LLM US-J9-24, insight-20 §1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate US-J9-24 : la table back du backfill 009
+      # (DESCRIPTOR_CAPABILITY_TO_CAPABILITY_STRINGS) et la table front
+      # (DESCRIPTOR_CAPABILITY_TO_LLM_CAPABILITIES) doivent couvrir exactement
+      # les mêmes champs de ModelCapabilities avec les mêmes valeurs.
+      # Self-test : une dérive contrôlée doit faire échouer (exit 1 attendu).
+      - name: Gate — parité back/front du mapping descripteur -> capabilities
+        run: node scripts/ci/guard-capability-mapping-parity.mjs
+
+      - name: Self-test du gate (dérive contrôlée -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-capability-mapping-parity.mjs --self-test; then
+            echo "self-test FAILED: la dérive contrôlée n'a pas été bloquée" >&2
+            exit 1
+          fi
+
   llm-contract-live-nightly:
     # US-J9-03 : test de contrat LIVE optionnel nocturne — ne tourne que sur
     # le déclencheur `schedule` (cron hebdo déjà déclaré en tête du fichier),
