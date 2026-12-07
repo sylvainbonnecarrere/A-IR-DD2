@@ -99,6 +99,11 @@ export default {
   agentConfig_identity_rolePlaceholder: 'Напр: Помічник дослідження, аналітик даних...',
   agentConfig_llm_title: '🤖 Конфігурація LLM',
   agentConfig_llm_providerLabel: 'Постачальник LLM *',
+  // US-J9-21 : provider désactivé / sans clé — verrouillage prototype / instance / chat
+  prototype_llmDisabled_badge: 'LLM вимкнено — повторно активуйте в Налаштуваннях',
+  agentConfig_llm_providerUnavailableHint: 'API LLM більше не вказано',
+  agentChat_llmNotConfigured_title: 'Неможливо надіслати',
+  agentChat_llmKeyMissing_toast: 'API-ключ для використання цього LLM більше не вказано',
   agentConfig_llm_providerPlaceholder: 'Виберіть постачальника...',
   agentConfig_llm_modelLabel: 'Модель *',
   agentConfig_llm_providerSearchPlaceholder: 'Шукати постачальника...',

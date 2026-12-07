@@ -28,7 +28,9 @@ import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyError
 import { resolveModelDescriptor } from '../../domain/llm/modelRegistry.curated';
 import type { ModelDescriptor, ModelPricing } from '../../domain/llm/modelDescriptor';
 import { AgentInstance } from '../../models/AgentInstance.model';
+import { LLMConfig } from '../../models/LLMConfig.model';
 import { LegacyModelAlias } from '../../models/LegacyModelAlias.model';
+import { isCloudProvider, normalizeCredentialProvider } from '../../utils/providerUtils';
 import { LlmUsageMetric } from '../../models/LlmUsageMetric.model';
 import { UpstreamHttpError } from './adapters/upstreamHttpError';
 import { llmProviderRegistry } from './llmProviderRegistry';
@@ -71,6 +73,13 @@ export interface LLMOrchestrationProxyDeps {
    * pricing si inconnu → aucun contrôle de coût, jamais de blocage sans coût).
    */
   resolveDescriptor?: (providerId: string, modelId: string) => ModelDescriptor | undefined;
+  /**
+   * US-J9-21 : provider LLM de l'instance d'agent (`agentInstanceId`) lu en base,
+   * scopé userId. Injectable en test ; défaut = lecture Mongo `AgentInstance.llmProvider`.
+   * Toute erreur de lecture dégrade en « aucun verrouillage » (fail-open + warn,
+   * cohérent avec `loadBudget`).
+   */
+  resolveInstanceLlmProvider?: (userId: string, agentInstanceId: string) => Promise<string | undefined>;
 }
 
 /** Plafond d'une instance d'agent (US-J9-16) — champs optionnels, rétrocompatibles. */
@@ -142,6 +151,12 @@ async function defaultSumRecordedUsage(userId: string, agentInstanceId: string):
   ]);
   const row = rows[0];
   return { tokensIn: row?.tokensIn ?? 0, tokensOut: row?.tokensOut ?? 0 };
+}
+
+/** US-J9-21 : lecture par défaut du provider de l'instance (Mongo, scopé userId). */
+async function defaultResolveInstanceLlmProvider(userId: string, agentInstanceId: string): Promise<string | undefined> {
+  const doc = await AgentInstance.findOne({ _id: new mongoose.Types.ObjectId(agentInstanceId), userId }).lean();
+  return typeof doc?.llmProvider === 'string' && doc.llmProvider ? doc.llmProvider : undefined;
 }
 
 /** Résolution par défaut : alias en minuscules, scopé provider si l'alias le déclare. */
@@ -242,6 +257,14 @@ export class LLMOrchestrationProxy {
       throw new LlmProxyError(LLMProxyErrorCode.FORBIDDEN, `Provider non supporté par le proxy: ${req.provider}`);
     }
 
+    // US-J9-21 : run lancé sur une instance d'agent dont le provider est désactivé
+    // (`llm_configs.enabled=false`) ou sans clé vault → erreur métier dédiée
+    // `LLM_NOT_CONFIGURED` (HTTP 422, message FR), jamais 500. Hors instance, le
+    // comportement historique reste `PROVIDER_NOT_CONFIGURED` (403) via le vault.
+    if (req.agentInstanceId && mongoose.isValidObjectId(req.agentInstanceId)) {
+      await this.assertInstanceProviderConfigured(userId, req.agentInstanceId);
+    }
+
     const apiKey = await this.deps.vault.getApiKey(userId, req.provider);
     if (!apiKey) {
       throw new LlmProxyError(
@@ -270,7 +293,7 @@ export class LLMOrchestrationProxy {
         const recorded = await (this.deps.sumRecordedUsage ?? defaultSumRecordedUsage)(userId, req.agentInstanceId);
         spentBeforeUsd = estimateCostUsd(descriptor?.pricing, recorded.tokensIn, recorded.tokensOut);
         if (spentBeforeUsd !== undefined && spentBeforeUsd >= budget.maxCostUsd) {
-          logger.info('[LLMProxy] plafond de coût déjà atteint avant l\u2019appel — run stoppé (budget_exceeded)', {
+          logger.info('[LLMProxy] plafond de coût déjà atteint avant l’appel — run stoppé (budget_exceeded)', {
             userId,
             agentInstanceId: req.agentInstanceId,
             maxCostUsd: budget.maxCostUsd,
@@ -376,6 +399,45 @@ export class LLMOrchestrationProxy {
   }
 
   /**
+   * US-J9-21 : verrouillage métier d'un run sur instance d'agent — le provider de
+   * l'instance doit être activé (`llm_configs.enabled`) et, pour un provider cloud,
+   * avoir une clé enregistrée côté vault. Sinon `LlmProxyError(LLM_NOT_CONFIGURED)`
+   * (422). Fail-open + warn si la lecture de l'instance échoue (cohérent avec
+   * `loadBudget`). Réactivation du provider = tout redevient actif (aucun flag persistant).
+   */
+  private async assertInstanceProviderConfigured(userId: string, agentInstanceId: string): Promise<void> {
+    let instanceProvider: string | undefined;
+    try {
+      instanceProvider = await (this.deps.resolveInstanceLlmProvider ?? defaultResolveInstanceLlmProvider)(userId, agentInstanceId);
+    } catch (error) {
+      logger.warn('[LLMProxy] lecture du provider de l’instance échouée (aucun verrouillage appliqué)', {
+        userId,
+        agentInstanceId,
+        reason: errorMessageOf(error),
+      });
+      return;
+    }
+    if (!instanceProvider) return;
+    const normalized = normalizeCredentialProvider(instanceProvider);
+    if (!normalized) return;
+    const config = await LLMConfig.findOne({ userId, provider: normalized }).lean();
+    const hasKey = isCloudProvider(normalized) ? !!config?.apiKeyEncrypted : true;
+    if (!config || !config.enabled || !hasKey) {
+      logger.info('[LLMProxy] run refusé : provider de l’instance désactivé ou sans clé (LLM_NOT_CONFIGURED)', {
+        userId,
+        agentInstanceId,
+        provider: normalized,
+        enabled: config?.enabled ?? false,
+      });
+      throw new LlmProxyError(
+        LLMProxyErrorCode.LLM_NOT_CONFIGURED,
+        `La clé API d'utilisation de ce LLM n'est plus renseignée : le provider '${normalized}' est désactivé ou sans clé enregistrée. Réactivez-le dans les paramètres LLM.`,
+        { provider: normalized },
+      );
+    }
+  }
+
+  /**
    * US-J9-16 : charge le plafond de l'instance (`agentInstanceId` valide +
    * scopé userId). Fail-open + warn si la lecture échoue (cohérent avec
    * `recordUsage`) ; `undefined` = aucun plafond (ex. run hors instance).
@@ -385,7 +447,7 @@ export class LLMOrchestrationProxy {
     try {
       return await (this.deps.resolveInstanceBudget ?? defaultResolveInstanceBudget)(userId, req.agentInstanceId);
     } catch (error) {
-      logger.warn('[LLMProxy] lecture du plafond de l\u2019instance échouée (aucun plafond appliqué)', {
+      logger.warn('[LLMProxy] lecture du plafond de l’instance échouée (aucun plafond appliqué)', {
         userId,
         agentInstanceId: req.agentInstanceId,
         reason: errorMessageOf(error),

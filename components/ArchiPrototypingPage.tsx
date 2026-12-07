@@ -14,6 +14,7 @@ import { useLocalization } from '../hooks/useLocalization';
 import { useNotifications } from '../contexts/NotificationContext';
 import { AgentTemplate, createAgentFromTemplateObject } from '../data/agentTemplates';
 import { useModelCatalog } from '../hooks/useModelCatalog';
+import { isAgentProviderUnavailable } from '../utils/llm/providerAvailability';
 import { normalizeProviderId } from '../utils/llm/providerId';
 import type { LLMProvider } from '../types';
 import { GovernanceTestModal } from './modals/GovernanceTestModal';
@@ -218,11 +219,31 @@ export const ArchiPrototypingPage: React.FC<ArchiPrototypingPageProps> = ({
   };
 
   const handleEditAgent = (agent: Agent) => {
+    // US-J9-21 : prototype dont le provider est désactivé/sans clé = non modifiable
+    if (isAgentProviderUnavailable(llmConfigs, agent.llmProvider)) {
+      addNotification({
+        type: 'warning',
+        title: t('prototype_llmDisabled_badge'),
+        message: t('agentChat_llmKeyMissing_toast'),
+        duration: 5000,
+      });
+      return;
+    }
     setEditingAgent(agent);
     setAgentModalOpen(true);
   };
 
   const handleAddToWorkflow = (agent: Agent) => {
+    // US-J9-21 : prototype dont le provider est désactivé/sans clé = non instanciable
+    if (isAgentProviderUnavailable(llmConfigs, agent.llmProvider)) {
+      addNotification({
+        type: 'warning',
+        title: t('prototype_llmDisabled_badge'),
+        message: t('agentChat_llmKeyMissing_toast'),
+        duration: 5000,
+      });
+      return;
+    }
     // PHASE 2A: Show validation modal first
     setAgentToAdd(agent);
     setWorkflowValidationOpen(true);
@@ -539,86 +560,99 @@ export const ArchiPrototypingPage: React.FC<ArchiPrototypingPageProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {agents.map((agent) => (
-                  <Card
-                    key={agent.id}
-                    className={`p-4 hover:border-indigo-500/50 transition-colors cursor-pointer relative ${
-                      selectedAgentId === agent.id ? 'border-indigo-500 bg-indigo-900/20' : ''
-                    }`}
-                    onClick={() => selectAgent(agent.id)}
-                  >
-                    {/* Actions */}
-                    <div className="absolute top-2 right-2 flex space-x-1">
-                      <Button
-                        variant="ghost"
-                        className="p-1 h-6 w-6 text-gray-400 hover:text-indigo-400"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleEditAgent(agent);
-                        }}
-                      >
-                        <EditIcon width={14} height={14} />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="p-1 h-6 w-6 text-gray-400 hover:text-red-400"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteAgent(agent.id);
-                        }}
-                      >
-                        <CloseIcon width={14} height={14} />
-                      </Button>
-                    </div>
-
-                    {/* Content */}
-                    <div className="pr-12">
-                      <h3 className="font-semibold text-lg text-indigo-400 mb-1 truncate">{agent.name}</h3>
-                      <p className="text-xs text-gray-400 mb-3 truncate">{agent.role}</p>
-                      <p className="text-sm text-gray-300 line-clamp-3 mb-4">{agent.systemPrompt}</p>
-
-                      {/* Metadata */}
-                      <div className="space-y-2 mb-4">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-gray-500">{t('provider_label')}</span>
-                          <span className="text-gray-300">{agent.llmProvider}</span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-gray-500">{t('model_label')}</span>
-                          <span className="text-gray-300">{agent.model}</span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-gray-500">{t('capabilities_label')}</span>
-                          <span className="text-gray-300">{agent.capabilities.length}</span>
-                        </div>
-                      </div>
-
-                      {/* Action Buttons */}
-                      <div className="space-y-2">
+                {agents.map((agent) => {
+                  // US-J9-21 : provider désactivé/sans clé → carte grisée, non modifiable, non instanciable
+                  const providerUnavailable = isAgentProviderUnavailable(llmConfigs, agent.llmProvider);
+                  return (
+                    <Card
+                      key={agent.id}
+                      className={`p-4 hover:border-indigo-500/50 transition-colors cursor-pointer relative ${
+                        selectedAgentId === agent.id ? 'border-indigo-500 bg-indigo-900/20' : ''
+                      } ${providerUnavailable ? 'opacity-60 cursor-not-allowed' : ''}`}
+                      onClick={() => selectAgent(agent.id)}
+                    >
+                      {/* Actions */}
+                      <div className="absolute top-2 right-2 flex space-x-1">
                         <Button
-                          variant="secondary"
-                          className="w-full text-sm"
+                          variant="ghost"
+                          disabled={providerUnavailable}
+                          title={providerUnavailable ? t('prototype_llmDisabled_badge') : undefined}
+                          className="p-1 h-6 w-6 text-gray-400 hover:text-indigo-400"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleAddToWorkflow(agent);
+                            handleEditAgent(agent);
                           }}
                         >
-                          {t('button_add_to_workflow')}
+                          <EditIcon width={14} height={14} />
                         </Button>
                         <Button
-                          variant="outline"
-                          className="w-full text-sm border-purple-600 text-purple-400 hover:bg-purple-500/20"
+                          variant="ghost"
+                          className="p-1 h-6 w-6 text-gray-400 hover:text-red-400"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleAddToTemplates(agent);
+                            handleDeleteAgent(agent.id);
                           }}
                         >
-                          {t('button_add_to_templates')}
+                          <CloseIcon width={14} height={14} />
                         </Button>
                       </div>
-                    </div>
-                  </Card>
-                ))}
+
+                      {/* Content */}
+                      <div className="pr-12">
+                        <h3 className="font-semibold text-lg text-indigo-400 mb-1 truncate">{agent.name}</h3>
+                        <p className="text-xs text-gray-400 mb-3 truncate">{agent.role}</p>
+                        <p className="text-sm text-gray-300 line-clamp-3 mb-4">{agent.systemPrompt}</p>
+
+                        {/* Metadata */}
+                        <div className="space-y-2 mb-4">
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-gray-500">{t('provider_label')}</span>
+                            <span className="text-gray-300">{agent.llmProvider}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-gray-500">{t('model_label')}</span>
+                            <span className="text-gray-300">{agent.model}</span>
+                          </div>
+                          <div className="flex items-center justify-between text-xs">
+                            <span className="text-gray-500">{t('capabilities_label')}</span>
+                            <span className="text-gray-300">{agent.capabilities.length}</span>
+                          </div>
+                          {providerUnavailable && (
+                            <div className="text-xs px-2 py-1 rounded bg-amber-900/40 border border-amber-500/50 text-amber-200">
+                              {t('prototype_llmDisabled_badge')}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="space-y-2">
+                          <Button
+                            variant="secondary"
+                            className="w-full text-sm"
+                            disabled={providerUnavailable}
+                            title={providerUnavailable ? t('prototype_llmDisabled_badge') : undefined}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAddToWorkflow(agent);
+                            }}
+                          >
+                            {t('button_add_to_workflow')}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            className="w-full text-sm border-purple-600 text-purple-400 hover:bg-purple-500/20"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleAddToTemplates(agent);
+                            }}
+                          >
+                            {t('button_add_to_templates')}
+                          </Button>
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
               </div>
             )}
           </div>

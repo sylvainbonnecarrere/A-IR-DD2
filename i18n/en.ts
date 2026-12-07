@@ -99,6 +99,11 @@ export default {
   agentConfig_identity_rolePlaceholder: 'Ex: Research assistant, Data analyst...',
   agentConfig_llm_title: '🤖 LLM Configuration',
   agentConfig_llm_providerLabel: 'LLM Provider *',
+  // US-J9-21 : provider désactivé / sans clé — verrouillage prototype / instance / chat
+  prototype_llmDisabled_badge: 'LLM disabled — reactivate in Settings',
+  agentConfig_llm_providerUnavailableHint: 'The LLM API is no longer configured',
+  agentChat_llmNotConfigured_title: 'Cannot send',
+  agentChat_llmKeyMissing_toast: 'The API key for using this LLM is no longer configured',
   agentConfig_llm_providerPlaceholder: 'Select a provider...',
   agentConfig_llm_modelLabel: 'Model *',
   agentConfig_llm_providerSearchPlaceholder: 'Search a provider...',

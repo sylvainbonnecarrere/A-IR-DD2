@@ -13,6 +13,10 @@ export const LLMProxyErrorCode = {
   FORBIDDEN: 'FORBIDDEN',
   PROVIDER_NOT_CONFIGURED: 'PROVIDER_NOT_CONFIGURED',
   PROVIDER_KEY_INVALID: 'PROVIDER_KEY_INVALID',
+  // US-J9-21 : run lancé sur une instance d'agent dont le provider est désactivé
+  // (`llm_configs.enabled=false`) ou sans clé vault → erreur métier dédiée 422,
+  // jamais 500. Ajout rétrocompatible du contrat (les 9 codes historiques inchangés).
+  LLM_NOT_CONFIGURED: 'LLM_NOT_CONFIGURED',
   RATE_LIMITED: 'RATE_LIMITED',
   PROVIDER_UPSTREAM_ERROR: 'PROVIDER_UPSTREAM_ERROR',
   STREAM_ABORTED: 'STREAM_ABORTED',
@@ -29,6 +33,7 @@ export const LLM_PROXY_ERROR_HTTP_STATUS: Readonly<Record<LLMProxyErrorCode, num
   FORBIDDEN: 403,
   PROVIDER_NOT_CONFIGURED: 403,
   PROVIDER_KEY_INVALID: 403,
+  LLM_NOT_CONFIGURED: 422,
   RATE_LIMITED: 429,
   PROVIDER_UPSTREAM_ERROR: 502,
   STREAM_ABORTED: null,
@@ -41,6 +46,7 @@ export const LLM_PROXY_ERROR_RETRYABLE: Readonly<Record<LLMProxyErrorCode, boole
   FORBIDDEN: false,
   PROVIDER_NOT_CONFIGURED: false,
   PROVIDER_KEY_INVALID: false,
+  LLM_NOT_CONFIGURED: false,
   RATE_LIMITED: true,
   PROVIDER_UPSTREAM_ERROR: true,
   STREAM_ABORTED: false,

@@ -99,6 +99,11 @@ export default {
   agentConfig_identity_rolePlaceholder: 'Z.B.: Forschungsassistent, Datenanalyst...',
   agentConfig_llm_title: '🤖 LLM-Konfiguration',
   agentConfig_llm_providerLabel: 'LLM-Anbieter *',
+  // US-J9-21 : provider désactivé / sans clé — verrouillage prototype / instance / chat
+  prototype_llmDisabled_badge: 'LLM deaktiviert — in den Einstellungen reaktivieren',
+  agentConfig_llm_providerUnavailableHint: 'Die LLM-API ist nicht mehr hinterlegt',
+  agentChat_llmNotConfigured_title: 'Senden nicht möglich',
+  agentChat_llmKeyMissing_toast: 'Der API-Schlüssel für die Nutzung dieses LLM ist nicht mehr hinterlegt',
   agentConfig_llm_providerPlaceholder: 'Anbieter auswählen...',
   agentConfig_llm_modelLabel: 'Modell *',
   agentConfig_llm_providerSearchPlaceholder: 'Anbieter suchen...',

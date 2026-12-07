@@ -23,6 +23,7 @@ import { validateAgentCapabilities, type CapabilityValidationResult } from '../.
 import { useLMStudioDetection } from '../../hooks/useLMStudioDetection';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
 import { isLocalProvider, isLMStudio, isProviderUsable } from '../../utils/llmProviderUtils';
+import { isAgentProviderUnavailable } from '../../utils/llm/providerAvailability';
 import * as localLLMProfileService from '../../services/localLLMProfileService';
 import { API_BASE_URL } from '../../config/api.config';
 import { FunctionSelector } from '../FunctionSelector';
@@ -137,7 +138,8 @@ export const AgentFormModal = ({
   const [name, setName] = useState('');
   const [role, setRole] = useState('');
   const [systemPrompt, setSystemPrompt] = useState('');
-  const [llmProvider, setLlmProvider] = useState<LLMProvider>(enabledLLMProvider);
+  // US-J9-21 : en édition, conserver le provider enregistré (même désactivé) — jamais de substitution
+  const [llmProvider, setLlmProvider] = useState<LLMProvider>(existingAgent?.llmProvider ?? enabledLLMProvider);
   const [model, setModel] = useState<string>(() => {
     if (existingAgent?.model) return existingAgent.model;
     // Auto-hydrate model from pre-selected local profile's detectedModel
@@ -211,6 +213,8 @@ export const AgentFormModal = ({
   const [isDetectingLocalModel, setIsDetectingLocalModel] = useState(false);
   const [inlineDetectionError, setInlineDetectionError] = useState<string | null>(null);
   const isEditing = !!existingAgent;
+  // US-J9-21 : prototype dont le provider est désactivé/sans clé → non modifiable (form verrouillé)
+  const providerLocked = isEditing && isAgentProviderUnavailable(llmConfigs, existingAgent?.llmProvider);
   const availableFunctions = useFunctionStore((state) => state.functions);
 
   // LMStudio uses localEndpoint (plaintext URL); apiKey is kept as a fallback for legacy records
@@ -749,6 +753,14 @@ export const AgentFormModal = ({
                   ⚠️ Aucun LLM configuré. Veuillez configurer vos clés API dans les paramètres.
                 </div>
               )}
+              {providerLocked && (
+                <div
+                  data-testid="agent-form-provider-locked"
+                  className="p-2 bg-amber-900/40 border border-amber-500/50 rounded-md text-amber-200 text-xs leading-relaxed"
+                >
+                  ⚠️ {t('prototype_llmDisabled_badge')}
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -758,11 +770,14 @@ export const AgentFormModal = ({
                     label={t('agentForm_llmLabel')}
                     value={providerSelectValue}
                     onChange={handleProviderChange}
+                    disabled={providerLocked}
                     searchPlaceholder={t('searchableSelect_searchPlaceholder')}
                     options={[
                       ...llmConfigs
                         .filter((c) => c.enabled && !isLocalProvider(c.provider))
                         .map(({ provider }) => ({ value: provider, label: provider })),
+                      // US-J9-21 : provider verrouillé affiché (option désactivée) — jamais substitué
+                      ...(providerLocked ? [{ value: providerSelectValue, label: providerSelectValue, disabled: true }] : []),
                       ...localLLMProfiles
                         .filter((p) => p.enabled)
                         .map((profile) => ({ value: `local:${profile.id}`, label: profile.name })),
@@ -824,7 +839,7 @@ export const AgentFormModal = ({
                       id="llm-model"
                       value={model}
                       onChange={handleModelChange}
-                      disabled={isLoadingLMStudioModels}
+                      disabled={isLoadingLMStudioModels || providerLocked}
                       searchPlaceholder={t('searchableSelect_searchPlaceholder')}
                       options={
                         isLMStudio(llmProvider) && lmStudioDynamicModels.length > 0
@@ -1373,7 +1388,7 @@ export const AgentFormModal = ({
           <Button type="button" variant="secondary" onClick={onClose}>
             {t('cancel')}
           </Button>
-          <Button type="submit" variant="primary" disabled={!name.trim() || hasSchemaErrors}>
+          <Button type="submit" variant="primary" disabled={!name.trim() || hasSchemaErrors || providerLocked}>
             {isEditing ? t('agentForm_saveButton') : t('agentForm_createButton')}
           </Button>
         </div>
