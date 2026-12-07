@@ -14,6 +14,7 @@ export enum LLMProvider {
   Kimi = 'Kimi K2',
   DeepSeek = 'DeepSeek',
   GLM = 'GLM', // US-J9-07 : 10e provider (Zhipu) — parité backend providerUtils
+  AmazonBedrock = 'Amazon Bedrock', // US-J9-20 : 11e provider (AWS SigV4, proxy uniquement)
   LMStudio = 'LLM local (on premise)',
   ArcLLM = 'Arc-LLM',
 }

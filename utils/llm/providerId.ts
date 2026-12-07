@@ -20,6 +20,12 @@ const PROVIDER_ID_ALIASES: Record<string, string> = {
   'kimi k2': 'kimi',
   glm: 'glm',
   zhipu: 'glm',
+  // US-J9-20 : Amazon Bedrock — 'Amazon Bedrock' -> 'bedrock' (11e provider).
+  bedrock: 'bedrock',
+  amazon: 'bedrock',
+  aws: 'bedrock',
+  'amazon bedrock': 'bedrock',
+  'amazon-bedrock': 'bedrock',
 };
 
 export function normalizeProviderId(provider: string): string {

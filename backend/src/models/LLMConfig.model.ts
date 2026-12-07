@@ -47,6 +47,7 @@ const LLMConfigSchema = new Schema<ILLMConfig>(
         'Kimi K2',
         'DeepSeek',
         'GLM', // US-J9-07 : 10e provider (Zhipu) — parité providerUtils / routes
+        'Amazon Bedrock', // US-J9-20 : 11e provider (AWS SigV4 via proxy uniquement)
         'LLM local (on premise)',
         'Arc-LLM',
       ],

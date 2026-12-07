@@ -22,6 +22,9 @@ const KEY_FORMAT_PATTERNS: Record<string, RegExp> = {
   Qwen: /^sk-[A-Za-z0-9_-]{20,}$/,
   'Kimi K2': /^sk-[A-Za-z0-9_-]{20,}$/,
   DeepSeek: /^sk-[A-Za-z0-9_-]{20,}$/,
+  // US-J9-20 : Amazon Bedrock — la credential vault est un JSON
+  // { accessKeyId, secretAccessKey, sessionToken?, region? } (jamais un bearer).
+  'Amazon Bedrock': /^\{[\s\S]*"accessKeyId"[\s\S]*"secretAccessKey"[\s\S]*\}$/,
 };
 
 const GENERIC_KEY_PATTERN = /^[A-Za-z0-9_-]{8,512}$/;

@@ -57,6 +57,9 @@ const PROVIDER_DOMAIN_PATTERNS = [
   { name: 'arc-llm-api', re: /arc-llm-api\.com/g },
   { name: 'openrouter', re: /openrouter\.ai/g },
   { name: 'together', re: /api\.together\.xyz/g },
+  // US-J9-20 : Amazon Bedrock (bedrock-runtime.* / bedrock.*) — proxy BFF
+  // UNIQUEMENT, jamais d'appel direct depuis le navigateur avec le secret.
+  { name: 'aws-amazonaws', re: /amazonaws\.com/g },
 ];
 
 const FRONT_SOURCE_DIRS = ['services', 'components', 'hooks', 'utils', 'stores', 'contexts', 'config', 'scripts'];
