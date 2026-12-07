@@ -13,7 +13,7 @@ import {
 } from '../llmProxyErrors';
 
 describe("Codes d'erreur stables + mapping HTTP (spec §4)", () => {
-  it('couvre exactement les 9 codes du contrat', () => {
+  it('couvre exactement les 10 codes du contrat (US-J9-21 : + LLM_NOT_CONFIGURED)', () => {
     expect([...LLM_PROXY_ERROR_CODES].sort()).toEqual(
       [
         'INVALID_REQUEST',
@@ -21,6 +21,7 @@ describe("Codes d'erreur stables + mapping HTTP (spec §4)", () => {
         'FORBIDDEN',
         'PROVIDER_NOT_CONFIGURED',
         'PROVIDER_KEY_INVALID',
+        'LLM_NOT_CONFIGURED',
         'RATE_LIMITED',
         'PROVIDER_UPSTREAM_ERROR',
         'STREAM_ABORTED',
@@ -35,19 +36,21 @@ describe("Codes d'erreur stables + mapping HTTP (spec §4)", () => {
     expect(httpStatusForErrorCode('FORBIDDEN')).toBe(403);
     expect(httpStatusForErrorCode('PROVIDER_NOT_CONFIGURED')).toBe(403);
     expect(httpStatusForErrorCode('PROVIDER_KEY_INVALID')).toBe(403);
+    expect(httpStatusForErrorCode('LLM_NOT_CONFIGURED')).toBe(422);
     expect(httpStatusForErrorCode('RATE_LIMITED')).toBe(429);
     expect(httpStatusForErrorCode('PROVIDER_UPSTREAM_ERROR')).toBe(502);
     expect(httpStatusForErrorCode('STREAM_ABORTED')).toBeNull();
     expect(httpStatusForErrorCode('CREDENTIALS_ENDPOINT_REMOVED')).toBe(410);
   });
 
-  it('seuls RATE_LIMITED et PROVIDER_UPSTREAM_ERROR sont retryable', () => {
+  it('seuls RATE_LIMITED et PROVIDER_UPSTREAM_ERROR sont retryable (LLM_NOT_CONFIGURED non retryable)', () => {
     for (const code of LLM_PROXY_ERROR_CODES) {
       const expected = code === 'RATE_LIMITED' || code === 'PROVIDER_UPSTREAM_ERROR';
       expect(isRetryableErrorCode(code)).toBe(expected);
       expect(LLM_PROXY_ERROR_RETRYABLE[code]).toBe(expected);
       expect(LLM_PROXY_ERROR_HTTP_STATUS[code]).not.toBeUndefined();
     }
+    expect(isRetryableErrorCode('LLM_NOT_CONFIGURED')).toBe(false);
   });
 });
 
