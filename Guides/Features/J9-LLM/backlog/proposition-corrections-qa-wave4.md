@@ -1,4 +1,4 @@
-# Proposition — corrections QA vague 4 (2026-12-07) + développement des insights — À VALIDER
+# Proposition — corrections QA vague 4 (2026-12-07) + développement des insights — **VALIDÉE 2026-12-07**
 
 Source : `Guides/Features/J9-LLM/erreurs/2026-12-07-j9-QA-wave.md` (3 blocs) + insights
 `insight-20-*`, `insight-21`. Main de référence : `06fc2a1` (PR #97 mergée : session longue OK
@@ -83,14 +83,16 @@ image/vidéo/X-search dans les descripteurs.
   doc provider référencée », pour éviter qu'une doc provider évolue sans que le registre suive
   (cas Mistral/Grok de cette vague).
 
-## Questions ouvertes (à trancher avant découpage en prompts)
+## Décisions du responsable (2026-12-07) — VALIDÉES
 
-1. Voxtral / bouton micro (voiceInput) : reste en J10 (`capabilities-specifiques.md`) ou bouton
-   micro livré en J9 sur instance locale uniquement ?
-2. Grok image/vidéo natifs en **cloud proxied** : on confirme Q2 (masqués en J9, spec J10) — la QA
-   teste alors la présence des caps dans les formulaires, pas le panel média en cloud ?
-3. US-J9-24 : la matrice E2E couvre-t-elle les 11 providers × ~8 capabilities, ou un échantillon
-   représentatif (Mistral, Grok, Gemini, Anthropic, Bedrock + 1 local) ?
+1. **Q1 (Voxtral / bouton micro)** → reporté J10, **spec préparée** dans `capabilities-specifiques.md`
+   (2026-12-07) : en J9, Voxtral listé + descripteur `voiceInput:true` exposé, bouton non rendu.
+2. **Q2 (médias natifs Grok en cloud proxied)** → confirme Q2 : masqués en J9, **spec J10 préparée**
+   (canal média BFF + mapping xAI). La QA teste la présence des caps dans les formulaires.
+3. **Q3 (matrice US-J9-24)** → échantillon représentatif maintenant (Mistral, Grok, Gemini,
+   Anthropic, Bedrock + 1 local) ; matrice complète 11 providers affûtée en J10.
+4. **Insights approuvés** : insight-20 §1 → US-J9-24 (gate parité) ; insight-22 déposé
+   (fraîcheur `verifiedAt` du registre curaté → test CI en US-J9-24).
 
 ---
-*En attente de validation du responsable avant découpage en US + prompts Vibe (`us-j9-21…24`).*
+*Découpée en US-J9-21…24 + prompts Vibe (`us-j9-21…24.prompt.md`), chaque US avec flag QA-testable.*
