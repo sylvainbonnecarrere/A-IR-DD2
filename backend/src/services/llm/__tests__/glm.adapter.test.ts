@@ -67,14 +67,26 @@ describe('GlmProviderAdapter (US-J9-07 : endpoint natif Zhipu)', () => {
 
   const lastBody = (): Record<string, unknown> => JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
 
-  it('10 providers enregistrés au total (9 + GLM), alias zhipu, endpoint /models Zhipu', () => {
+  it('11 providers enregistrés au total (10 + Bedrock US-J9-20), alias zhipu, endpoint /models Zhipu', () => {
     const adapter = createGlmProviderAdapter();
     expect(adapter.provider).toBe('glm');
     expect(adapter.capabilities).toEqual(expect.arrayContaining(['chat', 'stream', 'tools', 'reasoning']));
     const registry = new LLMProviderRegistryImpl();
-    expect(registry.list()).toHaveLength(10);
+    expect(registry.list()).toHaveLength(11);
     expect(registry.list()).toEqual(
-      expect.arrayContaining(['anthropic', 'openai', 'gemini', 'mistral', 'grok', 'qwen', 'perplexity', 'kimi', 'deepseek', 'glm']),
+      expect.arrayContaining([
+        'anthropic',
+        'openai',
+        'gemini',
+        'mistral',
+        'grok',
+        'qwen',
+        'perplexity',
+        'kimi',
+        'deepseek',
+        'glm',
+        'bedrock',
+      ]),
     );
     expect(llmProviderRegistry.get('glm')?.provider).toBe('glm');
     expect(llmProviderRegistry.get('Zhipu')?.provider).toBe('glm');

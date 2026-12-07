@@ -65,8 +65,8 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
     expect(resolveModelDescriptor('anthropic', 'modele-inconnu-x').provenance).toBe('inferred');
   });
 
-  it('US-J9-12 : les 19 entrées valident ModelDescriptorSchema (golden) et les 8 nouveaux champs sont des booleans', () => {
-    expect(CURATED_MODEL_REGISTRY.length).toBe(19);
+  it('US-J9-12 : les entrées (19 + 5 Bedrock US-J9-20 = 24) valident ModelDescriptorSchema (golden) et les 8 nouveaux champs sont des booleans', () => {
+    expect(CURATED_MODEL_REGISTRY.length).toBe(24);
     for (const model of CURATED_MODEL_REGISTRY) {
       const parsed = ModelDescriptorSchema.safeParse(JSON.parse(JSON.stringify(model)));
       expect(parsed.success).toBe(true);
@@ -114,6 +114,42 @@ describe('Registre curaté — US-J9-05 (vague 1 : modèles à jour)', () => {
       const c = capsOf(id);
       for (const flag of NEW_CAPABILITY_FLAGS) expect(c[flag]).toBe(false);
     }
+  });
+
+  it('US-J9-20 : entrées Bedrock curatées — Ergo (profils cross-region) + famille Nova, vérifiées doc AWS 2026-12-07', () => {
+    // Ergo : texte uniquement, raisonnement toujours actif, tools + structured outputs + caching + web search serveur
+    for (const id of ['global.amazon.ergo-1.0', 'us.amazon.ergo-1.0']) {
+      const descriptor = resolveModelDescriptor('bedrock', id);
+      expect(descriptor.provenance).toBe('curated');
+      expect(descriptor.limits).toEqual({ contextWindow: 1_048_576, maxOutputTokens: 131_072 });
+      expect(descriptor.capabilities.vision).toBe(false);
+      expect(descriptor.capabilities.reasoning).toBe(true);
+      expect(descriptor.capabilities.toolCalling).toBe(true);
+      expect(descriptor.capabilities.strictStructuredOutputs).toBe(true);
+      expect(descriptor.capabilities.promptCaching).toBe(true);
+      expect(descriptor.capabilities.webSearchTool).toBe(true);
+      // Ergo : 'none' non proposé (400 amont) — le descripteur n'offre que low/medium/high
+      const effort = descriptor.supportedParameters.find((p) => p.name === 'reasoningEffort');
+      expect(effort?.options?.map((o) => o.value)).toEqual(['low', 'medium', 'high']);
+    }
+    expect(resolveModelDescriptor('bedrock', 'global.amazon.ergo-1.0').pricing).toEqual({
+      inputPerMillion: 1.0,
+      outputPerMillion: 3.0,
+      currency: 'USD',
+    });
+    expect(resolveModelDescriptor('bedrock', 'us.amazon.ergo-1.0').pricing).toEqual({
+      inputPerMillion: 1.1,
+      outputPerMillion: 3.3,
+      currency: 'USD',
+    });
+    // Nova : Pro/Lite vision, Micro texte seul
+    expect(resolveModelDescriptor('bedrock', 'amazon.nova-pro-v1:0').capabilities.vision).toBe(true);
+    expect(resolveModelDescriptor('bedrock', 'amazon.nova-lite-v1:0').capabilities.vision).toBe(true);
+    expect(resolveModelDescriptor('bedrock', 'amazon.nova-micro-v1:0').capabilities.vision).toBe(false);
+    // Modèle inconnu côté Bedrock -> profil inferred conservateur (jamais de capacité déduite du nom)
+    const unknown = resolveModelDescriptor('bedrock', 'amazon.quelquechose-inconnu');
+    expect(unknown.provenance).toBe('inferred');
+    expect(unknown.capabilities.toolCalling).toBe(false);
   });
 
   it('insight-13 §1 : gpt-5 reasoningEffort "none" ne désactive PAS temperature (cohérent avec checkCompatibility)', () => {

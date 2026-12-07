@@ -56,9 +56,9 @@ async function collect(gen: AsyncIterable<UnifiedStreamChunk>): Promise<UnifiedS
 }
 
 describe('US-J9-04 — normalizeRequest exposé par chaque adapter du registre', () => {
-  it('les 10 providers enregistrés (US-J9-07 : + glm) implémentent normalizeRequest', () => {
+  it('les 11 providers enregistrés (US-J9-20 : + bedrock) implémentent normalizeRequest', () => {
     const providers = (llmProviderRegistry as LLMProviderRegistryImpl).list();
-    expect(providers.length).toBe(10);
+    expect(providers.length).toBe(11);
     for (const provider of providers) {
       const adapter = llmProviderRegistry.get(provider);
       expect(adapter).toBeDefined();

@@ -24,6 +24,12 @@ app.use('/api/llm', llmProxyRoutes);
 
 const FIXTURE_KEY = `sk-test-${'a'.repeat(24)}`;
 const FIXTURE_KEY_2 = `sk-test-${'b'.repeat(24)}`;
+// US-J9-20 : credential Amazon Bedrock = JSON AWS (factice) stocké chiffré en vault.
+const FIXTURE_BEDROCK_KEY = JSON.stringify({
+  accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
+  secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+  region: 'eu-west-1',
+});
 
 async function createUserFixture(label: string) {
   const suffix = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
@@ -97,6 +103,37 @@ describe('LLM credentials routes (US-SEC-02)', () => {
     expect(stored).not.toBeNull();
     expect(isEncrypted(stored!.apiKeyEncrypted!)).toBe(true);
     expect(stored!.apiKeyEncrypted).not.toContain(FIXTURE_KEY);
+  });
+
+  it('US-J9-20 — POST /credentials provider "Amazon Bedrock" (alias bedrock) -> 201 write-only, maskedHint aws-…, credential JSON jamais dans la réponse', async () => {
+    const { user, accessToken } = await createUserFixture('bedrock');
+
+    const response = await request(app)
+      .post('/api/llm/credentials')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ provider: 'bedrock', apiKey: FIXTURE_BEDROCK_KEY })
+      .expect(201);
+
+    const parsed = CreateCredentialResponseSchema.parse(response.body);
+    expect(parsed.provider).toBe('Amazon Bedrock');
+    expect(parsed.hasKey).toBe(true);
+    expect(parsed.maskedHint).toBe(`aws-…${FIXTURE_BEDROCK_KEY.slice(-4)}`);
+    expect(response.text).not.toContain(FIXTURE_BEDROCK_KEY);
+    expect(response.text).not.toContain('AKIAIOSFODNN7EXAMPLE');
+    expect(response.text).not.toContain('wJalrXUtnFEMI');
+
+    const stored = await LLMConfig.findOne({ userId: user.id, provider: 'Amazon Bedrock' });
+    expect(stored).not.toBeNull();
+    expect(isEncrypted(stored!.apiKeyEncrypted!)).toBe(true);
+    expect(stored!.apiKeyEncrypted).not.toContain('AKIAIOSFODNN7EXAMPLE');
+
+    // 400 si valeur masquée renvoyée telle quelle (jamais stockée comme vraie credential)
+    const masked = await request(app)
+      .post('/api/llm/credentials')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ provider: 'Amazon Bedrock', apiKey: 'aws-…abcd' });
+    expect(masked.status).toBe(400);
+    expect(JSON.stringify(masked.body)).toMatch(/masqu/i);
   });
 
   it('POST /credentials -> 400 si body invalide (clé manquante/trop courte, provider inconnu ou local)', async () => {
