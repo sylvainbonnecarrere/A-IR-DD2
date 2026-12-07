@@ -194,6 +194,16 @@ const AgentInstanceSchema = new Schema<IAgentInstance>(
       type: Schema.Types.ObjectId,
       ref: 'AgentPrototype',
     },
+    // ⬆ J9-LLM / US-J9-09 : detach-on-edit (optionnels, rétrocompatibles — absents sur les
+    // anciens documents = comportement actuel ; default: undefined pour ne pas polluer les legacy)
+    prototypeVersion: {
+      type: String,
+    },
+    customizedFields: {
+      type: [String],
+      default: undefined,
+    },
+    llmExecutionConfig: Schema.Types.Mixed,
 
     // ⭐ NOUVEAU: Identifiant d'exécution unique (ÉTAPE 1.6)
     executionId: {
