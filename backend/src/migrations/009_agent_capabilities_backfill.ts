@@ -76,9 +76,7 @@ export function capabilitiesFromDescriptor(descriptor: ModelDescriptor): string[
     return capabilities;
   }
   const caps = descriptor.capabilities;
-  for (const [flag, mapped] of Object.entries(DESCRIPTOR_CAPABILITY_TO_CAPABILITY_STRINGS) as Array<
-    [keyof ModelCapabilities, string[]]
-  >) {
+  for (const [flag, mapped] of Object.entries(DESCRIPTOR_CAPABILITY_TO_CAPABILITY_STRINGS) as Array<[keyof ModelCapabilities, string[]]>) {
     if (caps[flag]) capabilities.push(...mapped);
   }
   return [...new Set(capabilities)];
@@ -144,11 +142,7 @@ export function providerIdOfCanonical(llmProvider: string): string | null {
  * Mongo (l'alias est passé en paramètre). Ordre : alias -> cible curatée du
  * provider -> curatée d'un autre provider (id identique) -> `inferred`.
  */
-export function resolveAgentModelDescriptor(
-  providerId: string,
-  llmModel: string,
-  aliases: Map<string, LegacyAliasEntry>,
-): ModelDescriptor {
+export function resolveAgentModelDescriptor(providerId: string, llmModel: string, aliases: Map<string, LegacyAliasEntry>): ModelDescriptor {
   const alias = aliases.get(normalizeLegacyAlias(llmModel));
   const effectiveModelId = alias && (!alias.providerId || alias.providerId === providerId) ? alias.targetModelId : llmModel;
 

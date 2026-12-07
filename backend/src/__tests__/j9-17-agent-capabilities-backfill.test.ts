@@ -77,7 +77,9 @@ async function createLegacyPrototype(userId: mongoose.Types.ObjectId, overrides:
     ...overrides,
   });
   // Simule un ancien document : le champ capabilities n'existait pas.
-  await db().collection('agent_prototypes').updateOne({ _id: doc._id }, { $unset: { capabilities: '' } });
+  await db()
+    .collection('agent_prototypes')
+    .updateOne({ _id: doc._id }, { $unset: { capabilities: '' } });
   return doc;
 }
 
@@ -96,7 +98,9 @@ async function createLegacyInstance(userId: mongoose.Types.ObjectId, overrides: 
     position: { x: 0, y: 0 },
     ...overrides,
   });
-  await db().collection('agent_instances').updateOne({ _id: doc._id }, { $unset: { capabilities: '' } });
+  await db()
+    .collection('agent_instances')
+    .updateOne({ _id: doc._id }, { $unset: { capabilities: '' } });
   return doc;
 }
 
@@ -254,14 +258,8 @@ describe('US-J9-17 — backfill Mongo (round-trip)', () => {
     expect(first.prototypes.migrated).toBe(1);
     expect(first.instances.migrated).toBe(1);
 
-    const snapshotAfterFirst = await db()
-      .collection('agent_prototypes')
-      .find({})
-      .toArray();
-    const snapshotInstancesAfterFirst = await db()
-      .collection('agent_instances')
-      .find({})
-      .toArray();
+    const snapshotAfterFirst = await db().collection('agent_prototypes').find({}).toArray();
+    const snapshotInstancesAfterFirst = await db().collection('agent_instances').find({}).toArray();
 
     const second = await backfillAgentCapabilities(db());
     expect(second.prototypes.migrated).toBe(0);
@@ -269,14 +267,8 @@ describe('US-J9-17 — backfill Mongo (round-trip)', () => {
     expect(second.prototypes.scanned).toBe(0);
     expect(second.instances.scanned).toBe(0);
 
-    const snapshotAfterSecond = await db()
-      .collection('agent_prototypes')
-      .find({})
-      .toArray();
-    const snapshotInstancesAfterSecond = await db()
-      .collection('agent_instances')
-      .find({})
-      .toArray();
+    const snapshotAfterSecond = await db().collection('agent_prototypes').find({}).toArray();
+    const snapshotInstancesAfterSecond = await db().collection('agent_instances').find({}).toArray();
     expect(snapshotAfterSecond).toEqual(snapshotAfterFirst);
     expect(snapshotInstancesAfterSecond).toEqual(snapshotInstancesAfterFirst);
 
