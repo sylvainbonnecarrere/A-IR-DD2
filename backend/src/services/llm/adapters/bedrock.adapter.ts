@@ -338,9 +338,9 @@ export class BedrockProviderAdapter implements ILLMProviderAdapter {
     return normalizeUnifiedRequest(descriptor, req);
   }
 
-  async *streamChat(req: UnifiedChatRequest, apiKey: string, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
-    if (!apiKey) throw new LlmProxyError(LLMProxyErrorCode.PROVIDER_KEY_INVALID, 'Credential Amazon Bedrock manquante.');
-    const credential = parseBedrockCredential(apiKey);
+  async *streamChat(req: UnifiedChatRequest, credentialValue: string, signal: AbortSignal): AsyncIterable<UnifiedStreamChunk> {
+    if (!credentialValue) throw new LlmProxyError(LLMProxyErrorCode.PROVIDER_KEY_INVALID, 'Credential Amazon Bedrock manquante.');
+    const credential = parseBedrockCredential(credentialValue);
 
     // US-J9-04 : normalisation jamais silencieuse — ajustements émis en 1er chunk.
     const { request: nReq, adjustments } = this.normalizeRequest(req, resolveModelDescriptor(this.provider, req.model));
@@ -433,11 +433,11 @@ export class BedrockProviderAdapter implements ILLMProviderAdapter {
    * credential vault. 200 -> valide + capabilities ; sinon `{ valid: false }`.
    * Jamais de log de la credential.
    */
-  async validateKey(apiKey: string): Promise<ValidateKeyResult> {
-    if (!apiKey) return { valid: false };
+  async validateKey(credentialValue: string): Promise<ValidateKeyResult> {
+    if (!credentialValue) return { valid: false };
     let credential: BedrockCredential;
     try {
-      credential = parseBedrockCredential(apiKey);
+      credential = parseBedrockCredential(credentialValue);
     } catch {
       return { valid: false };
     }

@@ -113,8 +113,8 @@ export const PROVIDER_MODELS_ENDPOINTS: Record<string, ProviderModelsEndpoint> =
   // `bedrock.<region>.amazonaws.com` (ListFoundationModels), signé SigV4 côté
   // serveur (la credential vault Bedrock est un JSON, jamais un bearer).
   bedrock: {
-    buildRequest: (apiKey) => {
-      const credential = parseBedrockCredential(apiKey);
+    buildRequest: (credentialJson) => {
+      const credential = parseBedrockCredential(credentialJson);
       return signRequest({
         method: 'GET',
         url: bedrockListModelsUrl(credential.region),

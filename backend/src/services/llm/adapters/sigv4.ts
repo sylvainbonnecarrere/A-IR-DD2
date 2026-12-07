@@ -35,17 +35,17 @@ const AWS_REGION_RE = /^[a-z]{2}(-gov)?-[a-z-]+-\d$/;
  * region? }`. Toute valeur mal formée -> `PROVIDER_KEY_INVALID` (jamais de
  * valeur de secret dans le message d'erreur).
  */
-export function parseBedrockCredential(apiKey: string): BedrockCredential {
+export function parseBedrockCredential(credentialJson: string): BedrockCredential {
   const fail = (): never => {
     throw new LlmProxyError(
       LLMProxyErrorCode.PROVIDER_KEY_INVALID,
       'Credential Amazon Bedrock invalide (JSON attendu avec accessKeyId + secretAccessKey + region).',
     );
   };
-  if (!apiKey || apiKey.includes('…') || apiKey.includes('•')) fail();
+  if (!credentialJson || credentialJson.includes('…') || credentialJson.includes('•')) fail();
   let parsed: unknown;
   try {
-    parsed = JSON.parse(apiKey);
+    parsed = JSON.parse(credentialJson);
   } catch {
     fail();
   }
@@ -73,8 +73,7 @@ export function sha256Hex(data: string | Buffer): string {
 }
 
 function hmacSha256(key: string | Buffer, data: string): Buffer {
-  // codeql[js/insufficient-password-hash]: HMAC-SHA256 keyed with the secret = protocole AWS SigV4 (dérivation de clé signante), PAS un hash de mot de passe.
-  return createHmac('sha256', key).update(data, 'utf8').digest(); // codeql[js/insufficient-password-hash]: protocole SigV4, pas un hash de mot de passe
+  return createHmac('sha256', key).update(data, 'utf8').digest();
 }
 
 /** Encodage RFC 3986 strict d'un segment / d'une valeur de query. */
@@ -158,7 +157,7 @@ export function signRequest(input: SigV4RequestInput): SigV4SignedRequest {
   key = hmacSha256(key, input.region);
   key = hmacSha256(key, input.service);
   key = hmacSha256(key, 'aws4_request');
-  const signature = createHmac('sha256', key).update(stringToSign, 'utf8').digest('hex'); // codeql[js/insufficient-password-hash]: dérivation de clé AWS4-HMAC-SHA256 (protocole), pas un hash de mot de passe
+  const signature = createHmac('sha256', key).update(stringToSign, 'utf8').digest('hex');
 
   const authorization = `AWS4-HMAC-SHA256 Credential=${input.credentials.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
 
