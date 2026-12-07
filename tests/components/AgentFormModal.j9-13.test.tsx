@@ -81,9 +81,7 @@ jest.mock('../../hooks/useModelCatalog', () => ({
       return scoped ?? mockCatalog.models.find((m) => m.id === modelId) ?? null;
     },
     resolveAlias: (modelId: string, providerId?: string) => {
-      const alias = mockCatalog.aliases.find(
-        (a) => a.alias === modelId && (!providerId || !a.providerId || a.providerId === providerId),
-      );
+      const alias = mockCatalog.aliases.find((a) => a.alias === modelId && (!providerId || !a.providerId || a.providerId === providerId));
       return alias ? alias.targetModelId : null;
     },
     modelsForProvider: (providerId: string) =>
@@ -181,7 +179,13 @@ describe('AgentFormModal US-J9-13', () => {
   it('parcours cloud : select modèle dynamique (tri FR + badge deprecated), capabilities du modèle au choix, défaut toutes supportées, save OK', async () => {
     const onSave = jest.fn();
     render(
-      <AgentFormModal onClose={jest.fn()} onSave={onSave} llmConfigs={[openAIConfig]} existingAgent={null} localLLMProfiles={EMPTY_PROFILES} />,
+      <AgentFormModal
+        onClose={jest.fn()}
+        onSave={onSave}
+        llmConfigs={[openAIConfig]}
+        existingAgent={null}
+        localLLMProfiles={EMPTY_PROFILES}
+      />,
     );
 
     const modelSelect = screen.getByTestId('llm-model-select') as HTMLSelectElement;

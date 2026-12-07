@@ -1275,9 +1275,7 @@ export const AgentFormModal = ({
                           value={historyConfig.llmProvider}
                           onChange={(v) => handleHistoryProviderChange(v as LLMProvider)}
                           searchPlaceholder={t('searchableSelect_searchPlaceholder')}
-                          options={llmConfigs
-                            .filter((c) => c.enabled)
-                            .map(({ provider }) => ({ value: provider, label: provider }))}
+                          options={llmConfigs.filter((c) => c.enabled).map(({ provider }) => ({ value: provider, label: provider }))}
                           selectClassName="w-full p-1.5 mt-1 text-sm bg-gray-700 border border-gray-600 rounded-md"
                           inputClassName="w-full p-1.5 mb-1 mt-1 text-xs bg-gray-800 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                         />
