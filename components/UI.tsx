@@ -70,7 +70,7 @@ type ModalProps = React.HTMLAttributes<HTMLDivElement> & {
   isOpen: boolean;
   onClose: () => void;
   children: React.ReactNode;
-  size?: 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 };
 export const Modal = ({ title, isOpen, onClose, children, size = 'md', ...props }: ModalProps) => {
   const modalRef = useRef<HTMLDivElement>(null);
@@ -80,6 +80,7 @@ export const Modal = ({ title, isOpen, onClose, children, size = 'md', ...props 
     md: 'max-w-md',
     lg: 'max-w-2xl',
     xl: 'max-w-4xl',
+    '2xl': 'max-w-6xl',
   } as const;
 
   useEffect(() => {
@@ -144,16 +145,16 @@ export const Modal = ({ title, isOpen, onClose, children, size = 'md', ...props 
       <div
         ref={modalRef}
         tabIndex={-1}
-        className={`bg-gray-800 border border-gray-700 rounded-lg shadow-xl w-full ${sizeClasses[size]} m-4 outline-none`}
+        className={`bg-gray-800 border border-gray-700 rounded-lg shadow-xl w-full ${sizeClasses[size]} m-4 max-h-[90vh] flex flex-col outline-none`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between p-4 border-b border-gray-700">
+        <div className="flex items-center justify-between p-4 border-b border-gray-700 shrink-0">
           <h2 className="text-lg font-semibold text-gray-100">{title}</h2>
           <Button variant="ghost" onClick={onClose} aria-label="Close modal" className="p-2">
             <CloseIcon />
           </Button>
         </div>
-        <div className="p-6">{children}</div>
+        <div className="p-6 overflow-y-auto flex-1 min-h-0">{children}</div>
       </div>
     </div>
   );
