@@ -190,6 +190,14 @@ export const useAgentChat = ({
     const agentConfig = agentRuntime.config;
 
     if (!isLLMConfigured(agentConfig, agent.llmProvider)) {
+      // US-J9-21 : provider désactivé ou sans clé vault → toast i18n explicite,
+      // aucun appel LLM (le return ci-dessous bloque avant toute requête).
+      notifications?.addNotification({
+        type: 'error',
+        title: t('agentChat_llmNotConfigured_title'),
+        message: t('agentChat_llmKeyMissing_toast'),
+        duration: 6000,
+      });
       const errorMessage: ChatMessage = {
         id: generateMessageId('error'),
         sender: 'agent',

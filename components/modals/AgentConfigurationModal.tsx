@@ -31,6 +31,7 @@ import {
 import { API_BASE_URL } from '../../config/api.config';
 import { buildGovernanceHeaders } from '../../utils/governanceHeaders';
 import { isLocalProvider, isLMStudio, isProviderUsable } from '../../utils/llmProviderUtils';
+import { isAgentProviderUnavailable } from '../../utils/llm/providerAvailability';
 import * as localLLMProfileService from '../../services/localLLMProfileService';
 import { AgentPersistenceForm } from './AgentPersistenceForm';
 import { FunctionSelector } from '../FunctionSelector';
@@ -789,6 +790,11 @@ const ConfigurationTab: React.FC<{
     [llmConfigs],
   );
 
+  // US-J9-21 : provider de l'instance désactivé/sans clé → selects LLM/modèle grisés + hint
+  // (le reste de la config reste lisible/modifiable ; jamais de substitution de provider)
+  const providerUnavailable =
+    !!config.llmProvider && !isLocalProvider(config.llmProvider) && isAgentProviderUnavailable(llmConfigs, config.llmProvider);
+
   // Composite select value: 'local:<id>' for local profiles, provider enum for cloud
   const providerSelectValue =
     isLMStudio(config.llmProvider) && config.localLLMProfileId ? `local:${config.localLLMProfileId}` : config.llmProvider || '';
@@ -1031,13 +1037,18 @@ const ConfigurationTab: React.FC<{
             label={t('agentConfig_llm_providerLabel')}
             value={providerSelectValue}
             onChange={(value) => handleProviderChange(value)}
+            disabled={providerUnavailable}
             placeholder={!providerSelectValue ? t('agentConfig_llm_providerPlaceholder') : undefined}
             searchPlaceholder={t('agentConfig_llm_providerSearchPlaceholder')}
-            selectClassName="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none"
-            inputClassName="w-full px-3 py-1.5 mb-1 bg-gray-800 border border-gray-600 rounded text-sm text-white placeholder-gray-400 focus:border-cyan-500 focus:outline-none"
+            selectClassName="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+            inputClassName="w-full px-3 py-1.5 mb-1 bg-gray-800 border border-gray-600 rounded text-sm text-white placeholder-gray-400 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
             options={[
               // Cloud providers
               ...availableProviders.map((provider) => ({ value: provider, label: provider })),
+              // US-J9-21 : provider courant verrouillé affiché (option désactivée) — jamais substitué
+              ...(providerUnavailable && !availableProviders.includes(config.llmProvider)
+                ? [{ value: config.llmProvider, label: config.llmProvider, disabled: true }]
+                : []),
               // Local LLM profiles
               ...localLLMProfiles.filter((p) => p.enabled).map((profile) => ({ value: `local:${profile.id}`, label: profile.name })),
             ]}
@@ -1097,7 +1108,7 @@ const ConfigurationTab: React.FC<{
                 onChange={(value) => handleModelChange(value)}
                 placeholder={!config.model ? t('agentConfig_llm_modelPlaceholder') : undefined}
                 searchPlaceholder={t('agentConfig_llm_modelSearchPlaceholder')}
-                disabled={!config.llmProvider || availableModels.length === 0 || isLoadingLMStudioModels}
+                disabled={!config.llmProvider || availableModels.length === 0 || isLoadingLMStudioModels || providerUnavailable}
                 selectClassName="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none disabled:opacity-50"
                 inputClassName="w-full px-3 py-1.5 mb-1 bg-gray-800 border border-gray-600 rounded text-sm text-white placeholder-gray-400 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
                 options={availableModels.map((model: ModelOption) => {
@@ -1113,6 +1124,12 @@ const ConfigurationTab: React.FC<{
             )}
           </div>
         </div>
+
+        {providerUnavailable && (
+          <p data-testid="agent-config-provider-unavailable" className="mt-2 text-xs text-amber-300">
+            {t('agentConfig_llm_providerUnavailableHint')}
+          </p>
+        )}
 
         <div className="mt-4">
           <label className="block text-sm font-medium text-gray-300 mb-2">{t('agentConfig_llm_systemPromptLabel')}</label>
