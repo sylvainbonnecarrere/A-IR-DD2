@@ -54,12 +54,15 @@ import { llmCapabilitiesFromDescriptor } from '../../utils/llm/descriptorCapabil
 import type { ModelDescriptor } from '../../types/llm/modelDescriptor.types';
 import {
   hasPrototypeLink,
+  isFieldCustomized,
   markFieldCustomized,
   normalizeCustomizedFields,
   removeCustomizedField,
   resetFieldFromPrototype,
   syncConfigWithPrototype,
 } from '../../utils/llm/prototypeSync';
+import { CAPABILITIES_FIELD, resolveAgentCapabilities } from '../../utils/llm/resolveAgentCapabilities';
+import { SearchableSelect } from '../ui/SearchableSelect';
 
 type TabId = AgentTabIconName;
 
@@ -203,11 +206,13 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
       webSearchParams: JSON.parse(
         JSON.stringify(instanceConfig?.webSearchParams || prototypeConfig.webSearchParams || defaultWebSearchParams),
       ),
-      capabilities: instanceConfig?.capabilities
-        ? [...instanceConfig.capabilities]
-        : prototypeConfig.capabilities
-          ? [...prototypeConfig.capabilities]
-          : [],
+      // US-J9-14 : règle runtime unique — surcharge tracée (customizedFields ∋ 'capabilities')
+      // ?? héritage prototype ?? descripteur du modèle courant
+      capabilities: resolveAgentCapabilities(
+        currentResolved.instance,
+        prototypeConfig,
+        findDescriptor(normalizeProviderId(resolvedLLMProvider), resolvedModel),
+      ),
       // historyConfig always initialized with smart defaults
       historyConfig: historyConfigValue,
       localLLMProfileId: resolvedLocalLLMProfileId,
@@ -254,7 +259,7 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
     );
 
     setHasChanges(false);
-  }, [availableFunctions, configModalInstanceId, getResolvedInstance, localLLMProfiles]);
+  }, [availableFunctions, configModalInstanceId, findDescriptor, getResolvedInstance, localLLMProfiles]);
 
   const prototypeToolSelections = useMemo(() => {
     if (!resolved) {
@@ -448,6 +453,13 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
     }
   };
 
+  // US-J9-14 : re-dérivation des capabilities depuis le descripteur du modèle courant
+  // (NON tracée dans customizedFields — ce n'est pas une surcharge utilisateur)
+  const handleDeriveCapabilities = (capabilities: LLMCapability[]) => {
+    setEditedConfig((prev) => ({ ...prev, capabilities }));
+    setHasChanges(true);
+  };
+
   // US-J9-09 : detach-on-edit — édition d'un paramètre LLM (champ `llmExecutionConfig.<param>`)
   const handleFieldEdited = (field: string) => {
     if (!resolved || !hasPrototypeLink(resolved.instance)) return;
@@ -565,6 +577,7 @@ export const AgentConfigurationModal: React.FC<{ llmConfigs: LLMConfig[]; localL
                 onFieldEdited: handleFieldEdited,
                 onResetField: handleResetField,
               }}
+              onDeriveCapabilities={handleDeriveCapabilities}
             />
           )}
 
@@ -735,7 +748,9 @@ const ConfigurationTab: React.FC<{
     onFieldEdited: (field: string) => void;
     onResetField: (field: string) => void;
   };
-}> = ({ config, onChange, llmConfigs, localLLMProfiles, agentName, onNameChange, t, prototypeSync }) => {
+  // US-J9-14 : re-dérivation non tracée des capabilities (changement de modèle sans surcharge)
+  onDeriveCapabilities?: (capabilities: LLMCapability[]) => void;
+}> = ({ config, onChange, llmConfigs, localLLMProfiles, agentName, onNameChange, t, prototypeSync, onDeriveCapabilities }) => {
   const { user: _user, accessToken } = useAuth();
 
   // US-J9-10 : catalogue `GET /api/llm/models` — listes de modèles + descripteurs (plus de llmModels.ts)
@@ -880,6 +895,14 @@ const ConfigurationTab: React.FC<{
     onChange('llmExecutionConfig', result.config);
     setAdjustmentsAccepted(false);
     setReconcileAdjustments(result.adjustments.length > 0 ? result.adjustments : null);
+    // US-J9-14 : sans surcharge tracée, re-dérivation des capabilities depuis le NOUVEAU
+    // descripteur (jamais depuis l'ancien champ provider) — non tracée dans customizedFields
+    if (!isFieldCustomized(prototypeSync?.customizedFields, CAPABILITIES_FIELD)) {
+      const nextCapabilities = capabilitiesForModel(config.llmProvider as LLMProvider, nextModelId);
+      if (nextCapabilities.length > 0) {
+        onDeriveCapabilities?.(nextCapabilities);
+      }
+    }
   };
 
   const handleProviderChange = (value: string) => {
@@ -959,13 +982,13 @@ const ConfigurationTab: React.FC<{
     onChange('capabilities', updated);
   };
 
-  // Ensure Chat is always present in displayed capability list
+  // Ensure Chat is always present in displayed capability list.
+  // Spec UX QA 2026-12-07 : tri alphabétique FR des options (Chat obligatoire en tête).
   const displayCapabilities = useMemo(() => {
     const caps = [...modelCapabilities];
-    if (!caps.includes(LLMCapability.Chat)) {
-      caps.unshift(LLMCapability.Chat); // Add Chat at start
-    }
-    return caps;
+    const chatFirst = caps.includes(LLMCapability.Chat) ? [LLMCapability.Chat] : [];
+    const rest = caps.filter((cap) => cap !== LLMCapability.Chat);
+    return [...chatFirst, ...rest.sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true }))];
   }, [modelCapabilities]);
 
   return (
@@ -1002,30 +1025,23 @@ const ConfigurationTab: React.FC<{
         <h3 className="text-lg font-semibold text-white mb-4">{t('agentConfig_llm_title')}</h3>
 
         <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">{t('agentConfig_llm_providerLabel')}</label>
-            <select
-              value={providerSelectValue}
-              onChange={(e) => handleProviderChange(e.target.value)}
-              className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none"
-            >
-              {!providerSelectValue && <option value="">{t('agentConfig_llm_providerPlaceholder')}</option>}
-              {/* Cloud providers */}
-              {availableProviders.map((provider) => (
-                <option key={provider} value={provider}>
-                  {provider}
-                </option>
-              ))}
-              {/* Local LLM profiles */}
-              {localLLMProfiles
-                .filter((p) => p.enabled)
-                .map((profile) => (
-                  <option key={profile.id} value={`local:${profile.id}`}>
-                    {profile.name}
-                  </option>
-                ))}
-            </select>
-          </div>
+          {/* Spec UX QA 2026-12-07 : select provider avec recherche + tri alphabétique FR */}
+          <SearchableSelect
+            id="agent-config-provider"
+            label={t('agentConfig_llm_providerLabel')}
+            value={providerSelectValue}
+            onChange={(value) => handleProviderChange(value)}
+            placeholder={!providerSelectValue ? t('agentConfig_llm_providerPlaceholder') : undefined}
+            searchPlaceholder={t('agentConfig_llm_providerSearchPlaceholder')}
+            selectClassName="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none"
+            inputClassName="w-full px-3 py-1.5 mb-1 bg-gray-800 border border-gray-600 rounded text-sm text-white placeholder-gray-400 focus:border-cyan-500 focus:outline-none"
+            options={[
+              // Cloud providers
+              ...availableProviders.map((provider) => ({ value: provider, label: provider })),
+              // Local LLM profiles
+              ...localLLMProfiles.filter((p) => p.enabled).map((profile) => ({ value: `local:${profile.id}`, label: profile.name })),
+            ]}
+          />
 
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-2">
@@ -1074,25 +1090,26 @@ const ConfigurationTab: React.FC<{
                 {inlineDetectionError && <p className="text-xs text-red-400">{inlineDetectionError}</p>}
               </div>
             ) : (
-              /* Cloud / legacy LMStudio path */
-              <select
+              /* Cloud / legacy LMStudio path — Spec UX QA 2026-12-07 : recherche + tri alphabétique FR */
+              <SearchableSelect
+                id="agent-config-model"
                 value={config.model || ''}
-                onChange={(e) => handleModelChange(e.target.value)}
-                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none"
+                onChange={(value) => handleModelChange(value)}
+                placeholder={!config.model ? t('agentConfig_llm_modelPlaceholder') : undefined}
+                searchPlaceholder={t('agentConfig_llm_modelSearchPlaceholder')}
                 disabled={!config.llmProvider || availableModels.length === 0 || isLoadingLMStudioModels}
-              >
-                {!config.model && <option value="">{t('agentConfig_llm_modelPlaceholder')}</option>}
-                {availableModels.map((model: ModelOption) => {
+                selectClassName="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+                inputClassName="w-full px-3 py-1.5 mb-1 bg-gray-800 border border-gray-600 rounded text-sm text-white placeholder-gray-400 focus:border-cyan-500 focus:outline-none disabled:opacity-50"
+                options={availableModels.map((model: ModelOption) => {
                   const modelId = typeof model === 'string' ? model : model.id;
                   const modelName = typeof model === 'string' ? model : model.name;
                   const isDynamic = typeof model === 'object' && model.isDynamic;
-                  return (
-                    <option key={modelId} value={modelId}>
-                      {modelName} {!isDynamic && config.llmProvider === LLMProvider.LMStudio ? '(Statique)' : ''}
-                    </option>
-                  );
+                  return {
+                    value: modelId,
+                    label: `${modelName ?? modelId}${!isDynamic && config.llmProvider === LLMProvider.LMStudio ? ' (Statique)' : ''}`,
+                  };
                 })}
-              </select>
+              />
             )}
           </div>
         </div>

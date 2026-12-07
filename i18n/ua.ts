@@ -101,6 +101,8 @@ export default {
   agentConfig_llm_providerLabel: 'Постачальник LLM *',
   agentConfig_llm_providerPlaceholder: 'Виберіть постачальника...',
   agentConfig_llm_modelLabel: 'Модель *',
+  agentConfig_llm_providerSearchPlaceholder: 'Шукати постачальника...',
+  agentConfig_llm_modelSearchPlaceholder: 'Шукати модель...',
   agentConfig_llm_modelPlaceholder: 'Виберіть модель...',
   agentConfig_llm_systemPromptLabel: 'Системний запит *',
   agentConfig_llm_systemPromptPlaceholder: 'Визначте роль та інструкції агента...',

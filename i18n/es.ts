@@ -101,6 +101,8 @@ export default {
   agentConfig_llm_providerLabel: 'Proveedor LLM *',
   agentConfig_llm_providerPlaceholder: 'Seleccionar un proveedor...',
   agentConfig_llm_modelLabel: 'Modelo *',
+  agentConfig_llm_providerSearchPlaceholder: 'Buscar un proveedor...',
+  agentConfig_llm_modelSearchPlaceholder: 'Buscar un modelo...',
   agentConfig_llm_modelPlaceholder: 'Seleccionar un modelo...',
   agentConfig_llm_systemPromptLabel: 'Prompt del Sistema *',
   agentConfig_llm_systemPromptPlaceholder: 'Defina el rol y las instrucciones del agente...',
