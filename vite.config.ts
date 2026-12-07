@@ -75,10 +75,10 @@ const REACT_REFRESH_PREAMBLE_HASH = "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C
 // ERR_BLOCKED_BY_RESPONSE.NotSameOrigin). En prod same-origin derrière le backend (helmet).
 function buildCspReportOnly(htmlPath?: string): string {
   return (
-    `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://aistudiocdn.com ${[...inlineScriptHashes(htmlPath), REACT_REFRESH_PREAMBLE_HASH].join(' ')}; ` +
-    "style-src 'self' 'unsafe-inline' https://aistudiocdn.com; img-src 'self' data: blob:; " +
+    `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${[...inlineScriptHashes(htmlPath), REACT_REFRESH_PREAMBLE_HASH].join(' ')}; ` +
+    "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
     "media-src 'self' data: blob:; font-src 'self' data:; " +
-    "connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://aistudiocdn.com; " +
+    "connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:*; " +
     "worker-src 'self' blob:; child-src blob:; frame-src blob:; object-src 'none'; base-uri 'self'; " +
     'report-uri /api/csp-report'
   );

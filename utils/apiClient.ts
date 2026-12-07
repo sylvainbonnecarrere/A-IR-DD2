@@ -18,7 +18,7 @@
 import axios, { AxiosInstance, AxiosError, AxiosHeaders, AxiosRequestConfig, InternalAxiosRequestConfig, AxiosResponse } from 'axios';
 import { API_BASE_URL } from '../config/api.config';
 import { useDesignStore } from '../stores/useDesignStore';
-import { readStoredAuthDataForSession, refreshStoredSessionAccessToken } from './authSessionService';
+import { ensureFreshAccessToken, readStoredAuthDataForSession, refreshStoredSessionAccessToken } from './authSessionService';
 import { noteBackendNetworkError, noteBackendResponse } from './backendReachability';
 
 const REFRESH_ENDPOINT = '/api/auth/refresh';
@@ -42,10 +42,13 @@ const axiosInstance: AxiosInstance = axios.create({
  * Request Interceptor: Attach Authorization Bearer token if available
  */
 axiosInstance.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
+  async (config: InternalAxiosRequestConfig) => {
+    // QA 2026-12-07 (wave 5) : refresh PROACTIF avant la requête si le JWT expire bientôt —
+    // évite les 401 en console en session longue (le navigateur logue tout non-2xx).
     const authData = readStoredAuthDataForSession();
     if (authData?.accessToken && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${authData.accessToken}`;
+      const freshToken = await ensureFreshAccessToken();
+      config.headers.Authorization = `Bearer ${freshToken ?? authData.accessToken}`;
     }
 
     const currentRobotId = useDesignStore.getState().currentRobotId;

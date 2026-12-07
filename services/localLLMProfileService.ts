@@ -8,7 +8,8 @@
  */
 
 import { LocalLLMProfile } from '../types';
-import { getBackendUrl } from '../config/api.config';
+import { apiClient } from '../utils/apiClient';
+import { isBackendDown } from '../utils/backendReachability';
 import { GUEST_STORAGE_KEYS, readGuestSecret, writeGuestSecret } from '../utils/guestDataUtils';
 import { isLocalEndpointUrl, validateLocalEndpoint } from '../utils/localEndpointValidation';
 
@@ -72,36 +73,30 @@ function saveLocalProfiles(profiles: LocalLLMProfile[]): void {
 // PART 2: BACKEND API (Authenticated)
 // ============================================================================
 
+// QA 2026-12-07 (wave 5) : plus de fetch brut ici — on passe par `apiClient` (refresh proactif
+// du token via `ensureFreshAccessToken`, intercepteurs reachability/401) pour éviter les 401 en
+// console en session longue. Le paramètre `token` est conservé pour compatibilité d'appel mais
+// c'est apiClient qui attache le token frais.
 async function apiRequest<T = unknown>(
   endpoint: string,
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-  token: string,
+  _token: string,
   body?: unknown,
 ): Promise<T> {
-  const options: RequestInit = {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
-  };
-
-  if (body) {
-    options.body = JSON.stringify(body);
+  // Backend connu comme down -> aucune requête (zéro erreur console navigateur).
+  if (isBackendDown()) {
+    throw new Error('Backend unreachable');
   }
-
-  const response = await fetch(`${getBackendUrl()}${endpoint}`, options);
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error || `API Error: ${response.status} ${response.statusText}`);
+  try {
+    if (method === 'GET') return (await apiClient.get<T>(endpoint)).data;
+    if (method === 'POST') return (await apiClient.post<T>(endpoint, body)).data;
+    if (method === 'PUT') return (await apiClient.put<T>(endpoint, body)).data;
+    return (await apiClient.delete<T>(endpoint)).data;
+  } catch (error) {
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    const message = (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
+    throw new Error(message || `API Error: ${status ?? 'network'}`);
   }
-
-  if (method === 'DELETE') {
-    return response.json().catch(() => ({}));
-  }
-
-  return response.json();
 }
 
 // ============================================================================
