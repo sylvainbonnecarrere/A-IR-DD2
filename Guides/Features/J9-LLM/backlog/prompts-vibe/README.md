@@ -10,6 +10,19 @@ et consignés au §10 du backlog. Chaque US livrant une fonctionnalité visible 
 attendues) dans son `État d'avancement` — leçon campagne QA 2026-12-03 : une dette qui
 n'apparaît qu'en recette manuelle est une dette non détectée (voir `../erreurs/Erreur-QA.md`).
 
+## Livraison — règles automatiques (obligatoires, leçon 2026-12-07 vague W3)
+
+1. **Ouvrir la PR systématiquement** (`gh pr create`, draft accepté) dès le premier push de la
+   branche — une branche sans PR = livraison invisible pour la revue (cas US-J9-16 : branche
+   poussée, aucune PR ouverte, CI non attendue).
+2. **Attendre la CI verte au head de la PR avant de déclarer l'US livrée** : après chaque push,
+   sonder `gh pr checks <N> --repo sylvainbonnecarrere/A-IR-DD2` jusqu'à ce que tous les checks
+   soient `pass`/`skipping` (ou corriger et re-push). Ne JAMAIS écrire « CI verte » sans l'avoir
+   constatée au head courant.
+3. **Laisser au moins un fichier `../insight/<n>-<slug>.md` en fin de livraison** (obligatoire si
+   une piste/piège a été rencontré, encouragé sinon). Le responsable évalue chaque nouvel insight
+   au §10 avant merge.
+
 ## Prompts prêts
 
 - `us-j9-00.prompt.md` — quick wins bloquants avant J10 (sandbox, limites HTTP, lease mémoire) —
