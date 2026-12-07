@@ -164,6 +164,18 @@ export const INITIAL_RUNTIME_LLM_CONFIGS: LLMConfig[] = [
     },
   },
   {
+    // US-J9-20 : Amazon Bedrock = 11e provider — credential JSON AWS en vault write-only,
+    // appels UNIQUEMENT via le proxy BFF (aucun fetch direct navigateur).
+    provider: LLMProvider.AmazonBedrock,
+    enabled: false,
+    apiKey: '',
+    capabilities: {
+      [LLMCapability.Chat]: true,
+      [LLMCapability.FunctionCalling]: true,
+      [LLMCapability.OutputFormatting]: true,
+    },
+  },
+  {
     provider: LLMProvider.LMStudio,
     enabled: false,
     localEndpoint: '',

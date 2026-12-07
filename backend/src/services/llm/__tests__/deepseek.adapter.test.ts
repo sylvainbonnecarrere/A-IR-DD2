@@ -71,7 +71,7 @@ describe('DeepSeekProviderAdapter (US-SEC-04)', () => {
     expect(llmProviderRegistry.get('deepseek')?.provider).toBe('deepseek');
     expect(llmProviderRegistry.get('DeepSeek')?.provider).toBe('deepseek');
     expect(new LLMProviderRegistryImpl().list().sort()).toEqual(
-      ['anthropic', 'deepseek', 'gemini', 'glm', 'grok', 'kimi', 'mistral', 'openai', 'perplexity', 'qwen'].sort(),
+      ['anthropic', 'bedrock', 'deepseek', 'gemini', 'glm', 'grok', 'kimi', 'mistral', 'openai', 'perplexity', 'qwen'].sort(),
     );
   });
 

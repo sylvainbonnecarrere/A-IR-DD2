@@ -70,9 +70,9 @@ describe('US-J9-07 — rétrocompatibilité du contrat figé domain/llm/', () =>
     expect(parsed.text).toBe('ok');
   });
 
-  it('les 10 adapters enregistrés satisfont le contrat (normalizeRequest optionnel rétrocompatible)', () => {
+  it('les 11 adapters enregistrés (US-J9-20 : + bedrock) satisfont le contrat (normalizeRequest optionnel rétrocompatible)', () => {
     const registry = new LLMProviderRegistryImpl();
-    expect(registry.list()).toHaveLength(10);
+    expect(registry.list()).toHaveLength(11);
     for (const provider of registry.list()) {
       const adapter = registry.get(provider);
       expect(adapter).toBeDefined();

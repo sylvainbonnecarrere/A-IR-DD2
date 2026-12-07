@@ -27,6 +27,7 @@ const upsertConfigSchema = z.object({
     'Kimi K2',
     'DeepSeek',
     'GLM', // US-J9-07 : 10e provider (Zhipu) — parité avec providerUtils.CLOUD_PROVIDER_NAMES
+    'Amazon Bedrock', // US-J9-20 : 11e provider (AWS SigV4 via proxy uniquement)
     'LLM local (on premise)',
     'Arc-LLM',
   ]),

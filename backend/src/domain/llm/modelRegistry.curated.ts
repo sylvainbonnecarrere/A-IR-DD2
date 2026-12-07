@@ -21,6 +21,17 @@ import { buildInferredDescriptor } from './modelDescriptor';
 export const CURATED_REGISTRY_VERIFIED_AT = '2026-12-04T18:30:00.000Z';
 
 /**
+ * US-J9-20 (2026-12-07) : entrées Amazon Bedrock vérifiées contre la doc AWS
+ * publique (model cards Amazon Ergo-1.0 / Nova, pricing Bedrock) : profil
+ * d'inférence cross-region `global.amazon.ergo-1.0` / `us.amazon.ergo-1.0`
+ * (l'id de base `amazon.ergo-1.0` n'est PAS appelable directement — 400),
+ * fenêtre 1M tokens, sortie max 131 072, texte uniquement, raisonnement
+ * toujours actif (`reasoningEffort: 'none'` -> 400), tool use + structured
+ * outputs + prompt caching + web search serveur supportés.
+ */
+export const BEDROCK_REGISTRY_VERIFIED_AT = '2026-12-07T12:00:00.000Z';
+
+/**
  * US-J9-04 : paramètres de sortie structurée déclarés pour les modèles
  * `strictStructuredOutputs: true` — sinon la règle `parameter-not-supported-by-model`
  * de `checkCompatibility` retirerait un `responseFormat` pourtant valide.
@@ -1070,6 +1081,276 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
     pricing: { inputPerMillion: 1, outputPerMillion: 1, currency: 'USD' },
     provenance: 'curated',
     verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
+  },
+  // -------------------------------------------------------------------------
+  // US-J9-20 : Amazon Bedrock (providerId `bedrock`) — vérifié doc AWS publique
+  // 2026-12-07 (BEDROCK_REGISTRY_VERIFIED_AT).
+  // -------------------------------------------------------------------------
+  {
+    id: 'global.amazon.ergo-1.0',
+    providerId: 'bedrock',
+    displayName: 'Amazon Ergo 1.0 (Bedrock, profil Global cross-region)',
+    family: 'ergo',
+    status: 'active',
+    limits: { contextWindow: 1_048_576, maxOutputTokens: 131_072 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      strictStructuredOutputs: true,
+      vision: false, // texte uniquement (model card AWS)
+      audio: false,
+      reasoning: true, // raisonnement toujours actif ; 'none' -> 400 (doc AWS)
+      promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: true, // outil web search serveur Bedrock supporté
+      voiceInput: false,
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 1.0, // recommandation AWS pour Ergo
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 131_072,
+        defaultValue: 8_192,
+      },
+      {
+        // Ergo raisonne toujours : 'none' n'est PAS proposé (400 amont) ;
+        // reasoningEffort réglé désactive temperature (règle temperature-vs-reasoning).
+        name: 'reasoningEffort',
+        label: 'Reasoning effort',
+        control: 'select',
+        options: [
+          { value: 'low', label: 'low' },
+          { value: 'medium', label: 'medium' },
+          { value: 'high', label: 'high' },
+        ],
+        defaultValue: 'medium',
+        disables: [{ when: undefined, parameters: ['temperature'] }],
+      },
+      ...STRUCTURED_OUTPUT_PARAMETERS,
+    ],
+    pricing: { inputPerMillion: 1.0, outputPerMillion: 3.0, currency: 'USD' }, // profil Global
+    provenance: 'curated',
+    verifiedAt: BEDROCK_REGISTRY_VERIFIED_AT,
+  },
+  {
+    id: 'us.amazon.ergo-1.0',
+    providerId: 'bedrock',
+    displayName: 'Amazon Ergo 1.0 (Bedrock, profil US cross-region)',
+    family: 'ergo',
+    status: 'active',
+    limits: { contextWindow: 1_048_576, maxOutputTokens: 131_072 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      strictStructuredOutputs: true,
+      vision: false,
+      audio: false,
+      reasoning: true,
+      promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: true,
+      voiceInput: false,
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 1.0,
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 131_072,
+        defaultValue: 8_192,
+      },
+      {
+        name: 'reasoningEffort',
+        label: 'Reasoning effort',
+        control: 'select',
+        options: [
+          { value: 'low', label: 'low' },
+          { value: 'medium', label: 'medium' },
+          { value: 'high', label: 'high' },
+        ],
+        defaultValue: 'medium',
+        disables: [{ when: undefined, parameters: ['temperature'] }],
+      },
+      ...STRUCTURED_OUTPUT_PARAMETERS,
+    ],
+    pricing: { inputPerMillion: 1.1, outputPerMillion: 3.3, currency: 'USD' }, // profil US (+10%)
+    provenance: 'curated',
+    verifiedAt: BEDROCK_REGISTRY_VERIFIED_AT,
+  },
+  {
+    id: 'amazon.nova-pro-v1:0',
+    providerId: 'bedrock',
+    displayName: 'Amazon Nova Pro (Bedrock)',
+    family: 'nova',
+    status: 'active',
+    limits: { contextWindow: 300_000, maxOutputTokens: 5_000 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      strictStructuredOutputs: true,
+      vision: true,
+      audio: false,
+      reasoning: false,
+      promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 0.7,
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 5_000,
+        defaultValue: 4_096,
+      },
+      ...STRUCTURED_OUTPUT_PARAMETERS,
+    ],
+    pricing: { inputPerMillion: 0.8, outputPerMillion: 3.2, currency: 'USD' },
+    provenance: 'curated',
+    verifiedAt: BEDROCK_REGISTRY_VERIFIED_AT,
+  },
+  {
+    id: 'amazon.nova-lite-v1:0',
+    providerId: 'bedrock',
+    displayName: 'Amazon Nova Lite (Bedrock)',
+    family: 'nova',
+    status: 'active',
+    limits: { contextWindow: 300_000, maxOutputTokens: 5_000 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      strictStructuredOutputs: true,
+      vision: true,
+      audio: false,
+      reasoning: false,
+      promptCaching: true,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 0.7,
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 5_000,
+        defaultValue: 4_096,
+      },
+      ...STRUCTURED_OUTPUT_PARAMETERS,
+    ],
+    pricing: { inputPerMillion: 0.06, outputPerMillion: 0.24, currency: 'USD' },
+    provenance: 'curated',
+    verifiedAt: BEDROCK_REGISTRY_VERIFIED_AT,
+  },
+  {
+    id: 'amazon.nova-micro-v1:0',
+    providerId: 'bedrock',
+    displayName: 'Amazon Nova Micro (Bedrock)',
+    family: 'nova',
+    status: 'active',
+    limits: { contextWindow: 128_000, maxOutputTokens: 5_000 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true,
+      strictStructuredOutputs: true,
+      vision: false, // texte uniquement
+      audio: false,
+      reasoning: false,
+      promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: false,
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 0.7,
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 5_000,
+        defaultValue: 4_096,
+      },
+      ...STRUCTURED_OUTPUT_PARAMETERS,
+    ],
+    pricing: { inputPerMillion: 0.035, outputPerMillion: 0.14, currency: 'USD' },
+    provenance: 'curated',
+    verifiedAt: BEDROCK_REGISTRY_VERIFIED_AT,
   },
 ];
 

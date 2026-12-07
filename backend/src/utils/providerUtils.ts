@@ -27,6 +27,7 @@ const CLOUD_PROVIDER_NAMES = [
   'Kimi K2',
   'DeepSeek',
   'GLM',
+  'Amazon Bedrock', // US-J9-20 : 11e provider cloud (credential JSON AWS en vault)
   'Arc-LLM',
 ];
 
@@ -119,6 +120,10 @@ const CREDENTIAL_PROVIDER_ALIASES: Record<string, string> = {
   glm: 'GLM',
   zhipu: 'GLM',
   'z.ai': 'GLM',
+  bedrock: 'Amazon Bedrock',
+  amazon: 'Amazon Bedrock',
+  aws: 'Amazon Bedrock',
+  'amazon bedrock': 'Amazon Bedrock',
   lmstudio: 'LLM local (on premise)',
   ollama: 'LLM local (on premise)',
   jan: 'LLM local (on premise)',
@@ -156,6 +161,8 @@ const CREDENTIAL_PROVIDER_KEY_PREFIX: Record<string, string> = {
   Qwen: 'sk-',
   'Kimi K2': 'sk-',
   DeepSeek: 'sk-',
+  // US-J9-20 : credential Bedrock = JSON AWS stocké en vault ; préfixe indicatif.
+  'Amazon Bedrock': 'aws-',
 };
 
 /**

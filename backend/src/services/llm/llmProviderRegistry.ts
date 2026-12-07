@@ -17,6 +17,7 @@ import { createPerplexityProviderAdapter } from './adapters/perplexity.adapter';
 import { createKimiProviderAdapter } from './adapters/kimi.adapter';
 import { createDeepSeekProviderAdapter } from './adapters/deepseek.adapter';
 import { createGlmProviderAdapter } from './adapters/glm.adapter';
+import { createBedrockProviderAdapter } from './adapters/bedrock.adapter';
 
 const PROVIDER_ID_ALIASES: Record<string, string> = {
   anthropic: 'anthropic',
@@ -34,6 +35,12 @@ const PROVIDER_ID_ALIASES: Record<string, string> = {
   'kimi k2': 'kimi',
   glm: 'glm',
   zhipu: 'glm',
+  // US-J9-20 : Amazon Bedrock (11e provider) — alias nom d'affichage + ids courts.
+  bedrock: 'bedrock',
+  amazon: 'bedrock',
+  aws: 'bedrock',
+  'amazon bedrock': 'bedrock',
+  'amazon-bedrock': 'bedrock',
 };
 
 export function normalizeProviderId(provider: string): string {
@@ -55,6 +62,7 @@ export class LLMProviderRegistryImpl implements LLMProviderRegistry {
       createKimiProviderAdapter(),
       createDeepSeekProviderAdapter(),
       createGlmProviderAdapter(),
+      createBedrockProviderAdapter(),
     ],
   ) {
     for (const adapter of adapters) {
