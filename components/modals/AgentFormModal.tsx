@@ -15,6 +15,7 @@ import {
   ToolSelection,
 } from '../../types';
 import { Button, Modal, ToggleSwitch } from '../UI';
+import { SearchableSelect } from '../ui/SearchableSelect';
 import { getLMStudioMergedModels, LMSTUDIO_STATIC_MODELS, type LLMModelDefinition } from '../../services/lmStudioModelCatalog';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useAuth } from '../../hooks/useAuth';
@@ -101,7 +102,8 @@ export const AgentFormModal = ({
   const enabledLLMProvider = enabledAndUsable[0]?.provider || llmConfigs.find((c) => c.enabled)?.provider || LLMProvider.Gemini;
 
   // US-J9-10 : catalogue `GET /api/llm/models` — listes de modèles + descripteurs (plus de llmModels.ts)
-  const { modelsForProvider, findDescriptor } = useModelCatalog();
+  // US-J9-13 : `resolveAlias` sert à résoudre un ancien id de modèle (édition prototype/template)
+  const { modelsForProvider, findDescriptor, resolveAlias } = useModelCatalog();
 
   // Get available models for a provider (catalogue pour le cloud, liste statique locale pour LMStudio legacy)
   const getAvailableModels = useCallback(
@@ -153,6 +155,16 @@ export const AgentFormModal = ({
     if (existingAgent?.capabilities && existingAgent.capabilities.length > 0) {
       const caps = new Set<LLMCapability>([LLMCapability.Chat, ...existingAgent.capabilities]);
       return Array.from(caps);
+    }
+
+    // PRIORITÉ 1 (local) : nouveau agent avec profil local disponible au montage —
+    // défaut = toutes les capabilities déclarées du profil (US-J9-13 : ne pas casser le local)
+    if (initialLocalProfile) {
+      const profileCaps = (Object.entries(initialLocalProfile.capabilities) as [string, boolean][])
+        .filter(([, v]) => v === true)
+        .map(([k]) => k as LLMCapability)
+        .filter((cap) => Object.values(LLMCapability).includes(cap as LLMCapability));
+      return [...new Set([LLMCapability.Chat, ...profileCaps])];
     }
 
     // PRIORITÉ 2: For new agents, load capabilities from the selected model (descripteur catalogue)
@@ -389,9 +401,13 @@ export const AgentFormModal = ({
         setModel('');
       }
 
-      // Reset capabilities to match new provider
+      // Reset capabilities to match new provider (US-J9-13 : défaut = toutes supportées par le modèle)
       const newCapabilities = getAvailableCapabilities(newProvider, availableModels[0] || '');
-      setSelectedCapabilities((prev) => prev.filter((cap) => newCapabilities.includes(cap)));
+      if (newCapabilities.length > 0) {
+        setSelectedCapabilities([...new Set([LLMCapability.Chat, ...newCapabilities])]);
+      } else {
+        setSelectedCapabilities((prev) => prev.filter((cap) => newCapabilities.includes(cap)));
+      }
 
       return;
     }
@@ -412,6 +428,19 @@ export const AgentFormModal = ({
     const descriptorCaps = llmCapabilitiesFromDescriptor(first);
     setSelectedCapabilities((prev) => [...new Set([...prev, ...descriptorCaps])]);
   }, [isEditing, llmProvider, model, modelsForProvider]);
+
+  // US-J9-13 : en édition, si le modèle enregistré est un alias legacy hors catalogue,
+  // il est résolu vers l'id canonique dès que le catalogue est disponible.
+  useEffect(() => {
+    if (!isEditing || !model) return;
+    if (isLMStudio(llmProvider)) return; // Local : géré par la détection de profil
+    const providerId = normalizeProviderId(llmProvider);
+    if (findDescriptor(providerId, model)) return; // Déjà canonique
+    const aliasTarget = resolveAlias(model, providerId);
+    if (aliasTarget && aliasTarget !== model) {
+      setModel(aliasTarget);
+    }
+  }, [isEditing, llmProvider, model, findDescriptor, resolveAlias]);
 
   // Validate LMStudio capability — legacy mode only (no local profiles configured).
   // Debounced 500ms: this effect has 12 deps including all form fields (name, role, model…).
@@ -499,8 +528,13 @@ export const AgentFormModal = ({
     const availableModels = getAvailableModels(provider);
     const firstModel = availableModels.length > 0 ? availableModels[0] : '';
     setModel(firstModel);
+    // US-J9-13 : au changement de provider, défaut = toutes les capabilities du premier modèle du catalogue
     const newCapabilities = getAvailableCapabilities(provider, firstModel);
-    setSelectedCapabilities((prev) => prev.filter((cap) => newCapabilities.includes(cap)));
+    if (newCapabilities.length > 0) {
+      setSelectedCapabilities([...new Set([LLMCapability.Chat, ...newCapabilities])]);
+    } else {
+      setSelectedCapabilities((prev) => prev.filter((cap) => newCapabilities.includes(cap)));
+    }
     setCapabilitiesExpanded(false);
   };
 
@@ -519,6 +553,11 @@ export const AgentFormModal = ({
     setLlmExecutionConfig(result.config);
     setAdjustmentsAccepted(false);
     setReconcileAdjustments(result.adjustments.length > 0 ? result.adjustments : null);
+    // US-J9-13 : au choix du modèle, défaut = toutes les capabilities supportées par le descripteur
+    const modelCaps = capabilitiesForModel(llmProvider, nextModelId);
+    if (modelCaps.length > 0) {
+      setSelectedCapabilities([...new Set([LLMCapability.Chat, ...modelCaps])]);
+    }
   };
 
   // Inline model detection for local profiles
@@ -713,35 +752,26 @@ export const AgentFormModal = ({
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label htmlFor="llm-provider" className="block text-sm font-medium text-gray-300 mb-1">
-                    {t('agentForm_llmLabel')}
-                  </label>
-                  <select
+                  {/* US-J9-13 / spec UX QA 2026-12-07 : select LLM partagé (tri alpha FR + recherche) */}
+                  <SearchableSelect
                     id="llm-provider"
+                    label={t('agentForm_llmLabel')}
                     value={providerSelectValue}
-                    onChange={(e) => handleProviderChange(e.target.value)}
-                    className="w-full p-2 bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    {/* Cloud providers (skip LMStudio single entry) */}
-                    {llmConfigs
-                      .filter((c) => c.enabled && !isLocalProvider(c.provider))
-                      .map(({ provider }) => (
-                        <option key={provider} value={provider}>
-                          {provider}
-                        </option>
-                      ))}
-                    {/* Local LLM profiles: one option per enabled profile */}
-                    {localLLMProfiles
-                      .filter((p) => p.enabled)
-                      .map((profile) => (
-                        <option key={profile.id} value={`local:${profile.id}`}>
-                          {profile.name}
-                        </option>
-                      ))}
-                  </select>
+                    onChange={handleProviderChange}
+                    searchPlaceholder={t('searchableSelect_searchPlaceholder')}
+                    options={[
+                      ...llmConfigs
+                        .filter((c) => c.enabled && !isLocalProvider(c.provider))
+                        .map(({ provider }) => ({ value: provider, label: provider })),
+                      ...localLLMProfiles
+                        .filter((p) => p.enabled)
+                        .map((profile) => ({ value: `local:${profile.id}`, label: profile.name })),
+                    ]}
+                    selectClassName="w-full p-2 bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
                 </div>
                 <div>
-                  <label htmlFor="llm-model" className="block text-sm font-medium text-gray-300 mb-1">
+                  <label htmlFor="llm-model-select" className="block text-sm font-medium text-gray-300 mb-1">
                     {t('agentForm_modelLabel')}
                     {isLMStudio(llmProvider) && isLoadingLMStudioModels && (
                       <span className="ml-2 text-xs text-cyan-400">⌛ Chargement modèles...</span>
@@ -788,28 +818,27 @@ export const AgentFormModal = ({
                       {inlineDetectionError && <p className="text-xs text-red-400">{inlineDetectionError}</p>}
                     </div>
                   ) : (
-                    /* Cloud / legacy LMStudio path */
-                    <select
+                    /* Cloud / legacy LMStudio path — US-J9-13 : select dynamique depuis le catalogue
+                       (alias résolu, badge deprecated) via SearchableSelect (spec UX QA 2026-12-07) */
+                    <SearchableSelect
                       id="llm-model"
                       value={model}
-                      onChange={(e) => handleModelChange(e.target.value)}
-                      className="w-full p-2 bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      onChange={handleModelChange}
                       disabled={isLoadingLMStudioModels}
-                    >
-                      {isLMStudio(llmProvider) && lmStudioDynamicModels.length > 0
-                        ? lmStudioDynamicModels.map((modelDef) => (
-                            <option key={modelDef.id} value={modelDef.id}>
-                              {modelDef.name} {modelDef.isDynamic ? '' : '(Statique)'}
-                            </option>
-                          ))
-                        : modelsForProvider(normalizeProviderId(llmProvider)).map((descriptor: ModelDescriptor) => (
-                            <option key={descriptor.id} value={descriptor.id}>
-                              {descriptor.displayName || descriptor.id}
-                              {descriptor.status === 'deprecated' ? ` (${t('llmModelOption_deprecatedBadge')})` : ''}
-                              {descriptor.provenance === 'inferred' ? ` (${t('llmModelOption_inferredBadge')})` : ''}
-                            </option>
-                          ))}
-                    </select>
+                      searchPlaceholder={t('searchableSelect_searchPlaceholder')}
+                      options={
+                        isLMStudio(llmProvider) && lmStudioDynamicModels.length > 0
+                          ? lmStudioDynamicModels.map((modelDef) => ({
+                              value: modelDef.id,
+                              label: `${modelDef.name}${modelDef.isDynamic ? '' : ' (Statique)'}`,
+                            }))
+                          : modelsForProvider(normalizeProviderId(llmProvider)).map((descriptor: ModelDescriptor) => ({
+                              value: descriptor.id,
+                              label: `${descriptor.displayName || descriptor.id}${descriptor.status === 'deprecated' ? ` (${t('llmModelOption_deprecatedBadge')})` : ''}${descriptor.provenance === 'inferred' ? ` (${t('llmModelOption_inferredBadge')})` : ''}`,
+                            }))
+                      }
+                      selectClassName="w-full p-2 bg-gray-700 border border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
                   )}
                 </div>
               </div>
@@ -1237,40 +1266,38 @@ export const AgentFormModal = ({
                     <label className="block text-sm font-medium text-gray-300 mb-2">{t('agentForm_history_synthesisConfigLabel')}</label>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
-                        <label htmlFor="hist-llm-provider" className="text-xs text-gray-400">
+                        <label htmlFor="hist-llm-provider-select" className="text-xs text-gray-400">
                           {t('agentForm_history_synthesisLlmLabel')}
                         </label>
-                        <select
+                        {/* US-J9-13 / spec UX QA 2026-12-07 : select LLM partagé (tri alpha FR + recherche) */}
+                        <SearchableSelect
                           id="hist-llm-provider"
                           value={historyConfig.llmProvider}
-                          onChange={(e) => handleHistoryProviderChange(e.target.value as LLMProvider)}
-                          className="w-full p-1.5 mt-1 text-sm bg-gray-700 border border-gray-600 rounded-md"
-                        >
-                          {llmConfigs
+                          onChange={(v) => handleHistoryProviderChange(v as LLMProvider)}
+                          searchPlaceholder={t('searchableSelect_searchPlaceholder')}
+                          options={llmConfigs
                             .filter((c) => c.enabled)
-                            .map(({ provider }) => (
-                              <option key={provider} value={provider}>
-                                {provider}
-                              </option>
-                            ))}
-                        </select>
+                            .map(({ provider }) => ({ value: provider, label: provider }))}
+                          selectClassName="w-full p-1.5 mt-1 text-sm bg-gray-700 border border-gray-600 rounded-md"
+                          inputClassName="w-full p-1.5 mb-1 mt-1 text-xs bg-gray-800 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
                       </div>
                       <div>
-                        <label htmlFor="hist-llm-model" className="text-xs text-gray-400">
+                        <label htmlFor="hist-llm-model-select" className="text-xs text-gray-400">
                           {t('agentForm_history_synthesisModelLabel')}
                         </label>
-                        <select
+                        <SearchableSelect
                           id="hist-llm-model"
                           value={historyConfig.model}
-                          onChange={(e) => setHistoryConfig((p) => ({ ...p, model: e.target.value }))}
-                          className="w-full p-1.5 mt-1 text-sm bg-gray-700 border border-gray-600 rounded-md"
-                        >
-                          {getAvailableModels(historyConfig.llmProvider).map((modelName) => (
-                            <option key={modelName} value={modelName}>
-                              {modelName}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(v) => setHistoryConfig((p) => ({ ...p, model: v }))}
+                          searchPlaceholder={t('searchableSelect_searchPlaceholder')}
+                          options={getAvailableModels(historyConfig.llmProvider).map((modelName) => ({
+                            value: modelName,
+                            label: modelName,
+                          }))}
+                          selectClassName="w-full p-1.5 mt-1 text-sm bg-gray-700 border border-gray-600 rounded-md"
+                          inputClassName="w-full p-1.5 mb-1 mt-1 text-xs bg-gray-800 border border-gray-600 rounded-md text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
                       </div>
                     </div>
                     <div className="mt-2">
