@@ -175,6 +175,7 @@ export default {
     },
     cancel: 'Annuler',
     relaunch: 'Relancer',
+    relaunchDisabled: 'Relancer indisponible : réservé aux runs en échec terminal (failed/timed_out)',
     states: {
       loading: 'Chargement…',
       empty: 'Aucun run',

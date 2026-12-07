@@ -618,6 +618,7 @@ export default {
     },
     cancel: 'Cancelar',
     relaunch: 'Relançar',
+    relaunchDisabled: 'Relançamento indisponível: apenas runs com falha terminal (failed/timed_out) podem ser relançados',
     states: {
       loading: 'Carregando…',
       empty: 'Nenhuma execução',
