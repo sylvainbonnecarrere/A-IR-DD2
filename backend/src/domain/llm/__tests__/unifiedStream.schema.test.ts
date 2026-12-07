@@ -1,6 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { SSE_RESPONSE_HEADERS, UnifiedStreamChunkSchema, UnifiedStreamChunkTypeSchema, formatSseFrame } from '../unifiedStream.types';
+import {
+  SSE_RESPONSE_HEADERS,
+  STREAM_ERROR_CODE_BUDGET_EXCEEDED,
+  UnifiedFinishReasonSchema,
+  UnifiedStreamChunkSchema,
+  UnifiedStreamChunkTypeSchema,
+  formatSseFrame,
+} from '../unifiedStream.types';
 import { hasForbiddenSecretKey } from '../unifiedChat.types';
 
 const FAKE_KEY = 'sk-fake-1234';
@@ -78,6 +85,29 @@ describe('UnifiedStreamChunkSchema (union discriminée)', () => {
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'content_part', part: { type: 'video' } }).success).toBe(false);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'delta', text: 'Hello' }).success).toBe(true);
     expect(UnifiedStreamChunkSchema.safeParse({ type: 'thinking', text: 'raisonnement' }).success).toBe(true);
+  });
+
+  it('US-J9-16 : accepte le chunk error dédié budget_exceeded + le statut de run done/budget_exceeded (ajouts uniquement)', () => {
+    expect(STREAM_ERROR_CODE_BUDGET_EXCEEDED).toBe('budget_exceeded');
+    expect(
+      UnifiedStreamChunkSchema.safeParse({
+        type: 'error',
+        code: 'budget_exceeded',
+        message: 'Run stoppé : plafond dépassé',
+        retryable: false,
+      }).success,
+    ).toBe(true);
+    expect(UnifiedStreamChunkSchema.safeParse({ type: 'done', finishReason: 'budget_exceeded' }).success).toBe(true);
+    expect(UnifiedFinishReasonSchema.safeParse('budget_exceeded').success).toBe(true);
+    // round-trip SSE du chunk dédié
+    const frame = formatSseFrame({ type: 'error', code: 'budget_exceeded', message: 'plafond', retryable: false });
+    const dataLine = frame.split('\n').find((line) => line.startsWith('data: '));
+    const parsed = UnifiedStreamChunkSchema.parse(JSON.parse((dataLine as string).slice(6)));
+    expect(parsed).toEqual({ type: 'error', code: 'budget_exceeded', message: 'plafond', retryable: false });
+    // les anciens finishReason restent valides (rétrocompatible)
+    for (const legacy of ['stop', 'tool_calls', 'length', 'error', 'aborted'] as const) {
+      expect(UnifiedStreamChunkSchema.safeParse({ type: 'done', finishReason: legacy }).success).toBe(true);
+    }
   });
 
   it('US-J9-03 : sérialise les nouveaux chunks en frames SSE avec round-trip re-parse', () => {

@@ -44,6 +44,7 @@ export function transformAgentInstanceForFrontend(instance: SnapshotAgentInstanc
     functionInheritance,
     localLLMProfileId,
     llmExecutionConfig,
+    maxCostUsd,
     robotId,
     position,
     content: _legacyContent,
@@ -100,6 +101,8 @@ export function transformAgentInstanceForFrontend(instance: SnapshotAgentInstanc
       // ⬆ J9-LLM / US-J9-09 : config LLM autonome de l'instance (copy-on-write) —
       // absente sur les anciens documents = comportement actuel (fallback prototype)
       ...(llmExecutionConfig !== undefined && { llmExecutionConfig }),
+      // ⬆ J9-LLM / US-J9-16 : plafond de coût USD (optionnel, absent sur les anciens documents)
+      ...(maxCostUsd !== undefined && { maxCostUsd }),
     },
     ...remaining,
   };

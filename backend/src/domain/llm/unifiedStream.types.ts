@@ -40,9 +40,18 @@ export const UnifiedStreamChunkSchema = z.discriminatedUnion('type', [
     adjustments: z.array(NormalizationAdjustmentSchema),
   }),
   z.object({ type: z.literal('error'), code: z.string(), message: z.string(), retryable: z.boolean().default(false) }),
-  z.object({ type: z.literal('done'), finishReason: z.enum(['stop', 'tool_calls', 'length', 'error', 'aborted']) }),
+  // US-J9-16 (ajout rétrocompatible) : `budget_exceeded` = arrêt hard du run au
+  // dépassement du plafond tokens/coût de l'instance (décision Q3 = hard).
+  z.object({ type: z.literal('done'), finishReason: z.enum(['stop', 'tool_calls', 'length', 'error', 'aborted', 'budget_exceeded']) }),
 ]);
 export type UnifiedStreamChunk = z.infer<typeof UnifiedStreamChunkSchema>;
+
+/**
+ * US-J9-16 : code dédié du chunk `error` émis quand le proxy stoppe un run au
+ * dépassement du plafond (`maxTokens` / `maxCostUsd`) de l'instance d'agent.
+ * Le chunk `error` accepte déjà tout `code: string` — ce code est le contrat nommé.
+ */
+export const STREAM_ERROR_CODE_BUDGET_EXCEEDED = 'budget_exceeded' as const;
 
 export const UnifiedStreamChunkTypeSchema = z.enum([
   'delta',
@@ -59,7 +68,9 @@ export const UnifiedStreamChunkTypeSchema = z.enum([
 ]);
 export type UnifiedStreamChunkType = z.infer<typeof UnifiedStreamChunkTypeSchema>;
 
-export const UnifiedFinishReasonSchema = z.enum(['stop', 'tool_calls', 'length', 'error', 'aborted']);
+// US-J9-16 (ajout rétrocompatible) : `budget_exceeded` = statut de run stoppé
+// par le proxy au dépassement du plafond de l'instance (chunk `done` final).
+export const UnifiedFinishReasonSchema = z.enum(['stop', 'tool_calls', 'length', 'error', 'aborted', 'budget_exceeded']);
 export type UnifiedFinishReason = z.infer<typeof UnifiedFinishReasonSchema>;
 
 /**

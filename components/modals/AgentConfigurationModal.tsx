@@ -1153,6 +1153,11 @@ const ConfigurationTab: React.FC<{
               customizedFields={prototypeSync?.customizedFields}
               onFieldEdited={prototypeSync?.onFieldEdited}
               onResetField={prototypeSync?.onResetField}
+              // US-J9-16 : plafond de coût USD par instance (configuration_json.maxCostUsd)
+              budgetCap={{
+                value: typeof config.maxCostUsd === 'number' ? config.maxCostUsd : undefined,
+                onChange: (value) => onChange('maxCostUsd', value),
+              }}
             />
           </div>
         )}

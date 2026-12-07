@@ -36,6 +36,14 @@ export interface LLMConfigFormProps {
   onFieldEdited?: (field: string) => void;
   /** US-J9-09 : « Réinitialiser selon le prototype » pour un champ. */
   onResetField?: (field: string) => void;
+  /**
+   * US-J9-16 : plafond de coût USD de l'instance d'agent (`configuration_json.maxCostUsd`),
+   * rendu dans le bloc « Paramètres du modèle XXX » — enforcement hard côté proxy.
+   */
+  budgetCap?: {
+    value?: number;
+    onChange: (value: number | undefined) => void;
+  };
 }
 
 const serializeOptionValue = (value: unknown): string => JSON.stringify(value);
@@ -294,11 +302,20 @@ export const LLMConfigForm: React.FC<LLMConfigFormProps> = ({
   customizedFields,
   onFieldEdited,
   onResetField,
+  budgetCap,
 }) => {
   const { t } = useLocalization();
   const compact = variant === 'compact';
 
-  const visibleParams = useMemo(() => (descriptor ? getVisibleParameters(descriptor, config) : []), [descriptor, config]);
+  const visibleParams = useMemo(() => {
+    if (!descriptor) return [];
+    return getVisibleParameters(descriptor, config).map((param) =>
+      // US-J9-16 : `maxTokens` clampé à la limite hard du descripteur (`limits.maxOutputTokens`)
+      param.name === 'maxTokens'
+        ? { ...param, max: Math.min(param.max ?? Number.MAX_SAFE_INTEGER, descriptor.limits.maxOutputTokens) }
+        : param,
+    );
+  }, [descriptor, config]);
   const disabledParams = useMemo(() => (descriptor ? getDisabledParameters(descriptor, config) : []), [descriptor, config]);
 
   if (!descriptor) {
@@ -339,6 +356,30 @@ export const LLMConfigForm: React.FC<LLMConfigFormProps> = ({
               onResetField={onResetField}
             />
           ))}
+        </div>
+      )}
+      {budgetCap && (
+        <div className="mt-4" data-testid="llm-budget-cap">
+          <label
+            htmlFor="llm-budget-cap-maxCostUsd"
+            className={`block font-medium text-gray-300 ${compact ? 'text-xs mb-1' : 'text-sm mb-2'}`}
+          >
+            {t('llmConfigForm_maxCostUsd')}
+          </label>
+          <input
+            id="llm-budget-cap-maxCostUsd"
+            type="number"
+            min={0}
+            step={0.01}
+            value={budgetCap.value ?? ''}
+            disabled={disabled}
+            onChange={(e) => {
+              const raw = e.target.value;
+              budgetCap.onChange(raw === '' ? undefined : Number(raw));
+            }}
+            className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-white focus:border-cyan-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 text-sm"
+          />
+          <p className="text-gray-500 mt-1 text-xs">{t('llmConfigForm_maxCostUsdHint')}</p>
         </div>
       )}
       {disabledParams.length > 0 && (
