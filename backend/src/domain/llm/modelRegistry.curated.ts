@@ -32,6 +32,26 @@ export const CURATED_REGISTRY_VERIFIED_AT = '2026-12-04T18:30:00.000Z';
 export const BEDROCK_REGISTRY_VERIFIED_AT = '2026-12-07T12:00:00.000Z';
 
 /**
+ * US-J9-23 (2026-12-07) : entrées Mistral vérifiées contre la doc officielle
+ * (https://docs.mistral.ai/api) : `mistral-large-latest` (vision, tool calling,
+ * web search natif) + famille Voxtral (`voxtral-small-latest` / `voxtral-mini-latest`)
+ * — entrée audio native (`input_audio` chat completions) + function calling
+ * « straight from voice », fenêtre 32k tokens. La tarification Voxtral est au
+ * minute audio (hors schéma per-1M-tokens) : `pricing` volontairement omis.
+ */
+export const MISTRAL_REGISTRY_VERIFIED_AT = '2026-12-07T18:00:00.000Z';
+
+/**
+ * US-J9-23 (2026-12-07) : entrée xAI/Grok vérifiée contre la doc officielle
+ * (https://docs.grok.com/overview) : `grok-4` — génération/modification d'images
+ * (API images xAI `/v1/images`), génération vidéo (API vidéo xAI `/v1/videos`),
+ * recherche X/Twitter native (`x_search`, réponses avec citations = grounding).
+ * `grok-4-0709` / `grok-code-fast-1` non curatés : retirés de l'API xAI le
+ * 2026-05-15 (redirection automatique), non pertinents en entrée active.
+ */
+export const GROK_REGISTRY_VERIFIED_AT = '2026-12-07T18:30:00.000Z';
+
+/**
  * US-J9-04 : paramètres de sortie structurée déclarés pour les modèles
  * `strictStructuredOutputs: true` — sinon la règle `parameter-not-supported-by-model`
  * de `checkCompatibility` retirerait un `responseFormat` pourtant valide.
@@ -560,6 +580,9 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
     provenance: 'curated',
     verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
   },
+  // US-J9-23 (2026-12-07) : vérifié doc https://docs.grok.com/overview — médias
+  // natifs xAI (images `/v1/images`, vidéo `/v1/videos`) + recherche X native
+  // (`x_search` avec citations). Exécution cloud proxied masquée en J9 (décision Q2).
   {
     id: 'grok-4',
     providerId: 'grok',
@@ -575,13 +598,13 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
       audio: false,
       reasoning: true,
       promptCaching: false,
-      imageGeneration: false,
-      imageModification: false,
-      videoGeneration: false,
+      imageGeneration: true, // API images xAI (grok-imagine)
+      imageModification: true, // édition d'images (prompt + images source)
+      videoGeneration: true, // API vidéo xAI (grok-imagine-video)
       mapsGrounding: false,
-      webSearchGrounding: false,
+      webSearchGrounding: true, // x_search : réponses avec citations (grounding)
       webFetch: false,
-      webSearchTool: true,
+      webSearchTool: true, // web_search + x_search natifs (tools serveur xAI)
       voiceInput: false,
     },
     supportedParameters: [
@@ -624,7 +647,7 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
     ],
     pricing: { inputPerMillion: 3, outputPerMillion: 15, currency: 'USD' },
     provenance: 'curated',
-    verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
+    verifiedAt: GROK_REGISTRY_VERIFIED_AT,
   },
   {
     id: 'glm-4.6',
@@ -741,6 +764,8 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
     provenance: 'curated',
     verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
   },
+  // US-J9-23 (2026-12-07) : vérifié doc https://docs.mistral.ai/api — vision
+  // (images en entrée), tool calling, web search natif ; pas de raisonnement natif.
   {
     id: 'mistral-large-latest',
     providerId: 'mistral',
@@ -787,7 +812,106 @@ export const CURATED_MODEL_REGISTRY: ModelDescriptor[] = [
     ],
     pricing: { inputPerMillion: 2, outputPerMillion: 6, currency: 'USD' },
     provenance: 'curated',
-    verifiedAt: CURATED_REGISTRY_VERIFIED_AT,
+    verifiedAt: MISTRAL_REGISTRY_VERIFIED_AT,
+  },
+  // -------------------------------------------------------------------------
+  // US-J9-23 : Voxtral (providerId `mistral`) — vérifié doc Mistral 2026-12-07
+  // (MISTRAL_REGISTRY_VERIFIED_AT). Entrée audio native `input_audio` (chat
+  // completions), function calling « straight from voice », fenêtre 32k tokens.
+  // `voiceInput:true` exposé en J9 ; bouton micro reporté J10 (décision Q1,
+  // spec `capabilities-specifiques.md`). `pricing` omis : tarif au minute audio.
+  // -------------------------------------------------------------------------
+  {
+    id: 'voxtral-small-latest',
+    providerId: 'mistral',
+    displayName: 'Voxtral Small (latest) — audio',
+    family: 'mistral',
+    status: 'active',
+    limits: { contextWindow: 32_000, maxOutputTokens: 8_192 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true, // function calling natif (doc Voxtral)
+      strictStructuredOutputs: false,
+      vision: false,
+      audio: true, // entrée audio native (chat completions `input_audio`)
+      reasoning: false,
+      promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: true, // Q1 2026-12-07 : exposé en J9, bouton micro = J10
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 0.2, // recommandation doc Voxtral (audio understanding)
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 8_192,
+        defaultValue: 4_096,
+      },
+    ],
+    provenance: 'curated',
+    verifiedAt: MISTRAL_REGISTRY_VERIFIED_AT,
+  },
+  {
+    id: 'voxtral-mini-latest',
+    providerId: 'mistral',
+    displayName: 'Voxtral Mini (latest) — audio',
+    family: 'mistral',
+    status: 'active',
+    limits: { contextWindow: 32_000, maxOutputTokens: 8_192 },
+    capabilities: {
+      streaming: true,
+      toolCalling: true, // function calling natif (doc Voxtral)
+      strictStructuredOutputs: false,
+      vision: false,
+      audio: true, // chat `input_audio` + endpoint dédié audio/transcriptions
+      reasoning: false,
+      promptCaching: false,
+      imageGeneration: false,
+      imageModification: false,
+      videoGeneration: false,
+      mapsGrounding: false,
+      webSearchGrounding: false,
+      webFetch: false,
+      webSearchTool: false,
+      voiceInput: true, // Q1 2026-12-07 : exposé en J9, bouton micro = J10
+    },
+    supportedParameters: [
+      {
+        name: 'temperature',
+        label: 'Temperature',
+        control: 'slider',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        defaultValue: 0.2, // recommandation doc Voxtral (audio understanding)
+      },
+      {
+        name: 'maxTokens',
+        label: 'Max tokens',
+        control: 'number',
+        min: 1,
+        max: 8_192,
+        defaultValue: 4_096,
+      },
+    ],
+    provenance: 'curated',
+    verifiedAt: MISTRAL_REGISTRY_VERIFIED_AT,
   },
   {
     id: 'deepseek-chat',
