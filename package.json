@@ -59,6 +59,8 @@
     "audit:gate:no-sourcemaps:self-test": "node scripts/ci/guard-no-sourcemaps.mjs --self-test",
     "audit:gate:model-descriptor-mirror": "node scripts/ci/guard-model-descriptor-mirror.mjs",
     "audit:gate:model-descriptor-mirror:self-test": "node scripts/ci/guard-model-descriptor-mirror.mjs --self-test",
+    "audit:gate:capability-mapping-parity": "node scripts/ci/guard-capability-mapping-parity.mjs",
+    "audit:gate:capability-mapping-parity:self-test": "node scripts/ci/guard-capability-mapping-parity.mjs --self-test",
     "audit:gate:csp-hashes": "node scripts/ci/guard-csp-hashes.mjs",
     "audit:gate:csp-hashes:self-test": "node scripts/ci/guard-csp-hashes.mjs --self-test"
   },

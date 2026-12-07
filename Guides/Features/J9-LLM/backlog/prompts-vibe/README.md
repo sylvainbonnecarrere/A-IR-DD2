@@ -67,4 +67,4 @@ n'apparaît qu'en recette manuelle est une dette non détectée (voir `../erreur
 - `us-j9-21.prompt.md` — provider désactivé : verrouillage prototype/instance + 422 LLM_NOT_CONFIGURED + toast chat — branche `feat/j9-llm-21`. ✅ **livré (PR #99)**. vague W6 (∥ us-j9-23). **QA-testable : OUI**.
 - `us-j9-23.prompt.md` — registre curaté Mistral (Voxtral) + xAI (Grok image/vidéo/X) — branche `feat/j9-llm-23`. ✅ **mergé (PR #98)** — QA-testable OUI.
 - `us-j9-22.prompt.md` — modales prototype élargies + bouton relancer désactivé si non-failed — branche `feat/j9-llm-22`. ⏳ W7 (21 mergée ✅). **QA-testable : OUI**.
-- `us-j9-24.prompt.md` — matrice E2E échantillon + gate parité mapping back/front (insight-20 §1) + fraîcheur verifiedAt (insight-22) — branche `feat/j9-llm-24`. ⏳ W7 (23 mergée ✅). **QA-testable : partiel**.
+- `us-j9-24.prompt.md` — matrice E2E échantillon + gate parité mapping back/front (insight-20 §1) + fraîcheur verifiedAt (insight-22) — branche `feat/j9-llm-24`. ✅ **livré (PR draft #100)** — 3 commits (gate / fraîcheur / matrice). **QA-testable : partiel**.
