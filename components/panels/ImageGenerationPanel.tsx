@@ -80,7 +80,9 @@ export const ImageGenerationPanel = ({
   React.useEffect(() => {
     if (isOpen) {
       // Défauts descripteur du modèle, surchargés par capabilityConfig[cap] persisté (rétrocompatible)
-      setImageOptions(resolveCapabilityOptions(imageDescriptor, readCapabilityConfig(resolvedAgentInstance, imageCapability), imageCapability));
+      setImageOptions(
+        resolveCapabilityOptions(imageDescriptor, readCapabilityConfig(resolvedAgentInstance, imageCapability), imageCapability),
+      );
     }
   }, [isOpen, imageDescriptor, resolvedAgentInstance, imageCapability]);
 
@@ -115,7 +117,7 @@ export const ImageGenerationPanel = ({
 
     // ⬡ US-J9-15 : persistance des options image choisies dans configuration_json.capabilityConfig[cap]
     if (resolvedAgentInstance?.id) {
-      updateInstanceConfig(resolvedAgentInstance.id, buildCapabilityConfigPatch(resolvedAgentInstance, imageCapability, imageOptions));
+      updateInstanceConfig?.(resolvedAgentInstance.id, buildCapabilityConfigPatch(resolvedAgentInstance, imageCapability, imageOptions));
     }
 
     // J8-SEC / US-SEC-05 : plus de clé pour les cloud (proxy) — `credential` vaut '' en cloud

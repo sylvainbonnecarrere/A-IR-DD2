@@ -12,7 +12,7 @@ import type { UserFunction } from '../../types/function.types';
 import { createTestAgentInstance, createToolSelection } from '../builders/domainBuilders';
 import { resetV2AgentNodeHarness, getV2AgentNodeHarness } from '../harnesses/v2AgentNodeHarness';
 
-let v2AgentNodeHarness = resetV2AgentNodeHarness();
+resetV2AgentNodeHarness();
 
 const mockFindDescriptor = jest.fn((_providerId: string, _modelId: string): ModelDescriptor | null => null);
 let mockRuntimeConfig: Record<string, unknown> = { provider: LLMProvider.OpenAI, model: 'gpt-4o-mini' };
@@ -182,7 +182,7 @@ describe('V2AgentNode — boutons pilotés par les capabilities effectives (US-J
         capabilities: [LLMCapability.ImageGeneration, LLMCapability.VideoGeneration],
       },
     });
-    v2AgentNodeHarness = resetV2AgentNodeHarness({ agent, agentInstance: instance });
+    resetV2AgentNodeHarness({ agent, agentInstance: instance });
     const { container, queryByTitle } = renderNode(agent, instance);
     // send toujours présent + image + vidéo = 3 boutons d'action
     expect(actionButtons(container)).toHaveLength(3);
@@ -192,12 +192,12 @@ describe('V2AgentNode — boutons pilotés par les capabilities effectives (US-J
   it('local + héritage prototype : bouton maps visible via capabilities du prototype', () => {
     const agent = makeAgent([LLMCapability.MapsGrounding]);
     const instance = makeInstance(agent);
-    v2AgentNodeHarness = resetV2AgentNodeHarness({ agent, agentInstance: instance });
+    resetV2AgentNodeHarness({ agent, agentInstance: instance });
     const { queryByTitle } = renderNode(agent, instance);
     expect(queryByTitle('Recherche de lieux')).toBeInTheDocument();
   });
 
-  it('local + défaut descripteur : bouton maps visible via le descripteur du modèle quand rien n\'est persisté', () => {
+  it("local + défaut descripteur : bouton maps visible via le descripteur du modèle quand rien n'est persisté", () => {
     mockFindDescriptor.mockReturnValue({
       id: 'gemini-3-pro',
       providerId: 'google',
@@ -206,10 +206,21 @@ describe('V2AgentNode — boutons pilotés par les capabilities effectives (US-J
       status: 'active',
       limits: { contextWindow: 1_000_000, maxOutputTokens: 8_000 },
       capabilities: {
-        streaming: true, toolCalling: true, strictStructuredOutputs: true, vision: true, audio: false,
-        reasoning: true, promptCaching: true, imageGeneration: true, imageModification: true,
-        videoGeneration: false, mapsGrounding: true, webSearchGrounding: true, webFetch: true,
-        webSearchTool: false, voiceInput: false,
+        streaming: true,
+        toolCalling: true,
+        strictStructuredOutputs: true,
+        vision: true,
+        audio: false,
+        reasoning: true,
+        promptCaching: true,
+        imageGeneration: true,
+        imageModification: true,
+        videoGeneration: false,
+        mapsGrounding: true,
+        webSearchGrounding: true,
+        webFetch: true,
+        webSearchTool: false,
+        voiceInput: false,
       },
       supportedParameters: [],
       provenance: 'curated',
@@ -217,7 +228,7 @@ describe('V2AgentNode — boutons pilotés par les capabilities effectives (US-J
     // Prototype legacy sans champ capabilities persisté → repli descripteur (US-J9-14)
     const agent = { ...makeAgent([]), capabilities: undefined as unknown as LLMCapability[] };
     const instance = makeInstance(agent);
-    v2AgentNodeHarness = resetV2AgentNodeHarness({ agent, agentInstance: instance });
+    resetV2AgentNodeHarness({ agent, agentInstance: instance });
     const { queryByTitle } = renderNode(agent, instance);
     expect(queryByTitle('Recherche de lieux')).toBeInTheDocument();
     expect(queryByTitle('Recherche web')).toBeInTheDocument();
@@ -230,9 +241,15 @@ describe('V2AgentNode — boutons pilotés par les capabilities effectives (US-J
       enabled: true,
       serverCapabilities: ['web_search', 'web_fetch'],
     };
-    const agent = makeAgent([LLMCapability.ImageGeneration, LLMCapability.VideoGeneration, LLMCapability.MapsGrounding, LLMCapability.WebSearchGrounding, LLMCapability.WebFetchTool]);
+    const agent = makeAgent([
+      LLMCapability.ImageGeneration,
+      LLMCapability.VideoGeneration,
+      LLMCapability.MapsGrounding,
+      LLMCapability.WebSearchGrounding,
+      LLMCapability.WebFetchTool,
+    ]);
     const instance = makeInstance(agent);
-    v2AgentNodeHarness = resetV2AgentNodeHarness({ agent, agentInstance: instance });
+    resetV2AgentNodeHarness({ agent, agentInstance: instance });
     const { container, queryByTitle } = renderNode(agent, instance);
     expect(queryByTitle('Générer une vidéo')).not.toBeInTheDocument();
     expect(queryByTitle('Recherche de lieux')).not.toBeInTheDocument();
@@ -251,7 +268,7 @@ describe('V2AgentNode — boutons pilotés par les capabilities effectives (US-J
     };
     const agent = makeAgent([LLMCapability.WebSearchGrounding, LLMCapability.WebFetchTool]);
     const instance = makeInstance(agent);
-    v2AgentNodeHarness = resetV2AgentNodeHarness({ agent, agentInstance: instance });
+    resetV2AgentNodeHarness({ agent, agentInstance: instance });
     const { container, queryByTitle } = renderNode(agent, instance);
     expect(queryByTitle('Recherche web')).not.toBeInTheDocument();
     expect(actionButtons(container)).toHaveLength(1); // send seul
@@ -260,7 +277,7 @@ describe('V2AgentNode — boutons pilotés par les capabilities effectives (US-J
   it('capability off partout : aucun bouton capability (send seul)', () => {
     const agent = makeAgent([]);
     const instance = makeInstance(agent);
-    v2AgentNodeHarness = resetV2AgentNodeHarness({ agent, agentInstance: instance });
+    resetV2AgentNodeHarness({ agent, agentInstance: instance });
     const { container } = renderNode(agent, instance);
     expect(actionButtons(container)).toHaveLength(1);
   });

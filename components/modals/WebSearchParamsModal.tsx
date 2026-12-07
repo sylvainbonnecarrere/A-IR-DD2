@@ -162,9 +162,9 @@ export const WebSearchParamsModal: React.FC<WebSearchParamsModalProps> = ({
             <h2
               className="truncate text-[1.08rem] font-semibold text-sky-50"
               style={{ fontFamily: "'Orbitron', 'Rajdhani', sans-serif" }}
-              title={t('webSearchParams_title', 'Paramètres Web Search de l\'agent {agentName}', { agentName })}
+              title={t('webSearchParams_title', "Paramètres Web Search de l'agent {agentName}", { agentName })}
             >
-              {t('webSearchParams_title', 'Paramètres Web Search de l\'agent {agentName}', { agentName })}
+              {t('webSearchParams_title', "Paramètres Web Search de l'agent {agentName}", { agentName })}
             </h2>
           </div>
           <Button
@@ -180,196 +180,269 @@ export const WebSearchParamsModal: React.FC<WebSearchParamsModalProps> = ({
 
         <div className="overflow-y-auto overflow-x-auto" style={{ maxHeight: 'calc(100vh - 196px)' }}>
           <div className="w-full p-6 space-y-6">
-          {errorMessage && (
-            <div className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
-              {errorMessage}
-            </div>
-          )}
+            {errorMessage && (
+              <div className="rounded-xl border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">{errorMessage}</div>
+            )}
 
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-200/78">{t('webSearchParams_section_searchCadence', 'Cadence de recherche')}</h3>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-            <label className="space-y-2">
-              <FieldLabel label={t('webSearchParams_field_topN_label', 'Top N résultats moteur')} info={t('webSearchParams_field_topN_info', 'Limite l\'analyse aux premiers résultats fournis par le moteur de recherche sélectionné.')} />
-              <input
-                type="number"
-                min={1}
-                value={formValues.web_engine_nb_result_select}
-                onChange={(e) => updateField('web_engine_nb_result_select', clampInteger(parseInt(e.target.value, 10), 1))}
-                className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
-              />
-            </label>
-
-            <label className="space-y-2">
-              <FieldLabel label={t('webSearchParams_field_maxFragments_label', 'Nombre max de fragments')} info={t('webSearchParams_field_maxFragments_info', 'Nombre maximal de sources ou fragments retenus pour la synthèse finale.')} />
-              <input
-                type="number"
-                min={1}
-                value={formValues.max_uses}
-                onChange={(e) => updateField('max_uses', clampInteger(parseInt(e.target.value, 10), 1))}
-                className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
-              />
-            </label>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <FieldLabel label={t('webSearchParams_field_maxContext_label', 'Budget max de contexte')} info={t('webSearchParams_field_maxContext_info', 'Limite de sécurité optionnelle pour éviter de saturer le LLM final avec trop de texte.')} />
-                <ToggleSwitch
-                  checked={isMaxContextTokensEnabled}
-                  onChange={(checked) => {
-                    setIsMaxContextTokensEnabled(checked);
-                    if (checked && formValues.max_context_tokens === undefined) {
-                      updateField('max_context_tokens', DEFAULT_WEB_SEARCH_MAX_CONTEXT_TOKENS);
-                    }
-                  }}
-                />
+            <section className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
+              <div className="mb-4 flex items-center justify-between gap-4">
+                <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-200/78">
+                  {t('webSearchParams_section_searchCadence', 'Cadence de recherche')}
+                </h3>
               </div>
-              {isMaxContextTokensEnabled && (
-                <input
-                  type="number"
-                  min={256}
-                  value={formValues.max_context_tokens ?? DEFAULT_WEB_SEARCH_MAX_CONTEXT_TOKENS}
-                  onChange={(e) => updateField('max_context_tokens', clampInteger(parseInt(e.target.value, 10), 256))}
-                  className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
-                />
-              )}
-            </div>
 
-            <label className="space-y-2">
-              <FieldLabel label={t('webSearchParams_field_relevance_label', 'Seuil de pertinence')} info={t('webSearchParams_field_relevance_info', 'Tout résultat noté sous ce seuil par le reranker est rejeté.')} />
-              <input
-                type="range"
-                min={1}
-                max={10}
-                value={formValues.relevance_threshold}
-                onChange={(e) => updateField('relevance_threshold', clampInteger(parseInt(e.target.value, 10), 1, 10))}
-                className="w-full"
-              />
-              <div className="text-xs text-slate-400">{formValues.relevance_threshold}/10</div>
-            </label>
-
-            <label className="space-y-2">
-              <FieldLabel label={t('webSearchParams_field_rerankStrategy_label', 'Stratégie de reranking')} info={t('webSearchParams_field_rerankStrategy_info', 'Fast analyse uniquement les snippets, Deep s\'appuie sur le contenu approfondi.')} />
-              <select
-                value={formValues.rerank_strategy}
-                onChange={(e) => updateField('rerank_strategy', e.target.value as WebSearchParams['rerank_strategy'])}
-                className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
-              >
-                <option value="Fast">Fast</option>
-                <option value="Deep">Deep</option>
-              </select>
-            </label>
-            </div>
-          </section>
-
-          <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.02fr_0.98fr]">
-            <div className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 space-y-4 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-200/78">{t('webSearchParams_section_engineBehavior', 'Comportement moteur')}</h3>
-              <div className="flex items-center justify-between gap-3">
-                <FieldLabel label={t('webSearchParams_field_enableWebEngine_label', 'Activer le moteur web')} info={t('webSearchParams_field_enableWebEngine_info', 'Active l\'usage d\'un moteur de recherche pour la normalized query.')} />
-                <ToggleSwitch
-                  checked={formValues.web_engine_search}
-                  onChange={(checked) => updateField('web_engine_search', checked)}
-                />
-              </div>
-              {formValues.web_engine_search && (
-                <div className="flex items-center justify-between gap-3">
-                  <FieldLabel label={t('webSearchParams_field_digSnippet_label', 'Dig snippet')} info={t('webSearchParams_field_digSnippet_info', 'Ouvre et analyse chaque URL trouvée pour en extraire un résumé ciblé.')} />
-                  <ToggleSwitch
-                    checked={formValues.dig_snippet}
-                    onChange={(checked) => updateField('dig_snippet', checked)}
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                <label className="space-y-2">
+                  <FieldLabel
+                    label={t('webSearchParams_field_topN_label', 'Top N résultats moteur')}
+                    info={t(
+                      'webSearchParams_field_topN_info',
+                      "Limite l'analyse aux premiers résultats fournis par le moteur de recherche sélectionné.",
+                    )}
                   />
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 space-y-4 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
-              <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-200/78">{t('webSearchParams_section_scopeLanguage', 'Portée et langue')}</h3>
-              <div className="flex items-center justify-between gap-3">
-                <FieldLabel label={t('webSearchParams_field_crossLingual_label', 'Recherche cross-linguale')} info={t('webSearchParams_field_crossLingual_info', 'Génère la requête dans la langue native puis en anglais pour enrichir les sources.')} />
-                <ToggleSwitch
-                  checked={formValues.cross_lingual_search}
-                  onChange={(checked) => updateField('cross_lingual_search', checked)}
-                />
-              </div>
-              {formValues.web_engine_search && (
-              <label className="space-y-2 block">
-                <FieldLabel label={t('webSearchParams_field_engine_label', 'Moteur')} info={t('webSearchParams_field_engine_info', 'Sélectionne le moteur web utilisé pour la recherche de base.')} />
-                <select
-                  value={formValues.web_engine}
-                  onChange={(e) => updateField('web_engine', e.target.value as WebSearchParams['web_engine'])}
-                  className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
-                >
-                  {WEB_SEARCH_ENGINES.map((engine) => (
-                    <option key={engine} value={engine}>{engine}</option>
-                  ))}
-                </select>
-              </label>
-              )}
-
-              <div className="space-y-3 pt-1">
-                <FieldLabel label={t('webSearchParams_field_allowedDomains_label', 'Domaines autorisés')} info={t('webSearchParams_field_allowedDomains_info', 'Ajoute des URL ou domaines pour restreindre les recherches à des sources ciblées.')} />
-                <div className="flex items-center gap-2">
                   <input
-                    type="text"
-                    value={domainInput}
-                    onChange={(e) => setDomainInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddDomain();
-                      }
-                    }}
-                    placeholder="example.com"
-                    className="h-11 flex-1 rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
+                    type="number"
+                    min={1}
+                    value={formValues.web_engine_nb_result_select}
+                    onChange={(e) => updateField('web_engine_nb_result_select', clampInteger(parseInt(e.target.value, 10), 1))}
+                    className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
                   />
-                  <Button type="button" variant="ghost" onClick={handleAddDomain} className="h-11 w-11 rounded-xl border border-sky-300/25 bg-sky-400/10 text-sky-100 hover:bg-sky-400/18">+</Button>
+                </label>
+
+                <label className="space-y-2">
+                  <FieldLabel
+                    label={t('webSearchParams_field_maxFragments_label', 'Nombre max de fragments')}
+                    info={t(
+                      'webSearchParams_field_maxFragments_info',
+                      'Nombre maximal de sources ou fragments retenus pour la synthèse finale.',
+                    )}
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    value={formValues.max_uses}
+                    onChange={(e) => updateField('max_uses', clampInteger(parseInt(e.target.value, 10), 1))}
+                    className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
+                  />
+                </label>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <FieldLabel
+                      label={t('webSearchParams_field_maxContext_label', 'Budget max de contexte')}
+                      info={t(
+                        'webSearchParams_field_maxContext_info',
+                        'Limite de sécurité optionnelle pour éviter de saturer le LLM final avec trop de texte.',
+                      )}
+                    />
+                    <ToggleSwitch
+                      checked={isMaxContextTokensEnabled}
+                      onChange={(checked) => {
+                        setIsMaxContextTokensEnabled(checked);
+                        if (checked && formValues.max_context_tokens === undefined) {
+                          updateField('max_context_tokens', DEFAULT_WEB_SEARCH_MAX_CONTEXT_TOKENS);
+                        }
+                      }}
+                    />
+                  </div>
+                  {isMaxContextTokensEnabled && (
+                    <input
+                      type="number"
+                      min={256}
+                      value={formValues.max_context_tokens ?? DEFAULT_WEB_SEARCH_MAX_CONTEXT_TOKENS}
+                      onChange={(e) => updateField('max_context_tokens', clampInteger(parseInt(e.target.value, 10), 256))}
+                      className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
+                    />
+                  )}
                 </div>
-                {allowedDomains.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {allowedDomains.map((domain) => (
-                      <button
-                        key={domain}
-                        type="button"
-                        onClick={() => handleRemoveDomain(domain)}
-                        className="rounded-full border border-sky-300/25 bg-sky-400/10 px-3 py-1 text-xs text-sky-100 hover:bg-sky-400/18"
-                        title={t('webSearchParams_removeDomain_title', 'Retirer {domain}', { domain })}
-                      >
-                        {domain}
-                      </button>
-                    ))}
+
+                <label className="space-y-2">
+                  <FieldLabel
+                    label={t('webSearchParams_field_relevance_label', 'Seuil de pertinence')}
+                    info={t('webSearchParams_field_relevance_info', 'Tout résultat noté sous ce seuil par le reranker est rejeté.')}
+                  />
+                  <input
+                    type="range"
+                    min={1}
+                    max={10}
+                    value={formValues.relevance_threshold}
+                    onChange={(e) => updateField('relevance_threshold', clampInteger(parseInt(e.target.value, 10), 1, 10))}
+                    className="w-full"
+                  />
+                  <div className="text-xs text-slate-400">{formValues.relevance_threshold}/10</div>
+                </label>
+
+                <label className="space-y-2">
+                  <FieldLabel
+                    label={t('webSearchParams_field_rerankStrategy_label', 'Stratégie de reranking')}
+                    info={t(
+                      'webSearchParams_field_rerankStrategy_info',
+                      "Fast analyse uniquement les snippets, Deep s'appuie sur le contenu approfondi.",
+                    )}
+                  />
+                  <select
+                    value={formValues.rerank_strategy}
+                    onChange={(e) => updateField('rerank_strategy', e.target.value as WebSearchParams['rerank_strategy'])}
+                    className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
+                  >
+                    <option value="Fast">Fast</option>
+                    <option value="Deep">Deep</option>
+                  </select>
+                </label>
+              </div>
+            </section>
+
+            <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.02fr_0.98fr]">
+              <div className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 space-y-4 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
+                <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-200/78">
+                  {t('webSearchParams_section_engineBehavior', 'Comportement moteur')}
+                </h3>
+                <div className="flex items-center justify-between gap-3">
+                  <FieldLabel
+                    label={t('webSearchParams_field_enableWebEngine_label', 'Activer le moteur web')}
+                    info={t(
+                      'webSearchParams_field_enableWebEngine_info',
+                      "Active l'usage d'un moteur de recherche pour la normalized query.",
+                    )}
+                  />
+                  <ToggleSwitch checked={formValues.web_engine_search} onChange={(checked) => updateField('web_engine_search', checked)} />
+                </div>
+                {formValues.web_engine_search && (
+                  <div className="flex items-center justify-between gap-3">
+                    <FieldLabel
+                      label={t('webSearchParams_field_digSnippet_label', 'Dig snippet')}
+                      info={t(
+                        'webSearchParams_field_digSnippet_info',
+                        'Ouvre et analyse chaque URL trouvée pour en extraire un résumé ciblé.',
+                      )}
+                    />
+                    <ToggleSwitch checked={formValues.dig_snippet} onChange={(checked) => updateField('dig_snippet', checked)} />
                   </div>
                 )}
               </div>
-            </div>
-          </section>
 
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
-          <label className="space-y-2 block rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
-            <FieldLabel label={t('webSearchParams_field_queryTransformation_label', 'Query transformation')} info={t('webSearchParams_field_queryTransformation_info', 'Prompt système chargé de convertir la demande utilisateur en requête de recherche optimisée.')} />
-            <textarea
-              rows={10}
-              value={formValues.query_transformation}
-              onChange={(e) => updateField('query_transformation', e.target.value)}
-              className="min-h-[180px] w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-3 text-slate-100 shadow-inner shadow-black/20"
-            />
-          </label>
-          </section>
+              <div className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 space-y-4 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
+                <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-sky-200/78">
+                  {t('webSearchParams_section_scopeLanguage', 'Portée et langue')}
+                </h3>
+                <div className="flex items-center justify-between gap-3">
+                  <FieldLabel
+                    label={t('webSearchParams_field_crossLingual_label', 'Recherche cross-linguale')}
+                    info={t(
+                      'webSearchParams_field_crossLingual_info',
+                      'Génère la requête dans la langue native puis en anglais pour enrichir les sources.',
+                    )}
+                  />
+                  <ToggleSwitch
+                    checked={formValues.cross_lingual_search}
+                    onChange={(checked) => updateField('cross_lingual_search', checked)}
+                  />
+                </div>
+                {formValues.web_engine_search && (
+                  <label className="space-y-2 block">
+                    <FieldLabel
+                      label={t('webSearchParams_field_engine_label', 'Moteur')}
+                      info={t('webSearchParams_field_engine_info', 'Sélectionne le moteur web utilisé pour la recherche de base.')}
+                    />
+                    <select
+                      value={formValues.web_engine}
+                      onChange={(e) => updateField('web_engine', e.target.value as WebSearchParams['web_engine'])}
+                      className="w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
+                    >
+                      {WEB_SEARCH_ENGINES.map((engine) => (
+                        <option key={engine} value={engine}>
+                          {engine}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
-          <section className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
-            <label className="space-y-2 block">
-              <FieldLabel label={t('webSearchParams_field_reranking_label', 'Reranking')} info={t('webSearchParams_field_reranking_info', 'Prompt système du juror chargé d\'évaluer la pertinence réelle des sources web candidates.')} />
-              <textarea
-                rows={8}
-                value={formValues.reranking_prompt}
-                onChange={(e) => updateField('reranking_prompt', e.target.value)}
-                className="min-h-[200px] w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-3 text-slate-100 shadow-inner shadow-black/20"
-              />
-            </label>
-          </section>
+                <div className="space-y-3 pt-1">
+                  <FieldLabel
+                    label={t('webSearchParams_field_allowedDomains_label', 'Domaines autorisés')}
+                    info={t(
+                      'webSearchParams_field_allowedDomains_info',
+                      'Ajoute des URL ou domaines pour restreindre les recherches à des sources ciblées.',
+                    )}
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={domainInput}
+                      onChange={(e) => setDomainInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddDomain();
+                        }
+                      }}
+                      placeholder="example.com"
+                      className="h-11 flex-1 rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-2.5 text-slate-100 shadow-inner shadow-black/20"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={handleAddDomain}
+                      className="h-11 w-11 rounded-xl border border-sky-300/25 bg-sky-400/10 text-sky-100 hover:bg-sky-400/18"
+                    >
+                      +
+                    </Button>
+                  </div>
+                  {allowedDomains.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {allowedDomains.map((domain) => (
+                        <button
+                          key={domain}
+                          type="button"
+                          onClick={() => handleRemoveDomain(domain)}
+                          className="rounded-full border border-sky-300/25 bg-sky-400/10 px-3 py-1 text-xs text-sky-100 hover:bg-sky-400/18"
+                          title={t('webSearchParams_removeDomain_title', 'Retirer {domain}', { domain })}
+                        >
+                          {domain}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
+              <label className="space-y-2 block rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
+                <FieldLabel
+                  label={t('webSearchParams_field_queryTransformation_label', 'Query transformation')}
+                  info={t(
+                    'webSearchParams_field_queryTransformation_info',
+                    'Prompt système chargé de convertir la demande utilisateur en requête de recherche optimisée.',
+                  )}
+                />
+                <textarea
+                  rows={10}
+                  value={formValues.query_transformation}
+                  onChange={(e) => updateField('query_transformation', e.target.value)}
+                  className="min-h-[180px] w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-3 text-slate-100 shadow-inner shadow-black/20"
+                />
+              </label>
+            </section>
+
+            <section className="rounded-2xl border border-slate-800/80 bg-slate-950/55 p-5 shadow-[inset_0_1px_0_rgba(125,211,252,0.08)]">
+              <label className="space-y-2 block">
+                <FieldLabel
+                  label={t('webSearchParams_field_reranking_label', 'Reranking')}
+                  info={t(
+                    'webSearchParams_field_reranking_info',
+                    "Prompt système du juror chargé d'évaluer la pertinence réelle des sources web candidates.",
+                  )}
+                />
+                <textarea
+                  rows={8}
+                  value={formValues.reranking_prompt}
+                  onChange={(e) => updateField('reranking_prompt', e.target.value)}
+                  className="min-h-[200px] w-full rounded-xl bg-slate-900/80 border border-slate-700 px-3 py-3 text-slate-100 shadow-inner shadow-black/20"
+                />
+              </label>
+            </section>
           </div>
         </div>
 
@@ -377,12 +450,17 @@ export const WebSearchParamsModal: React.FC<WebSearchParamsModalProps> = ({
           <Button type="button" variant="ghost" onClick={onClose} disabled={isSaving}>
             {t('cancel', 'Annuler')}
           </Button>
-          <Button type="button" onClick={handleSave} disabled={isSaving} className="border border-sky-300/35 bg-[linear-gradient(135deg,rgba(10,37,64,0.98),rgba(14,116,144,0.92)_56%,rgba(125,211,252,0.26))] text-white hover:brightness-110">
+          <Button
+            type="button"
+            onClick={handleSave}
+            disabled={isSaving}
+            className="border border-sky-300/35 bg-[linear-gradient(135deg,rgba(10,37,64,0.98),rgba(14,116,144,0.92)_56%,rgba(125,211,252,0.26))] text-white hover:brightness-110"
+          >
             {isSaving ? t('webSearchParams_saving', 'Enregistrement...') : t('save', 'Enregistrer')}
           </Button>
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 };

@@ -547,10 +547,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
     () => resolveAgentCapabilities(agentInstance ?? null, agent ?? null, modelDescriptor),
     [agentInstance, agent, modelDescriptor],
   );
-  const hasCapability = useCallback(
-    (capability: LLMCapability) => resolvedCapabilities.includes(capability),
-    [resolvedCapabilities],
-  );
+  const hasCapability = useCallback((capability: LLMCapability) => resolvedCapabilities.includes(capability), [resolvedCapabilities]);
   const buttonVisibility = useMemo(
     () =>
       computeCanvasAgentButtonVisibility({
@@ -561,10 +558,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
     [cloudProxied, agentRuntime.config?.serverCapabilities, resolvedCapabilities],
   );
   // ⬡ US-J9-15 : défauts web issus de configuration_json.capabilityConfig[WebSearchGrounding] (panneau params)
-  const webSearchCapabilityDefaults = useMemo(
-    () => readCapabilityConfig(agentInstance, LLMCapability.WebSearchGrounding),
-    [agentInstance],
-  );
+  const webSearchCapabilityDefaults = useMemo(() => readCapabilityConfig(agentInstance, LLMCapability.WebSearchGrounding), [agentInstance]);
 
   useEffect(() => {
     const normalizedMessages = normalizePersistedToolTranscriptMessages(messages);
@@ -2054,19 +2048,19 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
 
                   {/* Image generation/modification */}
                   {buttonVisibility.image && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="p-2 h-8 w-8 text-gray-400 hover:text-purple-400 
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="p-2 h-8 w-8 text-gray-400 hover:text-purple-400 
                                  hover:bg-purple-500/20 hover:shadow-lg hover:shadow-purple-500/40
                                  transition-all duration-200 rounded-md
                                  hover:scale-110 active:scale-95"
-                        onClick={handleOpenImagePanel}
-                        disabled={isLoading}
-                      >
-                        <ImageIcon width={14} height={14} />
-                      </Button>
-                    )}
+                      onClick={handleOpenImagePanel}
+                      disabled={isLoading}
+                    >
+                      <ImageIcon width={14} height={14} />
+                    </Button>
+                  )}
 
                   {/* Arc-LLM Video Generation */}
                   {buttonVisibility.video && (
@@ -2196,11 +2190,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
               type="file"
               onChange={handleFileUpload}
               className="hidden"
-              accept={
-                buttonVisibility.pdfAccepted
-                  ? 'image/*,application/pdf'
-                  : 'image/*,text/*,.pdf,.doc,.docx'
-              }
+              accept={buttonVisibility.pdfAccepted ? 'image/*,application/pdf' : 'image/*,text/*,.pdf,.doc,.docx'}
             />
 
             <WebSearchParamsModal

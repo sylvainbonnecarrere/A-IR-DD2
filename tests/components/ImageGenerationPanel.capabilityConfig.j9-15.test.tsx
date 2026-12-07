@@ -74,10 +74,21 @@ const geminiDescriptor = (): ModelDescriptor => ({
   status: 'active',
   limits: { contextWindow: 1_000_000, maxOutputTokens: 8_000 },
   capabilities: {
-    streaming: true, toolCalling: true, strictStructuredOutputs: true, vision: true, audio: false,
-    reasoning: true, promptCaching: true, imageGeneration: true, imageModification: true,
-    videoGeneration: false, mapsGrounding: true, webSearchGrounding: true, webFetch: true,
-    webSearchTool: false, voiceInput: false,
+    streaming: true,
+    toolCalling: true,
+    strictStructuredOutputs: true,
+    vision: true,
+    audio: false,
+    reasoning: true,
+    promptCaching: true,
+    imageGeneration: true,
+    imageModification: true,
+    videoGeneration: false,
+    mapsGrounding: true,
+    webSearchGrounding: true,
+    webFetch: true,
+    webSearchTool: false,
+    voiceInput: false,
   },
   supportedParameters: [],
   provenance: 'curated',
@@ -153,11 +164,7 @@ describe('ImageGenerationPanel — formulaire par modèle (US-J9-15)', () => {
     mockPanelAgent = makeAgent('gpt-image-1');
     renderPanel();
     const sizeSelect = screen.getByLabelText('Taille');
-    expect(Array.from(sizeSelect.querySelectorAll('option')).map((o) => o.value)).toEqual([
-      '1024x1024',
-      '1792x1024',
-      '1024x1792',
-    ]);
+    expect(Array.from(sizeSelect.querySelectorAll('option')).map((o) => o.value)).toEqual(['1024x1024', '1792x1024', '1024x1792']);
     expect(screen.getByLabelText('Qualité')).toHaveValue('standard');
   });
 

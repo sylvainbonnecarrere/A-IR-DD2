@@ -83,7 +83,11 @@ export const MapsGroundingConfigPanel: React.FC<MapsGroundingConfigPanelProps> =
   // ⬡ US-J9-15 : options maps = capabilityConfig[MapsGrounding] ?? défauts du descripteur du modèle
   const { findDescriptor } = useModelCatalog();
   const mapsDescriptor = agent ? findDescriptor(agent.llmProvider, agent.model) : null;
-  const mapsOptions = resolveCapabilityOptions(mapsDescriptor, readCapabilityConfig(resolvedAgentInstance, LLMCapability.MapsGrounding), LLMCapability.MapsGrounding);
+  const mapsOptions = resolveCapabilityOptions(
+    mapsDescriptor,
+    readCapabilityConfig(resolvedAgentInstance, LLMCapability.MapsGrounding),
+    LLMCapability.MapsGrounding,
+  );
 
   const [query, setQuery] = useState('');
   const [useUserLocation, setUseUserLocation] = useState(false);

@@ -38,7 +38,11 @@ export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
   // ⬡ US-J9-15 : options vidéo = capabilityConfig[VideoGeneration] ?? défauts du descripteur du modèle
   const { findDescriptor } = useModelCatalog();
   const videoDescriptor = agent ? findDescriptor(agent.llmProvider, agent.model) : null;
-  const videoOptions = resolveCapabilityOptions(videoDescriptor, readCapabilityConfig(agentInstance, LLMCapability.VideoGeneration), LLMCapability.VideoGeneration);
+  const videoOptions = resolveCapabilityOptions(
+    videoDescriptor,
+    readCapabilityConfig(agentInstance, LLMCapability.VideoGeneration),
+    LLMCapability.VideoGeneration,
+  );
 
   const [prompt, setPrompt] = useState('');
   const [referenceImages, setReferenceImages] = useState<{ mimeType: string; data: string }[]>([]);

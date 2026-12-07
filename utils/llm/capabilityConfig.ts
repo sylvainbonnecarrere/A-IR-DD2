@@ -54,17 +54,13 @@ export function readCapabilityConfigMap(instance: CapabilityConfigInstanceLike |
   return map;
 }
 
-const familyOf = (descriptor: ModelDescriptor | null | undefined): string =>
-  (descriptor?.family ?? descriptor?.id ?? '').toLowerCase();
+const familyOf = (descriptor: ModelDescriptor | null | undefined): string => (descriptor?.family ?? descriptor?.id ?? '').toLowerCase();
 
 /**
  * Champs de formulaire exposés par une capability, avec options et défaut,
  * pilotés par le descripteur (famille du modèle) — ex. image Gemini vs OpenAI.
  */
-export function capabilityFormFields(
-  descriptor: ModelDescriptor | null | undefined,
-  capability: LLMCapability,
-): CapabilityFormField[] {
+export function capabilityFormFields(descriptor: ModelDescriptor | null | undefined, capability: LLMCapability): CapabilityFormField[] {
   const family = familyOf(descriptor);
 
   if (capability === LLMCapability.ImageGeneration || capability === LLMCapability.ImageModification) {
@@ -123,10 +119,7 @@ export function capabilityFormFields(
 }
 
 /** Valeurs par défaut d'une capability, dérivées du descripteur (jamais du provider). */
-export function capabilityFormDefaults(
-  descriptor: ModelDescriptor | null | undefined,
-  capability: LLMCapability,
-): CapabilityConfigEntry {
+export function capabilityFormDefaults(descriptor: ModelDescriptor | null | undefined, capability: LLMCapability): CapabilityConfigEntry {
   const defaults: CapabilityConfigEntry = {};
   for (const field of capabilityFormFields(descriptor, capability)) {
     defaults[field.name] = field.defaultValue;
@@ -153,10 +146,7 @@ export function resolveCapabilityOptions(
 }
 
 /** Ne garde que les clés autorisées d'une entrée `capabilityConfig` (ex. clés d'un `WebSearchParams`). */
-export function pickKnownKeys(
-  entry: CapabilityConfigEntry | null | undefined,
-  keys: readonly string[],
-): CapabilityConfigEntry {
+export function pickKnownKeys(entry: CapabilityConfigEntry | null | undefined, keys: readonly string[]): CapabilityConfigEntry {
   const source = asEntry(entry) ?? {};
   const allowed = new Set(keys);
   const picked: CapabilityConfigEntry = {};
