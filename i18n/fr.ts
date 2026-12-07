@@ -102,9 +102,9 @@ export default {
   agentConfig_llm_providerLabel: 'Fournisseur LLM *',
   // US-J9-21 : provider désactivé / sans clé — verrouillage prototype / instance / chat
   prototype_llmDisabled_badge: 'LLM désactivé — réactiver dans Paramètres',
-  agentConfig_llm_providerUnavailableHint: 'L\'API du LLM n\'est plus renseignée',
+  agentConfig_llm_providerUnavailableHint: "L'API du LLM n'est plus renseignée",
   agentChat_llmNotConfigured_title: 'Envoi impossible',
-  agentChat_llmKeyMissing_toast: 'La clé API d\'utilisation de ce LLM n\'est plus renseignée',
+  agentChat_llmKeyMissing_toast: "La clé API d'utilisation de ce LLM n'est plus renseignée",
   agentConfig_llm_providerPlaceholder: 'Sélectionner un fournisseur...',
   agentConfig_llm_modelLabel: 'Modèle *',
   agentConfig_llm_providerSearchPlaceholder: 'Rechercher un fournisseur...',

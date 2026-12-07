@@ -15,10 +15,7 @@
 import type { LLMConfig } from '../../types';
 import { isLLMConfigured, isLocalProvider } from '../llmProviderUtils';
 
-export const isAgentProviderUnavailable = (
-  llmConfigs: LLMConfig[] | undefined | null,
-  provider: string | undefined | null,
-): boolean => {
+export const isAgentProviderUnavailable = (llmConfigs: LLMConfig[] | undefined | null, provider: string | undefined | null): boolean => {
   if (!provider) return false;
   const config = (llmConfigs ?? []).find((c) => c.provider === provider);
   if (!config) return false;
