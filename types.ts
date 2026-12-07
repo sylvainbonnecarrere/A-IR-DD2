@@ -590,6 +590,9 @@ export interface AgentInstance {
     // J9-LLM / US-J9-15 : options spécifiques par modèle, indexées par capability (champ optionnel, rétrocompatible).
     // Lus par les panneaux capability du canvas (image/vidéo/maps/web) avec défauts du descripteur.
     capabilityConfig?: Partial<Record<LLMCapability, Record<string, unknown>>>;
+    // J9-LLM / US-J9-16 : plafond de coût USD par instance (optionnel, rétrocompatible ;
+    // enforcement hard côté proxy au dépassement)
+    maxCostUsd?: number;
 
     // V2: Function Inheritance (J6)
     functionInheritance?: {

@@ -1211,6 +1211,8 @@ export default {
   llmConfigForm_jsonInvalid: 'JSON invalide',
   llmConfigForm_jsonObjectRequired: 'Un objet JSON est requis',
   llmConfigForm_disabledHint: 'Désactivé(s) par la configuration courante : {params}',
+  llmConfigForm_maxCostUsd: 'Plafond de coût par instance (USD)',
+  llmConfigForm_maxCostUsdHint: 'Arrêt immédiat du run si ce plafond est dépassé. Laissez vide pour aucun plafond.',
   prototypeSync_indicator: 'Profil Prototype',
   prototypeSync_indicatorTitle: 'Cette instance est liée à un prototype (detach-on-edit)',
   prototypeSync_customizedCount: '{count} champ(s) personnalisé(s)',

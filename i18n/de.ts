@@ -883,6 +883,8 @@ export default {
   llmConfigForm_jsonInvalid: 'Ungültiges JSON',
   llmConfigForm_jsonObjectRequired: 'Ein JSON-Objekt ist erforderlich',
   llmConfigForm_disabledHint: 'Durch die aktuelle Konfiguration deaktiviert: {params}',
+  llmConfigForm_maxCostUsd: 'Kostenobergrenze pro Instanz (USD)',
+  llmConfigForm_maxCostUsdHint: 'Der Lauf wird sofort gestoppt, wenn diese Grenze überschritten wird. Leer lassen für keine Grenze.',
   prototypeSync_indicator: 'Profil Prototyp',
   prototypeSync_indicatorTitle: 'Diese Instanz ist mit einem Prototyp verknüpft (detach-on-edit)',
   prototypeSync_customizedCount: '{count} angepasste(s) Feld(er)',

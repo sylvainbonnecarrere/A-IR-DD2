@@ -891,6 +891,8 @@ export default {
   llmConfigForm_jsonInvalid: 'Невалідний JSON',
   llmConfigForm_jsonObjectRequired: "Потрібен JSON-об'єкт",
   llmConfigForm_disabledHint: 'Вимкнено поточною конфігурацією: {params}',
+  llmConfigForm_maxCostUsd: 'Ліміт вартості на екземпляр (USD)',
+  llmConfigForm_maxCostUsdHint: 'Запуск зупиняється негайно, якщо цей ліміт перевищено. Залиште порожнім, щоб не обмежувати.',
   prototypeSync_indicator: 'Профіль прототипу',
   prototypeSync_indicatorTitle: 'Цей екземпляр пов’язаний із прототипом (detach-on-edit)',
   prototypeSync_customizedCount: '{count} налаштоване(і) поле(а)',
