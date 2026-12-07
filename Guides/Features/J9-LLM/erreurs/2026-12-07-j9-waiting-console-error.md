@@ -1725,3 +1725,52 @@ connect @ webSocketService.ts:97
  [WebSocket] Erreur de connexion: websocket error
  WebSocket connection to 'ws://localhost:3001/socket.io/?EIO=4&transport=websocket' failed: 
  [WebSocket] Erreur de connexion: websocket error
+
+---
+
+# Analyse & résolutions (2026-12-07, par le responsable)
+
+## Inventaire des signatures (extraites du dump, hors stacks React)
+
+| # | Signature | Compte | Origine | Cause racine |
+|---|---|---|---|---|
+| 1 | `WebSocket connection to 'ws://localhost:3001/socket.io/?EIO=4&transport=websocket' failed` + `[WebSocket] Erreur de connexion: websocket error` | 7 + 20 | `webSocketService.ts` | Backend down/restart en cours de session → chaque retry socket.io logue une erreur navigateur + un `console.warn` |
+| 2 | `[WebSocket] Erreur de connexion: SOCKET_AUTH_INVALID` | 2 | handshake WS | **Session longue = JWT access expiré** : le token est lu au handshake ; après expiry le backend renvoie SOCKET_AUTH_INVALID. Le code stoppait les retries manuels mais PAS les retries internes socket.io (qui retentaient avec le même token périmé), et ne tentait jamais de refresh → WS mort pour le reste de la session |
+| 3 | `GET /api/runs?workflowId=… net::ERR_CONNECTION_REFUSED` + `AxiosError: Network Error` (×9 + 6, via `apiClient.ts:117`, `useWorkflowRunSync`) | 15 | poll 30 s du hook `useWorkflowRunSync` | Backend injoignable → **chaque tick de poll émettait une requête** loguée en erreur console par le navigateur |
+| 4 | `GET /api/user-settings`, `/api/user/workspace`, `/api/llm/credentials/status`, `/api/local-llm-profiles`, `/api/cloud-connection-profiles` en `ERR_CONNECTION_REFUSED` / `Failed to fetch` | 6 | hooks divers (`useSaveMode` etc.) | Idem : requêtes émises sans tenir compte de l'état du backend ; `useSaveMode` ajoutait un `console.error` en plus |
+| 5 | `POST /api/runs/executions/utr-…/retry 409 (Conflict)` | 1 | `retryRun` | **Non-bloquant** : réponse métier attendue (run non retirable à ce moment) — déjà gérée par l'UI (toast + code d'erreur via `useRunCommandModals`). La ligne console vient du navigateur (toute réponse non-2xx est loguée). Amélioration UX séparée : désactiver le bouton relancer quand le run n'est pas en échec |
+
+## Résolutions livrées (branche `fix/qa-2026-12-07-long-session-console`)
+
+1. **Nouveau `utils/backendReachability.ts`** : état « backend joignable » centralisé, alimenté
+   par l'intercepteur axios (`error.response` absent = réseau down). Tant que down : **les hooks
+   ne font plus aucune requête** (zéro requête = zéro erreur console navigateur), et une sonde
+   lente unique (`GET /api/health/ready` toutes les 60 s, max 1 ligne/min) détecte le retour et
+   notifie les abonnés (reprise immédiate des polls + du WS).
+2. **`apiClient.ts`** : l'intercepteur alimente la reachability ; plus de `console.warn` interne
+   sur les erreurs réseau (le navigateur logue déjà le XHR).
+3. **`webSocketService.ts`** : sur `SOCKET_AUTH_INVALID` → `socket.disconnect()` (stop des retries
+   internes avec token périmé) + **UNE** tentative de `refreshStoredSessionAccessToken()` ;
+   si OK → reconnexion avec le token frais (événement `auth:session-refreshed` déjà émis) ;
+   si échec → arrêt propre (événement `auth:session-degraded`, déjà consommé par US-J9-18 pour
+   suspendre le poll REST). Warns de `connect_error` dédoublonnés (même message < 30 s = silencieux).
+   Reconnexion aussi déclenchée quand le backend redevient joignable.
+4. **`useWorkflowRuntimeState.ts`** : poll 30 s et chargement initial ignorés tant que
+   `isBackendDown()` ; `console.warn` supprimé pour les erreurs réseau (gardé pour les erreurs HTTP) ;
+   refresh immédiat au retour du backend.
+5. **`useSaveMode.ts`** : pas de fetch quand backend down ; `console.error` → `console.warn` et
+   uniquement pour les vraies réponses HTTP en erreur.
+6. **Ordre d'affichage QA (Paramètres LLM)** : `sortLLMConfigsForDisplay` dans
+   `utils/llmProviderUtils.ts` — LLMs cloud par ordre alphabétique FR, LLMs locaux en bas ;
+   appliqué dans `SettingsModal.tsx`.
+
+## Tests
+
+- `backendReachability.test.ts` (5) : transitions, idempotence, listeners, sonde 1/60 s.
+- `useWorkflowRunSync.backend-down.test.ts` (3) : aucune requête quand down, reprise au retour,
+  pas de warn sur erreur réseau.
+- `webSocketService.auth-error.test.ts` (2) : SOCKET_AUTH_INVALID → disconnect + 1 refresh +
+  reconnect frais / arrêt propre, warns dédoublonnés.
+- `llmProviderUtils.sort-display.test.ts` (3) : ordre cloud alpha FR puis locaux.
+
+Résultat : suite front 658 tests PASS, tsc 0, hygiene/format/gates PASS.

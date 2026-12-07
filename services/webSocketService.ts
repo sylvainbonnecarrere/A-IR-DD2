@@ -1,6 +1,8 @@
 import { io, Socket } from 'socket.io-client';
 import { ChatMessage } from '../types';
 import { authSessionStorage } from '../utils/authSessionStorage';
+import { refreshStoredSessionAccessToken } from '../utils/authSessionService';
+import { isBackendDown, subscribeBackendReachability } from '../utils/backendReachability';
 import { isRuntimeEventEnvelope } from './runtimeEventGuard';
 
 interface ServerToClientEvents {
@@ -53,6 +55,10 @@ class WebSocketService {
   private maxReconnectAttempts = 5;
   private reconnectDelay = 1000;
   private isManualDisconnect = false;
+  // QA 2026-12-07 : dédoublonnage des warns de connexion (session longue / backend down =
+  // sinon une erreur console par tentative de reconnexion interne socket.io).
+  private lastConnectErrorWarn = { message: '', at: 0 };
+  private wasConnectedBeforeOutage = false;
 
   // État de connexion
   private connectionState: ConnectionState = {
@@ -68,11 +74,25 @@ class WebSocketService {
   private eventListeners: Map<string, Set<EventCallback>> = new Map();
 
   constructor() {
+    // QA 2026-12-07 : quand le backend redevient joignable (sonde reachability), relancer le WS
+    // si on était connecté avant la panne — sans spammer de tentatives tant qu'il est down.
+    subscribeBackendReachability((reachable) => {
+      if (reachable && this.wasConnectedBeforeOutage && !this.isManualDisconnect && !this.socket?.connected && this.readAccessToken()) {
+        this.reconnectAttempts = 0;
+        this.connect();
+      }
+    });
     this.connect();
   }
 
   private connect() {
     if (this.socket?.connected) {
+      return;
+    }
+
+    // QA 2026-12-07 : backend connu comme down -> ne PAS tenter (zéro requête = zéro erreur
+    // console navigateur) ; la sonde reachability rappellera connect() au retour.
+    if (isBackendDown()) {
       return;
     }
 
@@ -120,6 +140,7 @@ class WebSocketService {
     // === CONNEXION/DÉCONNEXION ===
     this.socket.on('connect', () => {
       console.debug('[WebSocket] Connecté au serveur');
+      this.wasConnectedBeforeOutage = true;
       this.connectionState.isConnected = true;
       this.connectionState.isConnecting = false;
       this.connectionState.error = null;
@@ -147,20 +168,39 @@ class WebSocketService {
     });
 
     this.socket.on('connect_error', (error) => {
-      console.warn('[WebSocket] Erreur de connexion:', error?.message || error);
+      const message = error?.message || 'Erreur de connexion';
+      // QA 2026-12-07 : warn dédoublonné (même message < 30 s = silencieux) pour éviter la
+      // cascade console lors d'une longue session (token expiré) ou d'un backend down.
+      const now = Date.now();
+      if (message !== this.lastConnectErrorWarn.message || now - this.lastConnectErrorWarn.at > 30_000) {
+        console.warn('[WebSocket] Erreur de connexion:', message);
+        this.lastConnectErrorWarn = { message, at: now };
+      }
       this.connectionState.isConnecting = false;
-      this.connectionState.error = error?.message || 'Erreur de connexion';
+      this.connectionState.error = message;
       this.emit('connectionStateChanged', this.connectionState);
 
-      // US-J7-12: erreur d'authentification -> ne pas retenter avec le meme token.
-      // La reconnexion devra relire un token frais depuis le stockage.
-      const isAuthError = /SOCKET_AUTH|authentication/i.test(error?.message || '');
+      // US-J7-12 + QA 2026-12-07 : erreur d'auth (SOCKET_AUTH_INVALID en session longue) ->
+      // arrêter les retries internes socket.io avec le token périmé, tenter UN refresh ; si OK
+      // on reconnecte avec le token frais, sinon la session est dégradée (event émis par
+      // authSessionService) et on s'arrête proprement (un seul warn, plus de spam).
+      const isAuthError = /SOCKET_AUTH|authentication/i.test(message);
       if (isAuthError) {
+        this.socket?.disconnect();
         this.reconnectAttempts = this.maxReconnectAttempts;
+        void refreshStoredSessionAccessToken()
+          .then(() => {
+            this.reconnectAttempts = 0;
+            this.connect();
+          })
+          .catch(() => {
+            // refresh_failed : emitAuthSessionDegraded déjà émis par authSessionService —
+            // on reste déconnecté, sans retenter.
+          });
         return;
       }
 
-      if (this.reconnectAttempts < this.maxReconnectAttempts) {
+      if (this.reconnectAttempts < this.maxReconnectAttempts && !isBackendDown()) {
         this.scheduleReconnect();
       }
     });
@@ -263,6 +303,11 @@ class WebSocketService {
     const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1);
 
     setTimeout(() => {
+      // QA 2026-12-07 : backend down -> ne pas tenter ; la sonde reachability relancera.
+      if (isBackendDown()) {
+        this.wasConnectedBeforeOutage = true;
+        return;
+      }
       console.debug(`[WebSocket] Tentative de reconnexion ${this.reconnectAttempts}/${this.maxReconnectAttempts}`);
       this.connect();
     }, delay);

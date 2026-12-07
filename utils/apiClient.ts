@@ -19,6 +19,7 @@ import axios, { AxiosInstance, AxiosError, AxiosHeaders, AxiosRequestConfig, Int
 import { API_BASE_URL } from '../config/api.config';
 import { useDesignStore } from '../stores/useDesignStore';
 import { readStoredAuthDataForSession, refreshStoredSessionAccessToken } from './authSessionService';
+import { noteBackendNetworkError, noteBackendResponse } from './backendReachability';
 
 const REFRESH_ENDPOINT = '/api/auth/refresh';
 
@@ -64,10 +65,21 @@ axiosInstance.interceptors.request.use(
  */
 axiosInstance.interceptors.response.use(
   (response: AxiosResponse) => {
+    // Toute réponse HTTP (même 4xx/5xx) = le backend répond.
+    noteBackendResponse();
     // Success - return as-is
     return response;
   },
   async (error: AxiosError) => {
+    // QA 2026-12-07 : pas de réponse HTTP = backend injoignable (down/restart) -> état reachability.
+    // On ne loggue PAS ici : le navigateur logue déjà la requête échouée, et les hooks ne doivent
+    // plus émettre de requêtes tant que `isBackendDown()` (voir utils/backendReachability.ts).
+    if (error.response) {
+      noteBackendResponse();
+    } else {
+      noteBackendNetworkError();
+    }
+
     // Handle 401 Unauthorized — LOG ONLY, pas de destruction de session.
     // Le CdP a choisi la politique "Log, pas logout" pour éviter les wipe agressifs.
     if (error.response?.status === 401) {

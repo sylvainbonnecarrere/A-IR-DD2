@@ -164,3 +164,15 @@ export const providerSupportsCapability = (config: LLMConfig | null | undefined,
   if (!config) return false;
   return config.capabilities?.[capability as keyof typeof config.capabilities] === true;
 };
+
+/**
+ * QA 2026-12-07 : ordre d'affichage des LLMs dans la modale Paramètres — LLMs cloud d'abord,
+ * triés par ordre alphabétique (fr), puis LLMs locaux en bas de liste.
+ */
+export const sortLLMConfigsForDisplay = <T extends { provider: string }>(configs: readonly T[]): T[] =>
+  [...configs].sort((a, b) => {
+    const aLocal = isLocalProvider(a.provider) ? 1 : 0;
+    const bLocal = isLocalProvider(b.provider) ? 1 : 0;
+    if (aLocal !== bLocal) return aLocal - bLocal;
+    return a.provider.localeCompare(b.provider, 'fr', { sensitivity: 'base' });
+  });

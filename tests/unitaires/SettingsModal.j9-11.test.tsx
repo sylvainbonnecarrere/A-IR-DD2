@@ -108,6 +108,7 @@ jest.mock('../../utils/llmProviderUtils', () => ({
   getProviderHelperText: jest.fn(() => ''),
   isMaskedSecretValue: jest.fn((v?: string) => !!v && (v.includes('…') || v.includes('•'))),
   validateLLMConfigsForSave: jest.fn(() => ({})),
+  sortLLMConfigsForDisplay: jest.fn((configs: { provider: string }[]) => [...configs]),
 }));
 
 jest.mock('../../components/UI', () => ({
