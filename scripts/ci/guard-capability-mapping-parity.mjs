@@ -226,7 +226,9 @@ function main() {
       writeRoot(okRoot);
       const okIssues = checkParity(okRoot);
       if (okIssues.length > 0) {
-        console.error(`[guard-capability-mapping-parity] SELF-TEST FAILED (contrôle positif): dérives inattendues=${JSON.stringify(okIssues)}`);
+        console.error(
+          `[guard-capability-mapping-parity] SELF-TEST FAILED (contrôle positif): dérives inattendues=${JSON.stringify(okIssues)}`,
+        );
         process.exit(2);
       }
 
@@ -241,7 +243,9 @@ function main() {
       const hasMissingFrontField = issues.some((issue) => issue.includes('audio') && issue.includes('front'));
       const hasValueDrift = issues.some((issue) => issue.includes("parité 'streaming'"));
       if (issues.length > 0 && hasMissingBackField && hasMissingFrontField && hasValueDrift) {
-        console.log(`[guard-capability-mapping-parity] SELF-TEST OK: dérives contrôlées détectées (${issues.join(' | ')}) -> exit 1 attendu`);
+        console.log(
+          `[guard-capability-mapping-parity] SELF-TEST OK: dérives contrôlées détectées (${issues.join(' | ')}) -> exit 1 attendu`,
+        );
         process.exit(1);
       }
       console.error(`[guard-capability-mapping-parity] SELF-TEST FAILED: dérives=${JSON.stringify(issues)}`);
@@ -258,11 +262,13 @@ function main() {
       console.error(`  - ${issue}`);
     }
     console.error(
-      "[guard-capability-mapping-parity] Règle J9-LLM (insight-20 §1) : tout changement de champ ou de valeur du mapping descripteur->capabilities est fait dans les DEUX tables (front + backfill) dans la même PR.",
+      '[guard-capability-mapping-parity] Règle J9-LLM (insight-20 §1) : tout changement de champ ou de valeur du mapping descripteur->capabilities est fait dans les DEUX tables (front + backfill) dans la même PR.',
     );
     process.exit(1);
   }
-  console.log('[guard-capability-mapping-parity] PASS: tables front/back couvrent exactement les champs de ModelCapabilities avec des valeurs identiques.');
+  console.log(
+    '[guard-capability-mapping-parity] PASS: tables front/back couvrent exactement les champs de ModelCapabilities avec des valeurs identiques.',
+  );
   process.exit(0);
 }
 
