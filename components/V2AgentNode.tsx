@@ -43,7 +43,10 @@ import { RunStatusBadge } from './workflow/RunStatusBadge';
 import { useRunCommandModals } from '../hooks/useRunCommandModals';
 import { fileToBase64, fileToText } from '../utils/fileUtils';
 
-import { getEffectiveCredential, isCloudProxiedProvider, isLLMConfigured, serverDeclaresCapability } from '../utils/llmProviderUtils';
+import { getEffectiveCredential, isCloudProxiedProvider, isLLMConfigured } from '../utils/llmProviderUtils';
+import { resolveAgentCapabilities } from '../utils/llm/resolveAgentCapabilities';
+import { computeCanvasAgentButtonVisibility } from '../utils/llm/canvasAgentButtons';
+import { useModelCatalog } from '../hooks/useModelCatalog';
 import { useLocalization } from '../hooks/useLocalization';
 import { useAgentJournalPersistence } from '../hooks/useAgentJournalPersistence';
 import { useAuth } from '../hooks/useAuth';
@@ -531,11 +534,31 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   // ⬛ J8-SEC / US-SEC-05 : boutons du node activés selon les capabilities du provider
   // (déclarées par l'adapter serveur via /credentials/status quand cloud proxied)
   const cloudProxied = isCloudProxiedProvider(agentRuntime.config);
-  const serverHas = (cap: string) => serverDeclaresCapability(agentRuntime.config, cap);
-  // média natif (image/vidéo/maps) : hors contrat text-only du proxy → non dispo en cloud proxied
-  const mediaActionsAvailable = !cloudProxied;
-  const webSearchGroundingAvailable = !cloudProxied || serverHas('web_search');
-  const webFetchAvailable = !cloudProxied || serverHas('web_fetch');
+  // ⬡ US-J9-15 : visibilité des boutons = capability EFFECTIVE résolue (resolver US-J9-14 :
+  // surcharge tracée instance ?? prototype ?? descripteur ?? [Chat]), mappée par bouton —
+  // jamais sur le provider seul. Les médias natifs restent masqués en cloud proxied (décision Q2).
+  const { findDescriptor } = useModelCatalog();
+  const modelDescriptor = useMemo(
+    () => findDescriptor(effectiveAgent.llmProvider, effectiveAgent.model),
+    [findDescriptor, effectiveAgent.llmProvider, effectiveAgent.model],
+  );
+  const resolvedCapabilities = useMemo(
+    () => resolveAgentCapabilities(agentInstance ?? null, agent ?? null, modelDescriptor),
+    [agentInstance, agent, modelDescriptor],
+  );
+  const hasCapability = useCallback(
+    (capability: LLMCapability) => resolvedCapabilities.includes(capability),
+    [resolvedCapabilities],
+  );
+  const buttonVisibility = useMemo(
+    () =>
+      computeCanvasAgentButtonVisibility({
+        cloudProxied,
+        serverCapabilities: agentRuntime.config?.serverCapabilities ?? [],
+        capabilities: resolvedCapabilities,
+      }),
+    [cloudProxied, agentRuntime.config?.serverCapabilities, resolvedCapabilities],
+  );
 
   useEffect(() => {
     const normalizedMessages = normalizePersistedToolTranscriptMessages(messages);
@@ -1556,8 +1579,8 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                     <ExpandIcon width={20} height={20} />
                   </button>
 
-                  {/* Edit button - only if agent has ImageModification capability */}
-                  {effectiveAgent.capabilities?.includes(LLMCapability.ImageModification) && (
+                  {/* Edit button - only if agent has ImageModification capability (capability résolue, hors cloud proxied non concerné ici) */}
+                  {hasCapability(LLMCapability.ImageModification) && (
                     <button
                       onClick={() => handleEditImage(message.image!, message.mimeType || 'image/png')}
                       className="p-3 bg-purple-500/20 hover:bg-purple-500/40 border-2 border-purple-400/50 
@@ -1990,7 +2013,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                 {/* Action buttons */}
                 <div className="flex flex-col space-y-1">
                   {/* Extended Thinking toggle */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.ExtendedThinking) && (
+                  {buttonVisibility.extendedThinking && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2008,7 +2031,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* File upload */}
-                  {effectiveAgent?.capabilities?.includes(LLMCapability.FileUpload) && (
+                  {buttonVisibility.fileUpload && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2024,9 +2047,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Image generation/modification */}
-                  {mediaActionsAvailable &&
-                    (effectiveAgent?.capabilities?.includes(LLMCapability.ImageGeneration) ||
-                      effectiveAgent?.capabilities?.includes(LLMCapability.ImageModification)) && (
+                  {buttonVisibility.image && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -2042,7 +2063,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                     )}
 
                   {/* Arc-LLM Video Generation */}
-                  {mediaActionsAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.VideoGeneration) && (
+                  {buttonVisibility.video && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2059,7 +2080,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Arc-LLM Maps Grounding */}
-                  {mediaActionsAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.MapsGrounding) && (
+                  {buttonVisibility.maps && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2076,7 +2097,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Arc-LLM Web Search Grounding */}
-                  {webSearchGroundingAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchGrounding) && (
+                  {buttonVisibility.webSearchGrounding && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2093,7 +2114,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Anthropic Web Fetch Tool */}
-                  {webFetchAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebFetchTool) && (
+                  {buttonVisibility.webFetch && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2111,7 +2132,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
                   )}
 
                   {/* Anthropic Web Search Tool */}
-                  {webSearchGroundingAvailable && effectiveAgent?.capabilities?.includes(LLMCapability.WebSearchToolAnthropic) && (
+                  {buttonVisibility.webSearchTool && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -2170,7 +2191,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
               onChange={handleFileUpload}
               className="hidden"
               accept={
-                effectiveAgent?.capabilities?.includes(LLMCapability.PDFSupport)
+                buttonVisibility.pdfAccepted
                   ? 'image/*,application/pdf'
                   : 'image/*,text/*,.pdf,.doc,.docx'
               }
