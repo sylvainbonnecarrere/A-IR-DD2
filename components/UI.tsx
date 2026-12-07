@@ -14,34 +14,42 @@ export type ButtonTone = 'indigo' | 'yellow' | 'cyan' | 'green' | 'blue' | 'red'
 
 const BUTTON_TONE_CLASSES: Record<ButtonTone, { solid: string; outline: string }> = {
   indigo: {
-    solid: 'bg-indigo-600 hover:bg-indigo-700 text-white focus:ring-indigo-500 shadow-[0_0_12px_rgba(99,102,241,0.4)] hover:shadow-[0_0_18px_rgba(99,102,241,0.55)] transition-shadow',
+    solid:
+      'bg-indigo-600 hover:bg-indigo-700 text-white focus:ring-indigo-500 shadow-[0_0_12px_rgba(99,102,241,0.4)] hover:shadow-[0_0_18px_rgba(99,102,241,0.55)] transition-shadow',
     outline: 'border-indigo-500/40 bg-indigo-500/10 text-indigo-100 hover:bg-indigo-500/20 focus:ring-indigo-400',
   },
   yellow: {
-    solid: 'bg-yellow-500 hover:bg-yellow-400 text-black focus:ring-yellow-400 shadow-[0_0_12px_rgba(234,179,8,0.45)] hover:shadow-[0_0_18px_rgba(234,179,8,0.6)] transition-shadow',
+    solid:
+      'bg-yellow-500 hover:bg-yellow-400 text-black focus:ring-yellow-400 shadow-[0_0_12px_rgba(234,179,8,0.45)] hover:shadow-[0_0_18px_rgba(234,179,8,0.6)] transition-shadow',
     // ⭐ 2026-11-21 : au survol le bouton outline s'illumine (halo fort) et le fond passe en
     // dégradé du jaune de la charte (ex. bouton « Gestion des fichiers »).
-    outline: 'border-yellow-500/50 bg-yellow-500/10 text-yellow-100 hover:bg-gradient-to-r hover:from-yellow-400/50 hover:via-yellow-500/25 hover:to-amber-400/40 hover:text-yellow-50 hover:border-yellow-400 hover:shadow-[0_0_18px_rgba(234,179,8,0.6)] focus:ring-yellow-400 transition-shadow',
+    outline:
+      'border-yellow-500/50 bg-yellow-500/10 text-yellow-100 hover:bg-gradient-to-r hover:from-yellow-400/50 hover:via-yellow-500/25 hover:to-amber-400/40 hover:text-yellow-50 hover:border-yellow-400 hover:shadow-[0_0_18px_rgba(234,179,8,0.6)] focus:ring-yellow-400 transition-shadow',
   },
   cyan: {
-    solid: 'bg-cyan-600 hover:bg-cyan-700 text-white focus:ring-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.4)] hover:shadow-[0_0_18px_rgba(6,182,212,0.55)] transition-shadow',
+    solid:
+      'bg-cyan-600 hover:bg-cyan-700 text-white focus:ring-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.4)] hover:shadow-[0_0_18px_rgba(6,182,212,0.55)] transition-shadow',
     outline: 'border-cyan-500/40 bg-cyan-500/10 text-cyan-100 hover:bg-cyan-500/20 focus:ring-cyan-400',
   },
   green: {
-    solid: 'bg-green-600 hover:bg-green-700 text-white focus:ring-green-500 shadow-[0_0_12px_rgba(34,197,94,0.45)] hover:shadow-[0_0_18px_rgba(34,197,94,0.6)] transition-shadow',
+    solid:
+      'bg-green-600 hover:bg-green-700 text-white focus:ring-green-500 shadow-[0_0_12px_rgba(34,197,94,0.45)] hover:shadow-[0_0_18px_rgba(34,197,94,0.6)] transition-shadow',
     outline: 'border-green-500/40 bg-green-500/10 text-green-100 hover:bg-green-500/20 focus:ring-green-400',
   },
   blue: {
-    solid: 'bg-blue-600 hover:bg-blue-700 text-white focus:ring-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.45)] hover:shadow-[0_0_18px_rgba(59,130,246,0.6)] transition-shadow',
+    solid:
+      'bg-blue-600 hover:bg-blue-700 text-white focus:ring-blue-500 shadow-[0_0_12px_rgba(59,130,246,0.45)] hover:shadow-[0_0_18px_rgba(59,130,246,0.6)] transition-shadow',
     outline: 'border-blue-500/40 bg-blue-500/10 text-blue-100 hover:bg-blue-500/20 focus:ring-blue-400',
   },
   red: {
-    solid: 'bg-red-600 hover:bg-red-700 text-white focus:ring-red-500 shadow-[0_0_12px_rgba(239,68,68,0.45)] hover:shadow-[0_0_18px_rgba(239,68,68,0.6)] transition-shadow',
+    solid:
+      'bg-red-600 hover:bg-red-700 text-white focus:ring-red-500 shadow-[0_0_12px_rgba(239,68,68,0.45)] hover:shadow-[0_0_18px_rgba(239,68,68,0.6)] transition-shadow',
     outline: 'border-red-500/40 bg-red-500/10 text-red-100 hover:bg-red-500/20 focus:ring-red-400',
   },
 };
 export const Button = ({ children, className = '', variant = 'primary', tone, ...props }: ButtonProps) => {
-  const baseClasses = 'rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center';
+  const baseClasses =
+    'rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center justify-center';
   const variantClasses = {
     primary: 'bg-indigo-600 hover:bg-indigo-700 text-white focus:ring-indigo-500 px-4 py-2 font-semibold text-sm',
     secondary: 'bg-gray-700 hover:bg-gray-600 text-gray-200 focus:ring-gray-500 px-4 py-2 font-semibold text-sm',
@@ -176,10 +184,12 @@ export const SlideOver = ({ title, isOpen, onClose, children, ...props }: SlideO
       onClick={onClose}
       {...props}
     >
-      <div className={`absolute inset-0 bg-black bg-opacity-60 backdrop-blur-sm transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0'}`}></div>
+      <div
+        className={`absolute inset-0 bg-black bg-opacity-60 backdrop-blur-sm transition-opacity ${isOpen ? 'opacity-100' : 'opacity-0'}`}
+      ></div>
       <div
         className={`absolute inset-y-0 right-0 w-full max-w-md bg-gray-800 border-l border-gray-700 shadow-xl flex flex-col transform transition-transform ease-in-out duration-300 ${isOpen ? 'translate-x-0' : 'translate-x-full'}`}
-        onClick={e => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between p-4 border-b border-gray-700">
           <h2 className="text-lg font-semibold text-gray-100">{title}</h2>
@@ -187,14 +197,11 @@ export const SlideOver = ({ title, isOpen, onClose, children, ...props }: SlideO
             <CloseIcon />
           </Button>
         </div>
-        <div className="flex-1 p-6 overflow-y-auto">
-          {children}
-        </div>
+        <div className="flex-1 p-6 overflow-y-auto">{children}</div>
       </div>
     </div>
   );
 };
-
 
 // --- Card ---
 type CardProps = React.HTMLAttributes<HTMLDivElement> & {
@@ -208,7 +215,6 @@ export const Card = ({ children, className = '', ...props }: CardProps) => {
   );
 };
 
-
 // --- ToggleSwitch ---
 interface ToggleSwitchProps {
   checked: boolean;
@@ -221,7 +227,9 @@ export const ToggleSwitch = ({ checked, onChange, label }: ToggleSwitchProps) =>
       <div className="relative">
         <input type="checkbox" className="sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
         <div className={`block w-10 h-6 rounded-full transition-colors ${checked ? 'bg-indigo-600' : 'bg-gray-600'}`}></div>
-        <div className={`dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${checked ? 'transform translate-x-4' : ''}`}></div>
+        <div
+          className={`dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full transition-transform ${checked ? 'transform translate-x-4' : ''}`}
+        ></div>
       </div>
       {label && <span className="ml-3 text-sm font-medium text-gray-300">{label}</span>}
     </label>

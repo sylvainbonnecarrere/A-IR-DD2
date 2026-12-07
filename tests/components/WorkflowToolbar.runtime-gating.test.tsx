@@ -6,10 +6,16 @@ import { WorkflowToolbar } from '../../components/workflow/WorkflowToolbar';
 
 import WorkflowRunService from '../../services/workflowRunService';
 
-
 let mockStoreState = {
   currentWorkflow: { id: 'wf-1', name: 'Demo workflow', description: '' },
-  execution: null as null | { id: string; workflowId: string; status: string; startedAt: string; results: Record<string, unknown>; errors: Record<string, unknown> },
+  execution: null as null | {
+    id: string;
+    workflowId: string;
+    status: string;
+    startedAt: string;
+    results: Record<string, unknown>;
+    errors: Record<string, unknown>;
+  },
   executeWorkflow: jest.fn(),
   toggleConfigPanel: jest.fn(),
   isConfigPanelOpen: false,
@@ -48,9 +54,7 @@ const mockCommandModals = {
 };
 
 jest.mock('../../stores/useDesignStore', () => ({
-  useDesignStore: (selector?: (state: typeof mockDesignState) => unknown) => (
-    selector ? selector(mockDesignState) : mockDesignState
-  ),
+  useDesignStore: (selector?: (state: typeof mockDesignState) => unknown) => (selector ? selector(mockDesignState) : mockDesignState),
 }));
 
 jest.mock('../../hooks/useLocalization', () => ({

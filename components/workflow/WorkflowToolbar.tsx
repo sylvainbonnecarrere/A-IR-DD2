@@ -29,11 +29,7 @@ import { useRunCommandModals } from '../../hooks/useRunCommandModals';
 
 import { RunControls } from './RunControls';
 
-import {
-  FUNCTION_RUN_ACTIVE_STATUSES,
-  FUNCTION_RUN_TERMINAL_STATUSES,
-  type FunctionRunStatus,
-} from '../../types/function.types';
+import { FUNCTION_RUN_ACTIVE_STATUSES, FUNCTION_RUN_TERMINAL_STATUSES, type FunctionRunStatus } from '../../types/function.types';
 
 interface WorkflowToolbarProps {
   className?: string;
@@ -219,11 +215,11 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
 
   // ⬡ US-J9-22 : le bouton « Relancer » reste visible (désactivé, title explicatif) dès qu'un
   // run existe et est actif ou terminal non-quarantaine — /retry n'accepte que failed/timed_out.
-  const showRelaunchButton = Boolean(activeRunId) &&
+  const showRelaunchButton =
+    Boolean(activeRunId) &&
     (runtimeActionPolicy.canRelaunch ||
       (effectiveRunStatus !== null &&
-        (FUNCTION_RUN_ACTIVE_STATUSES.includes(effectiveRunStatus) ||
-          FUNCTION_RUN_TERMINAL_STATUSES.includes(effectiveRunStatus))));
+        (FUNCTION_RUN_ACTIVE_STATUSES.includes(effectiveRunStatus) || FUNCTION_RUN_TERMINAL_STATUSES.includes(effectiveRunStatus))));
 
   return (
     <div
