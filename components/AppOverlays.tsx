@@ -90,6 +90,8 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
   const currentImageNodeId = useAppShellStore((state) => state.currentImageNodeId);
   const currentImageAgent = useAppShellStore((state) => state.currentImageAgent);
   const currentImageAgentInstance = useAppShellStore((state) => state.currentImageAgentInstance);
+  const currentVideoAgent = useAppShellStore((state) => state.currentVideoAgent);
+  const currentVideoAgentInstance = useAppShellStore((state) => state.currentVideoAgentInstance);
   const currentMapsNodeId = useAppShellStore((state) => state.currentMapsNodeId);
   const editingImageInfo = useAppShellStore((state) => state.editingImageInfo);
   const mapsPreloadedResults = useAppShellStore((state) => state.mapsPreloadedResults);
@@ -154,7 +156,12 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
 
       {isVideoPanelOpen && (
         <Suspense fallback={<DeferredUiFallback />}>
-          <LazyVideoGenerationConfigPanel isOpen={isVideoPanelOpen} onClose={() => setVideoPanelOpen(false)} />
+          <LazyVideoGenerationConfigPanel
+            isOpen={isVideoPanelOpen}
+            onClose={() => setVideoPanelOpen(false)}
+            agent={currentVideoAgent}
+            agentInstance={currentVideoAgentInstance}
+          />
         </Suspense>
       )}
 

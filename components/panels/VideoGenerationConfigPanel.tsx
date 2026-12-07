@@ -10,17 +10,23 @@ import React from 'react';
 import { SlideOver } from '../UI';
 import { VideoGenerationContent } from './VideoGenerationContent';
 import { useLocalization } from '../../hooks/useLocalization';
+import type { Agent, AgentInstance } from '../../types';
 
 interface VideoGenerationConfigPanelProps {
   isOpen: boolean;
   onClose: () => void;
   hideSlideOver?: boolean;
+  // ⬡ US-J9-15 : contexte agent/instance pour capabilityConfig[VideoGeneration]
+  agent?: Agent | null;
+  agentInstance?: AgentInstance | null;
 }
 
 export const VideoGenerationConfigPanel: React.FC<VideoGenerationConfigPanelProps> = ({
   isOpen,
   onClose,
-  hideSlideOver = false
+  hideSlideOver = false,
+  agent = null,
+  agentInstance = null,
 }) => {
   const { t } = useLocalization();
 
@@ -49,6 +55,8 @@ export const VideoGenerationConfigPanel: React.FC<VideoGenerationConfigPanelProp
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           <VideoGenerationContent
             onClose={onClose}
+            agent={agent}
+            agentInstance={agentInstance}
             onSubmit={(config) => {
               console.debug('Video generation config:', config);
               // TODO: Implementer l'envoi au LLM
@@ -64,6 +72,8 @@ export const VideoGenerationConfigPanel: React.FC<VideoGenerationConfigPanelProp
     <SlideOver isOpen={isOpen} onClose={onClose} title={`🎬 ${t('videoGen_title')}`}>
       <VideoGenerationContent
         onClose={onClose}
+        agent={agent}
+        agentInstance={agentInstance}
         onSubmit={(config) => {
           console.debug('Video generation config:', config);
           // TODO: Implementer l'envoi au LLM

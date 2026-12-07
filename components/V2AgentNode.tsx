@@ -46,6 +46,7 @@ import { fileToBase64, fileToText } from '../utils/fileUtils';
 import { getEffectiveCredential, isCloudProxiedProvider, isLLMConfigured } from '../utils/llmProviderUtils';
 import { resolveAgentCapabilities } from '../utils/llm/resolveAgentCapabilities';
 import { computeCanvasAgentButtonVisibility } from '../utils/llm/canvasAgentButtons';
+import { readCapabilityConfig } from '../utils/llm/capabilityConfig';
 import { useModelCatalog } from '../hooks/useModelCatalog';
 import { useLocalization } from '../hooks/useLocalization';
 import { useAgentJournalPersistence } from '../hooks/useAgentJournalPersistence';
@@ -558,6 +559,11 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
         capabilities: resolvedCapabilities,
       }),
     [cloudProxied, agentRuntime.config?.serverCapabilities, resolvedCapabilities],
+  );
+  // ⬡ US-J9-15 : défauts web issus de configuration_json.capabilityConfig[WebSearchGrounding] (panneau params)
+  const webSearchCapabilityDefaults = useMemo(
+    () => readCapabilityConfig(agentInstance, LLMCapability.WebSearchGrounding),
+    [agentInstance],
   );
 
   useEffect(() => {
@@ -2201,6 +2207,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
               isOpen={isWebSearchParamsModalOpen}
               agentName={displayName}
               initialParams={agentInstance?.configuration_json?.webSearchParams || effectiveAgent?.webSearchParams}
+              capabilityDefaults={webSearchCapabilityDefaults}
               isSaving={isSavingWebSearchParams}
               onClose={() => setIsWebSearchParamsModalOpen(false)}
               onSave={handleSaveWebSearchParams}

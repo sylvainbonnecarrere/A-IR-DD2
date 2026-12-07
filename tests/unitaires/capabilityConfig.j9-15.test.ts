@@ -9,6 +9,7 @@ import {
   buildCapabilityConfigPatch,
   capabilityFormDefaults,
   capabilityFormFields,
+  pickKnownKeys,
   readCapabilityConfig,
   readCapabilityConfigMap,
   resolveCapabilityOptions,
@@ -107,7 +108,7 @@ describe('US-J9-15 capabilityConfig — formulaires par modèle (descripteur)', 
 
   it('vidéo / maps / web : champs et défauts attendus', () => {
     expect(capabilityFormDefaults(descriptor(), LLMCapability.VideoGeneration)).toEqual({
-      resolution: '720p',
+      resolution: '1080p',
       aspectRatio: '16:9',
     });
     expect(capabilityFormDefaults(descriptor(), LLMCapability.MapsGrounding)).toEqual({
@@ -138,9 +139,16 @@ describe('US-J9-15 capabilityConfig — fusion + patch', () => {
 
   it('resolveCapabilityOptions sans stocké = défauts', () => {
     expect(resolveCapabilityOptions(descriptor(), null, LLMCapability.VideoGeneration)).toEqual({
-      resolution: '720p',
+      resolution: '1080p',
       aspectRatio: '16:9',
     });
+  });
+
+  it('pickKnownKeys : filtre sur les clés autorisées', () => {
+    expect(pickKnownKeys({ web_engine: 'bing.com', hacker: true }, ['web_engine', 'max_uses'])).toEqual({
+      web_engine: 'bing.com',
+    });
+    expect(pickKnownKeys(null, ['web_engine'])).toEqual({});
   });
 
   it('buildCapabilityConfigPatch : merge la map courante et écrase la capability visée', () => {

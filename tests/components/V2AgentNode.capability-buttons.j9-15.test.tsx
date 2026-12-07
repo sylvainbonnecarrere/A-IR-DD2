@@ -14,7 +14,7 @@ import { resetV2AgentNodeHarness, getV2AgentNodeHarness } from '../harnesses/v2A
 
 let v2AgentNodeHarness = resetV2AgentNodeHarness();
 
-const mockFindDescriptor = jest.fn<(providerId: string, modelId: string) => ModelDescriptor | null>(() => null);
+const mockFindDescriptor = jest.fn((_providerId: string, _modelId: string): ModelDescriptor | null => null);
 let mockRuntimeConfig: Record<string, unknown> = { provider: LLMProvider.OpenAI, model: 'gpt-4o-mini' };
 
 jest.mock('reactflow', () => ({

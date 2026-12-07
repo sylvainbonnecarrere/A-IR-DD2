@@ -4,6 +4,7 @@ import { Button, ToggleSwitch } from '../UI';
 import { CloseIcon } from '../Icons';
 import { useLocalization } from '../../hooks/useLocalization';
 import { DEFAULT_WEB_SEARCH_MAX_CONTEXT_TOKENS, defaultWebSearchParams, WebSearchParams, type WebSearchEngine } from '../../types';
+import { pickKnownKeys, type CapabilityConfigEntry } from '../../utils/llm/capabilityConfig';
 
 const WEB_SEARCH_ENGINES: WebSearchEngine[] = ['duckduckgo.com', 'bing.com', 'google.com', 'baidu.com', 'qwant.com'];
 
@@ -28,6 +29,8 @@ interface WebSearchParamsModalProps {
   isOpen: boolean;
   agentName: string;
   initialParams?: WebSearchParams;
+  // ⬡ US-J9-15 : entrée capabilityConfig[cap web] de l'instance (défauts par modèle, priorité sous initialParams)
+  capabilityDefaults?: CapabilityConfigEntry;
   isSaving?: boolean;
   onClose: () => void;
   onSave: (params: WebSearchParams) => Promise<void> | void;
@@ -40,9 +43,11 @@ function normalizeAllowedDomains(rawValue: string): string[] {
     .filter((value) => value.length > 0);
 }
 
-function normalizeWebSearchParams(params?: WebSearchParams): WebSearchParams {
+function normalizeWebSearchParams(params?: WebSearchParams, capabilityDefaults?: CapabilityConfigEntry): WebSearchParams {
   return {
     ...defaultWebSearchParams,
+    // ⬡ US-J9-15 : défauts issus de configuration_json.capabilityConfig[cap web], sous les webSearchParams persistés
+    ...(pickKnownKeys(capabilityDefaults, Object.keys(defaultWebSearchParams)) as Partial<WebSearchParams>),
     ...(params || {}),
   };
 }
@@ -63,19 +68,20 @@ export const WebSearchParamsModal: React.FC<WebSearchParamsModalProps> = ({
   isOpen,
   agentName,
   initialParams,
+  capabilityDefaults,
   isSaving = false,
   onClose,
   onSave,
 }) => {
   const { t } = useLocalization();
-  const [formValues, setFormValues] = useState<WebSearchParams>(normalizeWebSearchParams(initialParams));
+  const [formValues, setFormValues] = useState<WebSearchParams>(normalizeWebSearchParams(initialParams, capabilityDefaults));
   const [allowedDomains, setAllowedDomains] = useState<string[]>([]);
   const [domainInput, setDomainInput] = useState('');
   const [isMaxContextTokensEnabled, setIsMaxContextTokensEnabled] = useState(Boolean(initialParams?.max_context_tokens));
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const nextValues = normalizeWebSearchParams(initialParams);
+    const nextValues = normalizeWebSearchParams(initialParams, capabilityDefaults);
     if (nextValues.max_context_tokens === undefined) {
       nextValues.max_context_tokens = DEFAULT_WEB_SEARCH_MAX_CONTEXT_TOKENS;
     }
@@ -84,7 +90,7 @@ export const WebSearchParamsModal: React.FC<WebSearchParamsModalProps> = ({
     setDomainInput('');
     setIsMaxContextTokensEnabled(initialParams?.max_context_tokens !== undefined);
     setErrorMessage(null);
-  }, [initialParams, isOpen]);
+  }, [initialParams, capabilityDefaults, isOpen]);
 
   const resolvedValues = useMemo<WebSearchParams>(() => {
     const nextValues: WebSearchParams = {

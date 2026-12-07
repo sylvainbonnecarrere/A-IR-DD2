@@ -8,26 +8,46 @@
 
 import React, { useState } from 'react';
 import { Button } from '../UI';
-import { VideoGenerationOptions, VideoGenerationStatus } from '../../types';
+import { Agent, AgentInstance, LLMCapability, VideoGenerationOptions, VideoGenerationStatus } from '../../types';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useNotifications } from '../../contexts/NotificationContext';
+import { useModelCatalog } from '../../hooks/useModelCatalog';
+import { readCapabilityConfig, resolveCapabilityOptions } from '../../utils/llm/capabilityConfig';
 import { sanitizeHtml, sanitizeUrl, sanitizeDataImageUrl } from '../../utils/sanitizeHtml';
 
 interface VideoGenerationContentProps {
   onClose: () => void;
   onSubmit: (config: VideoGenerationOptions) => void;
   videoStatus?: VideoGenerationStatus | null;
+  // ⬡ US-J9-15 : instance/prototype pour lire capabilityConfig[VideoGeneration] (défauts descripteur)
+  agent?: Agent | null;
+  agentInstance?: AgentInstance | null;
 }
 
-export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({ onClose, onSubmit, videoStatus = null }) => {
+export const VideoGenerationContent: React.FC<VideoGenerationContentProps> = ({
+  onClose,
+  onSubmit,
+  videoStatus = null,
+  agent = null,
+  agentInstance = null,
+}) => {
   const { t } = useLocalization();
   const { addNotification } = useNotifications();
   const isGenerating = videoStatus?.status === 'PROCESSING';
 
+  // ⬡ US-J9-15 : options vidéo = capabilityConfig[VideoGeneration] ?? défauts du descripteur du modèle
+  const { findDescriptor } = useModelCatalog();
+  const videoDescriptor = agent ? findDescriptor(agent.llmProvider, agent.model) : null;
+  const videoOptions = resolveCapabilityOptions(videoDescriptor, readCapabilityConfig(agentInstance, LLMCapability.VideoGeneration), LLMCapability.VideoGeneration);
+
   const [prompt, setPrompt] = useState('');
   const [referenceImages, setReferenceImages] = useState<{ mimeType: string; data: string }[]>([]);
-  const [resolution, setResolution] = useState<NonNullable<VideoGenerationOptions['resolution']>>('1080p');
-  const [aspectRatio, setAspectRatio] = useState<NonNullable<VideoGenerationOptions['aspectRatio']>>('16:9');
+  const [resolution, setResolution] = useState<NonNullable<VideoGenerationOptions['resolution']>>(
+    (videoOptions.resolution as NonNullable<VideoGenerationOptions['resolution']>) ?? '1080p',
+  );
+  const [aspectRatio, setAspectRatio] = useState<NonNullable<VideoGenerationOptions['aspectRatio']>>(
+    (videoOptions.aspectRatio as NonNullable<VideoGenerationOptions['aspectRatio']>) ?? '16:9',
+  );
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []) as File[];

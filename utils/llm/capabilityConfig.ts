@@ -95,7 +95,7 @@ export function capabilityFormFields(
 
   if (capability === LLMCapability.VideoGeneration) {
     return [
-      { name: 'resolution', label: 'Résolution', options: ['720p', '1080p'], defaultValue: '720p' },
+      { name: 'resolution', label: 'Résolution', options: ['720p', '1080p'], defaultValue: '1080p' },
       { name: 'aspectRatio', label: 'Aspect ratio', options: ['16:9', '9:16'], defaultValue: '16:9' },
     ];
   }
@@ -150,6 +150,20 @@ export function resolveCapabilityOptions(
     }
   }
   return merged;
+}
+
+/** Ne garde que les clés autorisées d'une entrée `capabilityConfig` (ex. clés d'un `WebSearchParams`). */
+export function pickKnownKeys(
+  entry: CapabilityConfigEntry | null | undefined,
+  keys: readonly string[],
+): CapabilityConfigEntry {
+  const source = asEntry(entry) ?? {};
+  const allowed = new Set(keys);
+  const picked: CapabilityConfigEntry = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (allowed.has(key)) picked[key] = value;
+  }
+  return picked;
 }
 
 /**

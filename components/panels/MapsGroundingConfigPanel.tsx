@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { SlideOver, Button } from '../UI';
-import { LLMConfig, ChatMessage, MapsPanelPreloadedResults, MapSource } from '../../types';
+import { LLMConfig, ChatMessage, LLMCapability, MapsPanelPreloadedResults, MapSource } from '../../types';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
 import * as llmService from '../../services/llmService';
 import { resolveAgentRuntimeConfig } from '../../services/runtimeConfigResolver';
 import { usePanelNodeContext } from './usePanelNodeContext';
 import { isLLMConfigured } from '../../utils/llmProviderUtils';
+import { useModelCatalog } from '../../hooks/useModelCatalog';
+import { readCapabilityConfig, resolveCapabilityOptions } from '../../utils/llm/capabilityConfig';
 import { sanitizeUrl } from '../../utils/sanitizeHtml';
 
 interface MapsGroundingConfigPanelProps {
@@ -73,16 +75,20 @@ export const MapsGroundingConfigPanel: React.FC<MapsGroundingConfigPanelProps> =
 }) => {
   const { addNodeMessage, localLLMProfiles } = useRuntimeStore();
   const mapContainerRef = useRef<HTMLDivElement>(null);
-  const { normalizedNodeId, resolvedAgent } = usePanelNodeContext({ nodeId });
+  const { normalizedNodeId, resolvedAgent, resolvedAgentInstance } = usePanelNodeContext({ nodeId });
 
   const agent = resolvedAgent;
   const agentRuntime = resolveAgentRuntimeConfig(agent || null, llmConfigs, localLLMProfiles);
   const agentConfig = agentRuntime.config;
+  // ⬡ US-J9-15 : options maps = capabilityConfig[MapsGrounding] ?? défauts du descripteur du modèle
+  const { findDescriptor } = useModelCatalog();
+  const mapsDescriptor = agent ? findDescriptor(agent.llmProvider, agent.model) : null;
+  const mapsOptions = resolveCapabilityOptions(mapsDescriptor, readCapabilityConfig(resolvedAgentInstance, LLMCapability.MapsGrounding), LLMCapability.MapsGrounding);
 
   const [query, setQuery] = useState('');
   const [useUserLocation, setUseUserLocation] = useState(false);
-  const [customLat, setCustomLat] = useState('48.8566'); // Paris par défaut
-  const [customLng, setCustomLng] = useState('2.3522');
+  const [customLat, setCustomLat] = useState(typeof mapsOptions.defaultLatitude === 'string' ? mapsOptions.defaultLatitude : '48.8566'); // Paris par défaut
+  const [customLng, setCustomLng] = useState(typeof mapsOptions.defaultLongitude === 'string' ? mapsOptions.defaultLongitude : '2.3522');
   const [locationError, setLocationError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showExamples, setShowExamples] = useState(false);
