@@ -67,6 +67,8 @@ const createAgentInstanceSchema = z.object({
   prototypeVersion: z.string().optional(),
   customizedFields: z.array(z.string()).optional(),
   llmExecutionConfig: z.object({}).passthrough().optional(),
+  // ⬆ J9-LLM / US-J9-16 : plafond de coût USD par instance (optionnel, rétrocompatible)
+  maxCostUsd: z.number().nonnegative().optional(),
 
   // Snapshot config
   name: z.string().min(1).max(100),
@@ -122,6 +124,15 @@ const createAgentInstanceSchema = z.object({
 });
 
 const updateAgentInstanceSchema = createAgentInstanceSchema.partial();
+
+// ⬆ J9-LLM / US-J9-16 : plafond de coût USD lu depuis `configuration_json.maxCostUsd` —
+// nombre fini >= 0 accepté, `null` = efface le plafond, absent = inchangé ; le reste est rejeté.
+function parseMaxCostUsd(raw: unknown): { ok: true; value?: number } | { ok: false } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  if (raw === null) return { ok: true, value: undefined };
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) return { ok: true, value: raw };
+  return { ok: false };
+}
 
 const deleteAgentInstanceQuerySchema = z.object({
   mediaPolicy: z.enum(['delete_media', 'orphan_media']).optional().default('delete_media'),
@@ -389,6 +400,12 @@ router.post(
       // ⭐ LOCAL LLM: Resolve localLLMProfileId (frontend takes precedence over prototype)
       const finalLocalLLMProfileId = configuration_json?.localLLMProfileId ?? prototype.localLLMProfileId ?? null;
 
+      // ⬆ J9-LLM / US-J9-16 : plafond de coût USD (configuration_json.maxCostUsd)
+      const maxCostUsdParsed = parseMaxCostUsd(configuration_json?.maxCostUsd);
+      if (!maxCostUsdParsed.ok) {
+        return res.status(400).json({ error: 'configuration_json.maxCostUsd invalide (nombre >= 0 attendu)' });
+      }
+
       // 5. PersistenceConfig: merge prototype config avec overrides
       const prototypePersistenceConfig = normalizePersistenceConfigForPersistence(
         extractPersistenceConfigValue(prototype.persistenceConfig) ?? {
@@ -444,6 +461,8 @@ router.post(
         prototypeVersion: prototypeVersion || prototype.updatedAt?.toISOString(),
         customizedFields: Array.isArray(customizedFields) ? customizedFields : [],
         llmExecutionConfig: configuration_json?.llmExecutionConfig !== undefined ? configuration_json.llmExecutionConfig : undefined,
+        // ⬆ J9-LLM / US-J9-16 : plafond de coût USD de l'instance (optionnel)
+        ...(maxCostUsdParsed.value !== undefined ? { maxCostUsd: maxCostUsdParsed.value } : {}),
 
         // ⭐ executionId unique (required)
         executionId,
@@ -667,6 +686,14 @@ router.put(
         // ⬆ J9-LLM / US-J9-09 : config LLM autonome de l'instance (copy-on-write)
         if (configuration_json.llmExecutionConfig !== undefined) {
           instance.llmExecutionConfig = configuration_json.llmExecutionConfig;
+        }
+        // ⬆ J9-LLM / US-J9-16 : plafond de coût USD de l'instance — `null` efface le plafond
+        if (configuration_json.maxCostUsd !== undefined) {
+          const maxCostUsdParsed = parseMaxCostUsd(configuration_json.maxCostUsd);
+          if (!maxCostUsdParsed.ok) {
+            return res.status(400).json({ error: 'configuration_json.maxCostUsd invalide (nombre >= 0 attendu)' });
+          }
+          instance.maxCostUsd = maxCostUsdParsed.value;
         }
 
         // ARRAYS: Capabilities

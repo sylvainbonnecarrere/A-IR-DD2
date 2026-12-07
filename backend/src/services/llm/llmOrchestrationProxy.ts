@@ -21,10 +21,12 @@ import type { CredentialVaultService } from '../../domain/llm/credentials.contra
 import type { LLMProviderRegistry } from '../../domain/llm/llmProviderRegistry.types';
 import { UnifiedChatRequestSchema, UnifiedToolCallSchema } from '../../domain/llm/unifiedChat.types';
 import type { UnifiedChatRequest } from '../../domain/llm/unifiedChat.types';
-import { UnifiedFinishReasonSchema } from '../../domain/llm/unifiedStream.types';
+import { UnifiedFinishReasonSchema, STREAM_ERROR_CODE_BUDGET_EXCEEDED } from '../../domain/llm/unifiedStream.types';
 import type { UnifiedStreamChunk } from '../../domain/llm/unifiedStream.types';
 import { NormalizationAdjustmentSchema, type NormalizationAdjustment } from '../../domain/llm/normalization.contract';
 import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyErrors';
+import { resolveModelDescriptor } from '../../domain/llm/modelRegistry.curated';
+import type { ModelDescriptor, ModelPricing } from '../../domain/llm/modelDescriptor';
 import { AgentInstance } from '../../models/AgentInstance.model';
 import { LegacyModelAlias } from '../../models/LegacyModelAlias.model';
 import { LlmUsageMetric } from '../../models/LlmUsageMetric.model';
@@ -50,6 +52,93 @@ export interface LLMOrchestrationProxyDeps {
    * cible. Injectable en test ; défaut = lecture Mongo (index unique sur alias).
    */
   resolveModelAlias?: (providerId: string, modelId: string) => Promise<string | undefined>;
+  /**
+   * US-J9-16 : plafond de l'instance d'agent (`agentInstanceId`) lu en base,
+   * scopé userId. Injectable en test ; défaut = lecture Mongo `AgentInstance`
+   * (`maxCostUsd` + `llmExecutionConfig.maxTokens`). Toute erreur de lecture
+   * dégrade en « aucun plafond » (fail-open + warn, comme `recordUsage`).
+   */
+  resolveInstanceBudget?: (userId: string, agentInstanceId: string) => Promise<AgentInstanceBudget | undefined>;
+  /**
+   * US-J9-16 : somme des usages DÉJÀ enregistrés pour l'instance (compteurs
+   * `LlmUsageMetric` uniquement — jamais de coût persisté, RGPD US-SEC-09).
+   * Injectable en test ; défaut = agrégation Mongo scopée userId.
+   */
+  sumRecordedUsage?: (userId: string, agentInstanceId: string) => Promise<RecordedUsageTotals>;
+  /**
+   * US-J9-16 : descripteur du modèle (limites + pricing) pour l'enforcement.
+   * Injectable en test ; défaut = registre curaté (profil `inferred` sans
+   * pricing si inconnu → aucun contrôle de coût, jamais de blocage sans coût).
+   */
+  resolveDescriptor?: (providerId: string, modelId: string) => ModelDescriptor | undefined;
+}
+
+/** Plafond d'une instance d'agent (US-J9-16) — champs optionnels, rétrocompatibles. */
+export interface AgentInstanceBudget {
+  maxCostUsd?: number;
+  maxTokens?: number;
+}
+
+/** Somme des compteurs d'usage enregistrés pour une instance (tokens uniquement). */
+export interface RecordedUsageTotals {
+  tokensIn: number;
+  tokensOut: number;
+}
+
+/**
+ * US-J9-16 : coût estimé (USD) à partir de la grille tarifaire publique du
+ * descripteur (`pricing`, par million de tokens) — fonction PURE, calculée
+ * côté serveur uniquement, jamais persistée. Retourne `undefined` quand aucune
+ * grille n'est connue (ex. modèle local/inferred) : aucun blocage sans coût.
+ */
+export function estimateCostUsd(pricing: ModelPricing | undefined, tokensIn: number, tokensOut: number): number | undefined {
+  if (!pricing) return undefined;
+  const inputPerMillion = pricing.inputPerMillion ?? 0;
+  const outputPerMillion = pricing.outputPerMillion ?? 0;
+  if (inputPerMillion <= 0 && outputPerMillion <= 0) return undefined;
+  return (tokensIn * inputPerMillion + tokensOut * outputPerMillion) / 1_000_000;
+}
+
+/**
+ * US-J9-16 : plafond effectif de tokens de sortie d'un run = min entre le
+ * `maxTokens` configuré sur l'instance et la limite hard du descripteur
+ * (`limits.maxOutputTokens`). Fonction pure ; `undefined` = aucun plafond.
+ */
+export function effectiveOutputTokenCap(budget: AgentInstanceBudget | undefined, descriptor: ModelDescriptor | undefined): number | undefined {
+  const candidates = [budget?.maxTokens, descriptor?.limits.maxOutputTokens].filter(
+    (v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0,
+  );
+  if (candidates.length === 0) return undefined;
+  return Math.min(...candidates);
+}
+
+/** Lecture par défaut du plafond de l'instance (Mongo, scopé userId). */
+async function defaultResolveInstanceBudget(userId: string, agentInstanceId: string): Promise<AgentInstanceBudget | undefined> {
+  const doc = await AgentInstance.findOne({ _id: new mongoose.Types.ObjectId(agentInstanceId), userId }).lean();
+  if (!doc) return undefined;
+  const llmConfig = (doc.llmExecutionConfig ?? {}) as Record<string, unknown>;
+  const maxTokens =
+    typeof llmConfig.maxTokens === 'number' && Number.isFinite(llmConfig.maxTokens) && llmConfig.maxTokens > 0
+      ? llmConfig.maxTokens
+      : undefined;
+  const maxCostUsd =
+    typeof doc.maxCostUsd === 'number' && Number.isFinite(doc.maxCostUsd) && doc.maxCostUsd > 0 ? doc.maxCostUsd : undefined;
+  return { ...(maxCostUsd !== undefined ? { maxCostUsd } : {}), ...(maxTokens !== undefined ? { maxTokens } : {}) };
+}
+
+/** Agrégation par défaut des usages enregistrés de l'instance (compteurs uniquement). */
+async function defaultSumRecordedUsage(userId: string, agentInstanceId: string): Promise<RecordedUsageTotals> {
+  const rows = await LlmUsageMetric.aggregate<RecordedUsageTotals>([
+    {
+      $match: {
+        userId: new mongoose.Types.ObjectId(userId),
+        agentInstanceId: new mongoose.Types.ObjectId(agentInstanceId),
+      },
+    },
+    { $group: { _id: null, tokensIn: { $sum: '$tokensIn' }, tokensOut: { $sum: '$tokensOut' } } },
+  ]);
+  const row = rows[0];
+  return { tokensIn: row?.tokensIn ?? 0, tokensOut: row?.tokensOut ?? 0 };
 }
 
 /** Résolution par défaut : alias en minuscules, scopé provider si l'alias le déclare. */
@@ -158,10 +247,65 @@ export class LLMOrchestrationProxy {
       );
     }
 
+    // US-J9-16 (décision Q3 = hard) : plafonds par instance d'agent, enforcement
+    // côté proxy. Le contrôle de coût ne s'applique que quand le descripteur
+    // publique une grille tarifaire — jamais de blocage d'un run sans coût
+    // (ex. local/inferred), sauf le plafond de tokens.
+    const budget = await this.loadBudget(userId, req);
+    const descriptor = (this.deps.resolveDescriptor ?? resolveModelDescriptor)(req.provider, req.model);
+    const outputTokenCap = effectiveOutputTokenCap(budget, descriptor);
+    if (outputTokenCap !== undefined && req.outputConfig?.maxTokens !== undefined && req.outputConfig.maxTokens > outputTokenCap) {
+      // clamp de la requête : le provider ne recevra jamais un maxTokens au-delà du plafond
+      req = { ...req, outputConfig: { ...req.outputConfig, maxTokens: outputTokenCap } };
+    }
+
+    // Coût déjà consommé par l'instance (compteurs LlmUsageMetric × pricing du
+    // descripteur — le coût n'est jamais persisté, calculé ici uniquement).
+    let spentBeforeUsd: number | undefined;
+    if (budget?.maxCostUsd !== undefined && req.agentInstanceId && mongoose.isValidObjectId(req.agentInstanceId)) {
+      try {
+        const recorded = await (this.deps.sumRecordedUsage ?? defaultSumRecordedUsage)(userId, req.agentInstanceId);
+        spentBeforeUsd = estimateCostUsd(descriptor?.pricing, recorded.tokensIn, recorded.tokensOut);
+        if (spentBeforeUsd !== undefined && spentBeforeUsd >= budget.maxCostUsd) {
+          logger.info('[LLMProxy] plafond de coût déjà atteint avant l\u2019appel — run stoppé (budget_exceeded)', {
+            userId,
+            agentInstanceId: req.agentInstanceId,
+            maxCostUsd: budget.maxCostUsd,
+            spentUsd: spentBeforeUsd,
+          });
+          yield {
+            type: 'error',
+            code: STREAM_ERROR_CODE_BUDGET_EXCEEDED,
+            message: `Run stoppé : le plafond de coût de cette instance est déjà atteint (${spentBeforeUsd.toFixed(4)} USD consommés sur ${budget.maxCostUsd} USD autorisés).`,
+            retryable: false,
+          };
+          yield { type: 'done', finishReason: 'budget_exceeded' };
+          return;
+        }
+      } catch (error) {
+        logger.warn('[LLMProxy] lecture des usages enregistrés échouée (aucun contrôle de coût appliqué)', {
+          userId,
+          agentInstanceId: req.agentInstanceId,
+          reason: errorMessageOf(error),
+        });
+      }
+    }
+
+    // AbortController amont : permet au proxy d'interrompre le flux provider
+    // proprement quand un plafond est dépassé (en plus de l'abort client).
+    const upstream = new AbortController();
+    const forwardAbort = () => upstream.abort();
+    if (signal.aborted) upstream.abort();
+    else signal.addEventListener('abort', forwardAbort, { once: true });
+
+    let runTokensIn = 0;
+    let runTokensOut = 0;
     try {
-      for await (const chunk of adapter.streamChat(req, apiKey, signal)) {
+      for await (const chunk of adapter.streamChat(req, apiKey, upstream.signal)) {
         if (chunk.type === 'usage') {
           await this.recordUsage(userId, req, chunk);
+          runTokensIn += chunk.tokensIn;
+          runTokensOut += chunk.tokensOut;
         }
         if (chunk.type === 'normalization_adjustments') {
           // US-J9-04 : jamais silencieux — log sans secret (champs + règles
@@ -177,12 +321,74 @@ export class LLMOrchestrationProxy {
           });
         }
         yield chunk;
+        // US-J9-16 : contrôle à chaque chunk d'usage — arrêt hard du run au
+        // dépassement (chunk d'erreur dédié + statut `budget_exceeded`).
+        if (chunk.type === 'usage') {
+          if (outputTokenCap !== undefined && runTokensOut > outputTokenCap) {
+            upstream.abort();
+            logger.info('[LLMProxy] plafond de tokens dépassé — run stoppé (budget_exceeded)', {
+              userId,
+              agentInstanceId: req.agentInstanceId,
+              runTokensOut,
+              outputTokenCap,
+            });
+            yield {
+              type: 'error',
+              code: STREAM_ERROR_CODE_BUDGET_EXCEEDED,
+              message: `Run stoppé : plafond de tokens de sortie dépassé (${runTokensOut} > ${outputTokenCap} autorisés pour cette instance).`,
+              retryable: false,
+            };
+            yield { type: 'done', finishReason: 'budget_exceeded' };
+            return;
+          }
+          if (budget?.maxCostUsd !== undefined && descriptor?.pricing) {
+            const totalCostUsd = (spentBeforeUsd ?? 0) + (estimateCostUsd(descriptor.pricing, runTokensIn, runTokensOut) ?? 0);
+            if (totalCostUsd > budget.maxCostUsd) {
+              upstream.abort();
+              logger.info('[LLMProxy] plafond de coût dépassé — run stoppé (budget_exceeded)', {
+                userId,
+                agentInstanceId: req.agentInstanceId,
+                maxCostUsd: budget.maxCostUsd,
+                totalCostUsd,
+              });
+              yield {
+                type: 'error',
+                code: STREAM_ERROR_CODE_BUDGET_EXCEEDED,
+                message: `Run stoppé : plafond de coût de cette instance dépassé (${totalCostUsd.toFixed(4)} USD > ${budget.maxCostUsd} USD autorisés).`,
+                retryable: false,
+              };
+              yield { type: 'done', finishReason: 'budget_exceeded' };
+              return;
+            }
+          }
+        }
       }
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted || upstream.signal.aborted) return;
       throw mapUpstreamError(error);
+    } finally {
+      signal.removeEventListener('abort', forwardAbort);
     }
     // La clé `apiKey` ne sort jamais de la portée de streamChat ci-dessus.
+  }
+
+  /**
+   * US-J9-16 : charge le plafond de l'instance (`agentInstanceId` valide +
+   * scopé userId). Fail-open + warn si la lecture échoue (cohérent avec
+   * `recordUsage`) ; `undefined` = aucun plafond (ex. run hors instance).
+   */
+  private async loadBudget(userId: string, req: UnifiedChatRequest): Promise<AgentInstanceBudget | undefined> {
+    if (!req.agentInstanceId || !mongoose.isValidObjectId(req.agentInstanceId)) return undefined;
+    try {
+      return await (this.deps.resolveInstanceBudget ?? defaultResolveInstanceBudget)(userId, req.agentInstanceId);
+    } catch (error) {
+      logger.warn('[LLMProxy] lecture du plafond de l\u2019instance échouée (aucun plafond appliqué)', {
+        userId,
+        agentInstanceId: req.agentInstanceId,
+        reason: errorMessageOf(error),
+      });
+      return undefined;
+    }
   }
 
   /** Réponse complète (mode `stream: false`) : agrège les chunks du stream. */

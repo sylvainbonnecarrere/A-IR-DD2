@@ -84,6 +84,8 @@ export interface SnapshotAgentInstanceDoc {
   prototypeVersion?: string;
   customizedFields?: string[];
   llmExecutionConfig?: unknown;
+  // ⬆ J9-LLM / US-J9-16 : plafond de coût USD par instance (optionnel, rétrocompatible)
+  maxCostUsd?: number;
   robotId?: string;
   position?: { x: number; y: number };
   content?: unknown;

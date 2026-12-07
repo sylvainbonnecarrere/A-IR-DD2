@@ -116,6 +116,9 @@ export interface IAgentInstance extends Document {
   prototypeVersion?: string; // Version du prototype (updated_at ISO) à l'instanciation / synchro
   customizedFields?: string[]; // Champs personnalisés sur l'instance vs prototype
   llmExecutionConfig?: object; // Config LLM complète et autonome (copy-on-write)
+  // ⬆ J9-LLM / US-J9-16 : plafond de coût (USD) par instance, optionnel et
+  // rétrocompatible — absent sur les anciens documents = aucun plafond.
+  maxCostUsd?: number;
 
   // ⭐ NOUVEAU: Identifiant d'exécution unique (ÉTAPE 1.6)
   executionId: string; // UUID de l'exécution (ex: "run-12345...")
@@ -204,6 +207,13 @@ const AgentInstanceSchema = new Schema<IAgentInstance>(
       default: undefined,
     },
     llmExecutionConfig: Schema.Types.Mixed,
+    // ⬆ J9-LLM / US-J9-16 : plafond de coût USD (enforcement hard côté proxy) ;
+    // default: undefined pour ne pas polluer les documents legacy.
+    maxCostUsd: {
+      type: Number,
+      min: 0,
+      default: undefined,
+    },
 
     // ⭐ NOUVEAU: Identifiant d'exécution unique (ÉTAPE 1.6)
     executionId: {
