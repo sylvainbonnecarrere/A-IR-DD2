@@ -901,6 +901,7 @@ export default {
   llmBanner_inferred_notice: "Можливості моделі {model} не перевірені (обережний профіль): нічого не нав'язується.",
   llmModelOption_deprecatedBadge: 'застарілий',
   llmModelOption_inferredBadge: 'неперевірені можливості',
+  searchableSelect_searchPlaceholder: 'Пошук…',
   llmBanner_normalization_title: 'Конфігурацію скориговано для моделі {model}:',
   llmBanner_normalization_removed: 'видалено',
   llmBanner_normalization_accept: 'Прийняти',

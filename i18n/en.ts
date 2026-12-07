@@ -1170,6 +1170,7 @@ export default {
   llmBanner_inferred_notice: 'Capabilities of model {model} unverified (cautious profile): nothing imposed.',
   llmModelOption_deprecatedBadge: 'deprecated',
   llmModelOption_inferredBadge: 'unverified capabilities',
+  searchableSelect_searchPlaceholder: 'Search…',
   llmBanner_normalization_title: 'Configuration adjusted for model {model}:',
   llmBanner_normalization_removed: 'removed',
   llmBanner_normalization_accept: 'Accept',
