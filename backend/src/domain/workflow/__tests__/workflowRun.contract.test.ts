@@ -50,7 +50,16 @@ describe('workflowRun.contract (US-J10-01)', () => {
   it('triggerKey obligatoire pour cron/webhook/event, facultatif pour manual', () => {
     expect(() => goldenRun({ triggerKey: null })).toThrow(/triggerKey is required/);
     expect(() => goldenRun({ origin: 'webhook', triggerKey: null })).toThrow(/triggerKey is required/);
-    expect(() => goldenRun({ origin: 'manual', mode: 'interactive', executionLocus: 'browser-loopback', releaseId: null, draftRevision: 'rev-42', triggerKey: null })).not.toThrow();
+    expect(() =>
+      goldenRun({
+        origin: 'manual',
+        mode: 'interactive',
+        executionLocus: 'browser-loopback',
+        releaseId: null,
+        draftRevision: 'rev-42',
+        triggerKey: null,
+      }),
+    ).not.toThrow();
   });
 
   it('run autonome = releaseId + serveur ; interactif = brouillon', () => {
@@ -60,7 +69,16 @@ describe('workflowRun.contract (US-J10-01)', () => {
 
   it('ARC-1 #9 : un run autonome (releaseId) ne peut jamais etre browser-loopback', () => {
     expect(WorkflowRunSchema.safeParse({ ...goldenRun(), executionLocus: 'browser-loopback' }).success).toBe(false);
-    expect(() => goldenRun({ mode: 'interactive', releaseId: null, draftRevision: 'rev-1', executionLocus: 'browser-loopback', origin: 'interactive_test', triggerKey: null })).not.toThrow();
+    expect(() =>
+      goldenRun({
+        mode: 'interactive',
+        releaseId: null,
+        draftRevision: 'rev-1',
+        executionLocus: 'browser-loopback',
+        origin: 'interactive_test',
+        triggerKey: null,
+      }),
+    ).not.toThrow();
   });
 
   it('transitions §4.3 : un run terminal n est jamais remis en queued', () => {
@@ -105,7 +123,10 @@ describe('workflowRun.contract (US-J10-01)', () => {
     expect(over.ok).toBe(false);
     expect(over.violations).toHaveLength(5);
     // pricing inconnu : maxCostUsdPerRun absent -> aucun cout exige
-    const noCost = checkRunBudget({ maxStepsPerRun: 10, maxLlmTurnsPerRun: 5, maxToolCallsPerRun: 5, maxWallTimeMs: 60000 }, { costUsd: 99 });
+    const noCost = checkRunBudget(
+      { maxStepsPerRun: 10, maxLlmTurnsPerRun: 5, maxToolCallsPerRun: 5, maxWallTimeMs: 60000 },
+      { costUsd: 99 },
+    );
     expect(noCost.ok).toBe(true);
   });
 

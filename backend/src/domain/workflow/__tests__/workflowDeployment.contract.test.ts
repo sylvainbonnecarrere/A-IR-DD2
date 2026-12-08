@@ -52,7 +52,10 @@ function goldenRelease(localModel = false) {
     authorUserId: '64b2f0c1a2b3c4d5e6f70700',
     validation: { status: 'valid', issues: [] },
     snapshot: localModel
-      ? { ...CLOUD_SNAPSHOT, nodes: [{ ...CLOUD_SNAPSHOT.nodes[0], llm: { provider: 'LLM local (on premise)', model: 'qwen3', localLLMProfileId: 'p1' } }] }
+      ? {
+          ...CLOUD_SNAPSHOT,
+          nodes: [{ ...CLOUD_SNAPSHOT.nodes[0], llm: { provider: 'LLM local (on premise)', model: 'qwen3', localLLMProfileId: 'p1' } }],
+        }
       : CLOUD_SNAPSHOT,
     createdAt: '2026-12-08T10:00:00.000Z',
   });
@@ -82,8 +85,12 @@ describe('workflowDeployment.contract (US-J10-01)', () => {
   it('invariants : active exige activeReleaseId, not_configured l interdit', () => {
     const inactive = goldenDeployment();
     expect(WorkflowDeploymentSchema.safeParse({ ...inactive, status: 'active', activeReleaseId: null }).success).toBe(false);
-    expect(WorkflowDeploymentSchema.safeParse({ ...inactive, status: 'not_configured', activeReleaseId: '64b2f0c1a2b3c4d5e6f70810' }).success).toBe(false);
-    expect(WorkflowDeploymentSchema.safeParse({ ...inactive, status: 'active', activeReleaseId: '64b2f0c1a2b3c4d5e6f70810' }).success).toBe(true);
+    expect(
+      WorkflowDeploymentSchema.safeParse({ ...inactive, status: 'not_configured', activeReleaseId: '64b2f0c1a2b3c4d5e6f70810' }).success,
+    ).toBe(false);
+    expect(WorkflowDeploymentSchema.safeParse({ ...inactive, status: 'active', activeReleaseId: '64b2f0c1a2b3c4d5e6f70810' }).success).toBe(
+      true,
+    );
   });
 
   it('activation atomique : inactive + release cloud valide -> active avec activeReleaseId', () => {

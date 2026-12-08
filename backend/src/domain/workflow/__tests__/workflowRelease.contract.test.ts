@@ -25,7 +25,15 @@ const GOLDEN_SNAPSHOT: ReleaseSnapshot = {
   capabilities: ['web_search'],
   networkPolicy: { mode: 'restricted', webFetchAllowlist: ['https://example.com'] },
   timeouts: { stepTimeoutMs: 30000, runTimeoutMs: 600000 },
-  budgets: { maxStepsPerRun: 50, maxLlmTurnsPerRun: 20, maxToolCallsPerRun: 30, maxWallTimeMs: 600000, maxTokensIn: 100000, maxTokensOut: 20000, maxCostUsdPerRun: 5 },
+  budgets: {
+    maxStepsPerRun: 50,
+    maxLlmTurnsPerRun: 20,
+    maxToolCallsPerRun: 30,
+    maxWallTimeMs: 600000,
+    maxTokensIn: 100000,
+    maxTokensOut: 20000,
+    maxCostUsdPerRun: 5,
+  },
   secretRefs: ['vault://credentials/openai-main'],
 };
 
@@ -127,7 +135,9 @@ describe('workflowRelease.contract (US-J10-01)', () => {
     const localRelease = buildGoldenRelease({
       snapshot: {
         ...GOLDEN_SNAPSHOT,
-        nodes: [{ ...GOLDEN_SNAPSHOT.nodes[0], llm: { provider: 'LLM local (on premise)', model: 'qwen3', localLLMProfileId: 'profile-1' } }],
+        nodes: [
+          { ...GOLDEN_SNAPSHOT.nodes[0], llm: { provider: 'LLM local (on premise)', model: 'qwen3', localLLMProfileId: 'profile-1' } },
+        ],
       },
     });
     expect(releaseUsesLocalModel(localRelease)).toBe(true);

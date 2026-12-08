@@ -1,10 +1,6 @@
 import { z } from 'zod';
 
-import {
-  assertReleasePublishableAutonomously,
-  ReleaseObjectIdSchema,
-  type WorkflowRelease,
-} from './workflowRelease.contract';
+import { assertReleasePublishableAutonomously, ReleaseObjectIdSchema, type WorkflowRelease } from './workflowRelease.contract';
 
 /**
  * Contrat domaine pur (US-J10-01, Phase 1) : `WorkflowDeployment` — etat de
@@ -53,9 +49,7 @@ export type WorkflowDeploymentStatus = z.infer<typeof WorkflowDeploymentStatusSc
 export type WorkflowDeployment = z.infer<typeof WorkflowDeploymentSchema>;
 
 /** Machine a etats du deploiement (RAPPORT-ARC-1 §4.2). */
-export const WORKFLOW_DEPLOYMENT_ALLOWED_TRANSITIONS: Readonly<
-  Record<WorkflowDeploymentStatus, readonly WorkflowDeploymentStatus[]>
-> = {
+export const WORKFLOW_DEPLOYMENT_ALLOWED_TRANSITIONS: Readonly<Record<WorkflowDeploymentStatus, readonly WorkflowDeploymentStatus[]>> = {
   not_configured: ['inactive'],
   inactive: ['active'],
   active: ['inactive', 'paused_error'],
@@ -118,7 +112,11 @@ export function buildDeployment(input: {
  * la release doit etre valide et ne dependre d'aucun modele local/loopback
  * (ARC-1 #9 : les modeles locaux = navigateur uniquement, jamais autonome).
  */
-export function buildDeploymentActivation(deployment: WorkflowDeployment, release: WorkflowRelease, now?: string | Date): WorkflowDeployment {
+export function buildDeploymentActivation(
+  deployment: WorkflowDeployment,
+  release: WorkflowRelease,
+  now?: string | Date,
+): WorkflowDeployment {
   assertDeploymentTransition(deployment.status, 'active', deployment.workflowId);
   assertReleasePublishableAutonomously(release);
   if (release.workflowId !== deployment.workflowId) {

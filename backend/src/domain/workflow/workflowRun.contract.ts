@@ -91,7 +91,11 @@ export const WorkflowRunSchema = z
       ctx.addIssue({ code: 'custom', path: ['triggerKey'], message: `triggerKey is required for origin '${run.origin}'` });
     }
     if (run.mode === 'production' && run.releaseId === null) {
-      ctx.addIssue({ code: 'custom', path: ['releaseId'], message: "mode 'production' (autonomous) requires a releaseId, never the draft" });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['releaseId'],
+        message: "mode 'production' (autonomous) requires a releaseId, never the draft",
+      });
     }
     if (run.mode === 'interactive' && run.draftRevision === null) {
       ctx.addIssue({ code: 'custom', path: ['draftRevision'], message: "mode 'interactive' requires a draftRevision" });
@@ -179,9 +183,7 @@ export function buildWorkflowRun(input: BuildWorkflowRunInput): WorkflowRun {
   return parsed.data;
 }
 
-export type RunCreationResolution =
-  | { kind: 'replayed'; run: WorkflowRun }
-  | { kind: 'created'; run: WorkflowRun };
+export type RunCreationResolution = { kind: 'replayed'; run: WorkflowRun } | { kind: 'created'; run: WorkflowRun };
 
 /**
  * Creation atomique idempotente d'un run (RAPPORT-ARC-1 §4.5/§7.1) : si un run
@@ -202,7 +204,10 @@ export function resolveRunCreation(existing: WorkflowRun | null, request: BuildW
  * `queued`, seq remis a 0) a partir d'un run TERMINAL — un run terminal n'est
  * jamais remis en `queued`.
  */
-export function buildWorkflowRunRetry(terminalRun: WorkflowRun, input: { runId: string; idempotencyKey: string; now?: string | Date }): WorkflowRun {
+export function buildWorkflowRunRetry(
+  terminalRun: WorkflowRun,
+  input: { runId: string; idempotencyKey: string; now?: string | Date },
+): WorkflowRun {
   if (!isWorkflowRunTerminalStatus(terminalRun.status)) {
     throw new Error(`Retry requires a terminal run, got '${terminalRun.status}' (${terminalRun.runId})`);
   }
@@ -240,13 +245,17 @@ export interface WorkflowRunBudgetUsage {
  */
 export function checkRunBudget(budget: RunBudget, usage: WorkflowRunBudgetUsage): { ok: boolean; violations: string[] } {
   const violations: string[] = [];
-  if (usage.steps !== undefined && usage.steps > budget.maxStepsPerRun) violations.push(`maxStepsPerRun exceeded (${usage.steps} > ${budget.maxStepsPerRun})`);
+  if (usage.steps !== undefined && usage.steps > budget.maxStepsPerRun)
+    violations.push(`maxStepsPerRun exceeded (${usage.steps} > ${budget.maxStepsPerRun})`);
   if (usage.llmTurns !== undefined && usage.llmTurns > budget.maxLlmTurnsPerRun) violations.push(`maxLlmTurnsPerRun exceeded`);
   if (usage.toolCalls !== undefined && usage.toolCalls > budget.maxToolCallsPerRun) violations.push(`maxToolCallsPerRun exceeded`);
   if (usage.wallTimeMs !== undefined && usage.wallTimeMs > budget.maxWallTimeMs) violations.push(`maxWallTimeMs exceeded`);
-  if (usage.tokensIn !== undefined && budget.maxTokensIn !== undefined && usage.tokensIn > budget.maxTokensIn) violations.push(`maxTokensIn exceeded`);
-  if (usage.tokensOut !== undefined && budget.maxTokensOut !== undefined && usage.tokensOut > budget.maxTokensOut) violations.push(`maxTokensOut exceeded`);
-  if (usage.costUsd !== undefined && budget.maxCostUsdPerRun !== undefined && usage.costUsd > budget.maxCostUsdPerRun) violations.push(`maxCostUsdPerRun exceeded`);
+  if (usage.tokensIn !== undefined && budget.maxTokensIn !== undefined && usage.tokensIn > budget.maxTokensIn)
+    violations.push(`maxTokensIn exceeded`);
+  if (usage.tokensOut !== undefined && budget.maxTokensOut !== undefined && usage.tokensOut > budget.maxTokensOut)
+    violations.push(`maxTokensOut exceeded`);
+  if (usage.costUsd !== undefined && budget.maxCostUsdPerRun !== undefined && usage.costUsd > budget.maxCostUsdPerRun)
+    violations.push(`maxCostUsdPerRun exceeded`);
   return { ok: violations.length === 0, violations };
 }
 
@@ -273,7 +282,18 @@ export const WORKFLOW_RUN_EVENT_TYPE_VALUES = [
 export const WorkflowRunEventTypeSchema = z.enum(WORKFLOW_RUN_EVENT_TYPE_VALUES);
 export type WorkflowRunEventType = z.infer<typeof WorkflowRunEventTypeSchema>;
 
-const RUN_EVENT_SENSITIVE_KEYS = ['secret', 'token', 'password', 'authorization', 'apikey', 'api_key', 'cookie', 'jwt', 'credential', 'privatekey'];
+const RUN_EVENT_SENSITIVE_KEYS = [
+  'secret',
+  'token',
+  'password',
+  'authorization',
+  'apikey',
+  'api_key',
+  'cookie',
+  'jwt',
+  'credential',
+  'privatekey',
+];
 
 function containsSensitiveRunEventData(value: unknown): boolean {
   if (Array.isArray(value)) return value.some((item) => containsSensitiveRunEventData(item));
