@@ -191,6 +191,30 @@ sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US corrective
   + `@06-frontend` + `@03-backend`. Miroir byte-à-byte à recopier des 2 côtés (gate). Tests
   négatifs obligatoires (reject, outil inconnu, transition interdite) + fixtures
   approve **et** reject + relecture adverse non-auteur. **Bloquant avant US-J10-03.**
+  - **État d'avancement** : ✅ livré 2026-12-08 — branche `feat/j10-13`, PR ouverte dès le 1er
+    push (voir Handoff). Les 6 défauts de l'audit externe §1 sont corrigés dans
+    `backend/src/domain/agentTurn/` + miroir byte-à-byte `types/agentTurn/` (gate
+    `guard-agent-turn-isolation` PASS) : décision humaine typée `{decision, toolCallId?, input?}`
+    deny par défaut, dédup par `toolCallId` avec résultat `deduplicated`, un résultat par appel
+    même en tour mixte connu/inconnu, cohérence table/dispatch (test qui énumère la table) +
+    `unblock` restaure `blockedFrom` (run_tool/request_human réémis), `executeAgentTurnEffects`
+    async avec routage `fail` (`errorClass: 'protocol'`), transcript format J9 (`toolCalls:
+    {id,name,arguments}[]`, `toolCallId`+`name`, `thinking?: {text, signature}[]`). 12 fixtures
+    existantes à jour + 6 fixtures négatives ajoutées (reject, approve ciblé par toolCallId, tour
+    mixte, block/unblock depuis `tool_call` et `waiting_human`, transition interdite), rejouées
+    à l'identique des deux côtés. tsc 0 front+back, jest front 23/23 + back 45/45 (parité traces),
+    prettier OK. Preuve : `insight/insight-us-j10-13-correctif-state-machine.md` (sonde tsx
+    rejouant les 6 points de l'audit : 13/13 FIXED).
+  - **Handoff US-J10-13** : contrats purs livrés dans `backend/src/domain/agentTurn/`
+    (`agentTurnStateMachine.ts`, `agentTurnFixtures.ts`) + miroir `types/agentTurn/` byte-à-byte ;
+    API publique : `AgentHumanInput`, `executedToolCallIds` (remplace `executedToolCallKeys`,
+    `agentToolCallKey` supprimé), `blockedFrom`, `AgentThinkingBlock`,
+    `executeAgentTurnEffects` renvoie désormais `Promise<AgentTurnEvent[]>` (événements `fail`
+    à re-dispatcher par le runner — un package pur ne peut pas dispatcher lui-même). Aucun autre
+    code du repo n'importait ces symboles (grep vérifié). Relecture adverse non-auteur :
+    relecture adversarial + sonde tsx indépendante (quoi testé, par qui) consignées dans
+    `insight/insight-us-j10-13-correctif-state-machine.md` §Relecture adverse. US-J10-03 peut
+    reprendre sur ces contrats figés.
 - **US-J10-14 — Correctif US-J10-01 (contrats domaine)** : (1) filtre « donnée sensible » :
   remplacer la blacklist de clés en sous-chaîne (`tokensIn` rejeté car contient « token »)
   par un payload typé par type d'événement + allowlist des clés métriques + scan des
