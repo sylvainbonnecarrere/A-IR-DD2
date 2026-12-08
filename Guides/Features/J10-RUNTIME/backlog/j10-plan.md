@@ -1,68 +1,44 @@
-# J10-RUNTIME — plan point par point (2026-12-07, main = `3430061`)
+# J10-RUNTIME — plan révisé selon RAPPORT-ARC-1 (2026-12-08)
 
-## P1 — Médias natifs en cloud proxied (image/vidéo/maps) — SPEC PRÉPARÉE
+**Cadrage retenu** : `RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md` (audit architectes, 2026-12-08) est
+le document de cadrage de J10-RUNTIME. Verdict : **GO conditionnel** — moteur de domaine unique
+côté serveur pour les workflows autonomes, releases immuables, file durable MongoDB, contrat
+commun runs interactifs, exception localisée pour les modèles loopback en interactif navigateur.
 
-Source : `J9-LLM/backlog/capabilities-specifiques.md` 2026-12-04 (Q2). Contrat : étendre le canal
-SSE `domain/llm/` (ajouts rétrocompatibles) avec un canal média (upload préalable → `fileId`, ou
-chunks base64) ; endpoints `POST /api/llm/media` ; mapping par adapter (Gemini `files`/
-`generateVideos`, OpenAI images/videos, xAI `/v1/images` + `/v1/videos` **asynchrone
-`request_id` + polling** — insight-23, Mistral Voxtral audio). Front : visibilité boutons =
-descripteur ∩ serverHas (au lieu de `!cloudProxied`). Garde-fous : taille max, allowlist mime,
-aucun secret navigateur, médias jamais persistés (TTL éphémère). Owner : `@13-providers-llm` +
-`@03-backend`. **QA-testable : OUI** (bouton image sur instance cloud → panel → génération réelle).
+**Ce qui sort de J10-RUNTIME** (chantiers déplacés, cf. ARC-1 §12 et arbitrage 7) :
 
-## P2 — Voice input / bouton micro (Voxtral & co) — SPEC PRÉPARÉE
+- **Médias/voix/capabilities providers** (ex-P1 médias cloud proxied, ex-P2 voix Voxtral,
+  ex-P3 matrice complète, ex-P5 thinking signé Gemini) → **J11-MEDIAS** (jalon dédié ; specs
+  prêtes dans `J9-LLM/backlog/capabilities-specifiques.md`).
+- **Mongoose 9 (major)** (ex-P7, PR #76 clôturée) → jalon infra séparé, jamais mélangé à la
+  refonte runtime.
 
-Source : `capabilities-specifiques.md` 2026-12-07 (Q1). `MediaRecorder` → upload BFF → STT provider
-(Voxtral natif / Whisper) → transcription injectée dans le prompt. Owner : `@06-frontend` +
-`@13-providers-llm`. **QA-testable : OUI** (bouton micro visible si `voiceInput` résolu, panel,
-envoi flux sonore).
+**Ce qui reste dans J10-RUNTIME** : ex-P6 egress sandbox (Phase 7, prérequis bloquant des runs
+autonomes), ex-P4 garde-fous web_fetch au niveau run (Phases 3–4), ex-P8 leases Mongo (Phase 2).
 
-## P3 — Matrice capabilities complète (11 providers) — report Q3
+## Phases (ARC-1 §11) → US
 
-Étendre la matrice E2E de US-J9-24 (échantillon 6 providers) à **tous les providers** × toutes les
-capabilities du schéma, avec contre-vérification back. Owner : `@13-providers-llm`.
-**QA-testable : partiel** (tests auto ; revue visuelle manuelle).
+| Phase | Contenu | US proposées | QA-testable |
+|---|---|---|---|
+| 0 — Clarification & contrats | terminologie (sélection ≠ déploiement), vues Atelier/Supervision, activation transactionnelle, arrêt gracieux des triggers, politiques missedRuns, **isoler le chantier médias** | US-J10-00 (terminologie + contrats écrits) | non |
+| 1 — Domaine pur | `WorkflowRelease`, `WorkflowDeployment`, `WorkflowRun`, package partagé `AgentTurnStateMachine` (sans DOM/Node), transitions, snapshot+hash, événements `seq` | US-J10-01 (contrats purs), US-J10-02 (state machine partagée + fixtures communes front/back) | non (tests) |
+| 2 — Persistance & queue | modèles Mongo, indexes idempotents, création atomique de run, `WorkflowRun -> UserToolRun`, `RunWorkspace` isolé par runId, migration artefacts, events/checkpoints, **leases (ex-P8)**, worker générique | US-J10-03 (persistance+queue), US-J10-04 (RunWorkspace + chemins artefacts sûrs) | oui (idempotence, isolation) |
+| 3 — Moteur serveur interactif | migration progressive de l'agent loop cloud, endpoints run interactif, replay/relecture, annulation, adaptateurs serveur+navigateur sur la même state machine, outils navigateur via commande sandbox, **0 logique métier dans V2AgentNode**, garde-fous web_fetch run (ex-P4) | US-J10-05 (moteur serveur), US-J10-06 (replay/annulation + web_fetch run) | oui |
+| 4 — Activation & releases | validation stricte à la publication, snapshot capabilities/outils, rollback, **blocage modèles `browser` en production**, budgets atomiques + kill switch | US-J10-07 (release immuable + activation atomique) | oui |
+| 5 — Tim (triggers) | scheduler Mongo, webhooks HMAC (idempotence), CRON (1 run par fireTime), events internes, concurrence bornée (défaut 1), circuit breaker classifié | US-J10-08 (Tim) | oui |
+| 6 — UX canvas | vue Supervision / Atelier, vue par défaut dérivée du statut d'automatisation, `RuntimeWorkflowNodeRenderer` + overlay découplés de V2AgentNode, badges par run/nœud, sélection release observée, replay après reconnexion, `waiting_human`/`blocked` | US-J10-09 (Atelier/Supervision), US-J10-10 (overlay runtime hors V2AgentNode) | oui |
+| 7 — Durcissement exploitation | worker dédié (mode embedded en dev), métriques queue/latence, alertes worker perdu, quarantaines, tests de charge, **egress sandbox durci (ex-P6)** | US-J10-11 (worker dédié + métriques), US-J10-12 (egress L3/L4) | oui |
 
-## P4 — Garde-fous web_fetch au niveau run autonome — REPORTÉ (insight-14 §2)
+## Critères d'acceptation architecturaux (ARC-1 §14) — 27 scénarios à démontrer
 
-Refuser un run web_fetch sans `allowed_domains`/`max_uses` au niveau du run (pas seulement à
-l'activation du workflow), 422. Owner : `@03-backend`. **QA-testable : OUI**.
+Workflow actif hors navigateur, draft isolé des runs actifs, multi-workflows/multi-runs, idempotence
+webhook/CRON, reprise worker, reconnexion WS par `seq`, loopback interactif-only, budget déterministe,
+quarantaine, 0 secret dans les events, désactivation propre, releases rejouables, 0 code moteur dans
+V2AgentNode, vues Atelier/Supervision, `waiting_human`, badges hors V2AgentNode, fixtures partagées
+front/back, isolation scratch/output par run, chemins artefacts sûrs, historique = release du run.
 
-## P5 — Gemini : blocs `thinking` signés en multi-tour — REPORTÉ (insight-15 §2)
+## Axes tranchés / à confirmer
 
-`formatHistory` ignore les `blocks` signés → les renvoyer en multi-tour. Owner :
-`@13-providers-llm`. **QA-testable : OUI** (run multi-tour Gemini, golden).
-
-## P6 — Sandbox : résidus egress L3/L4 — BLOQUANT runs autonomes (insight-02 §1/§3)
-
-Contournement in-process du garde-fou applicatif (syscall brut) et mode `restricted` = bridge L3
-non filtré. Remède : barrière réseau — iptables `DOCKER-USER` côté gateway hôte (allowlist IPs
-résolues) ou proxy d'egress dédié sur réseau custom, branché dans `airdd2-docker-gateway`.
-Owner : `@02-securite` + `@04-cicd-installation`. **QA-testable : OUI** (tentative d'egress depuis
-un run sandbox → bloquée au noyau, loguée).
-
-## P7 — Mongoose 9 (major) — migration dédiée (PR dependabot #76 clôturée 2026-12-07)
-
-Breaking changes API ; campagne de tests Mongo dédiée. Patch 8.24.12 couvre l'advisory courant.
-Owner : `@03-backend`. **QA-testable : non** (infra, tests auto + recette déploiement).
-
-## P8 — Leases Mongo pour le runtime (insight-02 note)
-
-J10-RUNTIME réutilisera les leases Mongo (pas de `Map` in-memory) pour la reprise après crash.
-Owner : `@03-backend`. **QA-testable : non** (tests auto).
-
-## Ordre proposé
-
-W1 : P1 (médias cloud proxied) ∥ P6 (sandbox egress) — valeur QA + sécurité. W2 : P2 (voix) ∥
-P4+P5 (garde-fous/thinking). W3 : P3 (matrice complète). Infra en parallèle : P7, P8.
-
-## Axes à trancher (responsable)
-
-- **A1** : médias — upload synchrone préalable (`POST /api/llm/media` → `fileId`) vs chunks SSE ;
-  taille max (proposition 20 Mo) ; stockage éphémère TTL (jamais de persistance de contenu).
-- **A2** : sandbox — proxy d'egress dédié vs iptables `DOCKER-USER` (coût/complexité, perf) ; et
-  P6 est-il bloquant pour le premier run autonome J10, ou J10 médias livrable d'abord ?
-- **A3** : P7 (mongoose 9) dans J10 ou jalon infra dédié J11 ?
-- **À éclaircir** : politique de rétention des médias uploadés (TTL, chiffrement au repos si
-  disque) — proposition : éphémère uniquement, jamais de stockage durable de contenu utilisateur.
+- A1/A2 (médias upload, sandbox) → déplacés avec le chantier J11-MEDIAS / résolus en Phase 7.
+- **À confirmer** : ordre des phases (0→7 strictement séquentiel pour le domaine, UX en // dès
+  Phase 3 ?) et owner du chantier J11-MEDIAS.

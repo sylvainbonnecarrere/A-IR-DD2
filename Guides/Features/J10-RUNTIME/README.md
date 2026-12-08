@@ -1,11 +1,14 @@
-# J10-RUNTIME — Runtime LLM multimodal & sandbox durci
+# J10-RUNTIME — Runtime serveur de workflows (recadré par RAPPORT-ARC-1, 2026-12-08)
 
-Jalon suivant J9-LLM (clos). Objectif : exécution **multimodale** des agents (médias natifs via le
-proxy BFF, voix) + durcissement egress du sandbox pour les runs autonomes.
+Jalon : moteur de domaine unique côté serveur pour les workflows autonomes — releases immuables,
+file durable MongoDB, triggers (webhooks HMAC, CRON, events), budgets, observabilité/replay par
+`seq`, deux vues canvas (Atelier / Supervision), exception localisée pour les modèles loopback en
+interactif navigateur.
 
-- Backlog & plan : `backlog/j10-plan.md` (point par point, owners, flags QA-testable).
-- Specs préparées (ne pas repartir de zéro) : `Guides/Features/J9-LLM/backlog/capabilities-specifiques.md`
-  entrées 2026-12-04 (médias cloud proxied) et 2026-12-07 (Voxtral micro, Grok médias/X).
-- Contraintes héritées J8-SEC/J9 : zero-secret navigateur (vault write-only), contrat
-  `domain/llm/` ajouts rétrocompatibles uniquement, CSP Report-Only, DoD §8 (scénarios QA manuels
-  obligatoires par US visible), règles de livraison (PR ouverte + CI verte constatée + ≥1 insight).
+- **Cadrage** : `RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md` (audit architectes 2026-12-08, verdict GO
+  conditionnel, 27 critères d'acceptation §14).
+- **Plan** : `backlog/j10-plan.md` (phases 0–7 → US-J10-00…12).
+- **Hors périmètre J10** (déplacés) : médias/voix/providers → **J11-MEDIAS** (specs prêtes dans
+  `Guides/Features/J9-LLM/backlog/capabilities-specifiques.md`) ; Mongoose 9 → jalon infra séparé.
+- Contraintes héritées : zero-secret, contrat `domain/llm/` additif, 0 logique runtime dans
+  `V2AgentNode`, DoD §8, règles de livraison (PR + CI verte constatée + insight/US).
