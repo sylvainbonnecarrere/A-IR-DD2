@@ -8,7 +8,6 @@ import { MongoWorkflowQueue } from './MongoWorkflowQueue.service';
 import { DURABLE_RUN_WRITE_CONCERN } from '../runtime/durableRunWriteConcern';
 import {
   assertWorkflowRunTransition,
-  buildWorkflowRun,
   buildWorkflowRunEvent,
   resolveRunCreation,
   type BuildWorkflowRunInput,

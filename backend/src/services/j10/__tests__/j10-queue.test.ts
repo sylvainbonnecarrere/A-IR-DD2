@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { MongoWorkflowQueue } from '../MongoWorkflowQueue.service';
 import { WorkflowQueueJob } from '../../../models/WorkflowQueueJob.model';
 import { RUN_ID, WORKFLOW_ID } from './j10Persistence.fixtures';

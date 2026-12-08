@@ -171,7 +171,7 @@ export class GenericWorkflowWorker {
         );
       }
 
-      const outcome = await this.executeRun(runId, run.workflowId.toHexString());
+      const outcome = await this.executeRun(runId);
       const runStatus = RUN_STATUS_BY_TURN_STATE[outcome.state] ?? 'failed';
 
       const reloaded = await this.store.findRun(runId);
@@ -210,7 +210,7 @@ export class GenericWorkflowWorker {
    * la machine est restaurée depuis le dernier checkpoint de la trace et les
    * effets déjà persistés (clés d'idempotence) sont sautés — jamais ré-exécutés.
    */
-  private async executeRun(runId: string, workflowId: string): Promise<{ state: string; message: string; errorClass?: string }> {
+  private async executeRun(runId: string): Promise<{ state: string; message: string; errorClass?: string }> {
     const trace = await this.store.listTrace(runId);
     const stub = this.effectHandlersFactory(runId);
     const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
