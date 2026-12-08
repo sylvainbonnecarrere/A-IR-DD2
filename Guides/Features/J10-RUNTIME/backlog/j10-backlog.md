@@ -1,0 +1,112 @@
+# Backlog J10-RUNTIME — recadré par RAPPORT-ARC-1 (2026-12-08)
+
+Cadrage : `../RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md` (verdict GO conditionnel, 27 critères
+§14). Plan : `j10-plan.md`. **Décisions responsable 2026-12-08** : phases séquentielles (UX canvas
+après 3 US) ; worker = `embedded` en dev / `dedicated` en prod (confirmé) ; rétention (recommandation
+responsable adoptée) : releases conservées jusqu'à suppression explicite, events 30 j, transcripts
+selon politique existante, payloads webhook effacés après traitement, médias éphémères TTL 24 h.
+
+## US-J10-00 — Phase 0 : terminologie produit + contrats écrits (séquentiel, 1er)
+
+- **Agents responsables** : `@01-architecte-applicatif` (lead) + `@10-documentaliste`.
+- **Criticité** : haute (tout le jalon dépend du vocabulaire : sélection ≠ déploiement ≠ release ≠ run).
+- **Dépendances** : RAPPORT-ARC-1 §1/§5 ; J9-LLM clos. Aucun code runtime.
+- **Risques** : confusion `isActive` (sélection) vs déploiement (critère ARC-1 risque #1).
+- **Impacts/tests** : doc de terminologie + mapping ancien→nouveau ; test de non-régression grep
+  (interdire `isActive` comme flag de déploiement dans les nouveaux contrats).
+- **Critères d'acceptation** : glossaire validé (workflow sélectionné / brouillon / release /
+  déploiement / run), vues Atelier/Supervision nommées, politique missedRuns écrite, chantier
+  médias isolé (J11).
+- **QA testable** : ❌ non (doc).
+- **État d'avancement** : ⏳ à lancer (prompt `prompts-vibe/us-j10-00.prompt.md`).
+- **Handoff US-J10-00** : —
+
+## US-J10-01 — Phase 1 : domaine pur — contrats WorkflowRelease / WorkflowDeployment / WorkflowRun
+
+- **Agents** : `@01-architecte-applicatif` + `@03-backend`.
+- **Criticité** : critique (fondation ; 0 dépendance DOM/Node).
+- **Dépendances** : US-J10-00 (terminologie). Contrat `domain/` additif uniquement.
+- **Risques** : divergence reducers front/back (risque ARC-1) ; snapshot non immuable.
+- **Impacts/tests** : contrats Zod purs + snapshot + hash + événements `seq` ; tests golden +
+  idempotence de création de run.
+- **Critères** : release immuable (hash), run atomique, seq monotone. **QA testable** : ❌ (tests).
+- **État** : ⏳ après US-J10-00.
+
+## US-J10-02 — Phase 1 : state machine partagée `AgentTurnStateMachine` (front+back, fixtures communes)
+
+- **Agents** : `@01-architecte-applicatif` + `@06-frontend` + `@03-backend`.
+- **Criticité** : critique (critère ARC-1 #23 : mêmes fixtures front/back).
+- **Dépendances** : US-J10-01. Package partagé sans import croisé front↔back.
+- **Risques** : import croisé `frontend -> backend/src` (interdit ARC-1 arbitrage 8).
+- **Impacts/tests** : package `domain/agentTurn/` + fixtures de transitions communes rejouées
+  des deux côtés.
+- **Critères** : transitions pures, effets = adaptateurs injectés. **QA testable** : ❌.
+- **État** : ⏳ après US-J10-01.
+
+## US-J10-03 — Phase 2 : persistance + queue durable Mongo (leases, worker générique)
+
+- **Agents** : `@03-backend` + `@01-architecte-bdd`.
+- **Criticité** : critique. **Dépendances** : US-J10-01/02. ex-P8 (leases Mongo, pas de Map).
+- **Risques** : worker global dans le processus API (risque ARC-1) → split embedded/dedicated.
+- **Impacts/tests** : modèles+indexes idempotents, création atomique, reprise après crash worker.
+- **Critères** : ARC-1 #5/#6/#7 (idempotence webhook/CRON, reprise worker). **QA testable** : ✅.
+- **État** : ⏳.
+
+## US-J10-04 — Phase 2 : RunWorkspace isolé par runId + chemins artefacts sûrs
+
+- **Agents** : `@03-backend` + `@02-securite`.
+- **Criticité** : critique (collision fichiers runs concurrents, échapement de chemin).
+- **Critères** : ARC-1 #24/#25. **QA testable** : ✅.
+
+## US-J10-05 — Phase 3 : moteur serveur interactif (migration agent loop cloud)
+
+- **Agents** : `@03-backend` (lead) + `@13-providers-llm` + `@06-frontend` (adaptateur navigateur).
+- **Criticité** : critique. **Dépendances** : US-J10-02/03. 0 logique métier dans V2AgentNode.
+- **Risques** : boucle encore front (état actuel ARC-1 §2.2).
+- **Critères** : ARC-1 #1/#2/#9. **QA testable** : ✅.
+
+## US-J10-06 — Phase 3 : replay/relecture + annulation + garde-fous web_fetch au niveau run (ex-P4)
+
+- **Agents** : `@03-backend` + `@02-securite`.
+- **Critères** : ARC-1 #8/#11, web_fetch 422 sans allowlist au niveau run. **QA testable** : ✅.
+
+## US-J10-07 — Phase 4 : activation transactionnelle + releases (rollback, blocage modèles browser en prod, budgets atomiques + kill switch)
+
+- **Agents** : `@03-backend` + `@01-architecte-applicatif`.
+- **Critères** : ARC-1 #10/#13/#14, une seule action « Activer l'automatisation ». **QA testable** : ✅.
+
+## US-J10-08 — Phase 5 : Tim — scheduler Mongo, webhooks HMAC, CRON, concurrence bornée (défaut 1), circuit breaker
+
+- **Agents** : `@03-backend` + `@04-cicd-installation`.
+- **Critères** : ARC-1 #5/#6. **QA testable** : ✅.
+
+## US-J10-09 — Phase 6 : UX canvas — vues Atelier / Supervision (après 3 US, décision 2026-12-08)
+
+- **Agents** : `@06-frontend` (lead) + `@07-designer-ux` + `@14-designer-blur` (design overlay néon).
+- **Criticité** : haute. **Dépendances** : US-J10-05 (moteur) ; démarre après 3 US (décision).
+- **Risques** : logique runtime dans V2AgentNode (interdit) → `RuntimeWorkflowNodeRenderer` +
+  overlay séparés.
+- **Critères** : ARC-1 #16–#22, #26/#27. **QA testable** : ✅.
+
+## US-J10-10 — Phase 6 : overlay runtime hors V2AgentNode (badges par run/nœud, waiting_human)
+
+- **Agents** : `@06-frontend` + `@14-designer-blur`.
+- **Critères** : ARC-1 #21/#27. **QA testable** : ✅.
+
+## US-J10-11 — Phase 7 : worker dédié prod + métriques queue/latence + alertes + tests de charge
+
+- **Agents** : `@03-backend` + `@04-cicd-installation`.
+- **Criticité** : élevée. Split confirmé : `embedded` dev / `dedicated` prod. **QA testable** : ✅.
+
+## US-J10-12 — Phase 7 : egress sandbox durci L3/L4 (ex-P6, prérequis bloquant runs autonomes)
+
+- **Agents** : `@02-securite` (lead) + `@04-cicd-installation`.
+- **Criticité** : critique sécurité. **Source** : `J9-LLM/insight/insight-02-securite.md` §1/§3
+  (iptables DOCKER-USER gateway ou proxy egress allowlist).
+- **Critères** : tentative egress depuis run sandbox bloquée au noyau + loguée. **QA testable** : ✅.
+
+## §10 — Revue (sera alimenté à chaque merge)
+
+| Date | Élément | Décision |
+|---|---|---|
+| 2026-12-08 | RAPPORT-ARC-1 intégré comme cadrage J10 ; médias/voix → J11-MEDIAS ; mongoose 9 → infra séparée ; phases séquentielles, UX après 3 US ; worker embedded/dedicated confirmé ; rétention adoptée (releases explicites, events 30 j, webhooks effacés, médias TTL 24 h) | VALIDÉ |
