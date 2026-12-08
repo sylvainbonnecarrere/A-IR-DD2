@@ -166,6 +166,68 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Criticité** : critique sécurité. **Source** : `J9-LLM/insight/insight-02-securite.md` §1/§3
   (iptables DOCKER-USER gateway ou proxy egress allowlist).
 - **Critères** : tentative egress depuis run sandbox bloquée au noyau + loguée. **QA testable** : ✅.
+- **Réordonné 2026-12-08 (audit externe)** : US-J10-12 est un **prérequis bloquant des runs
+  autonomes** → il passe **avant US-J10-08 (Tim)** (phase 5). Ordre corrigé : …US-J10-07 →
+  **US-J10-12 (egress)** → US-J10-08 (Tim) → …
+
+## §11 — Correctifs issus de l'audit externe 2026-12-08 (triage : `insight/insight-audit-externe-j10-02-triage.md`)
+
+Tous les points reproductibles de l'audit ont été **re-vérifiés indépendamment** (probe tsx
+sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US correctives à lancer
+**avant US-J10-03** (la persistance figerait les contrats) pour 13/14 :
+
+- **US-J10-13 — Correctif US-J10-02 (state machine)** : ✅CONFIRMÉ en exécution isolée.
+  (1) décision `approve|reject` **typée par `toolCallId`**, deny par défaut (aujourd'hui
+  `human_input="reject"` exécute quand même l'outil) ; (2) dédup **par `toolCallId`** (pas
+  nom+args) + tout appel reçoit exactement un résultat (p.ex. `deduplicated`) — aujourd'hui
+  un rappel d'outil connu est lâché sans résultat ; (3) outil connu + inconnu dans le même
+  tour : le connu doit recevoir son résultat aussi ; (4) cohérence table/dispatch
+  (`block` depuis `tool_call` est autorisé par la table mais `throw` dans le dispatch) +
+  `unblock` restaure l'état d'avant (`running` OU `tool_call` avec ses pending), pas
+  `running` à vide ; (5) `executeAgentTurnEffects` **async** : `await` chaque effet,
+  try/catch → événement `fail` (`errorClass: 'protocol'`), plus d'`unhandledRejection` ;
+  (6) transcript au format J9 (`UnifiedChatMessage` : toolCalls structurés, toolCallId, blocs
+  de raisonnement signés) — aujourd'hui aplati en texte. Agents : `@01-architecte-applicatif`
+  + `@06-frontend` + `@03-backend`. Miroir byte-à-byte à recopier des 2 côtés (gate). Tests
+  négatifs obligatoires (reject, outil inconnu, transition interdite) + fixtures
+  approve **et** reject + relecture adverse non-auteur. **Bloquant avant US-J10-03.**
+- **US-J10-14 — Correctif US-J10-01 (contrats domaine)** : (1) filtre « donnée sensible » :
+  remplacer la blacklist de clés en sous-chaîne (`tokensIn` rejeté car contient « token »)
+  par un payload typé par type d'événement + allowlist des clés métriques + scan des
+  **valeurs** (patterns `sk-`, `Bearer `, haute entropie — aujourd'hui `Bearer sk-…` dans
+  `message` passe) ; (2) `buildDeploymentActivation` ne doit plus remettre `killSwitch:
+  false` silencieusement (préserver ou acquittement explicite tracé) ; (3) ajouter la
+  transition explicite `active→active` « swap de release » (aujourd'hui impossible sans
+  désactiver, ce qui interrompt les triggers) ; (4) `ReleaseSnapshotSchema.superRefine` :
+  validation référentielle edges→nodes (arête vers nœud inexistant rejetée) ; (5) règle
+  origines autonomes (`cron/webhook/event`) ⇒ `mode: 'production'` ; (6) discriminateur
+  `kind` de nœud pour trigger/event/action **sans** prototype/llm obligatoires ; (7)
+  documenter + tester le replay depuis la trace `seq` (retry = nouveau run, reprise par
+  journal, effets idempotents — insight-02 §4). Agents : `@01-architecte-applicatif` +
+  `@03-backend`. **Bloquant avant US-J10-03.**
+- **US-J10-15 — Persistance V2 des liens + brouillon** (audit §3.1, **critique** : en
+  authentifié, `createEdge/deleteEdge` jettent « Deprecated V1 » et aucune route V2
+  d'écriture d'edge n'existe — les liens restent en état React Flow local ; une release
+  figerait un graphe sans liens) : routes V2 canoniques de mutation du graphe
+  (nodes+edges, transactionnelles, ownership), `draftRevision` sur les modèles
+  Workflow/Node, migration des edges existantes. Agents : `@15-architecte-bdd-j10` +
+  `@03-backend` + `@06-frontend`. **Avant US-J10-07 (releases).**
+- **US-J10-16 — Sémantique d'exécution du graphe** (ordre de parcours, données transmises
+  entre nœuds, branches, échecs) : cœur du moteur, avant les releases. Agent :
+  `@16-runtime-engine-specialist` (lead) + `@01-architecte-applicatif`.
+- **US-J10-17 — Résilience/concurrence worker** : erreur de dispatch isolée par run (le
+  worker ne s'arrête plus définitivement — `DurableRunWorker` passe à `stopped` au premier
+  throw), concurrence bornée par `maxConcurrentRuns`, événements d'abord écrits à Mongo
+  (`seq`) puis relais socket depuis le process API (`productionRunWorker` n'a aucun câblage
+  socket aujourd'hui), contrainte « un seul epoch worker actif » de la gateway Docker
+  documentée (transfert d'epoch explicite). Agents : `@16-runtime-engine-specialist` +
+  `@15-architecte-bdd-j10`.
+- **US-J9-25 — plafonds par instance depuis l'UI** : ✅ **fait directement sur main**
+  (`325504c`) — threading `agentInstanceId` (useAgentChat `instanceId`, V2AgentNode
+  `runInstanceId`) → `generateContentStream` → proxy ; garde ObjectId 24 hex ; 2 tests.
+- **Règle de méthode ajoutée** : toute state machine/contrat J10 exige des **tests
+  négatifs** systématiques + une **relecture adverse** (humain ou agent non-auteur) avant
+  merge — intégré aux prompts Vibe.
 
 ## §10 — Revue (sera alimenté à chaque merge)
 
@@ -176,3 +238,4 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 | 2026-12-08 | Revue PR #105 (US-J10-01) : contrats purs `workflowRelease/workflowDeployment/workflowRun.contract.ts` + `releaseHash.ts` (SHA-256 en TS pur — vérifié contre golden e3b0c442/ba7816bf et node:crypto, PAS de node:crypto dans domain/), immuabilité vérifiée par superRefine (hash recalculé), `executionLocus` + règle ARC-1 #9 (local = browser-loopback uniquement, jamais publié en autonome), création run idempotente déterministe ; 460 lignes de tests contrat ; gate terminologie PASS ; CI verte au head. `insight-01-contrats-purs-release-run.md` évalué : NOTÉ — le hash pur doit rester testé contre des vecteurs externes (node:crypto) à chaque évolution, et l'immuabilité est vérifiée par le schéma (ne pas faire confiance au producteur) | conforme | **VALIDÉ** — mergée #105. US-J10-02 prête (`us-j10-02.prompt.md`) |
 | 2026-12-08 | Revue PR #106 (US-J10-02, head `a2419b5`) — revue indépendante : (1) bug `svn` signalé en fin de session agent investigué : `git grep -i svn` sur tout l'arbre = aucune occurrence réelle (seulement sous-chaînes base64 des lockfiles + binaires PNG), historique propre, 1 seul commit, 13 fichiers (+2600/−2) → artefact de terminal, rien n'a fuité dans le repo ; (2) pureté vérifiée localement : miroir `backend/src/domain/agentTurn/` ↔ `types/agentTurn/` byte-à-byte identique (`cmp`), zéro import dans la state machine, seul import relatif `./agentTurnStateMachine` (type-only) dans les fixtures, aucun import croisé front↔back ; (3) gate `guard-agent-turn-isolation` rejoué localement : PASS exit 0, self-test exit 1 avec 5 dérives contrôlées (miroir/pureté/cross-import) ; `package.json` (+2 scripts) et job CI `j10-agent-turn-gate` sobres (aucune commande externe) ; (4) jest front 16/16 rejoués localement, back 30/30 verts en CI (Backend Tests With Mongo) ; (5) CI au head : 25/25 PASS (nightly skipping by design). `insight-02-agent-turn-state-machine.md` évalué : NOTÉ — la parité front/back repose sur un miroir byte-à-byte gardé par le gate (pas d'import partagé) : toute évolution du package doit être recopiée des DEUX côtés, le gate bloque sinon ; et côté replay (US-J10-03) ne jamais persister d'effet non exécuté sans idempotence (ARC-1 #13) | conforme | **VALIDÉ** — mergé #106 (`b4fb2eb`). US-J10-03 prête (`us-j10-03.prompt.md`) |
 | 2026-12-08 | Incident `erreurs/erreurs-j10-02.md` : `npm ci` backend cassé EUSAGE sous **npm 10** (poste QA Node 22) — lockfileVersion 3 écrit par npm 11, entrées imbriquées manquantes (chaîne mongoose→google-auth-library@9→gaxios@5/gcp-metadata@5/https-proxy-agent@5) ; racine : picomatch lock 4.0.7 vs override 4.0.4. Reproduit localement (npm 10.9.9 fail / npm 11.21.3 ok) — la CI (npm 11) ne couvre pas npm 10. Correctif sur main : locks régénérés sous npm 10 (`--package-lock-only` ; backend +80 lignes additives, racine 16+/21−), `npm ci --dry-run` exit 0 sous **npm 10 ET npm 11** racine+backend, pins sécurité vérifiés (cross-spawn 7.1.2, ws 8.23.1, engine.io 6.6.13, picomatch 4.0.4), `npm audit --audit-level=high` exit 0 ; **gate CI `lockfile-dual-npm-ci`** (4 dry-runs dual-major root+backend) ajouté. Leçon NOTÉE : tout lockfile modifié exige une validation `ci --dry-run` dual-major avant merge (gate désormais obligatoire) | conforme | **RÉSOLU** — fix lockfiles + gate sur main |
+| 2026-12-08 | Audit externe `insight/insight-audit externe-j1-02.md` trié point par point avec re-vérification indépendante (probe tsx state machine + lecture contrats + greps) → `insight/insight-audit-externe-j10-02-triage.md` : §1 state machine 6/6 CONFIRMÉS (reject exécuté quand même, dédup par args sans résultat, un-résultat-par-appel violé, block/unblock figé + incohérence table/dispatch, effets async non interceptés, transcript aplati) ; §2 contrats 7/7 CONFIRMÉS (pas de active→active, nœuds trigger inexistants, filtre sensible trop large/étroit, killSwitch effacé, arête sans nœud acceptée, cron+interactive accepté, worker_lost terminal = design avec replay trace) ; §3 : liens canvas non persistés en authentifié CONFIRMÉ (createEdge jette, aucune route V2 d'écriture), pas de boucle agentique serveur (0 while), US-J9-25 CONFIRMÉ, worker stop-définitif CONFIRMÉ, gateway single-epoch CONFIRMÉ, worker dédié sans relais socket CONFIRMÉ. Décisions intégrées en §11 : US-J10-13/14 bloquants avant US-J10-03, US-J10-15/16/17, réordonnancement US-J10-12 avant US-J10-08, règle tests négatifs + relecture adverse. US-J9-25 fait sur main (`325504c`). `us-j10-03.prompt.md` **mis en attente** jusqu'aux correctifs 13/14 (la persistance figerait les contrats) | conforme | **INTÉGRÉ** — §11 alimenté ; lancer US-J10-13 puis US-J10-14 avant US-J10-03 |
