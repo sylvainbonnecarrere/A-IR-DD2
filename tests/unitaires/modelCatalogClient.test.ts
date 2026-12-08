@@ -39,6 +39,12 @@ const catalogPayload = {
 const jsonResponse = (body: unknown, status = 200) =>
   ({ ok: status >= 200 && status < 300, status, json: async () => body }) as unknown as Response;
 
+// QA 2026-12-08 : session factice pour que fetchModelCatalog ne bascule pas en repli invité
+// (le catalogue /api/llm/models est requireAuth ; sans session = catalogue vide, 0 requête).
+beforeEach(() => {
+  localStorage.setItem('auth_data_v1', JSON.stringify({ user: { id: 'u-test' }, accessToken: 'test-token', refreshToken: 'rt' }));
+});
+
 describe('US-J9-08 — modelCatalogClient (GET /api/llm/models)', () => {
   beforeEach(() => {
     jest.restoreAllMocks();

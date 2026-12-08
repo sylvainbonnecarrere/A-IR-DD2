@@ -224,6 +224,12 @@ const existingAgent: Agent = {
 
 const emptyLocalProfiles: LocalLLMProfile[] = [];
 
+// QA 2026-12-08 : session factice pour que fetchModelCatalog ne bascule pas en repli invité
+// (le catalogue /api/llm/models est requireAuth ; sans session = catalogue vide, 0 requête).
+beforeEach(() => {
+  localStorage.setItem('auth_data_v1', JSON.stringify({ user: { id: 'u-test' }, accessToken: 'test-token', refreshToken: 'rt' }));
+});
+
 describe('US-J9-10 — création agent via le catalogue (AgentFormModal)', () => {
   it('sert la liste des modèles depuis GET /api/llm/models (nouveau modèle + badges)', async () => {
     render(
