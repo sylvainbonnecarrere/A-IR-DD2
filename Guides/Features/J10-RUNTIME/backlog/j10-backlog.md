@@ -43,8 +43,9 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Impacts/tests** : contrats Zod purs + snapshot + hash + événements `seq` ; tests golden +
   idempotence de création de run.
 - **Critères** : release immuable (hash), run atomique, seq monotone. **QA testable** : ❌ (tests).
-- **État d'avancement** : ⏳ PR #105 ouverte (branche `feat/j10-01`, 3 commits — un par contrat) — en
-  revue, CI à constater verte au head avant « livré ».
+- **État d'avancement** : ✅ livré 2026-12-08 — PR #105 (branche `feat/j10-01`, un commit par
+  contrat + format + docs), CI verte constatée au head `bac4196` (24 checks pass, 1 nightly
+  skipping — inclut `backend-tests-mongo` et `j10-terminology-gate`).
 - **Handoff US-J10-01** : contrats purs livrés dans `backend/src/domain/workflow/` (additif
   uniquement, aucune dépendance DOM/Node, aucun import croisé front↔back) :
   - `workflowRelease.contract.ts` + `releaseHash.ts` — `WorkflowRelease` immuable
