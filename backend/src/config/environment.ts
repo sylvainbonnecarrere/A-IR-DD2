@@ -69,6 +69,12 @@ export const config = {
     rounds: parseInt(process.env.BCRYPT_ROUNDS || '10', 10),
   },
 
+  // J10-RUNTIME (US-J10-04) : racine de stockage filesystem des RunWorkspace
+  // (`<storageRoot>/runs/<runId>/`). Ne JAMAIS exposer tel quel au navigateur.
+  j10: {
+    storageRoot: process.env.J10_STORAGE_ROOT?.trim() || path.resolve(__dirname, '../../storage/j10'),
+  },
+
   runtime: {
     nodeExecutable: process.env.RUNTIME_NODE_EXECUTABLE || process.execPath || 'node',
     pythonExecutables: (process.env.RUNTIME_PYTHON_EXECUTABLES || 'python3,python')

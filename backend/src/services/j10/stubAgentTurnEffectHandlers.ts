@@ -7,6 +7,7 @@ import type {
   AgentTurnEffectHandlers,
   AgentTurnEvent,
 } from '../../domain/agentTurn/agentTurnStateMachine';
+import { isRunWorkspacePathEscapeError, type RunWorkspace } from './runWorkspace';
 
 /**
  * STUB D'EFFETS — CLAIREMENT BORNÉ (US-J10-03, Phase 2).
@@ -32,10 +33,16 @@ export interface StubEffectHandlers {
   executedEffectKeys: string[];
 }
 
-export function createStubAgentTurnEffectHandlers(options?: { finalText?: string }): StubEffectHandlers {
+export function createStubAgentTurnEffectHandlers(options?: {
+  finalText?: string;
+  runId?: string;
+  workspace?: RunWorkspace;
+}): StubEffectHandlers {
   const events: AgentTurnEvent[] = [];
   const executedEffectKeys: string[] = [];
   const finalText = options?.finalText ?? '[j10-stub] final answer';
+  const runId = options?.runId;
+  const workspace = options?.workspace;
 
   const record = (effectKey: string | undefined, event: AgentTurnEvent): void => {
     if (effectKey !== undefined) executedEffectKeys.push(effectKey);
@@ -48,11 +55,37 @@ export function createStubAgentTurnEffectHandlers(options?: { finalText?: string
       record(effectKeyOf(effect), { type: 'llm_result', result });
       return result;
     },
-    runTool: (effect) => {
+    runTool: async (effect) => {
+      // US-J10-04 : le stub reste borne mais ecrit son artefact via le
+      // resolveur unique du RunWorkspace (jamais de chemin absolu en dur).
+      let artifactRef: string | undefined;
+      if (workspace && runId) {
+        const relativePath = `output/run_tool/${effect.toolCall.toolCallId}.json`;
+        try {
+          const written = await workspace.writeArtifact(
+            runId,
+            relativePath,
+            JSON.stringify({ stub: true, toolCallId: effect.toolCall.toolCallId }),
+            'application/json',
+          );
+          artifactRef = written.metadata.relativePath;
+        } catch (error) {
+          if (isRunWorkspacePathEscapeError(error)) {
+            const result: AgentToolResult = {
+              toolCallId: effect.toolCall.toolCallId,
+              status: 'error',
+              output: { code: error.code, stub: true },
+            };
+            record(effectKeyOf(effect), { type: 'tool_result', result });
+            return result;
+          }
+          throw error;
+        }
+      }
       const result: AgentToolResult = {
         toolCallId: effect.toolCall.toolCallId,
         status: 'success',
-        output: { stub: true },
+        output: { stub: true, ...(artifactRef !== undefined ? { artifact: artifactRef } : {}) },
       };
       record(effectKeyOf(effect), { type: 'tool_result', result });
       return result;

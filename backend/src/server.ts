@@ -31,6 +31,7 @@ import workspacesTransitionRoutes from './routes/workspaces.routes';
 import workspaceRunsRoutes from './routes/workspaceRuns.routes';
 import toolsRoutes from './routes/tools.routes';
 import runsRoutes from './routes/runs.routes';
+import j10RunsRoutes from './routes/j10Runs.routes';
 import mediaRoutes from './routes/media.routes';
 import sandboxRoutes from './routes/sandbox.routes';
 import { initializeDatabase } from './services/databaseInit';
@@ -278,6 +279,8 @@ app.use('/api/workspaces', workspacesTransitionRoutes);
 app.use('/api/workspaces', workspaceRunsRoutes);
 app.use('/api/tools', toolsRoutes);
 app.use('/api/runs', runsRoutes);
+// J10-RUNTIME (US-J10-04) : artefacts de run — références relatives uniquement
+app.use('/api/j10/runs', j10RunsRoutes);
 
 // ⭐ NOUVEAU: Routes média (stockage images, fichiers générés par agents)
 app.use('/api/media', mediaRoutes);

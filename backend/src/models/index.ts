@@ -160,6 +160,8 @@ export type {
 } from './WorkflowQueueJob.model';
 export { AgentTurnTrace } from './AgentTurnTrace.model';
 export type { IAgentTurnTrace } from './AgentTurnTrace.model';
+export { RunArtifact } from './RunArtifact.model';
+export type { IRunArtifact, RunArtifactContract } from './RunArtifact.model';
 
 // ============================================
 // MODÈLES MEDIA STORAGE
