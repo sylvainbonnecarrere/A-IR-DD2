@@ -281,6 +281,35 @@ jobs:
           GITHUB_BASE_REF: ${{ github.base_ref || 'main' }}
         run: npm run format:changed
 
+  j10-terminology-gate:
+    # US-J10-00 (J10-RUNTIME Phase 0) : gate de non-régression terminologie —
+    # interdire `isActive` comme flag de déploiement dans les nouveaux contrats
+    # (terminologie.md §3, ARC-1 risque critique n°1). Aucune dépendance npm :
+    # le script est autonome. Self-test : une dérive contrôlée doit échouer
+    # (exit 1 attendu).
+    name: J10 Terminology Gate (US-J10-00)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+
+      - name: Gate — aucun `isActive` comme déploiement dans les contrats
+        run: node scripts/ci/guard-j10-terminology.mjs
+
+      - name: Self-test du gate (dérive contrôlée -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-j10-terminology.mjs --self-test; then
+            echo "self-test FAILED: la dérive contrôlée n'a pas été bloquée" >&2
+            exit 1
+          fi
+
   report:
     name: CI Run Report
     needs:
@@ -292,6 +321,7 @@ jobs:
       - backend-tests-mongo
       - semi-e2e-playwright
       - hygiene-gate
+      - j10-terminology-gate
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
