@@ -18,8 +18,21 @@ selon politique existante, payloads webhook effacés après traitement, médias 
   déploiement / run), vues Atelier/Supervision nommées, politique missedRuns écrite, chantier
   médias isolé (J11).
 - **QA testable** : ❌ non (doc).
-- **État d'avancement** : ⏳ à lancer (prompt `prompts-vibe/us-j10-00.prompt.md`).
-- **Handoff US-J10-00** : —
+- **État d'avancement** : ✅ livré 2026-12-08 — terminologie validée + gate CI en place (CI verte
+  constatée au head, voir Handoff).
+- **Handoff US-J10-00** : glossaire de référence = `backlog/terminologie.md` (vocabulaire verrouillé :
+  workflow sélectionné / brouillon / release immuable+hash / déploiement `activeReleaseId` / run ;
+  vues **Atelier**/**Supervision** + règle de vue par défaut 3 cas ; activation transactionnelle
+  « Activer l'automatisation » = create release + bascule atomique `activeReleaseId` ; arrêt
+  gracieux des triggers puis arrêt forcé explicite ; `missedRuns: skip|runOnce` défaut `skip` ;
+  rétention adoptée 2026-12-08 : releases jusqu'à suppression explicite, events 30 j, transcripts
+  politique existante, payloads webhook effacés après traitement, médias éphémères TTL 24 h ;
+  médias/voix = **J11-MEDIAS** hors J10). Gate CI `j10-terminology-gate` (ci.yml) +
+  `scripts/ci/guard-j10-terminology.mjs` (self-test) bloque toute réutilisation d'`isActive` comme
+  flag de déploiement dans les nouveaux contrats (allowlist : `workspaceSnapshot.contract.ts`).
+  Insight : `../insight/insight-00-terminologie-contrats.md`. **Pour US-J10-01** : créer
+  `WorkflowRelease` / `WorkflowDeployment` / `WorkflowRun` en additif dans `backend/src/domain/`
+  avec ce vocabulaire exact — le gate tourne sur chaque PR.
 
 ## US-J10-01 — Phase 1 : domaine pur — contrats WorkflowRelease / WorkflowDeployment / WorkflowRun
 
