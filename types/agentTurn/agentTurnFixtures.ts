@@ -1,8 +1,10 @@
 /**
- * Fixtures COMMUNES de transitions AgentTurnStateMachine (US-J10-02, critère ARC-1 #23) :
- * rejouées à l'identique côté backend (backend/src/domain/agentTurn/__tests__) et côté
- * front (tests/unitaires/agentTurn/) via le miroir types/agentTurn/ — les deux côtés
- * doivent produire exactement expectedTrace / expectedState.
+ * Fixtures COMMUNES de transitions AgentTurnStateMachine (US-J10-02 + correctif
+ * US-J10-13, critère ARC-1 #23) : rejouées à l'identique côté backend
+ * (backend/src/domain/agentTurn/__tests__) et côté front
+ * (tests/unitaires/agentTurn/) via le miroir types/agentTurn/ — les deux côtés
+ * doivent produire exactement expectedTrace / expectedState (ou lever
+ * expectedError pour les fixtures négatives).
  *
  * Fichier volontairement autonome (miroir byte-à-byte côté front, sans import croisé).
  */
@@ -14,9 +16,11 @@ export interface AgentTurnFixture {
   config: AgentTurnMachineConfig;
   initialTranscript?: AgentTranscriptMessage[];
   events: AgentTurnEvent[];
-  expectedState: AgentTurnState;
+  expectedState?: AgentTurnState;
   /** Trace attendue (formatTrace) — identique des deux côtés (ARC-1 #23). */
-  expectedTrace: string[];
+  expectedTrace?: string[];
+  /** Fixture négative : le replay doit lever une erreur contenant ce texte. */
+  expectedError?: string;
 }
 
 export const AGENT_TURN_FIXTURES: readonly AgentTurnFixture[] = [
@@ -241,7 +245,7 @@ export const AGENT_TURN_FIXTURES: readonly AgentTurnFixture[] = [
       },
       {
         type: 'human_input',
-        input: 'approve',
+        input: { decision: 'approve' },
       },
       {
         type: 'tool_result',
@@ -283,12 +287,12 @@ export const AGENT_TURN_FIXTURES: readonly AgentTurnFixture[] = [
         contract: {
           stepId: 'step-7',
           question: 'Confirmer la publication ?',
-          expectedShape: 'approve | reject',
+          expectedShape: "decision 'approve' | 'reject'",
         },
       },
       {
         type: 'human_input',
-        input: 'approve',
+        input: { decision: 'approve', input: 'oui, publie' },
       },
       {
         type: 'llm_result',
@@ -397,7 +401,7 @@ export const AGENT_TURN_FIXTURES: readonly AgentTurnFixture[] = [
     ],
   },
   {
-    name: 'duplicate_tool_call_is_deduped',
+    name: 'recalled_tool_call_id_is_deduplicated',
     config: { maxTurns: 8, maxConsecutiveToolErrors: 3, knownTools: ['web_search', 'send_email'], requireHumanForTools: [] },
     events: [
       {
@@ -434,7 +438,7 @@ export const AGENT_TURN_FIXTURES: readonly AgentTurnFixture[] = [
           kind: 'tool_calls',
           toolCalls: [
             {
-              toolCallId: 'tc1bis',
+              toolCallId: 'tc1',
               name: 'web_search',
               arguments: {
                 q: 'a',
@@ -521,5 +525,278 @@ export const AGENT_TURN_FIXTURES: readonly AgentTurnFixture[] = [
       '#2 human_required: running->waiting_human [request_human step-3]',
       '#3 fail: waiting_human->error',
     ],
+  },
+  {
+    name: 'human_reject_refuses_tool_call',
+    config: { maxTurns: 8, maxConsecutiveToolErrors: 3, knownTools: ['web_search', 'send_email'], requireHumanForTools: ['send_email'] },
+    events: [
+      {
+        type: 'start',
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'tool_calls',
+          toolCalls: [
+            {
+              toolCallId: 'tc9',
+              name: 'send_email',
+              arguments: {
+                to: 'a@b.c',
+              },
+            },
+          ],
+        },
+      },
+      {
+        type: 'human_input',
+        input: { decision: 'reject', input: 'ne pas envoyer' },
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'final',
+          text: 'Refus pris en compte.',
+        },
+      },
+    ],
+    expectedState: 'done',
+    expectedTrace: [
+      '#1 start: pending->running [call_llm#1]',
+      '#2 llm_result: running->waiting_human [request_human human-turn-2]',
+      '#3 human_input: waiting_human->running [call_llm#2]',
+      '#4 llm_result: running->done [emit_final]',
+    ],
+  },
+  {
+    name: 'human_approve_targets_single_tool_call_id',
+    config: {
+      maxTurns: 8,
+      maxConsecutiveToolErrors: 3,
+      knownTools: ['web_search', 'send_email'],
+      requireHumanForTools: ['send_email', 'web_search'],
+    },
+    events: [
+      {
+        type: 'start',
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'tool_calls',
+          toolCalls: [
+            {
+              toolCallId: 'tcA',
+              name: 'send_email',
+              arguments: {
+                to: 'a@b.c',
+              },
+            },
+            {
+              toolCallId: 'tcB',
+              name: 'web_search',
+              arguments: {
+                q: 'actu',
+              },
+            },
+          ],
+        },
+      },
+      {
+        type: 'human_input',
+        input: { decision: 'approve', toolCallId: 'tcA' },
+      },
+      {
+        type: 'tool_result',
+        result: {
+          toolCallId: 'tcA',
+          status: 'success',
+          output: {
+            sent: true,
+          },
+        },
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'final',
+          text: 'Mail envoyé, recherche refusée.',
+        },
+      },
+    ],
+    expectedState: 'done',
+    expectedTrace: [
+      '#1 start: pending->running [call_llm#1]',
+      '#2 llm_result: running->waiting_human [request_human human-turn-2]',
+      '#3 human_input: waiting_human->tool_call [run_tool send_email(tcA)]',
+      '#4 tool_result: tool_call->running [call_llm#2]',
+      '#5 llm_result: running->done [emit_final]',
+    ],
+  },
+  {
+    name: 'mixed_known_and_unknown_tools_same_turn',
+    config: { maxTurns: 8, maxConsecutiveToolErrors: 3, knownTools: ['web_search'], requireHumanForTools: [] },
+    events: [
+      {
+        type: 'start',
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'tool_calls',
+          toolCalls: [
+            {
+              toolCallId: 'tc1',
+              name: 'web_search',
+              arguments: {
+                q: 'météo',
+              },
+            },
+            {
+              toolCallId: 'tc2',
+              name: 'delete_database',
+              arguments: {},
+            },
+          ],
+        },
+      },
+      {
+        type: 'tool_result',
+        result: {
+          toolCallId: 'tc1',
+          status: 'success',
+          output: {
+            answer: 'soleil',
+          },
+        },
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'final',
+          text: 'Recherche faite, outil inconnu signalé.',
+        },
+      },
+    ],
+    expectedState: 'done',
+    expectedTrace: [
+      '#1 start: pending->running [call_llm#1]',
+      '#2 llm_result: running->tool_call [run_tool web_search(tc1)]',
+      '#3 tool_result: tool_call->running [call_llm#2]',
+      '#4 llm_result: running->done [emit_final]',
+    ],
+  },
+  {
+    name: 'block_from_tool_call_then_unblock_reemits_run_tool',
+    config: { maxTurns: 8, maxConsecutiveToolErrors: 3, knownTools: ['web_search'], requireHumanForTools: [] },
+    events: [
+      {
+        type: 'start',
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'tool_calls',
+          toolCalls: [
+            {
+              toolCallId: 'tc1',
+              name: 'web_search',
+              arguments: {
+                q: 'a',
+              },
+            },
+          ],
+        },
+      },
+      {
+        type: 'block',
+        reason: 'pause opérateur',
+      },
+      {
+        type: 'unblock',
+      },
+      {
+        type: 'tool_result',
+        result: {
+          toolCallId: 'tc1',
+          status: 'success',
+          output: {
+            r: 1,
+          },
+        },
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'final',
+          text: 'repris après unblock',
+        },
+      },
+    ],
+    expectedState: 'done',
+    expectedTrace: [
+      '#1 start: pending->running [call_llm#1]',
+      '#2 llm_result: running->tool_call [run_tool web_search(tc1)]',
+      '#3 block: tool_call->blocked',
+      '#4 unblock: blocked->tool_call [run_tool web_search(tc1)]',
+      '#5 tool_result: tool_call->running [call_llm#2]',
+      '#6 llm_result: running->done [emit_final]',
+    ],
+  },
+  {
+    name: 'block_from_waiting_human_then_unblock_restores',
+    config: { maxTurns: 8, maxConsecutiveToolErrors: 3, knownTools: ['web_search'], requireHumanForTools: [] },
+    events: [
+      {
+        type: 'start',
+      },
+      {
+        type: 'human_required',
+        contract: {
+          stepId: 'step-5',
+          question: 'Approuver ?',
+        },
+      },
+      {
+        type: 'block',
+        reason: 'pause opérateur',
+      },
+      {
+        type: 'unblock',
+      },
+      {
+        type: 'human_input',
+        input: { decision: 'approve' },
+      },
+      {
+        type: 'llm_result',
+        result: {
+          kind: 'final',
+          text: 'ok',
+        },
+      },
+    ],
+    expectedState: 'done',
+    expectedTrace: [
+      '#1 start: pending->running [call_llm#1]',
+      '#2 human_required: running->waiting_human [request_human step-5]',
+      '#3 block: waiting_human->blocked',
+      '#4 unblock: blocked->waiting_human [request_human step-5]',
+      '#5 human_input: waiting_human->running [call_llm#2]',
+      '#6 llm_result: running->done [emit_final]',
+    ],
+  },
+  {
+    name: 'invalid_transition_is_rejected',
+    config: { maxTurns: 8, maxConsecutiveToolErrors: 3, knownTools: ['web_search'], requireHumanForTools: [] },
+    events: [
+      {
+        type: 'start',
+      },
+      {
+        type: 'start',
+      },
+    ],
+    expectedError: 'Invalid AgentTurn transition: running --start-->',
   },
 ];
