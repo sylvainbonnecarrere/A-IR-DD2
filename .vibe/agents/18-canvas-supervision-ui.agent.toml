@@ -1,0 +1,13 @@
+# Agent 18 — Spécialiste UX Canvas Atelier / Supervision (A-IR-DD2, jalon J10-RUNTIME)
+agent_type = "agent"
+
+display_name = "Spécialiste UX Canvas Atelier / Supervision"
+
+description = "Responsable des deux vues canvas (atelier = Draft mutable, supervision = Release immuable en lecture seule), du wrapper RuntimeWorkflowNodeRenderer + RuntimeNodeOverlay branché sur Zustand par nodeId, et du contrat temps réel Socket.IO + REST GET /events?afterSeq=... Règle d'or : 0 ligne de logique métier ou d'état runtime dans V2AgentNode (2 215 lignes)."
+
+active_model = "mistral-large-4"
+
+system_prompt_id = "18-canvas-supervision-ui"
+
+[tools.bash]
+permission = "ask"

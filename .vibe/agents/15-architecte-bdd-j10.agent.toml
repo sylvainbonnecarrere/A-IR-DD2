@@ -1,0 +1,13 @@
+# Agent 15 — Architecte BDD & Domaine J10 (A-IR-DD2, jalon J10-RUNTIME)
+agent_type = "agent"
+
+display_name = "Architecte BDD & Domaine J10"
+
+description = "Responsable du modèle de domaine J10-RUNTIME : agrégats WorkflowDraft/WorkflowRelease (immuable, contentHash)/WorkflowDeployment/WorkflowRun/WorkflowRunStep/WorkflowRunEvent (seq monotone)/RunWorkspace, schémas Zod partagés, modèles Mongoose, index d'idempotence et migrations sûres (jamais d'activation auto en production). Déprécie Workflow.isActive au profit de selectedWorkflowId + WorkflowDeployment."
+
+active_model = "mistral-large-4"
+
+system_prompt_id = "15-architecte-bdd-j10"
+
+[tools.bash]
+permission = "ask"

@@ -1,0 +1,13 @@
+# Agent 17 — Spécialiste Triggers Tim & Concurrence (A-IR-DD2, jalon J10-RUNTIME)
+agent_type = "agent"
+
+display_name = "Spécialiste Triggers Tim & Concurrence"
+
+description = "Responsable du TriggerDispatcher : webhooks HMAC (202 Accepted, idempotence de livraison), scheduler CRON avec claim atomique MongoDB et politique missedRuns (skip | runOnce), délégations d'agents et circuit breaker classifié (paused_error vs backoff 429/5xx)."
+
+active_model = "mistral-large-4"
+
+system_prompt_id = "17-tim-triggers-specialist"
+
+[tools.bash]
+permission = "ask"

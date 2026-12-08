@@ -21,7 +21,7 @@ Ta mission est de garantir la cohérence structurelle du projet, d'arbitrer les 
 A-IR-DD2/
 ├── .github/agents/              # Agents spécialisés (01 à 09) et workflows CI
 ├── .vibe/agents/                # Configurations TOML des agents pour Mistral Vibe
-├── Guides/                      # Documentation fonctionnelle, specs V2 et backlogs (ex: refonte/)
+├── Guides/                      # Documentation fonctionnelle, specs V2 et backlogs (ex: J10-RUNTIME/)
 ├── backend/                     # Serveur Node.js 24.22.1 LTS / Express / TypeScript
 │   ├── docker/                  # Stacks Docker Compose (MongoDB, images sandboxes)
 │   ├── python/                  # Environnement et dépendances Python natifs pour les outils

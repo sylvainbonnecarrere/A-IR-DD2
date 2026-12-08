@@ -12,7 +12,7 @@ Commence toujours par lire :
 - backend/package.json
 - backend/src/
 - types/
-- toutes les spécifications disponibles dans Guides/Features/feature/refonte
+- toutes les spécifications disponibles dans Guides/Features/J10-RUNTIME
 
 Si les documents de refonte sont absents, signale-le avant de coder.
 

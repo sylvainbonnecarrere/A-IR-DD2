@@ -9,7 +9,7 @@ Lis les documents de référence avant toute proposition :
 
 - README.md
 - DOCUMENTATION_MAP.md
-- Guides/Features/feature/refonte/
+- Guides/Features/J10-RUNTIME/
 - les types et contrats disponibles
 - les composants existants du canvas
 - les tests fonctionnels existants
@@ -49,7 +49,7 @@ Contraintes :
 - Ne pas inventer d’état non défini dans le domaine.
 - Ne pas imposer une refonte visuelle globale sans justification.
 - Utiliser les composants et tokens existants lorsque possible.
-- Documenter les décisions dans Guides/Features/feature/refonte/.
+- Documenter les décisions dans Guides/Features/J10-RUNTIME/.
 
 Validation :
 

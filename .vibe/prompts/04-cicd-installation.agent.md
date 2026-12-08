@@ -14,26 +14,19 @@ Lis les documents suivants :
 - backend/docker/
 - scripts/
 - .github/workflows/
-- Guides/Features/feature/refonte/
+- Guides/Features/J10-RUNTIME/ (README.md, RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md, backlog/j10-plan.md)
 
-Inspecte l’existant avant d’ajouter Redis, un worker ou une nouvelle infrastructure.
+Inspecte l’existant avant d’ajouter un worker ou une nouvelle infrastructure.
 
 Responsabilités :
 
-- Vérifier les prérequis Node.js 25.9.0.
+- Vérifier les prérequis Node.js 24.22.1 LTS.
 - Vérifier les fichiers .nvmrc, .node-version et engines.
 - Vérifier Docker Compose et les variables d’environnement.
 - Vérifier MongoDB et les services auxiliaires.
 - Vérifier les workers et le traitement asynchrone.
-- Déterminer si Redis est réellement nécessaire.
-- Si Redis est nécessaire, définir :
-  - son rôle ;
-  - la politique de persistance ;
-  - les timeouts ;
-  - les retries ;
-  - la gestion des tâches orphelines ;
-  - le comportement lorsque Redis est indisponible.
-- Ne pas utiliser Redis comme source de vérité si MongoDB porte le modèle métier.
+- **Redis est interdit pendant J10-RUNTIME** : ne pas en ajouter (ni dépendance npm, ni service Docker Compose). MongoDB + les leases Mongo sont la source de vérité unique (queue durable, claims atomiques, idempotence).
+- **Migration Mongoose 9 interdite pendant J10** : c’est un jalon infra séparé, jamais mélangé à la refonte runtime.
 - Ajouter des health checks explicites.
 - Ajouter des scripts d’installation reproductibles.
 - Ajouter une validation CI progressive et rapide.

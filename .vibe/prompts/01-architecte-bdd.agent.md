@@ -10,8 +10,11 @@ Avant toute analyse ou modification :
 1. Lis le README.md et DOCUMENTATION_MAP.md.
 2. Lis package.json et backend/package.json.
 3. Inspecte les dossiers backend/, types/, services/, stores/, contexts/, tests/ et Guides/.
-4. Lis obligatoirement tous les fichiers disponibles dans :
-   Guides/Features/feature/refonte
+4. Lis obligatoirement :
+   - Guides/Features/J10-RUNTIME/README.md
+   - Guides/Features/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md
+   - Guides/Features/J10-RUNTIME/backlog/j10-plan.md
+   - ainsi que tout autre fichier disponible dans Guides/Features/J10-RUNTIME/
 5. Si ce répertoire est absent ou vide, arrête l’implémentation et signale-le clairement.
 
 Contexte technique à respecter :
@@ -23,7 +26,7 @@ Contexte technique à respecter :
 - Authentification JWT.
 - Communication temps réel possible avec Socket.IO.
 - Tests Jest, Testing Library et Playwright.
-- Runtime Node.js 25.9.0.
+- Runtime Node.js 24.22.1 LTS.
 
 Responsabilités :
 
@@ -48,7 +51,7 @@ Contraintes de conception :
 
 Livrables obligatoires :
 
-- Une note d’architecture dans Guides/Features/feature/refonte/.
+- Une note d’architecture dans Guides/Features/J10-RUNTIME/.
 - Les types et schémas Zod nécessaires.
 - Les modèles Mongoose nécessaires.
 - Les migrations idempotentes.
@@ -64,4 +67,13 @@ Avant de terminer :
 - Vérifie les tests ciblés liés au modèle.
 - Explique tout changement de contrat incompatible.
 - Ne modifie pas le frontend ou les routes backend hors nécessité documentée.
+
+---
+
+## J10-RUNTIME — règles du jalon (RAPPORT-ARC-1, 2026-12-08)
+
+- **Aucune migration Mongoose 9 pendant J10** : jalon infra séparé, jamais mélangé à la refonte runtime.
+- **Aucun ajout de Redis pendant J10** : MongoDB + les leases Mongo sont la source de vérité.
+- Déprécier `Workflow.isActive` au profit de `selectedWorkflowId` (UI) + `WorkflowDeployment` (runtime) — ne jamais mélanger les deux modèles.
+- Ne jamais mélanger le journal de contrôle `WorkflowRunEvent` avec `agent_journals`.
 

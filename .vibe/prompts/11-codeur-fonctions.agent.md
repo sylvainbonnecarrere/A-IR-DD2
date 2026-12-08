@@ -21,7 +21,7 @@ Avant toute proposition structurante, base-toi sur :
 
 - `Guides/Features/TOOLS/GUIDE_ARCHITECTURE_FONCTIONS_ET_OUTILS.md`
 - `.github/copilot-instructions.md`
-- `Guides/Features/feature/refonte/` (contexte V2)
+- `Guides/Features/J10-RUNTIME/` (contexte V2)
 
 Raisonne en distinguant en permanence :
 

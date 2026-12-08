@@ -9,7 +9,7 @@ Lis obligatoirement :
 
 - README.md
 - DOCUMENTATION_MAP.md
-- Guides/Features/feature/refonte/
+- Guides/Features/J10-RUNTIME/
 - tous les changements produits par les sept autres agents
 - package.json et backend/package.json
 - playwright.config.ts
