@@ -43,7 +43,33 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Impacts/tests** : contrats Zod purs + snapshot + hash + événements `seq` ; tests golden +
   idempotence de création de run.
 - **Critères** : release immuable (hash), run atomique, seq monotone. **QA testable** : ❌ (tests).
-- **État** : ⏳ après US-J10-00.
+- **État d'avancement** : ✅ livré 2026-12-08 — PR #105 (branche `feat/j10-01`, un commit par
+  contrat + format + docs), CI verte constatée au head `bac4196` (24 checks pass, 1 nightly
+  skipping — inclut `backend-tests-mongo` et `j10-terminology-gate`).
+- **Handoff US-J10-01** : contrats purs livrés dans `backend/src/domain/workflow/` (additif
+  uniquement, aucune dépendance DOM/Node, aucun import croisé front↔back) :
+  - `workflowRelease.contract.ts` + `releaseHash.ts` — `WorkflowRelease` immuable
+    (`contentHash` = SHA-256 **pur** vérifié par `superRefine` ; toute mutation = nouvelle release
+    via `assertReleaseImmutable`, `version` +1) ; snapshot fige nœuds/edges/outils/capabilities/
+    provider-modèle-descripteur/garde-fous web_fetch/locus/budgets/timeouts/politique réseau/
+    `secretRefs` (jamais les secrets) ; `releaseUsesLocalModel` pour ARC-1 #9.
+  - `workflowDeployment.contract.ts` — `WorkflowDeployment` (`status` +
+    `activeReleaseId` atomique, state machine §4.2, `maxConcurrentRuns` défaut 1, kill switch) ;
+    `buildDeploymentActivation` = bascule atomique qui refuse les modèles locaux (ARC-1 #9) ;
+    `resolveActiveReleaseId` = seul `activeReleaseId` d'un déploiement `active` alimente les
+    nouveaux triggers.
+  - `workflowRun.contract.ts` — `WorkflowRun` (état §4.3, `seq`, budget figé
+    `checkRunBudget`, `executionLocus: 'server' | 'browser-loopback'`, run autonome =
+    `releaseId` + `server` uniquement) ; création atomique idempotente
+    (`resolveRunCreation` sur `idempotencyKey`, index unique Mongo `(workflowId,
+    idempotencyKey)` côté persistance US-J10-03) ; retry = nouveau `runId`, jamais de retour en
+    `queued` depuis un terminal ; `WorkflowRunEvent` à `seq` strictement monotone par run.
+  - Tests : golden + round-trip + « hash inchangé si contenu inchangé » (135 tests domaine verts,
+    `tsc` 0, `format:changed`/`hygiene`/`j10-terminology-gate`/`contract:check` PASS). Insight :
+    `../insight/insight-01-contrats-purs-release-run.md` (hash 100 % pur testé sur vecteurs connus ;
+    immuabilité prouvée par recalcul dans le schéma).
+  - **Pour US-J10-02** : `domain/agentTurn/` même principe (pur, fixtures communes rejouées des
+    deux côtés) ; réutiliser `releaseHash.ts` côté front si besoin, jamais `node:crypto`.
 
 ## US-J10-02 — Phase 1 : state machine partagée `AgentTurnStateMachine` (front+back, fixtures communes)
 

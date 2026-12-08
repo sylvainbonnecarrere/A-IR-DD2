@@ -1,0 +1,153 @@
+import { computeReleaseContentHash, sha256Hex, stableStringify } from '../releaseHash';
+import {
+  assertReleaseImmutable,
+  assertReleasePublishableAutonomously,
+  buildWorkflowRelease,
+  releaseUsesLocalModel,
+  WorkflowReleaseSchema,
+  type ReleaseSnapshot,
+  type WorkflowRelease,
+} from '../workflowRelease.contract';
+
+const GOLDEN_SNAPSHOT: ReleaseSnapshot = {
+  nodes: [
+    {
+      nodeId: 'node-1',
+      prototypeId: '64b2f0c1a2b3c4d5e6f70801',
+      prototypeVersion: 'v3',
+      llm: { provider: 'OpenAI', model: 'gpt-5', modelDescriptorHash: 'a'.repeat(64) },
+      capabilities: ['web_search'],
+      tools: [{ toolId: '64b2f0c1a2b3c4d5e6f70899', versionTag: 'v2', contentHash: 'b'.repeat(64) }],
+      config: { temperature: 0.2 },
+    },
+  ],
+  edges: [{ edgeId: 'edge-1', sourceNodeId: 'node-1', targetNodeId: 'node-2', edgeType: 'default' }],
+  capabilities: ['web_search'],
+  networkPolicy: { mode: 'restricted', webFetchAllowlist: ['https://example.com'] },
+  timeouts: { stepTimeoutMs: 30000, runTimeoutMs: 600000 },
+  budgets: {
+    maxStepsPerRun: 50,
+    maxLlmTurnsPerRun: 20,
+    maxToolCallsPerRun: 30,
+    maxWallTimeMs: 600000,
+    maxTokensIn: 100000,
+    maxTokensOut: 20000,
+    maxCostUsdPerRun: 5,
+  },
+  secretRefs: ['vault://credentials/openai-main'],
+};
+
+function buildGoldenRelease(overrides: Partial<Parameters<typeof buildWorkflowRelease>[0]> = {}): WorkflowRelease {
+  return buildWorkflowRelease({
+    releaseId: '64b2f0c1a2b3c4d5e6f70810',
+    workflowId: '64b2f0c1a2b3c4d5e6f70800',
+    version: 1,
+    authorUserId: '64b2f0c1a2b3c4d5e6f70700',
+    validation: { status: 'valid', issues: [] },
+    snapshot: GOLDEN_SNAPSHOT,
+    createdAt: '2026-12-08T10:00:00.000Z',
+    ...overrides,
+  });
+}
+
+describe('releaseHash (pur, sans DOM/Node)', () => {
+  it('vecteurs golden SHA-256 connus', () => {
+    expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(sha256Hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')).toBe(
+      '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
+    );
+  });
+
+  it('encode correctement l UTF-8 (accents, emoji)', () => {
+    expect(sha256Hex('\u00e9')).toHaveLength(64);
+    expect(sha256Hex('\u00e9')).not.toBe(sha256Hex('e'));
+    expect(sha256Hex('\u{1F680}')).toHaveLength(64);
+    expect(sha256Hex('\u00e9\u00e8\u00ea')).not.toBe(sha256Hex('eee'));
+  });
+
+  it('stableStringify est independant de l ordre des cles', () => {
+    expect(stableStringify({ a: 1, b: { c: 2, d: 3 } })).toBe(stableStringify({ b: { d: 3, c: 2 }, a: 1 }));
+    expect(stableStringify({ a: undefined, b: 1 })).toBe('{"b":1}');
+  });
+});
+
+describe('workflowRelease.contract (US-J10-01)', () => {
+  it('golden : valide la release golden et round-trip JSON stable', () => {
+    const release = buildGoldenRelease();
+    const parsed = WorkflowReleaseSchema.parse(JSON.parse(JSON.stringify(release)));
+    expect(parsed).toEqual(release);
+    expect(JSON.parse(JSON.stringify(parsed))).toEqual(JSON.parse(JSON.stringify(release)));
+    expect(parsed.compatibilitySchemaVersion).toBe(1);
+    expect(parsed.contentHash).toMatch(/^[a-f\d]{64}$/);
+  });
+
+  it('hash inchange si contenu inchange (meme snapshot, ordre des cles different)', () => {
+    const release = buildGoldenRelease();
+    const reordered: ReleaseSnapshot = {
+      secretRefs: GOLDEN_SNAPSHOT.secretRefs,
+      budgets: GOLDEN_SNAPSHOT.budgets,
+      timeouts: GOLDEN_SNAPSHOT.timeouts,
+      networkPolicy: GOLDEN_SNAPSHOT.networkPolicy,
+      capabilities: GOLDEN_SNAPSHOT.capabilities,
+      edges: GOLDEN_SNAPSHOT.edges,
+      nodes: GOLDEN_SNAPSHOT.nodes,
+    };
+    expect(computeReleaseContentHash(reordered)).toBe(release.contentHash);
+    expect(computeReleaseContentHash(GOLDEN_SNAPSHOT)).toBe(computeReleaseContentHash(GOLDEN_SNAPSHOT));
+  });
+
+  it('hash change des qu un champ du snapshot change', () => {
+    const base = buildGoldenRelease();
+    const mutated = buildGoldenRelease({
+      snapshot: { ...GOLDEN_SNAPSHOT, nodes: [{ ...GOLDEN_SNAPSHOT.nodes[0], config: { temperature: 0.9 } }] },
+    });
+    expect(mutated.contentHash).not.toBe(base.contentHash);
+  });
+
+  it('rejette un snapshot mutile apres coup (contentHash ne correspond plus)', () => {
+    const release = buildGoldenRelease();
+    const tampered = { ...release, snapshot: { ...release.snapshot, capabilities: ['web_search', 'file_write'] } };
+    expect(WorkflowReleaseSchema.safeParse(tampered).success).toBe(false);
+  });
+
+  it('rejette un contentHash mal forme ou une version non entiere', () => {
+    const release = buildGoldenRelease();
+    expect(WorkflowReleaseSchema.safeParse({ ...release, contentHash: 'zz' }).success).toBe(false);
+    expect(WorkflowReleaseSchema.safeParse({ ...release, version: 1.5 }).success).toBe(false);
+    expect(WorkflowReleaseSchema.safeParse({ ...release, compatibilitySchemaVersion: 2 }).success).toBe(false);
+  });
+
+  it('immuabilite : toute mutation = nouvelle release (id distinct, version +1)', () => {
+    const v1 = buildGoldenRelease();
+    const v2 = buildGoldenRelease({
+      releaseId: '64b2f0c1a2b3c4d5e6f70811',
+      version: 2,
+      snapshot: { ...GOLDEN_SNAPSHOT, capabilities: ['web_search', 'calculator'] },
+    });
+    expect(() => assertReleaseImmutable(v1, v2)).not.toThrow();
+    expect(() => assertReleaseImmutable(v1, { ...v2, releaseId: v1.releaseId })).toThrow(/new release/);
+    expect(() => assertReleaseImmutable(v1, { ...v2, version: 3 })).toThrow(/version/);
+    expect(() => assertReleaseImmutable(v1, { ...v2, workflowId: '64b2f0c1a2b3c4d5e6f70899' })).toThrow(/workflowId/);
+  });
+
+  it('ARC-1 #9 : modele local detecte et refuse en publication autonome', () => {
+    const localRelease = buildGoldenRelease({
+      snapshot: {
+        ...GOLDEN_SNAPSHOT,
+        nodes: [
+          { ...GOLDEN_SNAPSHOT.nodes[0], llm: { provider: 'LLM local (on premise)', model: 'qwen3', localLLMProfileId: 'profile-1' } },
+        ],
+      },
+    });
+    expect(releaseUsesLocalModel(localRelease)).toBe(true);
+    expect(releaseUsesLocalModel(buildGoldenRelease())).toBe(false);
+    expect(() => assertReleasePublishableAutonomously(localRelease)).toThrow(/never published as autonomous|ARC-1 #9/);
+    expect(() => assertReleasePublishableAutonomously(buildGoldenRelease())).not.toThrow();
+  });
+
+  it('refuse la publication autonome d une release invalide', () => {
+    const invalid = buildGoldenRelease({ validation: { status: 'invalid', issues: ['cycle detecte'] } });
+    expect(() => assertReleasePublishableAutonomously(invalid)).toThrow(/not valid/);
+  });
+});
