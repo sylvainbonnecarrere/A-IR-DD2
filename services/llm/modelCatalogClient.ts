@@ -9,6 +9,7 @@
 
 import { buildBackendUrl } from '../../config/api.config';
 import { readStoredAuthDataForSession, refreshStoredSessionAccessToken } from '../../utils/authSessionService';
+import { isBackendDown } from '../../utils/backendReachability';
 import type { ModelCatalogResponse } from '../../types/llm/modelCatalog.types';
 
 export class ModelCatalogClientError extends Error {
@@ -52,6 +53,13 @@ function isCatalogResponse(value: unknown): value is ModelCatalogResponse {
  */
 export async function fetchModelCatalog(options: FetchCatalogOptions = {}): Promise<ModelCatalogResponse> {
   const fetchImpl = options.fetchImpl ?? fetch;
+
+  // QA 2026-12-08 (wave 6) : en mode invité (pas de session) ou backend down, AUCUNE requête
+  // vers /api/llm/models (requireAuth -> 401 logué en console navigateur). On retourne un
+  // catalogue vide : le front retombe sur ses replis (profils locaux détectés, profil inferred).
+  if (!readStoredAuthDataForSession()?.accessToken || isBackendDown()) {
+    return { models: [], aliases: [], generatedAt: new Date(0).toISOString() };
+  }
 
   const doFetch = () =>
     fetchImpl(buildBackendUrl('/api/llm/models'), {

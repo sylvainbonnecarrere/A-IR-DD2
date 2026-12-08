@@ -45,6 +45,9 @@ const CONNECTION_LED_CLASSES: Record<string, string> = {
   offline: 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]',
 };
 
+// QA 2026-12-08 (wave 6) : masquer Play/Pause/Stop sur la carte workflow (design à revoir).
+const SHOW_RUN_CONTROLS = false;
+
 const STATUS_ICON: Partial<Record<string, React.ReactNode>> = {
   completed: <CheckCircleIcon className="w-4 h-4" />,
   failed: <ExclamationTriangleIcon className="w-4 h-4" />,
@@ -256,7 +259,11 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
             </span>
           </div>
           {/* ⭐ 2026-11-20 : bloc de 3 boutons permute AVANT le texte de statut (chargement / X run) */}
-          <RunControls onRun={handleExecute} canRun={runtimeActionPolicy.canLaunch} isLaunching={isLaunching} className="ml-1" />
+          {/* QA 2026-12-08 (wave 6) : boutons Play/Pause/Stop non affichés pour le moment
+              (peu utiles, design à améliorer) — SHOW_RUN_CONTROLS = false, réversible. */}
+          {SHOW_RUN_CONTROLS ? (
+            <RunControls onRun={handleExecute} canRun={runtimeActionPolicy.canLaunch} isLaunching={isLaunching} className="ml-1" />
+          ) : null}
           <div
             className="flex items-center gap-2 w-32 shrink-0"
             role="status"

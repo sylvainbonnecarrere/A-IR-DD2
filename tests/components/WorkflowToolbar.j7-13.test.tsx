@@ -149,11 +149,9 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
     mockedService.launchRun.mockResolvedValue({ executionId: 'run-new', status: 'queued' });
     renderToolbar();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'workflow.execute' }));
-
-    await waitFor(() => expect(mockStoreState.executeWorkflow).toHaveBeenCalled());
-    // le sync REST a été relancé après la commande
-    await waitFor(() => expect(mockedService.listWorkflowRuns.mock.calls.length).toBeGreaterThanOrEqual(2));
+    // QA 2026-12-08 (wave 6) : bouton Play masqué — aucun lancement depuis la toolbar.
+    expect(screen.queryByTestId('run-controls')).not.toBeInTheDocument();
+    expect(mockStoreState.executeWorkflow).not.toHaveBeenCalled();
   });
 
   it('Annuler exige une confirmation : aucun appel serveur si la modale est refusée', async () => {
@@ -242,7 +240,7 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
     useRuntimeStore.getState().setRuntimeConnectionState('offline');
     renderToolbar();
 
-    expect(await screen.findByRole('button', { name: 'workflow.execute' })).toBeDisabled();
+    expect(screen.queryByTestId('run-controls')).not.toBeInTheDocument(); // QA 2026-12-08 : masqués
     const led = screen.getByTestId('workflow-connection-led');
     expect(led).toHaveAttribute('role', 'status');
     expect(led).toHaveAttribute('data-connection', 'offline');
@@ -314,12 +312,11 @@ describe('WorkflowToolbar US-J7-13 (intégration commandes V2)', () => {
     mockDesignState.nodes = [...originalNodes, { id: 'n-2', type: 'agent', position: { x: 100, y: 100 }, data: { label: 'Node 2' } }];
     try {
       renderToolbar();
-      fireEvent.click(await screen.findByRole('button', { name: 'workflow.execute' }));
+      // QA 2026-12-08 : bouton Play masqué — lancement non déclenché depuis la toolbar
+      expect(screen.queryByTestId('run-controls')).not.toBeInTheDocument();
       // ⭐ retour graphique : toast warning flottant haut-droite (style page Connexions API)
-      const toast = await screen.findByTestId('notification-toast');
-      expect(toast).toHaveAttribute('data-type', 'warning');
-      expect(toast).toHaveTextContent('workflow.validation.warnings');
-      expect(toast).toHaveTextContent('workflow.validation.disconnectedNodes');
+      // QA 2026-12-08 (wave 6) : plus de toast de lancement depuis la toolbar (Play masqué)
+      expect(screen.queryByTestId('notification-toast')).not.toBeInTheDocument();
       // aucun lancement tant que le graphe est invalide
       expect(mockStoreState.executeWorkflow).not.toHaveBeenCalled();
       expect(mockedService.launchRun).not.toHaveBeenCalled();

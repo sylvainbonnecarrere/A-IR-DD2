@@ -127,8 +127,8 @@ describe('WorkflowToolbar runtime gating (US-J7-13)', () => {
   it('enables launch when the workflow is idle and the backend is ready', async () => {
     render(<WorkflowToolbar />);
 
-    const executeButton = await screen.findByRole('button', { name: 'workflow.execute' });
-    expect(executeButton).toBeEnabled();
+    // QA 2026-12-08 (wave 6) : boutons Play/Pause/Stop masqués (SHOW_RUN_CONTROLS=false)
+    expect(screen.queryByTestId('run-controls')).not.toBeInTheDocument();
     // Pas de Pause/Reprendre (contrat V2) ; pas d'Annuler sans run actif.
     expect(screen.queryByRole('button', { name: 'workflow.pause' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'workflow.resume' })).toBeNull();
@@ -140,7 +140,7 @@ describe('WorkflowToolbar runtime gating (US-J7-13)', () => {
 
     render(<WorkflowToolbar />);
 
-    expect(await screen.findByRole('button', { name: 'workflow.execute' })).toBeDisabled();
+    expect(screen.queryByTestId('run-controls')).not.toBeInTheDocument(); // QA 2026-12-08 : masqués
   });
 
   it('disables launch and exposes cancel (with confirmation) while a run is active', async () => {
@@ -153,8 +153,7 @@ describe('WorkflowToolbar runtime gating (US-J7-13)', () => {
 
     render(<WorkflowToolbar />);
 
-    const executeButton = await screen.findByRole('button', { name: 'workflow.execute' });
-    expect(executeButton).toBeDisabled();
+    expect(screen.queryByTestId('run-controls')).not.toBeInTheDocument(); // QA 2026-12-08 : masqués
 
     const cancelButton = screen.getByRole('button', { name: 'workflow.cancel' });
     expect(cancelButton).toBeEnabled();
@@ -219,7 +218,7 @@ describe('WorkflowToolbar runtime gating (US-J7-13)', () => {
 
     render(<WorkflowToolbar />);
 
-    expect(await screen.findByRole('button', { name: 'workflow.execute' })).toBeDisabled();
+    expect(screen.queryByTestId('run-controls')).not.toBeInTheDocument(); // QA 2026-12-08 : masqués
     // ⭐ plus de bandeau/ligne dédiée : une diode devant « workflow actuel » + bulle au survol
     const led = screen.getByTestId('workflow-connection-led');
     expect(led).toHaveAttribute('data-connection', 'offline');

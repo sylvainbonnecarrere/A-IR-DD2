@@ -187,6 +187,12 @@ const capabilityCheckbox = (label: string): HTMLInputElement => {
   return input as HTMLInputElement;
 };
 
+// QA 2026-12-08 : session factice pour que fetchModelCatalog ne bascule pas en repli invité
+// (le catalogue /api/llm/models est requireAuth ; sans session = catalogue vide, 0 requête).
+beforeEach(() => {
+  localStorage.setItem('auth_data_v1', JSON.stringify({ user: { id: 'u-test' }, accessToken: 'test-token', refreshToken: 'rt' }));
+});
+
 describe('US-J9-14 — onglet Configuration de l\u2019instance (QA test 3)', () => {
   it('select modèle dynamique (catalogue) + recherche + tri alphabétique FR + caps dynamiques du descripteur', async () => {
     render(<AgentConfigurationModal llmConfigs={llmConfigs} />);
