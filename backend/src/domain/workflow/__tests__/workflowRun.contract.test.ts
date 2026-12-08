@@ -6,13 +6,17 @@ import {
   buildWorkflowRunRetry,
   canTransitionWorkflowRun,
   checkRunBudget,
+  containsSensitiveRunEventValue,
   isWorkflowRunTerminalStatus,
   nextRunEventSeq,
+  planReplayFromTrace,
   resolveRunCreation,
+  runEffectIdempotencyKey,
   WorkflowRunEventSchema,
   WorkflowRunSchema,
   type RunBudget,
   type WorkflowRun,
+  type WorkflowRunEvent,
 } from '../workflowRun.contract';
 
 const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
@@ -148,6 +152,85 @@ describe('workflowRun.contract (US-J10-01)', () => {
     expect(parsed).toEqual(event);
     expect(WorkflowRunEventSchema.safeParse({ ...event, seq: 0 }).success).toBe(false);
     expect(WorkflowRunEventSchema.safeParse({ ...event, payload: { apiKey: 'sk-...' } }).success).toBe(false);
+  });
+});
+
+describe('workflowRun.contract — correctifs US-J10-14', () => {
+  it('US-J10-14 #5 : origin cron/webhook/event exige mode production', () => {
+    expect(() => goldenRun({ origin: 'cron', mode: 'interactive', releaseId: null, draftRevision: 'rev-1' })).toThrow(
+      /requires mode 'production'/,
+    );
+    expect(
+      WorkflowRunSchema.safeParse({ ...goldenRun(), origin: 'webhook', mode: 'interactive', releaseId: null, draftRevision: 'rev-1' })
+        .success,
+    ).toBe(false);
+    expect(() => goldenRun({ origin: 'cron', mode: 'production' })).not.toThrow();
+    expect(() =>
+      goldenRun({
+        origin: 'manual',
+        mode: 'interactive',
+        executionLocus: 'browser-loopback',
+        releaseId: null,
+        draftRevision: 'rev-1',
+        triggerKey: null,
+      }),
+    ).not.toThrow();
+  });
+
+  it('US-J10-14 #1 : payload typé — les métriques tokensIn/tokensOut/costUsd sont acceptées (allowlist)', () => {
+    const event = buildWorkflowRunEvent(goldenRun(), {
+      type: 'llm:turn',
+      payload: { provider: 'Mistral', model: 'mistral-large', tokensIn: 1200, tokensOut: 300, costUsd: 0.02, durationMs: 850 },
+      occurredAt: '2026-12-08T10:00:03.000Z',
+    });
+    expect(event.payload).toMatchObject({ tokensIn: 1200, tokensOut: 300, costUsd: 0.02 });
+    const parsed = WorkflowRunEventSchema.parse(JSON.parse(JSON.stringify(event)));
+    expect(parsed).toEqual(event);
+    // run:progressed garde progress/stage (rétrocompat golden)
+    expect(buildWorkflowRunEvent(goldenRun(), { type: 'run:progressed', payload: { progress: 0.5, stage: 'llm' } }).payload).toEqual({
+      progress: 0.5,
+      stage: 'llm',
+    });
+  });
+
+  it('US-J10-14 #1 : scan des VALEURS — Bearer sk-… / haute entropie rejetés « sensitive data », faux positifs exclus', () => {
+    expect(() =>
+      buildWorkflowRunEvent(goldenRun(), { type: 'run:progressed', payload: { message: 'appel avec Bearer sk-abcdef1234567890XYZ' } }),
+    ).toThrow(/sensitive data/);
+    expect(() =>
+      buildWorkflowRunEvent(goldenRun(), { type: 'run:failed', payload: { reason: 'clef kX9vQ2mZpL8wN4rT6yU1iO3pA5sD7fG0hJ détectée' } }),
+    ).toThrow(/sensitive data/);
+    expect(containsSensitiveRunEventValue({ nested: ['ok', { deep: '-----BEGIN PRIVATE KEY-----' }] })).toBe(true);
+    expect(containsSensitiveRunEventValue({ tokensIn: 42, message: 'le run a terminé après 3 étapes, tout est conforme' })).toBe(false);
+    // clé inconnue rejetée (payload strict typé), même sans valeur sensible
+    expect(
+      WorkflowRunEventSchema.safeParse({
+        ...buildWorkflowRunEvent(goldenRun(), { type: 'run:progressed' }),
+        payload: { apiKey: 'valeur-normale' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('US-J10-14 #7 : worker_lost terminal + replay depuis la trace seq, effets idempotents non réexécutés', () => {
+    expect(canTransitionWorkflowRun('worker_lost', 'running')).toBe(false);
+    expect(isWorkflowRunTerminalStatus('worker_lost')).toBe(true);
+    const run = goldenRun();
+    const e1 = buildWorkflowRunEvent(run, { type: 'run:started', occurredAt: '2026-12-08T10:00:01.000Z' });
+    const e2 = buildWorkflowRunEvent({ ...run, seq: e1.seq }, { type: 'step:completed', occurredAt: '2026-12-08T10:00:02.000Z' });
+    const e3 = buildWorkflowRunEvent({ ...run, seq: e2.seq }, { type: 'tool:called', occurredAt: '2026-12-08T10:00:03.000Z' });
+    const trace = [e1, e2, e3];
+    const effectKeysForEvent = (event: Pick<WorkflowRunEvent, 'seq' | 'type'>) => [`effect-${event.seq}`];
+    // seq 2 déjà persisté avant la perte du worker : le replay ne le réexécute pas
+    const persisted = [runEffectIdempotencyKey(run.runId, 2, 'effect-2')];
+    const plan = planReplayFromTrace({ runId: run.runId, trace, persistedIdempotencyKeys: persisted, effectKeysForEvent });
+    expect(plan.execute.map((p) => p.seq)).toEqual([1, 3]);
+    expect(plan.skipped.map((p) => p.seq)).toEqual([2]);
+    expect(plan.execute[0].idempotencyKey).toBe(runEffectIdempotencyKey(run.runId, 1, 'effect-1'));
+    // rejouer une seconde fois avec tout persisté : plus rien à exécuter
+    const allPersisted = [...persisted, ...plan.execute.map((p) => p.idempotencyKey)];
+    const replay = planReplayFromTrace({ runId: run.runId, trace, persistedIdempotencyKeys: allPersisted, effectKeysForEvent });
+    expect(replay.execute).toEqual([]);
+    expect(replay.skipped).toHaveLength(3);
   });
 });
 

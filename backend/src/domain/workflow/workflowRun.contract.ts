@@ -20,7 +20,10 @@ import { ReleaseBudgetSchema, ReleaseObjectIdSchema, type ReleaseBudget } from '
  *   avec `releaseId` (autonome) exige `executionLocus: 'server'` ;
  * - budget fige porte par le run, controle avant lancement/tour LLM/tool call
  *   (`checkRunBudget`, RAPPORT-ARC-1 §8) ;
- * - evenements `WorkflowRunEvent` a `seq` strictement monotone par run (§9).
+ * - evenements `WorkflowRunEvent` a `seq` strictement monotone par run (§9) ;
+ * - `worker_lost` RESTE terminal (choix de design, insight-02 §4 / ARC-1 #13) : la
+ *   reprise ne se fait PAS en rouvrant le run mais par REPLAY de la trace `seq` dans
+ *   un nouveau run (retry), avec effets idempotents — `planReplayFromTrace`.
  *
  * Package pur : uniquement `zod` + contrats domaine locaux.
  */
@@ -89,6 +92,10 @@ export const WorkflowRunSchema = z
   .superRefine((run, ctx) => {
     if (TRIGGER_KEY_REQUIRED_ORIGINS.includes(run.origin) && run.triggerKey === null) {
       ctx.addIssue({ code: 'custom', path: ['triggerKey'], message: `triggerKey is required for origin '${run.origin}'` });
+    }
+    // US-J10-14 : les origines autonomes ne tournent jamais en interactif.
+    if (TRIGGER_KEY_REQUIRED_ORIGINS.includes(run.origin) && run.mode !== 'production') {
+      ctx.addIssue({ code: 'custom', path: ['mode'], message: `origin '${run.origin}' is autonomous and requires mode 'production'` });
     }
     if (run.mode === 'production' && run.releaseId === null) {
       ctx.addIssue({
@@ -282,46 +289,161 @@ export const WORKFLOW_RUN_EVENT_TYPE_VALUES = [
 export const WorkflowRunEventTypeSchema = z.enum(WORKFLOW_RUN_EVENT_TYPE_VALUES);
 export type WorkflowRunEventType = z.infer<typeof WorkflowRunEventTypeSchema>;
 
-const RUN_EVENT_SENSITIVE_KEYS = [
-  'secret',
-  'token',
-  'password',
-  'authorization',
-  'apikey',
-  'api_key',
-  'cookie',
-  'jwt',
-  'credential',
-  'privatekey',
+/**
+ * Allowlist explicite des clés métriques autorisées dans les payloads (US-J10-14) :
+ * `tokensIn`/`tokensOut`/`costUsd` sont des métriques LÉGITIMES (l'ancienne blacklist
+ * de clés en sous-chaîne les rejetait à tort). Les payloads sont désormais typés par
+ * type d'événement (union discriminée) — voir `WorkflowRunEventSchema`.
+ */
+export const RUN_EVENT_METRIC_KEYS = [
+  'tokensIn',
+  'tokensOut',
+  'costUsd',
+  'durationMs',
+  'wallTimeMs',
+  'progress',
+  'steps',
+  'llmTurns',
+  'toolCalls',
+] as const;
+
+/**
+ * Patterns de secrets scannés dans les VALEURS string des payloads (US-J10-14) :
+ * l'ancienne blacklist ne scannait que les clés — `Bearer sk-…` dans un `message`
+ * passait. Rejet « sensitive data » uniquement sur vrai positif.
+ */
+export const RUN_EVENT_SENSITIVE_VALUE_PATTERNS: readonly RegExp[] = [
+  /\bsk-[A-Za-z0-9_-]{16,}\b/,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/i,
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/,
+  /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
 ];
 
-function containsSensitiveRunEventData(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some((item) => containsSensitiveRunEventData(item));
+const HIGH_ENTROPY_MIN_LENGTH = 32;
+const HIGH_ENTROPY_MIN_BITS_PER_CHAR = 4.5;
+
+function shannonEntropyBitsPerChar(value: string): number {
+  const frequencies = new Map<string, number>();
+  for (const char of value) frequencies.set(char, (frequencies.get(char) ?? 0) + 1);
+  let entropy = 0;
+  for (const count of frequencies.values()) {
+    const p = count / value.length;
+    entropy -= p * Math.log2(p);
+  }
+  return entropy;
+}
+
+/** Haute entropie conservative : long, classes mixtes (minuscule+majuscule+chiffre), entropie ≥ 4.5 bits/car. */
+export function looksLikeHighEntropySecret(value: string): boolean {
+  if (value.length < HIGH_ENTROPY_MIN_LENGTH) return false;
+  if (!/[a-z]/.test(value) || !/[A-Z]/.test(value) || !/\d/.test(value)) return false;
+  return shannonEntropyBitsPerChar(value) >= HIGH_ENTROPY_MIN_BITS_PER_CHAR;
+}
+
+/** Scan récursif des VALEURS string d'un payload (tableaux et objets inclus). */
+export function containsSensitiveRunEventValue(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return RUN_EVENT_SENSITIVE_VALUE_PATTERNS.some((pattern) => pattern.test(value)) || looksLikeHighEntropySecret(value);
+  }
+  if (Array.isArray(value)) return value.some((item) => containsSensitiveRunEventValue(item));
   if (value !== null && typeof value === 'object') {
-    return Object.entries(value as Record<string, unknown>).some(([key, nested]) => {
-      const lowered = key.toLowerCase();
-      return RUN_EVENT_SENSITIVE_KEYS.some((sensitive) => lowered.includes(sensitive)) || containsSensitiveRunEventData(nested);
-    });
+    return Object.values(value as Record<string, unknown>).some((nested) => containsSensitiveRunEventValue(nested));
   }
   return false;
 }
 
-/** Evenement de run ordonne et rejouable (RAPPORT-ARC-1 §9) : `seq` monotone par run. */
-export const WorkflowRunEventSchema = z
+const runEventMessageField = z.string().trim().min(1).max(2000).optional();
+const runEventErrorClassSchema = z.enum(['protocol', 'budget', 'timeout', 'worker_lost', 'security', 'unknown']).optional();
+
+const RunLifecycleEventPayloadSchema = z
   .object({
-    eventId: z.string().trim().min(1).max(120),
-    runId: ReleaseObjectIdSchema,
-    workflowId: ReleaseObjectIdSchema,
-    seq: z.number().int().min(1),
-    type: WorkflowRunEventTypeSchema,
-    stepId: z.string().trim().min(1).max(160).optional(),
-    nodeId: z.string().trim().min(1).max(160).optional(),
-    occurredAt: z.string().datetime(),
-    payload: z.record(z.string(), z.unknown()).refine((value) => !containsSensitiveRunEventData(value), {
-      message: 'run event payload contains sensitive data',
-    }),
+    message: runEventMessageField,
+    reason: runEventMessageField,
+    errorClass: runEventErrorClassSchema,
+    progress: z.number().min(0).max(1).optional(),
+    stage: z.string().trim().min(1).max(120).optional(),
   })
   .strict();
+
+const StepEventPayloadSchema = z
+  .object({
+    message: runEventMessageField,
+    errorClass: runEventErrorClassSchema,
+    progress: z.number().min(0).max(1).optional(),
+    durationMs: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+const ToolEventPayloadSchema = z
+  .object({
+    toolName: z.string().trim().min(1).max(200).optional(),
+    message: runEventMessageField,
+    errorClass: runEventErrorClassSchema,
+    durationMs: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+/** Payload `llm:turn` : les clés métriques y sont explicitement allowlistées. */
+const LlmTurnEventPayloadSchema = z
+  .object({
+    provider: z.string().trim().min(1).max(120).optional(),
+    model: z.string().trim().min(1).max(200).optional(),
+    message: runEventMessageField,
+    tokensIn: z.number().int().min(0).optional(),
+    tokensOut: z.number().int().min(0).optional(),
+    costUsd: z.number().min(0).optional(),
+    durationMs: z.number().int().min(0).optional(),
+  })
+  .strict();
+
+function buildRunEventVariant<T extends WorkflowRunEventType, P extends z.ZodTypeAny>(type: T, payload: P) {
+  return z
+    .object({
+      eventId: z.string().trim().min(1).max(120),
+      runId: ReleaseObjectIdSchema,
+      workflowId: ReleaseObjectIdSchema,
+      seq: z.number().int().min(1),
+      type: z.literal(type),
+      stepId: z.string().trim().min(1).max(160).optional(),
+      nodeId: z.string().trim().min(1).max(160).optional(),
+      occurredAt: z.string().datetime(),
+      payload,
+    })
+    .strict();
+}
+
+const RUN_EVENT_VARIANTS = [
+  buildRunEventVariant('run:queued', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:started', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:progressed', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:waiting_human', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:blocked', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:completed', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:failed', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:cancelled', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:timed_out', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:worker_lost', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:quarantined', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('step:started', StepEventPayloadSchema),
+  buildRunEventVariant('step:completed', StepEventPayloadSchema),
+  buildRunEventVariant('step:failed', StepEventPayloadSchema),
+  buildRunEventVariant('tool:called', ToolEventPayloadSchema),
+  buildRunEventVariant('tool:completed', ToolEventPayloadSchema),
+  buildRunEventVariant('llm:turn', LlmTurnEventPayloadSchema),
+] as const;
+
+/**
+ * Evenement de run ordonne et rejouable (RAPPORT-ARC-1 §9) : `seq` monotone par run.
+ * US-J10-14 : payload TYPÉ par type d'événement (union discriminée sur `type`,
+ * schémas stricts avec allowlist des clés métriques) + scan des VALEURS string
+ * (patterns secrets + haute entropie) — rejet « sensitive data » sur vrai positif.
+ */
+export const WorkflowRunEventSchema = z.discriminatedUnion('type', RUN_EVENT_VARIANTS).superRefine((event, ctx) => {
+  if (containsSensitiveRunEventValue(event.payload)) {
+    ctx.addIssue({ code: 'custom', path: ['payload'], message: 'run event payload contains sensitive data' });
+  }
+});
 
 export type WorkflowRunEvent = z.infer<typeof WorkflowRunEventSchema>;
 
@@ -366,4 +488,55 @@ export function buildWorkflowRunEvent(
     throw new Error(`Invalid WorkflowRunEvent: ${parsed.error.message}`);
   }
   return parsed.data;
+}
+
+/**
+ * Clé d'idempotence d'un effet de run (US-J10-14, ARC-1 #13) : dérivée du run, du
+ * `seq` de l'événement et de la clé d'effet — rejouer la trace ne réexécute pas un
+ * effet dont la clé est déjà persistée.
+ */
+export function runEffectIdempotencyKey(runId: string, seq: number, effectKey: string): string {
+  return `${runId}#${seq}#${effectKey}`;
+}
+
+export interface RunReplayEffectPlan {
+  seq: number;
+  type: WorkflowRunEventType;
+  effectKey: string;
+  idempotencyKey: string;
+}
+
+/**
+ * Replay d'un run depuis sa trace `seq` (US-J10-14) : `worker_lost` reste terminal,
+ * la reprise passe par un retry (nouveau run) qui rejoue la trace — seuls les effets
+ * dont la clé d'idempotence N'EST PAS déjà persistée sont (re)exécutés ; les autres
+ * sont sautés (jamais de duplication d'effet externe après replay).
+ */
+export function planReplayFromTrace(input: {
+  runId: string;
+  trace: readonly Pick<WorkflowRunEvent, 'seq' | 'type'>[];
+  persistedIdempotencyKeys?: readonly string[];
+  effectKeysForEvent?: (event: Pick<WorkflowRunEvent, 'seq' | 'type'>) => readonly string[];
+}): { execute: RunReplayEffectPlan[]; skipped: RunReplayEffectPlan[] } {
+  const persisted = new Set(input.persistedIdempotencyKeys ?? []);
+  const execute: RunReplayEffectPlan[] = [];
+  const skipped: RunReplayEffectPlan[] = [];
+  const sorted = [...input.trace].sort((a, b) => a.seq - b.seq);
+  for (const event of sorted) {
+    const effectKeys = input.effectKeysForEvent ? input.effectKeysForEvent(event) : [event.type];
+    for (const effectKey of effectKeys) {
+      const plan: RunReplayEffectPlan = {
+        seq: event.seq,
+        type: event.type,
+        effectKey,
+        idempotencyKey: runEffectIdempotencyKey(input.runId, event.seq, effectKey),
+      };
+      if (persisted.has(plan.idempotencyKey)) {
+        skipped.push(plan);
+      } else {
+        execute.push(plan);
+      }
+    }
+  }
+  return { execute, skipped };
 }
