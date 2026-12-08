@@ -210,8 +210,9 @@ sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US corrective
     `active→active` swap journalisé, superRefine edges→nodes + nœuds isolés en warning, origines
     autonomes ⇒ `mode production`, discriminateur `kind`, replay `seq` idempotent) ; tsc 0,
     178 tests domaine verts (42/42 sur `domain/workflow`, 13 tests négatifs nouveaux), gate
-    `j10-terminology` PASS, prettier OK, hash inchangé pour les snapshots existants ; CI à
-    constater au head (`gh pr checks 108`) avant « livré ».
+    `j10-terminology` PASS, prettier OK, hash inchangé pour les snapshots existants ; **CI verte
+    constatée au head `cfd2aac`** (`gh pr checks 108` : 26 pass, 1 nightly skipping by design —
+    inclut `Backend Tests With Mongo`, `Backend Build`, `J10 Terminology Gate`).
   - **Handoff US-J10-14** : contrats dans `backend/src/domain/workflow/` — `workflowRun.contract.ts`
     (`WorkflowRunEventSchema` = union discriminée sur `type` + `RUN_EVENT_METRIC_KEYS` +
     `RUN_EVENT_SENSITIVE_VALUE_PATTERNS`/haute entropie sur les **valeurs** ; règle origines
