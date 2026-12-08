@@ -340,6 +340,39 @@ jobs:
             exit 1
           fi
 
+  lockfile-dual-npm-ci:
+    # Garde-fou régression 2026-12-08 (J10-RUNTIME/erreurs/erreurs-j10-02) : les lockfiles
+    # (lockfileVersion 3) doivent rester acceptés par `npm ci` sous npm 10 (Node 22, ex.
+    # poste QA) ET sous npm 11 (Node 24.22.1 pinné). Un lock écrit/relu par un seul major
+    # casse `npm ci` sur l'autre (EUSAGE "Missing ... from lock file") et npm 10 wipe
+    # node_modules en cas d'échec. Dry-run = aucune mutation, validation pure.
+    name: Lockfile Dual npm ci (npm 10 + npm 11, root + backend)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+
+      - name: npm 10 — racine
+        run: npx --yes npm@10 ci --dry-run
+
+      - name: npm 11 — racine
+        run: npx --yes npm@11 ci --dry-run
+
+      - name: npm 10 — backend
+        working-directory: backend
+        run: npx --yes npm@10 ci --dry-run
+
+      - name: npm 11 — backend
+        working-directory: backend
+        run: npx --yes npm@11 ci --dry-run
+
   report:
     name: CI Run Report
     needs:
@@ -353,6 +386,7 @@ jobs:
       - hygiene-gate
       - j10-terminology-gate
       - j10-agent-turn-gate
+      - lockfile-dual-npm-ci
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
