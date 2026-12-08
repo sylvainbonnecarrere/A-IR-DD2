@@ -112,11 +112,12 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Risques** : worker global dans le processus API (risque ARC-1) → split embedded/dedicated.
 - **Impacts/tests** : modèles+indexes idempotents, création atomique, reprise après crash worker.
 - **Critères** : ARC-1 #5/#6/#7 (idempotence webhook/CRON, reprise worker). **QA testable** : ✅.
-- **État d'avancement** : 🔄 **en revue** 2026-12-08 — branche `feat/j10-03`, **PR #109 draft** ouverte
-  dès le 1er push. tsc 0 (backend) ; 20 tests Mongo J10 verts (`npx jest src/services/j10`) ; suite
-  backend complète 1370 passed (1 flaky websocket-auth, vert en isolation sur main aussi, hors
-  scope) ; migration 010 rejouée 2× localement (idempotente) ; Prettier sur les fichiers modifiés.
-  CI à constater au head via `gh pr checks 109` avant de déclarer « livré ».
+- **État d'avancement** : ✅ **livré** 2026-12-08 — branche `feat/j10-03`, **PR #109 draft** ouverte
+  dès le 1er push ; **CI verte constatée au head `b520f7f`** (`gh pr checks 109` : 26 checks pass,
+  1 nightly skipping — inclut `backend-tests-mongo`, `backend-build` et `hygiene-gate`).
+  tsc 0 (backend) ; 20 tests Mongo J10 verts (`npx jest src/services/j10`) ; suite backend complète
+  1370 passed (1 flaky websocket-auth, vert en isolation sur main aussi, hors scope) ; migration
+  010 rejouée 2× localement (idempotente) ; Prettier + eslint 0 warning sur les nouveaux fichiers.
 - **Handoff US-J10-03** : persistance 100 % Mongo (aucune `Map` en mémoire), contrats
   `backend/src/domain/` consommés **tels quels** (lecture seule) :
   - Modèles (`backend/src/models/`) : `WorkflowRelease`, `WorkflowDeployment`, `WorkflowRun`,
