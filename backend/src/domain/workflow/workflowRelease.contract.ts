@@ -36,6 +36,8 @@ export const ReleaseValidationSchema = z
   .object({
     status: ReleaseValidationStatusSchema,
     issues: z.array(z.string().trim().min(1).max(500)).default([]),
+    // Warnings non bloquants (ex. nœuds isolés en politique 'warn') — alimentés par le superRefine de release.
+    warnings: z.array(z.string().trim().min(1).max(500)).optional(),
   })
   .strict();
 
@@ -57,17 +59,78 @@ export const ReleaseSnapshotToolSchema = z
   })
   .strict();
 
+export const RELEASE_SNAPSHOT_NODE_KIND_VALUES = ['agent', 'trigger', 'event', 'action'] as const;
+
+export const ReleaseSnapshotNodeKindSchema = z.enum(RELEASE_SNAPSHOT_NODE_KIND_VALUES);
+
+export type ReleaseSnapshotNodeKind = z.infer<typeof ReleaseSnapshotNodeKindSchema>;
+
+/** Référence vault obligatoire pour un secret de webhook — jamais la valeur du secret. */
+const VAULT_REF_RE = /^vault:\/\/[A-Za-z0-9._/-]{1,199}$/;
+
+/**
+ * Nœud d'un snapshot de release, discriminé par `kind` (US-J10-14) :
+ * - `kind: 'agent'` (ou absent — rétrocompatibilité, hash inchangé) : `prototypeId` +
+ *   `prototypeVersion` + `llm` requis ;
+ * - `kind: 'trigger'` : `triggerKey` requis, `schedule` (cron) / `webhookSecretRef`
+ *   (référence `vault://`, jamais la valeur) optionnels ; pas de prototype/llm ;
+ * - `kind: 'event'` : `eventKey` requis ; `kind: 'action'` : `actionKey` requis.
+ *
+ * `kind` reste optionnel SANS défaut : les snapshots existants (sans `kind`) sont
+ * re lus tels quels, leur hash de release est inchangé, et l'absence vaut 'agent'.
+ */
 export const ReleaseSnapshotNodeSchema = z
   .object({
     nodeId: z.string().trim().min(1).max(160),
-    prototypeId: ReleaseObjectIdSchema,
-    prototypeVersion: z.string().trim().min(1).max(120),
-    llm: ReleaseSnapshotLlmSchema,
+    kind: ReleaseSnapshotNodeKindSchema.optional(),
+    prototypeId: ReleaseObjectIdSchema.optional(),
+    prototypeVersion: z.string().trim().min(1).max(120).optional(),
+    llm: ReleaseSnapshotLlmSchema.optional(),
     capabilities: z.array(z.string().trim().min(1).max(120)).default([]),
     tools: z.array(ReleaseSnapshotToolSchema).default([]),
     config: z.record(z.string(), z.unknown()).default({}),
+    triggerKey: z.string().trim().min(1).max(300).optional(),
+    schedule: z.string().trim().min(1).max(120).optional(),
+    webhookSecretRef: z
+      .string()
+      .trim()
+      .regex(VAULT_REF_RE, 'webhookSecretRef must be a vault:// reference, never the secret value')
+      .optional(),
+    eventKey: z.string().trim().min(1).max(200).optional(),
+    actionKey: z.string().trim().min(1).max(200).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((node, ctx) => {
+    const kind = node.kind ?? 'agent';
+    if (kind === 'agent') {
+      if (node.prototypeId === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['prototypeId'], message: "kind 'agent' requires prototypeId" });
+      }
+      if (node.prototypeVersion === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['prototypeVersion'], message: "kind 'agent' requires prototypeVersion" });
+      }
+      if (node.llm === undefined) {
+        ctx.addIssue({ code: 'custom', path: ['llm'], message: "kind 'agent' requires llm" });
+      }
+      return;
+    }
+    if (node.prototypeId !== undefined || node.prototypeVersion !== undefined || node.llm !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['kind'],
+        message: `kind '${kind}' must not carry prototypeId/prototypeVersion/llm (réservés aux nœuds 'agent')`,
+      });
+    }
+    if (kind === 'trigger' && node.triggerKey === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['triggerKey'], message: "kind 'trigger' requires triggerKey" });
+    }
+    if (kind === 'event' && node.eventKey === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['eventKey'], message: "kind 'event' requires eventKey" });
+    }
+    if (kind === 'action' && node.actionKey === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['actionKey'], message: "kind 'action' requires actionKey" });
+    }
+  });
 
 export const ReleaseSnapshotEdgeSchema = z
   .object({
@@ -110,7 +173,47 @@ export const ReleaseBudgetSchema = z
   })
   .strict();
 
-/** Snapshot immuable fige par la release (RAPPORT-ARC-1 §4.4). */
+export const RELEASE_SNAPSHOT_ISOLATED_NODES_POLICY_VALUES = ['warn', 'strict'] as const;
+
+export const ReleaseSnapshotIsolatedNodesPolicySchema = z.enum(RELEASE_SNAPSHOT_ISOLATED_NODES_POLICY_VALUES);
+
+export type ReleaseSnapshotIsolatedNodesPolicy = z.infer<typeof ReleaseSnapshotIsolatedNodesPolicySchema>;
+
+export interface ReleaseSnapshotGraphValidation {
+  errors: string[];
+  warnings: string[];
+  isolatedNodeIds: string[];
+}
+
+/**
+ * Validation référentielle pure du graphe (US-J10-14) : toute arête doit cibler des
+ * nœuds existants (erreur, rejetée par le schéma) ; les nœuds isolés sont des warnings
+ * (sauf politique 'strict' où ils sont rejetés).
+ */
+export function validateReleaseSnapshotGraph(snapshot: Pick<ReleaseSnapshot, 'nodes' | 'edges'>): ReleaseSnapshotGraphValidation {
+  const nodeIds = new Set(snapshot.nodes.map((node) => node.nodeId));
+  const errors: string[] = [];
+  const touched = new Set<string>();
+  snapshot.edges.forEach((edge, index) => {
+    if (!nodeIds.has(edge.sourceNodeId)) {
+      errors.push(`edges[${index}] (${edge.edgeId}): sourceNodeId '${edge.sourceNodeId}' does not exist in nodes`);
+    }
+    if (!nodeIds.has(edge.targetNodeId)) {
+      errors.push(`edges[${index}] (${edge.edgeId}): targetNodeId '${edge.targetNodeId}' does not exist in nodes`);
+    }
+    touched.add(edge.sourceNodeId);
+    touched.add(edge.targetNodeId);
+  });
+  const isolatedNodeIds = snapshot.nodes.map((node) => node.nodeId).filter((nodeId) => !touched.has(nodeId));
+  const warnings = isolatedNodeIds.map((nodeId) => `node '${nodeId}' is isolated (no edge references it)`);
+  return { errors, warnings, isolatedNodeIds };
+}
+
+/**
+ * Snapshot immuable fige par la release (RAPPORT-ARC-1 §4.4). Le superRefine vérifie
+ * l'intégrité référentielle edges→nodes (US-J10-14) : `isolatedNodesPolicy` reste
+ * optionnel sans défaut pour ne pas changer le hash des snapshots existants.
+ */
 export const ReleaseSnapshotSchema = z
   .object({
     nodes: z.array(ReleaseSnapshotNodeSchema),
@@ -121,8 +224,20 @@ export const ReleaseSnapshotSchema = z
     budgets: ReleaseBudgetSchema,
     // References de secrets (vault), JAMAIS les secrets eux-memes.
     secretRefs: z.array(z.string().trim().min(1).max(200)).default([]),
+    isolatedNodesPolicy: ReleaseSnapshotIsolatedNodesPolicySchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((snapshot, ctx) => {
+    const graph = validateReleaseSnapshotGraph(snapshot);
+    for (const message of graph.errors) {
+      ctx.addIssue({ code: 'custom', path: ['edges'], message });
+    }
+    if ((snapshot.isolatedNodesPolicy ?? 'warn') === 'strict') {
+      for (const nodeId of graph.isolatedNodeIds) {
+        ctx.addIssue({ code: 'custom', path: ['nodes'], message: `node '${nodeId}' is isolated and isolatedNodesPolicy is 'strict'` });
+      }
+    }
+  });
 
 export const WorkflowReleaseSchema = z
   .object({
@@ -146,6 +261,9 @@ export const WorkflowReleaseSchema = z
         message: 'contentHash ne correspond pas au snapshot : une release est immuable, toute mutation exige une nouvelle release',
       });
     }
+    // Politique nœuds isolés (US-J10-14) : warning dans `validation`, jamais un rejet
+    // hors politique 'strict' (déjà rejeté par le superRefine du snapshot).
+    release.validation.warnings = validateReleaseSnapshotGraph(release.snapshot).warnings;
   });
 
 export type ReleaseValidation = z.infer<typeof ReleaseValidationSchema>;
@@ -208,6 +326,7 @@ export function assertReleaseImmutable(previous: WorkflowRelease, next: Workflow
 /** Vrai si un noeud du snapshot depend d'un modele local (loopback). */
 export function releaseUsesLocalModel(release: WorkflowRelease): boolean {
   return release.snapshot.nodes.some((node) => {
+    if (node.llm == null) return false;
     const provider = node.llm.provider.toLowerCase();
     return LOCAL_LLM_PROVIDER_IDS.includes(provider) || (node.llm.localLLMProfileId != null && node.llm.localLLMProfileId !== '');
   });

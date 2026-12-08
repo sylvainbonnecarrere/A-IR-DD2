@@ -229,6 +229,29 @@ sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US corrective
   documenter + tester le replay depuis la trace `seq` (retry = nouveau run, reprise par
   journal, effets idempotents — insight-02 §4). Agents : `@01-architecte-applicatif` +
   `@03-backend`. **Bloquant avant US-J10-03.**
+  - **État d'avancement** : 🔄 en revue — PR **#108** (branche `feat/j10-14`, 1 commit) : 7/7
+    correctifs livrés en additif (payload typé + scan valeurs, kill switch préservé/reset tracé,
+    `active→active` swap journalisé, superRefine edges→nodes + nœuds isolés en warning, origines
+    autonomes ⇒ `mode production`, discriminateur `kind`, replay `seq` idempotent) ; tsc 0,
+    178 tests domaine verts (42/42 sur `domain/workflow`, 13 tests négatifs nouveaux), gate
+    `j10-terminology` PASS, prettier OK, hash inchangé pour les snapshots existants ; **CI verte
+    constatée au head `cfd2aac`** (`gh pr checks 108` : 26 pass, 1 nightly skipping by design —
+    inclut `Backend Tests With Mongo`, `Backend Build`, `J10 Terminology Gate`).
+  - **Handoff US-J10-14** : contrats dans `backend/src/domain/workflow/` — `workflowRun.contract.ts`
+    (`WorkflowRunEventSchema` = union discriminée sur `type` + `RUN_EVENT_METRIC_KEYS` +
+    `RUN_EVENT_SENSITIVE_VALUE_PATTERNS`/haute entropie sur les **valeurs** ; règle origines
+    autonomes ⇒ `mode: 'production'` ; `runEffectIdempotencyKey` + `planReplayFromTrace`,
+    `worker_lost` reste terminal, reprise par replay de la trace `seq`) ;
+    `workflowDeployment.contract.ts` (`buildDeploymentActivation` préserve `killSwitch`,
+    `clearKillSwitch(deployment, reason, …)` journalisé, transition `active→active` via
+    `buildDeploymentReleaseSwap` atomique+journalisée) ; `workflowRelease.contract.ts`
+    (`validateReleaseSnapshotGraph` + superRefine edges→nodes, `validation.warnings` pour nœuds
+    isolés sauf `isolatedNodesPolicy: 'strict'`, discriminateur `kind` optionnel sans défaut —
+    absent = `agent`, `webhookSecretRef` en `vault://` uniquement). Insight :
+    `../insight/insight-03-correctifs-contrats-us-j10-14.md`. Règle notée : tout nouveau champ
+    de contrat J10 doit rester **optionnel sans défaut zod** pour préserver le `contentHash`
+    des releases existantes. **Pour US-J10-03** : persistance Mongo consomme ces contrats tels
+    quels (journal `seq` + clés d'idempotence des effets).
 - **US-J10-15 — Persistance V2 des liens + brouillon** (audit §3.1, **critique** : en
   authentifié, `createEdge/deleteEdge` jettent « Deprecated V1 » et aucune route V2
   d'écriture d'edge n'existe — les liens restent en état React Flow local ; une release

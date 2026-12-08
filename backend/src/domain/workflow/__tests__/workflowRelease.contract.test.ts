@@ -4,6 +4,7 @@ import {
   assertReleasePublishableAutonomously,
   buildWorkflowRelease,
   releaseUsesLocalModel,
+  validateReleaseSnapshotGraph,
   WorkflowReleaseSchema,
   type ReleaseSnapshot,
   type WorkflowRelease,
@@ -19,6 +20,16 @@ const GOLDEN_SNAPSHOT: ReleaseSnapshot = {
       capabilities: ['web_search'],
       tools: [{ toolId: '64b2f0c1a2b3c4d5e6f70899', versionTag: 'v2', contentHash: 'b'.repeat(64) }],
       config: { temperature: 0.2 },
+    },
+    {
+      nodeId: 'node-2',
+      kind: 'trigger',
+      triggerKey: 'cron:daily-report',
+      schedule: '0 8 * * *',
+      webhookSecretRef: 'vault://credentials/webhook-main',
+      capabilities: [],
+      tools: [],
+      config: {},
     },
   ],
   edges: [{ edgeId: 'edge-1', sourceNodeId: 'node-1', targetNodeId: 'node-2', edgeType: 'default' }],
@@ -100,7 +111,7 @@ describe('workflowRelease.contract (US-J10-01)', () => {
   it('hash change des qu un champ du snapshot change', () => {
     const base = buildGoldenRelease();
     const mutated = buildGoldenRelease({
-      snapshot: { ...GOLDEN_SNAPSHOT, nodes: [{ ...GOLDEN_SNAPSHOT.nodes[0], config: { temperature: 0.9 } }] },
+      snapshot: { ...GOLDEN_SNAPSHOT, nodes: [{ ...GOLDEN_SNAPSHOT.nodes[0], config: { temperature: 0.9 } }, GOLDEN_SNAPSHOT.nodes[1]] },
     });
     expect(mutated.contentHash).not.toBe(base.contentHash);
   });
@@ -137,6 +148,7 @@ describe('workflowRelease.contract (US-J10-01)', () => {
         ...GOLDEN_SNAPSHOT,
         nodes: [
           { ...GOLDEN_SNAPSHOT.nodes[0], llm: { provider: 'LLM local (on premise)', model: 'qwen3', localLLMProfileId: 'profile-1' } },
+          GOLDEN_SNAPSHOT.nodes[1],
         ],
       },
     });
@@ -149,5 +161,114 @@ describe('workflowRelease.contract (US-J10-01)', () => {
   it('refuse la publication autonome d une release invalide', () => {
     const invalid = buildGoldenRelease({ validation: { status: 'invalid', issues: ['cycle detecte'] } });
     expect(() => assertReleasePublishableAutonomously(invalid)).toThrow(/not valid/);
+  });
+});
+
+describe('workflowRelease.contract — correctifs US-J10-14', () => {
+  it('US-J10-14 #4 : arête vers un nœud inexistant rejetée (superRefine référentiel)', () => {
+    expect(() =>
+      buildGoldenRelease({
+        snapshot: {
+          ...GOLDEN_SNAPSHOT,
+          edges: [{ edgeId: 'edge-x', sourceNodeId: 'node-1', targetNodeId: 'node-inexistant', edgeType: 'default' }],
+        },
+      }),
+    ).toThrow(/does not exist in nodes/);
+    const graph = validateReleaseSnapshotGraph({ nodes: GOLDEN_SNAPSHOT.nodes, edges: GOLDEN_SNAPSHOT.edges });
+    expect(graph.errors).toEqual([]);
+    expect(graph.isolatedNodeIds).toEqual([]);
+  });
+
+  it('US-J10-14 #4 : nœud isolé = warning dans validation (jamais rejet hors politique strict)', () => {
+    const lonely: ReleaseSnapshot = { ...GOLDEN_SNAPSHOT, edges: [], nodes: [GOLDEN_SNAPSHOT.nodes[0]] };
+    const release = buildGoldenRelease({ snapshot: lonely });
+    expect(release.validation.status).toBe('valid');
+    expect(release.validation.warnings).toEqual(["node 'node-1' is isolated (no edge references it)"]);
+    // round-trip : le warning est recalculé de façon déterministe
+    const parsed = WorkflowReleaseSchema.parse(JSON.parse(JSON.stringify(release)));
+    expect(parsed).toEqual(release);
+    // politique stricte : rejet
+    expect(() => buildGoldenRelease({ snapshot: { ...lonely, isolatedNodesPolicy: 'strict' } })).toThrow(/isolated/);
+  });
+
+  it('US-J10-14 #4 : hash inchangé pour un snapshot existant sans les nouveaux champs', () => {
+    const legacyNode = {
+      nodeId: 'node-1',
+      prototypeId: '64b2f0c1a2b3c4d5e6f70801',
+      prototypeVersion: 'v3',
+      llm: { provider: 'OpenAI', model: 'gpt-5' },
+      capabilities: [] as string[],
+      tools: [],
+      config: {},
+    };
+    const legacySnapshot = { ...GOLDEN_SNAPSHOT, nodes: [legacyNode], edges: [] };
+    const release = buildGoldenRelease({ snapshot: legacySnapshot });
+    expect(release.contentHash).toBe(computeReleaseContentHash(legacySnapshot));
+    expect(release.snapshot.nodes[0].kind).toBeUndefined();
+  });
+
+  it('US-J10-14 #6 : kind trigger/event/action sans prototype ni llm ; agent exige les trois', () => {
+    const triggerNode = {
+      nodeId: 't1',
+      kind: 'trigger' as const,
+      triggerKey: 'cron:x',
+      schedule: '0 8 * * *',
+      capabilities: [],
+      tools: [],
+      config: {},
+    };
+    const eventNode = { nodeId: 'e1', kind: 'event' as const, eventKey: 'ticket.created', capabilities: [], tools: [], config: {} };
+    const actionNode = { nodeId: 'a1', kind: 'action' as const, actionKey: 'send_email', capabilities: [], tools: [], config: {} };
+    const ok = buildGoldenRelease({
+      snapshot: { ...GOLDEN_SNAPSHOT, nodes: [GOLDEN_SNAPSHOT.nodes[0], triggerNode, eventNode, actionNode], edges: [] },
+    });
+    expect(ok.snapshot.nodes).toHaveLength(4);
+    // agent sans llm rejeté
+    expect(() =>
+      buildGoldenRelease({
+        snapshot: {
+          ...GOLDEN_SNAPSHOT,
+          edges: [],
+          nodes: [
+            { nodeId: 'n1', prototypeId: '64b2f0c1a2b3c4d5e6f70801', prototypeVersion: 'v3', capabilities: [], tools: [], config: {} },
+          ],
+        },
+      }),
+    ).toThrow(/requires llm/);
+    // trigger portant un llm rejeté
+    expect(() =>
+      buildGoldenRelease({
+        snapshot: {
+          ...GOLDEN_SNAPSHOT,
+          edges: [],
+          nodes: [{ ...triggerNode, llm: { provider: 'OpenAI', model: 'gpt-5' } }],
+        },
+      }),
+    ).toThrow(/must not carry prototypeId/);
+    // trigger sans triggerKey rejeté
+    expect(() =>
+      buildGoldenRelease({
+        snapshot: {
+          ...GOLDEN_SNAPSHOT,
+          edges: [],
+          nodes: [{ nodeId: 't2', kind: 'trigger' as const, capabilities: [], tools: [], config: {} }],
+        },
+      }),
+    ).toThrow(/requires triggerKey/);
+  });
+
+  it('US-J10-14 #6 : webhookSecretRef doit être une référence vault://, jamais la valeur', () => {
+    const withSecretValue = {
+      nodeId: 't1',
+      kind: 'trigger' as const,
+      triggerKey: 'wh1',
+      webhookSecretRef: 'sk-live-abcdef1234567890',
+      capabilities: [],
+      tools: [],
+      config: {},
+    };
+    expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, edges: [], nodes: [withSecretValue] } })).toThrow(/vault:\/\//);
+    const withVaultRef = { ...withSecretValue, webhookSecretRef: 'vault://credentials/wh1' };
+    expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, edges: [], nodes: [withVaultRef] } })).not.toThrow();
   });
 });
