@@ -258,6 +258,137 @@ La bonne réponse est une séparation déployable dès le code :
 - démarrage `embedded` uniquement en développement ou petit déploiement ;
 - mode `dedicated` en production et tests de charge.
 
+### 3.3. Retours de l'architecte collaborateur — validation qualifiée
+
+La seconde revue est alignée avec le rapport ARC-1. Les cinq rectifications
+acceptées par l'auditeur confirment le cadrage :
+
+1. WebSocket + REST `afterSeq` comme canal d'observation résilient ;
+2. journal de contrôle runtime séparé de `agent_journals` ;
+3. exception `executionLocus: 'browser'` uniquement en Atelier ;
+4. terminologie Atelier / Supervision ;
+5. médias, voix et migration Mongoose 9 hors du cœur J10-RUNTIME.
+
+Les trois garde-fous proposés sont également retenus, avec les qualifications
+ci-dessous pour les rendre compatibles avec la séparation actuelle du frontend et
+du backend.
+
+#### A. Une seule machine de décision pour les tours agentiques
+
+L'objectif n'est pas de dupliquer une boucle front et une boucle backend. Il faut
+extraire une fonction ou une machine de transition pure couvrant les décisions
+communes :
+
+- réponse finale ou nouvel appel d'outil ;
+- validation des tool calls ;
+- déduplication ;
+- construction du prochain transcript ;
+- limite de tours ;
+- distinction erreur provider / erreur protocole / erreur outil ;
+- classification terminale ou continuation.
+
+Cette logique doit être un **module partagé réellement compilable des deux côtés**,
+sans import de DOM, Express, Mongoose, fetch, filesystem ou secret.
+
+Contrainte de packaging : les `tsconfig` front excluent aujourd'hui `backend/` et le
+backend compile uniquement sous sa propre racine. Il ne suffit donc pas de placer un
+fichier dans `backend/src/domain/` puis de l'importer depuis le front. La solution
+doit être :
+
+- un package/workspace TypeScript partagé, ou ;
+- une cible de code source commune explicitement incluse dans les deux builds.
+
+Le packaging retenu devra exposer uniquement des contrats et fonctions pures. Les
+effets restent des ports injectés :
+
+```text
+AgentLoopReducer / AgentTurnStateMachine
+  -> ServerAgentStepRunner : proxy LLM + tool queue + checkpoint Mongo
+  -> BrowserLocalModelRunner : localhost + proxy tool backend + run interactif
+```
+
+Les outils Python/TypeScript, API, bases de données et médias ne sont jamais exécutés
+directement dans le navigateur. Le runner navigateur appelle la route canonique de
+run de l'application avec ownership, validation, budget et sandbox.
+
+La logique partagée doit être testée indépendamment :
+
+- frontend et backend consomment les mêmes fixtures de transitions ;
+- un provider donné ne change pas la séquence de machine à états ;
+- les divergences sont limitées aux adaptateurs LLM et aux ports d'effets.
+
+#### B. Isolation filesystem par run et publication explicite
+
+`maxConcurrentRuns > 1` ne peut pas partager un `outputRoot` mutable. Il faut toutefois
+éviter une copie complète et coûteuse de tout le workspace.
+
+Disposition recommandée :
+
+```text
+workspace/<workflowId>/
+  source/                 # immutable ou versionné ; jamais écrit par le run
+  build/tools/<hash>/     # cache partagé par hash de contenu
+  runs/<runId>/
+    input/                # snapshot strictement nécessaire, si applicable
+    scratch/              # espace temporaire du run
+    output/               # artefacts produits par ce run
+    checkpoint/           # métadonnées reconstruction non secrètes
+```
+
+Règles :
+
+- `source/` est lu en lecture seule par un run ;
+- le cache `build/` est adressé par hash de contenu et reste partagé ;
+- deux runs ne partagent jamais un `scratch/` ou un `output/` mutable ;
+- les chemins d'artefact stockés dans `UserToolRun` sont relatifs à
+  `runs/<runId>/output/` ;
+- une collision de publication globale est impossible : la publication vers le
+  catalogue ou le workspace média est une phase séparée et atomique ;
+- les endpoints de lecture/téléchargement n'acceptent qu'un artefact appartenant au
+  `runId` autorisé ;
+- la suppression/rétention respecte la racine du run sans pouvoir supprimer les
+  assets partagés.
+
+Le changement ne doit pas être approximé par un simple préfixe dans l'UI : les services
+de provisioning, exécution, listing, download, publication et retention doivent tous
+résoudre le même `RunWorkspace` canonique.
+
+#### C. Overlay runtime séparé de `V2AgentNode`
+
+Le bloc d'affichage runtime doit être un composant wrapper externe, branché sur des
+sélecteurs Zustand par `nodeId`.
+
+Architecture recommandée :
+
+```text
+RuntimeWorkflowNodeRenderer
+  -> V2AgentNode
+  -> RuntimeNodeOverlay
+       -> status / coût / erreur
+       -> waiting_human action
+       -> run / step metadata
+```
+
+Le `nodeTypes` React Flow pointe vers le wrapper, mais le composant historique n'est
+pas enrichi avec une nouvelle responsabilité métier. `RuntimeNodeOverlay` reste
+présentationnel :
+
+- il sélectionne l'état d'un nœud ;
+- il affiche badges, erreurs et commandes ;
+- il transmet une intention à un hook/service de commande.
+
+L'overlay ne décide jamais une transition de run et n'appelle pas directement le
+repository. Les commandes d'approbation, arrêt, retry ou reset passent par le
+contrat serveur.
+
+L'overlay doit être testable sans monter `V2AgentNode` en profondeur, notamment pour :
+
+- édition dans l'Atelier ;
+- Supervision d'un run courant ;
+- historique d'un run terminé ;
+- `waiting_human` ;
+- erreur ou quarantaine.
+
 ## 4. Modèle architectural recommandé
 
 ### 4.1. Trois axes distincts
@@ -286,6 +417,8 @@ La bonne réponse est une séparation déployable dès le code :
 | `WorkflowRunStep` | état d'un nœud ou d'un tour agentique |
 | `WorkflowRunEvent` | événements ordonnés et rejouables |
 | `UserToolRun` | exécution sandbox d'une fonction enfant |
+| `AgentTurnStateMachine` | transitions pures du tour agentique partagées |
+| `RunWorkspace` | entrée figée, scratch et sorties isolés d'un run |
 
 ### 4.2. Machine à états du déploiement
 
@@ -363,6 +496,16 @@ Un retry crée un nouveau `runId`. Il ne remet jamais un run terminal en `queued
 - les timeouts ;
 - la politique réseau ;
 - les références de secrets, jamais les secrets eux-mêmes.
+
+Les références de code et d'assets doivent être reconstructibles sans lire une
+version mutable du brouillon. Pour cela, la release pointe vers :
+
+- un hash/version d'outil ;
+- un artefact de build content-addressed ;
+- un snapshot d'asset partagé, lorsque cet asset n'est pas intrinsèquement immuable.
+
+Le chemin `workflow/source/` ne suffit pas comme preuve de version si l'utilisateur
+continue de modifier le draft pendant que la release s'exécute.
 
 La release doit avoir :
 
@@ -543,6 +686,15 @@ Le canvas affiche :
 - un run courant sélectionné ;
 - les nœuds illuminés ou marqués selon l'état ;
 - une mention claire `Version active — lecture seule`.
+
+Cette règle s'applique au run courant. Si l'utilisateur sélectionne un run historique
+lié à une ancienne release, le graphe affiché doit provenir de la `releaseId` du run
+observé. L'interface indique alors explicitement :
+
+> **Historique v2 — l'automatisation actuelle utilise v3.**
+
+Le run historique ne doit jamais être superposé visuellement à un graphe de release
+différent.
 
 Les actions autorisées :
 
@@ -895,6 +1047,7 @@ Cette stratégie évite qu'un workflow simplement ouvert devienne soudainement u
 - contrats `WorkflowRelease` ;
 - `WorkflowDeployment` ;
 - `WorkflowRun` ;
+- package partagé `AgentTurnStateMachine` sans dépendance DOM/Node ;
 - transitions de state machine ;
 - snapshot et hash ;
 - événements `seq`.
@@ -905,6 +1058,8 @@ Cette stratégie évite qu'un workflow simplement ouvert devienne soudainement u
 - indexes et contraintes idempotentes ;
 - création atomique d'un run ;
 - child relation `WorkflowRun -> UserToolRun` ;
+- contrat `RunWorkspace` et layout isolé par `runId` ;
+- migration atomique des références d'artefacts et services de retention ;
 - stockage des events/checkpoints ;
 - leases et worker générique.
 
@@ -914,6 +1069,8 @@ Cette stratégie évite qu'un workflow simplement ouvert devienne soudainement u
 - endpoints de run interactif ;
 - replay et relecture ;
 - annulation ;
+- adaptateurs serveur et navigateur sur la même state machine ;
+- exécution des outils navigateur uniquement via la commande sandbox backend ;
 - pas de logique métier ajoutée dans `V2AgentNode`.
 
 ### Phase 4 — activation et releases
@@ -937,8 +1094,10 @@ Cette stratégie évite qu'un workflow simplement ouvert devienne soudainement u
 - vue `Supervision` ;
 - vue `Atelier` ;
 - vue par défaut dérivée du statut d'automatisation ;
+- `RuntimeWorkflowNodeRenderer` + `RuntimeNodeOverlay` découplés ;
 - séparation claire des boutons ;
 - badges par run/nœud ;
+- sélection explicite de la release du run observé ;
 - replay après reconnexion ;
 - gestion `waiting_human` et `blocked`.
 
@@ -991,6 +1150,11 @@ Recommandation :
 | confusion entre sélection du workflow et automatisation active | Critique | badge `Sélectionné` séparé du statut d'automatisation |
 | envoi involontaire d'un message au run de production | Critique | interaction libre réservée au brouillon ; production limitée au contrat `waiting_human` |
 | écran supervision vide quand aucun trigger ne tourne | Moyenne | graphe de release au repos + prochain trigger + dernier run |
+| divergence des reducers front/backend | Critique | machine pure partagée + fixtures de transitions communes |
+| collision de fichiers entre runs concurrents | Critique | `RunWorkspace` isolé + publication atomique |
+| migration filesystem incomplète | Critique | provisioning, exécution, listing, download, publication et retention changés ensemble |
+| historique animé sur la mauvaise release | Élevée | graph source = `observedRun.releaseId` |
+| nouvel état runtime ajouté dans `V2AgentNode` | Élevée | wrapper React Flow + overlay présentationnel |
 
 ## 14. Critères d'acceptation architecturaux
 
@@ -1017,7 +1181,15 @@ J10 n'est prêt que si les scénarios suivants sont démontrés :
 19. passer en Atelier ne modifie ni n'arrête la release active ;
 20. une interaction libre sur la release active est impossible ;
 21. une étape `waiting_human` accepte uniquement la réponse au contrat de step attendu ;
-22. la page de gestion distingue visuellement `Sélectionné` et `Automatisation active`.
+22. la page de gestion distingue visuellement `Sélectionné` et `Automatisation active` ;
+23. les runners serveur et navigateur passent les mêmes fixtures sur la state machine
+    partagée ;
+24. deux runs concurrents ne partagent ni `scratch/` ni `output/` ;
+25. tous les chemins d'artefact sont résolus relativement au run et refusent
+    l'échappement ou l'appartenance à un autre run ;
+26. l'observation d'un historique utilise exactement la release portée par ce run ;
+27. les badges, erreurs et actions `waiting_human` sont rendus hors de
+    `V2AgentNode`.
 
 ## 15. Arbitrages retenus avant codage
 
@@ -1041,6 +1213,13 @@ J10 n'est prêt que si les scénarios suivants sont démontrés :
    selon la politique existante, payloads webhook minimisés ou effacés après traitement.
 7. **Découpage du jalon** : médias/voix et runtimes providers restent un chantier séparé.
    P6 egress sandbox est un prérequis sécurité du runtime autonome.
+8. **Moteur agentique partagé** : la décision des tours est commune au serveur et au
+   navigateur ; les effets restent des adaptateurs injectés. Aucun import croisé
+   direct `frontend -> backend/src` ou `backend -> composant React`.
+9. **Workspaces concurrents** : les sources restent immuables/versionnées, les builds
+   sont content-addressed, les sorties mutables sont strictement isolées par `runId`.
+10. **Overlay canvas** : `V2AgentNode` reste hors de la logique de Supervision. Le
+    wrapper React Flow compose le renderer historique avec un overlay présentationnel.
 
 ## 16. Conclusion
 
