@@ -310,6 +310,36 @@ jobs:
             exit 1
           fi
 
+  j10-agent-turn-gate:
+    # US-J10-02 (J10-RUNTIME Phase 1) : gate d'isolation du package partagé
+    # AgentTurnStateMachine — miroir byte-à-byte backend/src/domain/agentTurn <->
+    # types/agentTurn (fixtures communes ARC-1 #23), package pur (zéro dépendance
+    # DOM/Node), aucun import croisé front<->back (ARC-1 §15 arbitrage 8).
+    # Aucune dépendance npm : le script est autonome. Self-test : des dérives
+    # contrôlées doivent échouer (exit 1 attendu).
+    name: J10 AgentTurn Isolation Gate (US-J10-02)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+
+      - name: Gate — miroir pur + aucun import croisé agentTurn
+        run: node scripts/ci/guard-agent-turn-isolation.mjs
+
+      - name: Self-test du gate (dérives contrôlées -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-agent-turn-isolation.mjs --self-test; then
+            echo "self-test FAILED: les dérives contrôlées n'ont pas été bloquées" >&2
+            exit 1
+          fi
+
   report:
     name: CI Run Report
     needs:
@@ -322,6 +352,7 @@ jobs:
       - semi-e2e-playwright
       - hygiene-gate
       - j10-terminology-gate
+      - j10-agent-turn-gate
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
