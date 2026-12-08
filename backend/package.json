@@ -29,7 +29,9 @@
     "migrate:workflow-v1-v2": "node --env-file=.env --import tsx src/migrations/008_workflow_v1_to_v2_migration.ts up",
     "migrate:agent-capabilities": "node --env-file=.env --import tsx src/migrations/009_agent_capabilities_backfill.ts up",
     "seed:tools": "node --env-file=.env --import tsx src/scripts/setupToolsV2.ts --seed-only",
-    "setup:tools-v2": "node --env-file=.env --import tsx src/scripts/setupToolsV2.ts"
+    "setup:tools-v2": "node --env-file=.env --import tsx src/scripts/setupToolsV2.ts",
+    "migrate:j10-runtime": "node --env-file=.env --import tsx src/migrations/010_j10_runtime_persistence.ts up",
+    "worker:j10": "node --env-file=.env --import tsx src/scripts/j10WorkerMain.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1045.0",

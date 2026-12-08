@@ -112,7 +112,47 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Risques** : worker global dans le processus API (risque ARC-1) → split embedded/dedicated.
 - **Impacts/tests** : modèles+indexes idempotents, création atomique, reprise après crash worker.
 - **Critères** : ARC-1 #5/#6/#7 (idempotence webhook/CRON, reprise worker). **QA testable** : ✅.
-- **État** : ▶️ **prêt à lancer** — US-J10-13/14 mergés (#107/#108), contrats corrigés et figés.
+- **État d'avancement** : ✅ **livré** 2026-12-08 — branche `feat/j10-03`, **PR #109 draft** ouverte
+  dès le 1er push ; **CI verte constatée au head `b520f7f`** (`gh pr checks 109` : 26 checks pass,
+  1 nightly skipping — inclut `backend-tests-mongo`, `backend-build` et `hygiene-gate`).
+  tsc 0 (backend) ; 20 tests Mongo J10 verts (`npx jest src/services/j10`) ; suite backend complète
+  1370 passed (1 flaky websocket-auth, vert en isolation sur main aussi, hors scope) ; migration
+  010 rejouée 2× localement (idempotente) ; Prettier + eslint 0 warning sur les nouveaux fichiers.
+- **Handoff US-J10-03** : persistance 100 % Mongo (aucune `Map` en mémoire), contrats
+  `backend/src/domain/` consommés **tels quels** (lecture seule) :
+  - Modèles (`backend/src/models/`) : `WorkflowRelease`, `WorkflowDeployment`, `WorkflowRun`,
+    `WorkflowRunEvent`, `WorkflowQueueJob`, `AgentTurnTrace` — contrats Zod **re-parsés à chaque
+    sauvegarde** (hash de release re-vérifié à la persistance, scan valeurs sensibles des events) ;
+    index unique `(workflowId, idempotencyKey)` sur les runs, unique `(runId, seq)` + **TTL 30 j**
+    sur `workflow_run_events.occurredAt`, index de queue `(status, queuedAt)` ;
+  - Queue durable `services/j10/MongoWorkflowQueue.service.ts` (`workflow_queue_jobs`) : enqueue
+    atomique idempotent (index unique `idempotencyKey`, rattrapage 11000), **claim atomique**
+    `findOneAndUpdate` (`lockedBy`/`lockedUntil`), heartbeat réservé au détenteur, reprise après
+    crash (leases expirés re-claimables), `complete`/`fail` avec `errorClass`, claim FIFO ;
+  - Worker générique `services/j10/GenericWorkflowWorker.ts` : claim → exécute → persiste les
+    `AgentTurnTraceEntry` (`seq` monotone + clés `runEffectIdempotencyKey` + checkpoint machine) →
+    ack/fail ; reprise d'un run interrompu par **replay de la trace** (`planReplayFromTrace`) sans
+    ré-exécuter les effets déjà persistés (insight-02 §4 / ARC-1 #13). Stub d'effets borné et
+    documenté (`stubAgentTurnEffectHandlers.ts`) — vrais adaptateurs LLM/outils/sandbox en
+    US-J10-05. Mode `J10_WORKER_MODE=embedded|dedicated` (défaut `embedded` hors prod, `dedicated`
+    en prod) : embedded = tâche async de fond dans le process API, jamais bloquante pour Express,
+    erreurs isolées par job ; dedicated = `npm run worker:j10` (`scripts/j10WorkerMain.ts`) ;
+  - Migration `010_j10_runtime_persistence.ts` idempotente (`npm run migrate:j10-runtime`) +
+    runbook `Guides/Features/J10-RUNTIME/runbook-j10-03.md` ; insight
+    `../insight/insight-04-queue-durable-leases-worker-j10-03.md` (dont la leçon : Mongo ne
+    conserve pas les objets vides d'un `Mixed` → snapshot re-parsé par le schéma Zod pour
+    préserver le `contentHash`).
+  - **Scénarios QA manuels (DoD §8)** (détail + commandes dans le runbook §5 ; endpoints HTTP de
+    trigger en Phase 5) : (1) **double POST idempotent** même `idempotencyKey` → 1 seul run + 1
+    seul job (index unique), API attendu `201` puis `200` même `runId` ; (2) **reprise après
+    crash** (kill worker, lease 30 s) → job re-claimé, run `completed`, events/trace `seq` sans
+    trou, effets persistés non ré-exécutés, API attendu `GET` run → `200` ; (3) **activation de
+    déploiement** → release valide `200` + `activeReleaseId`, invalide/locale `422`, déjà actif
+    `409` (swap `active -> active`).
+  - **Pour US-J10-04/05** : `RunWorkspace` isolé par `runId` (US-J10-04) ; le worker injectera les
+    vrais adaptateurs d'effets (LLM/outils/sandbox) à la place du stub, avec déduplication externe
+    sur `runEffectIdempotencyKey` (ferme la fenêtre résiduelle crash entre exécution et
+    persistance de la trace).
 
 ## US-J10-04 — Phase 2 : RunWorkspace isolé par runId + chemins artefacts sûrs
 

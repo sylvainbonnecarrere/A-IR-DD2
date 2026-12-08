@@ -54,6 +54,8 @@ import { AgentAutoRecoveryService } from './services/runtime/agentAutoRecovery.s
 import { MongoRunVisibilityService } from './services/runtime/runVisibility.service';
 import { FenceAndRetryService } from './services/fenceAndRetry.service';
 import { configureLogger, logger } from './services/logger';
+import { GenericWorkflowWorker } from './services/j10/GenericWorkflowWorker';
+import { resolveJ10WorkerMode } from './services/j10/workerMode';
 
 // SOLID: Valider la configuration au démarrage (fail-fast pattern)
 validateConfig();
@@ -298,6 +300,7 @@ httpServer.keepAliveTimeout = Math.max(httpServer.keepAliveTimeout, 65_000);
 let wsManager: WebSocketManager | null = null;
 let isShuttingDown = false;
 let runWorker: DurableRunWorker | null = null;
+let j10Worker: GenericWorkflowWorker | null = null;
 
 function ensureWebSocketManager(): WebSocketManager {
   if (!wsManager) {
@@ -373,6 +376,13 @@ async function startServer() {
       }
       runWorker = createProductionRunWorker();
       runWorker.start();
+      // US-J10-03 : worker J10 embedded (décision 2026-12-08) — tâche async de
+      // fond, ne bloque jamais la boucle Express ; en J10_WORKER_MODE=dedicated
+      // (prod) le worker tourne dans son propre process (scripts/j10WorkerMain).
+      if (resolveJ10WorkerMode() === 'embedded') {
+        j10Worker = new GenericWorkflowWorker();
+        j10Worker.start();
+      }
     }
 
     // Démarrer le serveur HTTP (même sans MongoDB)
@@ -438,6 +448,16 @@ async function stopServer() {
       shutdownErrors.push(`Durable run worker: ${describeShutdownError(error)}`);
     } finally {
       runWorker = null;
+    }
+  }
+
+  if (j10Worker) {
+    try {
+      await j10Worker.stop();
+    } catch (error) {
+      shutdownErrors.push(`J10 worker: ${describeShutdownError(error)}`);
+    } finally {
+      j10Worker = null;
     }
   }
 

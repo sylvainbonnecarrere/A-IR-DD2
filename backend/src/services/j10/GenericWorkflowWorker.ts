@@ -1,0 +1,311 @@
+import { randomUUID } from 'crypto';
+import {
+  createAgentTurnStateMachine,
+  dispatchAgentTurn as dispatchTurn,
+  executeAgentTurnEffects as executeEffects,
+  isAgentTurnTerminal,
+  type AgentTurnEvent,
+  type AgentTurnMachine,
+  type AgentTurnTraceEntry,
+} from '../../domain/agentTurn/agentTurnStateMachine';
+import { planReplayFromTrace, runEffectIdempotencyKey, type WorkflowRunStatus } from '../../domain/workflow/workflowRun.contract';
+import { MongoWorkflowQueue, type ClaimedJob } from './MongoWorkflowQueue.service';
+import { WorkflowRuntimeStore } from './workflowRuntimeStore';
+import { createStubAgentTurnEffectHandlers, effectKeyOf, type StubEffectHandlers } from './stubAgentTurnEffectHandlers';
+import { logger } from '../logger';
+import type { WorkflowQueueJobErrorClass } from '../../models/WorkflowQueueJob.model';
+
+/**
+ * Worker générique J10-RUNTIME (US-J10-03, Phase 2 — RAPPORT-ARC-1 §11, #5/#6/#7).
+ *
+ * Boucle : claim (lease Mongo) → exécute → persiste les `AgentTurnTraceEntry`
+ * (`seq` monotone, clés d'idempotence des effets) → ack/complete/fail avec
+ * `errorClass`. Reprise d'un run interrompu (crash worker = lease abandonné) :
+ * le job re-claimé est rejoué depuis la trace persistée — les effets déjà
+ * persistés (clés `runEffectIdempotencyKey`) ne sont PAS ré-exécutés
+ * (insight-02 §4, ARC-1 #13).
+ *
+ * Le moteur agentique complet arrive en US-J10-05 : ici seuls les adaptateurs
+ * de persistance sont réels, les effets passent par le stub borné
+ * (`createStubAgentTurnEffectHandlers`).
+ *
+ * Mode embedded : `start()` ne bloque JAMAIS la boucle Express — la boucle tourne
+ * en tâche async de fond et chaque job est isolé (try/catch individuel).
+ */
+
+export interface GenericWorkflowWorkerOptions {
+  workerId?: string;
+  queue?: MongoWorkflowQueue;
+  store?: WorkflowRuntimeStore;
+  pollIntervalMs?: number;
+  leaseDurationMs?: number;
+  heartbeatIntervalMs?: number;
+  maxTurns?: number;
+  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03. */
+  effectHandlersFactory?: (runId: string) => StubEffectHandlers;
+  now?: () => Date;
+}
+
+const DEFAULT_POLL_INTERVAL_MS = 1_000;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 5_000;
+const MAX_LOOP_ITERATIONS = 1_000;
+
+const RUN_STATUS_BY_TURN_STATE: Record<string, WorkflowRunStatus> = {
+  done: 'completed',
+  error: 'failed',
+  waiting_human: 'waiting_human',
+  blocked: 'blocked',
+};
+
+const JOB_ERROR_CLASS_BY_TURN_ERROR: Record<string, WorkflowQueueJobErrorClass> = {
+  provider: 'unknown',
+  protocol: 'protocol',
+  tool: 'unknown',
+};
+
+export class GenericWorkflowWorker {
+  private readonly workerId: string;
+  private readonly queue: MongoWorkflowQueue;
+  private readonly store: WorkflowRuntimeStore;
+  private readonly pollIntervalMs: number;
+  private readonly heartbeatIntervalMs: number;
+  private readonly maxTurns: number;
+  private readonly effectHandlersFactory: (runId: string) => StubEffectHandlers;
+  private readonly now: () => Date;
+  private running = false;
+  private loopPromise: Promise<void> | null = null;
+
+  constructor(options: GenericWorkflowWorkerOptions = {}) {
+    this.workerId = options.workerId ?? `j10-worker-${randomUUID()}`;
+    this.queue = options.queue ?? new MongoWorkflowQueue({ leaseDurationMs: options.leaseDurationMs });
+    this.store = options.store ?? new WorkflowRuntimeStore(this.queue);
+    this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
+    this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
+    this.maxTurns = options.maxTurns ?? 8;
+    this.effectHandlersFactory = options.effectHandlersFactory ?? (() => createStubAgentTurnEffectHandlers());
+    this.now = options.now ?? (() => new Date());
+  }
+
+  get id(): string {
+    return this.workerId;
+  }
+
+  get isRunning(): boolean {
+    return this.running;
+  }
+
+  /** Démarre la boucle en tâche de fond — ne bloque jamais l'appelant (mode embedded). */
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.loopPromise = this.runLoop().catch((error: unknown) => {
+      logger.error('[J10 worker] boucle interrompue (arrêt propre)', {
+        workerId: this.workerId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      this.running = false;
+    });
+    logger.info('[J10 worker] démarré (embedded)', { workerId: this.workerId, pollIntervalMs: this.pollIntervalMs });
+  }
+
+  async stop(): Promise<void> {
+    this.running = false;
+    if (this.loopPromise) {
+      await this.loopPromise;
+      this.loopPromise = null;
+    }
+    logger.info('[J10 worker] arrêté', { workerId: this.workerId });
+  }
+
+  private async runLoop(): Promise<void> {
+    while (this.running) {
+      let claimed: ClaimedJob | null = null;
+      try {
+        claimed = await this.queue.claim(this.workerId, { now: this.now() });
+      } catch (error) {
+        logger.warn('[J10 worker] claim échoué (retry au prochain poll)', {
+          workerId: this.workerId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      if (!claimed) {
+        await this.sleep(this.pollIntervalMs);
+        continue;
+      }
+      try {
+        await this.processJob(claimed);
+      } catch (error) {
+        // Erreur isolée : le job est fail, la boucle continue (jamais de crash du process API).
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error('[J10 worker] job en échec', { workerId: this.workerId, jobId: claimed.job.jobId, error: message });
+        await this.queue.fail(claimed.job.jobId, this.workerId, 'unknown', message, { now: this.now() }).catch(() => undefined);
+      }
+    }
+  }
+
+  /** Traite UN job claimé : claim → exécute → persiste la trace → ack/complete/fail. */
+  async processJob(claimed: ClaimedJob): Promise<void> {
+    const { job } = claimed;
+    const runId = job.runId.toHexString();
+    const heartbeat = setInterval(() => {
+      void this.queue.heartbeat(job.jobId, this.workerId, { now: this.now() }).catch(() => undefined);
+    }, this.heartbeatIntervalMs);
+    heartbeat.unref?.();
+    try {
+      const run = await this.store.findRun(runId);
+      if (!run) {
+        await this.queue.fail(job.jobId, this.workerId, 'unknown', `run ${runId} introuvable`, { now: this.now() });
+        return;
+      }
+      const status = run.status as WorkflowRunStatus;
+      if (['completed', 'failed', 'cancelled', 'timed_out', 'worker_lost', 'quarantined'].includes(status)) {
+        await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+        return;
+      }
+
+      if (status === 'queued') {
+        await this.store.transitionRun(runId, 'queued', 'running', { startedAt: this.now() }, this.now());
+        await this.store.appendRunEvent(
+          { runId, workflowId: run.workflowId.toHexString(), seq: run.seq },
+          { type: 'run:started', payload: { message: 'run démarré par le worker J10', stage: 'worker' } },
+        );
+      }
+
+      const outcome = await this.executeRun(runId);
+      const runStatus = RUN_STATUS_BY_TURN_STATE[outcome.state] ?? 'failed';
+
+      const reloaded = await this.store.findRun(runId);
+      const currentSeq = reloaded?.seq ?? 0;
+      if (outcome.state === 'done') {
+        await this.store.appendRunEvent(
+          { runId, workflowId: run.workflowId.toHexString(), seq: currentSeq },
+          { type: 'run:completed', payload: { message: outcome.message } },
+        );
+        await this.store.transitionRun(runId, 'running', 'completed', { finishedAt: this.now() }, this.now());
+        await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+      } else if (outcome.state === 'error') {
+        const errorClass = JOB_ERROR_CLASS_BY_TURN_ERROR[outcome.errorClass ?? 'protocol'] ?? 'unknown';
+        await this.store.appendRunEvent(
+          { runId, workflowId: run.workflowId.toHexString(), seq: currentSeq },
+          { type: 'run:failed', payload: { errorClass, message: outcome.message } },
+        );
+        await this.store.transitionRun(runId, 'running', 'failed', { finishedAt: this.now() }, this.now());
+        await this.queue.fail(job.jobId, this.workerId, errorClass, outcome.message, { now: this.now() });
+      } else {
+        await this.store.appendRunEvent(
+          { runId, workflowId: run.workflowId.toHexString(), seq: currentSeq },
+          { type: runStatus === 'waiting_human' ? 'run:waiting_human' : 'run:blocked', payload: { message: outcome.message } },
+        );
+        await this.store.transitionRun(runId, 'running', runStatus, undefined, this.now());
+        await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+      }
+      logger.info('[J10 worker] run traité', { workerId: this.workerId, runId, runStatus });
+    } finally {
+      clearInterval(heartbeat);
+    }
+  }
+
+  /**
+   * Exécute (ou reprend) le tour agentique d'un run. Reprise après crash :
+   * la machine est restaurée depuis le dernier checkpoint de la trace et les
+   * effets déjà persistés (clés d'idempotence) sont sautés — jamais ré-exécutés.
+   */
+  private async executeRun(runId: string): Promise<{ state: string; message: string; errorClass?: string }> {
+    const trace = await this.store.listTrace(runId);
+    const stub = this.effectHandlersFactory(runId);
+    const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
+
+    let machine: AgentTurnMachine;
+    const seqCounter = { seq: trace.length };
+    const pending: AgentTurnEvent[] = [];
+
+    if (trace.length > 0) {
+      const last = trace[trace.length - 1];
+      machine = last.machineSnapshot as AgentTurnMachine;
+      const plan = planReplayFromTrace({
+        runId,
+        trace: trace.map((entry) => ({ seq: entry.seq, type: entry.event as never })),
+        persistedIdempotencyKeys: [...persistedKeys],
+        effectKeysForEvent: (event) => {
+          const entry = trace.find((t) => t.seq === event.seq);
+          return entry ? entry.effects.map((effect) => effectKeyOf(effect as never)) : [event.type];
+        },
+      });
+      logger.info('[J10 worker] reprise par replay de la trace', { runId, persisted: plan.skipped.length, aExecuter: plan.execute.length });
+    } else {
+      machine = createAgentTurnStateMachine({ maxTurns: this.maxTurns, knownTools: ['stub_tool'], requireHumanForTools: [] });
+      const dispatched = dispatchTurn(machine, { type: 'start' });
+      machine = dispatched.machine;
+      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, stub)));
+    }
+
+    let iterations = 0;
+    while (!isAgentTurnTerminal(machine.state) && machine.state !== 'waiting_human' && machine.state !== 'blocked') {
+      if (pending.length === 0) {
+        // Reprise : l'état restauré attend un événement dont l'effet est déjà
+        // persisté — on re-délivre le résultat SANS ré-exécuter l'effet.
+        const resumed = this.synthesizeResumeEvent(machine);
+        if (!resumed) break;
+        pending.push(resumed);
+      }
+      const event = pending.shift() as AgentTurnEvent;
+      const dispatched = dispatchTurn(machine, event);
+      machine = dispatched.machine;
+      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, stub)));
+      if (++iterations > MAX_LOOP_ITERATIONS) {
+        throw new Error(`Agent turn loop exceeded ${MAX_LOOP_ITERATIONS} iterations for run ${runId}`);
+      }
+    }
+
+    if (machine.state === 'done') {
+      return { state: 'done', message: 'tour agentique terminé (stub US-J10-03)' };
+    }
+    if (machine.state === 'error') {
+      return { state: 'error', message: machine.lastError?.message ?? 'erreur inconnue', errorClass: machine.lastError?.errorClass };
+    }
+    return {
+      state: machine.state,
+      message: machine.blockedReason ?? machine.humanContract?.question ?? `run en attente (${machine.state})`,
+    };
+  }
+
+  /** Exécute les effets NON persistés de l'entrée, persiste la trace (seq+1) + checkpoint, renvoie les événements produits. */
+  private async executeAndPersist(
+    runId: string,
+    entry: AgentTurnTraceEntry,
+    machineAfter: AgentTurnMachine,
+    seqCounter: { seq: number },
+    persistedKeys: Set<string>,
+    stub: StubEffectHandlers,
+  ): Promise<AgentTurnEvent[]> {
+    const seq = seqCounter.seq + 1;
+    seqCounter.seq = seq;
+    const keys = entry.effects.map((effect) => runEffectIdempotencyKey(runId, seq, effectKeyOf(effect)));
+    const toExecute = entry.effects.filter((_, index) => !persistedKeys.has(keys[index]));
+    stub.events.length = 0;
+    const failEvents = await executeEffects(toExecute, stub.handlers);
+    await this.store.appendTraceEntry(runId, { ...entry, seq, machineSnapshot: machineAfter }, keys);
+    for (const key of keys) persistedKeys.add(key);
+    return [...failEvents, ...stub.events];
+  }
+
+  /** Re-délivre un résultat d'effet déjà persisté (replay) sans ré-exécuter l'effet. */
+  private synthesizeResumeEvent(machine: AgentTurnMachine): AgentTurnEvent | null {
+    if (machine.state === 'running') {
+      return { type: 'llm_result', result: { kind: 'final', text: '[j10-stub] replayed final answer' } };
+    }
+    if (machine.state === 'tool_call') {
+      const toolCall = machine.pendingToolCalls[0];
+      if (!toolCall) return null;
+      return {
+        type: 'tool_result',
+        result: { toolCallId: toolCall.toolCallId, status: 'success', output: { stub: true, replayed: true } },
+      };
+    }
+    return null;
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+}
