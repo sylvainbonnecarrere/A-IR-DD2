@@ -1134,6 +1134,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
           { webFetch: webFetchEnabled, webSearch: webSearchEnabled }, // Native tools config
           accessToken ?? undefined,
           generationAbortRef.current?.signal,
+          runInstanceId, // US-J9-25 : plafonds par instance d'agent transmis au proxy (US-J9-16)
         );
 
         let currentResponse = '';
@@ -1336,6 +1337,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
             undefined,
             undefined,
             generationAbortRef.current?.signal,
+            runInstanceId, // US-J9-25 : plafonds par instance d'agent transmis au proxy (US-J9-16)
           );
 
           let followUpResponse = '';

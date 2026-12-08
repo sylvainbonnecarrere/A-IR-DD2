@@ -140,6 +140,7 @@ export const generateContentStream = async function* (
   nativeToolsConfig?: { webFetch?: boolean; webSearch?: boolean }, // For Anthropic native tools
   authToken?: string,
   signal?: AbortSignal,
+  agentInstanceId?: string, // US-J9-25 : plafonds par instance (US-J9-16) — transmis au proxy uniquement si ObjectId valide
 ): AsyncIterable<LLMStreamChunk> {
   if (provider === LLMProvider.ArcLLM) {
     throw new Error(
@@ -162,6 +163,11 @@ export const generateContentStream = async function* (
     return;
   }
 
+  // US-J9-25 (audit externe J10 2026-12-08) : le chat canvas transmet l'id de l'instance
+  // d'agent afin que le proxy applique les plafonds US-J9-16 (`maxCostUsd`/`maxTokens`).
+  // Uniquement si ObjectId Mongo valide (24 hex) — sinon le proxy dégraderait en fail-open.
+  const safeAgentInstanceId = agentInstanceId && /^[0-9a-f]{24}$/i.test(agentInstanceId) ? agentInstanceId : undefined;
+
   const request = buildProxyRequest({
     provider,
     model,
@@ -171,6 +177,7 @@ export const generateContentStream = async function* (
     outputConfig,
     nativeToolsConfig: provider === LLMProvider.Anthropic ? nativeToolsConfig : undefined,
     stream: true,
+    agentInstanceId: safeAgentInstanceId,
   });
 
   const handle = await streamChat(request, { signal });

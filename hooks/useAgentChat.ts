@@ -360,6 +360,7 @@ export const useAgentChat = ({
         nativeToolsConfig,
         undefined,
         abortControllerRef.current?.signal,
+        instanceId, // US-J9-25 : plafonds par instance d'agent transmis au proxy (US-J9-16)
       );
 
       let currentResponse = '';
@@ -623,6 +624,7 @@ export const useAgentChat = ({
             nativeToolsConfig,
             undefined,
             abortControllerRef.current?.signal,
+            instanceId, // US-J9-25 : plafonds par instance d'agent transmis au proxy (US-J9-16)
           );
 
           let followUpResponse = '';
