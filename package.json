@@ -64,7 +64,9 @@
     "audit:gate:csp-hashes": "node scripts/ci/guard-csp-hashes.mjs",
     "audit:gate:csp-hashes:self-test": "node scripts/ci/guard-csp-hashes.mjs --self-test",
     "audit:gate:j10-terminology": "node scripts/ci/guard-j10-terminology.mjs",
-    "audit:gate:j10-terminology:self-test": "node scripts/ci/guard-j10-terminology.mjs --self-test"
+    "audit:gate:j10-terminology:self-test": "node scripts/ci/guard-j10-terminology.mjs --self-test",
+    "audit:gate:agent-turn-isolation": "node scripts/ci/guard-agent-turn-isolation.mjs",
+    "audit:gate:agent-turn-isolation:self-test": "node scripts/ci/guard-agent-turn-isolation.mjs --self-test"
   },
   "dependencies": {
     "@google/genai": "2.21.0",

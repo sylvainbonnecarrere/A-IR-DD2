@@ -80,7 +80,28 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Impacts/tests** : package `domain/agentTurn/` + fixtures de transitions communes rejouées
   des deux côtés.
 - **Critères** : transitions pures, effets = adaptateurs injectés. **QA testable** : ❌.
-- **État** : ⏳ après US-J10-01.
+- **État d'avancement** : ✅ livré 2026-12-08 — branche `feat/j10-02`, PR ouverte dès le 1er push,
+  CI verte constatée au head (inclut `j10-agent-turn-gate`).
+- **Handoff US-J10-02** : package partagé pur `backend/src/domain/agentTurn/` + miroir front
+  byte-à-byte `types/agentTurn/` (aucune dépendance DOM/Node, aucune dépendance npm ajoutée) :
+  - `agentTurnStateMachine.ts` — `AgentTurnStateMachine` pure (états `pending/running/tool_call/
+    waiting_human/blocked/done/error`, événements, table `AGENT_TURN_ALLOWED_TRANSITIONS`, `seq`
+    de trace) ; décisions §3.3-A encodées : finale vs tool call, validation des tool calls,
+    déduplication (`agentToolCallKey`), construction du transcript, limite de tours (`maxTurns`),
+    classification erreur `provider`/`protocol`/`tool` ; effets = ports `AgentTurnEffect`
+    (`call_llm`/`run_tool`/`request_human`/`emit_final`) exécutés UNIQUEMENT via adaptateurs
+    injectés (`executeAgentTurnEffects` + `AgentTurnEffectHandlers`), jamais importés ;
+  - `agentTurnFixtures.ts` — 12 fixtures de transitions COMMUNES avec trace attendue embarquée,
+    rejouées à l'identique des deux côtés (ARC-1 #23) : `__tests__/agentTurnFixtures.parity.test.ts`
+    (back, 30 tests) et `tests/unitaires/agentTurn/agentTurnFixtures.parity.test.ts` (front, 16 tests)
+    comparent `formatTrace` au `expectedTrace` ; tsc 0 front+back ;
+  - gate anti-import-croisé `scripts/ci/guard-agent-turn-isolation.mjs` (+ self-test, job CI
+    `j10-agent-turn-gate`, scripts `audit:gate:agent-turn-isolation*`) : parité byte-à-byte du
+    miroir, pureté du package (scan `node:*`/`require`/`process`/`window`/`document`/`fetch`/…),
+    aucun import `front -> backend/` ni `backend -> front`. Insight :
+    `../insight/insight-02-agent-turn-state-machine.md`. **Pour US-J10-03** : la persistance Mongo
+    consomme les `AgentTurnTraceEntry`/`seq` comme journal de contrôle ; les runners serveur
+    (US-J10-05) et navigateur injectent leurs adaptateurs d'effets dans `AgentTurnEffectHandlers`.
 
 ## US-J10-03 — Phase 2 : persistance + queue durable Mongo (leases, worker générique)
 
@@ -151,3 +172,4 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 | 2026-12-08 | RAPPORT-ARC-1 intégré comme cadrage J10 ; médias/voix → J11-MEDIAS ; mongoose 9 → infra séparée ; phases séquentielles, UX après 3 US ; worker embedded/dedicated confirmé ; rétention adoptée (releases explicites, events 30 j, webhooks effacés, médias TTL 24 h) | VALIDÉ |
 | 2026-12-08 | Revue PR #104 (US-J10-00) : terminologie validée (5 concepts, release immuable+hash, déploiement `activeReleaseId` séparé de `isActive`), vues Atelier/Supervision + 3 cas, activation transactionnelle, `missedRuns: skip` défaut, rétention écrite, isolation J11 notée ; gate CI `guard-j10-terminology` + self-test + job `j10-terminology-gate` ; CI verte au head. `insight-00-terminologie-contrats.md` évalué : règle NOTÉE — un grep bloque la dérive `isActive`=déploiement mais ne prouve pas la sémantique (allowlist explicite + revue) | conforme | **VALIDÉ** — mergée #104. US-J10-01 prête (`us-j10-01.prompt.md`) |
 | 2026-12-08 | Revue PR #105 (US-J10-01) : contrats purs `workflowRelease/workflowDeployment/workflowRun.contract.ts` + `releaseHash.ts` (SHA-256 en TS pur — vérifié contre golden e3b0c442/ba7816bf et node:crypto, PAS de node:crypto dans domain/), immuabilité vérifiée par superRefine (hash recalculé), `executionLocus` + règle ARC-1 #9 (local = browser-loopback uniquement, jamais publié en autonome), création run idempotente déterministe ; 460 lignes de tests contrat ; gate terminologie PASS ; CI verte au head. `insight-01-contrats-purs-release-run.md` évalué : NOTÉ — le hash pur doit rester testé contre des vecteurs externes (node:crypto) à chaque évolution, et l'immuabilité est vérifiée par le schéma (ne pas faire confiance au producteur) | conforme | **VALIDÉ** — mergée #105. US-J10-02 prête (`us-j10-02.prompt.md`) |
+| 2026-12-08 | Revue PR US-J10-02 (`feat/j10-02`) : `AgentTurnStateMachine` pure partagée `backend/src/domain/agentTurn/` + miroir front byte-à-byte `types/agentTurn/` ; 12 fixtures communes rejouées des deux côtés avec comparaison de traces (ARC-1 #23 — 30 tests back / 16 tests front) ; effets = ports injectés (`AgentTurnEffectHandlers`), jamais importés ; gate `guard-agent-turn-isolation` (parité miroir + pureté DOM/Node + anti-import-croisé) + self-test + job `j10-agent-turn-gate` ; tsc 0 front+back ; CI verte au head. `insight-02-agent-turn-state-machine.md` évalué : NOTÉ — la parité front/back repose sur un miroir byte-à-byte vérifié par gate (pas d'import partagé) : toute évolution du package doit être recopiée des deux côtés, le gate bloque sinon | conforme | **VALIDÉ** — US-J10-03 prête |
