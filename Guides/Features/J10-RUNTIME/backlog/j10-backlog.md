@@ -45,7 +45,7 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 
 ## US-J10-03 — Phase 2 : persistance + queue durable Mongo (leases, worker générique)
 
-- **Agents** : `@03-backend` + `@01-architecte-bdd`.
+- **Agents** : `@15-architecte-bdd-j10` (lead) + `@03-backend`.
 - **Criticité** : critique. **Dépendances** : US-J10-01/02. ex-P8 (leases Mongo, pas de Map).
 - **Risques** : worker global dans le processus API (risque ARC-1) → split embedded/dedicated.
 - **Impacts/tests** : modèles+indexes idempotents, création atomique, reprise après crash worker.
@@ -60,7 +60,7 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 
 ## US-J10-05 — Phase 3 : moteur serveur interactif (migration agent loop cloud)
 
-- **Agents** : `@03-backend` (lead) + `@13-providers-llm` + `@06-frontend` (adaptateur navigateur).
+- **Agents** : `@16-runtime-engine-specialist` (lead) + `@13-providers-llm` + `@06-frontend` (adaptateur navigateur).
 - **Criticité** : critique. **Dépendances** : US-J10-02/03. 0 logique métier dans V2AgentNode.
 - **Risques** : boucle encore front (état actuel ARC-1 §2.2).
 - **Critères** : ARC-1 #1/#2/#9. **QA testable** : ✅.
@@ -77,12 +77,12 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 
 ## US-J10-08 — Phase 5 : Tim — scheduler Mongo, webhooks HMAC, CRON, concurrence bornée (défaut 1), circuit breaker
 
-- **Agents** : `@03-backend` + `@04-cicd-installation`.
+- **Agents** : `@17-tim-triggers-specialist` (lead) + `@03-backend` + `@04-cicd-installation`.
 - **Critères** : ARC-1 #5/#6. **QA testable** : ✅.
 
 ## US-J10-09 — Phase 6 : UX canvas — vues Atelier / Supervision (après 3 US, décision 2026-12-08)
 
-- **Agents** : `@06-frontend` (lead) + `@07-designer-ux` + `@14-designer-blur` (design overlay néon).
+- **Agents** : `@18-canvas-supervision-ui` (lead) + `@07-designer-ux` + `@14-designer-blur` (design overlay néon).
 - **Criticité** : haute. **Dépendances** : US-J10-05 (moteur) ; démarre après 3 US (décision).
 - **Risques** : logique runtime dans V2AgentNode (interdit) → `RuntimeWorkflowNodeRenderer` +
   overlay séparés.
@@ -90,7 +90,7 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 
 ## US-J10-10 — Phase 6 : overlay runtime hors V2AgentNode (badges par run/nœud, waiting_human)
 
-- **Agents** : `@06-frontend` + `@14-designer-blur`.
+- **Agents** : `@18-canvas-supervision-ui` (lead) + `@14-designer-blur`.
 - **Critères** : ARC-1 #21/#27. **QA testable** : ✅.
 
 ## US-J10-11 — Phase 7 : worker dédié prod + métriques queue/latence + alertes + tests de charge
