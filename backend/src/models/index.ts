@@ -139,6 +139,29 @@ export { CloudConnectionProfile } from './CloudConnectionProfile.model';
 export type { ICloudConnectionProfile } from './CloudConnectionProfile.model';
 
 // ============================================
+// MODÈLES J10-RUNTIME (US-J10-03, Phase 2 : persistance + queue durable)
+// ============================================
+
+export { WorkflowRelease } from './WorkflowRelease.model';
+export type { IWorkflowRelease } from './WorkflowRelease.model';
+export { WorkflowDeployment } from './WorkflowDeployment.model';
+export type { IWorkflowDeployment } from './WorkflowDeployment.model';
+export { WorkflowRun } from './WorkflowRun.model';
+export type { IWorkflowRun } from './WorkflowRun.model';
+export { WorkflowRunEvent, WORKFLOW_RUN_EVENT_TTL_SECONDS } from './WorkflowRunEvent.model';
+export type { IWorkflowRunEvent } from './WorkflowRunEvent.model';
+export { WorkflowQueueJob } from './WorkflowQueueJob.model';
+export type {
+  IWorkflowQueueJob,
+  WorkflowQueueJobStatus,
+  WorkflowQueueJobErrorClass,
+  WORKFLOW_QUEUE_JOB_STATUS_VALUES,
+  WORKFLOW_QUEUE_JOB_ERROR_CLASS_VALUES,
+} from './WorkflowQueueJob.model';
+export { AgentTurnTrace } from './AgentTurnTrace.model';
+export type { IAgentTurnTrace } from './AgentTurnTrace.model';
+
+// ============================================
 // MODÈLES MEDIA STORAGE
 // ============================================
 

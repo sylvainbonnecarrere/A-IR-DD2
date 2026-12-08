@@ -1,0 +1,201 @@
+import mongoose from 'mongoose';
+import { WorkflowRun, toRunContract, type IWorkflowRun } from '../../models/WorkflowRun.model';
+import { WorkflowRunEvent, type IWorkflowRunEvent } from '../../models/WorkflowRunEvent.model';
+import { WorkflowRelease, type IWorkflowRelease } from '../../models/WorkflowRelease.model';
+import { WorkflowDeployment, type IWorkflowDeployment } from '../../models/WorkflowDeployment.model';
+import { AgentTurnTrace, type IAgentTurnTrace } from '../../models/AgentTurnTrace.model';
+import { MongoWorkflowQueue } from './MongoWorkflowQueue.service';
+import { DURABLE_RUN_WRITE_CONCERN } from '../runtime/durableRunWriteConcern';
+import {
+  assertWorkflowRunTransition,
+  buildWorkflowRun,
+  buildWorkflowRunEvent,
+  resolveRunCreation,
+  type BuildWorkflowRunInput,
+  type RunCreationResolution,
+  type WorkflowRun as WorkflowRunContract,
+  type WorkflowRunEvent as WorkflowRunEventContract,
+  type WorkflowRunStatus,
+} from '../../domain/workflow/workflowRun.contract';
+import type { WorkflowRelease as WorkflowReleaseContract } from '../../domain/workflow/workflowRelease.contract';
+import type { WorkflowDeployment as WorkflowDeploymentContract } from '../../domain/workflow/workflowDeployment.contract';
+import type { AgentTurnTraceEntry, AgentTurnMachine } from '../../domain/agentTurn/agentTurnStateMachine';
+
+/**
+ * Store de persistance J10-RUNTIME (US-J10-03, Phase 2) : toutes les écritures
+ * passent par les modèles Mongoose qui re-valident les contrats Zod du domaine
+ * (hash de release re-vérifié, scan des valeurs sensibles des events, etc.).
+ *
+ * - `createRunAtomically` : création idempotente du run (`resolveRunCreation`
+ *   + index unique `(workflowId, idempotencyKey)` + rattrapage de la course par
+ *   erreur de doublon 11000) puis enqueue atomique du job de queue ;
+ * - `appendRunEvent` : append-only des events avec `seq` strictement monotone
+ *   (lecture du run + insert + avance conditionnelle du `seq` en
+ *   `findOneAndUpdate({ seq: attendu })`) ;
+ * - `transitionRun` : transition de statut du run gardée par la state machine du
+ *   contrat (`assertWorkflowRunTransition`).
+ */
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000;
+}
+
+export class WorkflowRuntimeStore {
+  constructor(private readonly queue: MongoWorkflowQueue = new MongoWorkflowQueue()) {}
+
+  async createRelease(release: WorkflowReleaseContract): Promise<IWorkflowRelease> {
+    return WorkflowRelease.fromContract(release).save();
+  }
+
+  async findRelease(releaseId: string): Promise<IWorkflowRelease | null> {
+    return WorkflowRelease.findOne({ releaseId: new mongoose.Types.ObjectId(releaseId) });
+  }
+
+  async createDeployment(deployment: WorkflowDeploymentContract): Promise<IWorkflowDeployment> {
+    return WorkflowDeployment.fromContract(deployment).save();
+  }
+
+  async findDeployment(workflowId: string): Promise<IWorkflowDeployment | null> {
+    return WorkflowDeployment.findOne({ workflowId: new mongoose.Types.ObjectId(workflowId) });
+  }
+
+  async saveDeployment(deployment: WorkflowDeploymentContract): Promise<IWorkflowDeployment> {
+    const existing = await this.findDeployment(deployment.workflowId);
+    const doc = existing ?? WorkflowDeployment.fromContract(deployment);
+    if (existing) {
+      existing.status = deployment.status;
+      existing.activeReleaseId = deployment.activeReleaseId ? new mongoose.Types.ObjectId(deployment.activeReleaseId) : null;
+      existing.maxConcurrentRuns = deployment.maxConcurrentRuns;
+      existing.killSwitch = deployment.killSwitch;
+      existing.updatedAt = new Date(deployment.updatedAt);
+      if (deployment.lastError !== undefined) existing.lastError = deployment.lastError;
+    }
+    return doc.save();
+  }
+
+  async findRun(runId: string): Promise<IWorkflowRun | null> {
+    return WorkflowRun.findOne({ runId: new mongoose.Types.ObjectId(runId) });
+  }
+
+  async findRunByIdempotencyKey(workflowId: string, idempotencyKey: string): Promise<IWorkflowRun | null> {
+    return WorkflowRun.findOne({
+      workflowId: new mongoose.Types.ObjectId(workflowId),
+      idempotencyKey,
+    });
+  }
+
+  /**
+   * Création atomique idempotente d'un run + enqueue du job : si un run existe
+   * déjà pour `(workflowId, idempotencyKey)`, il est rejoué tel quel (jamais de
+   * second run, jamais de second job).
+   */
+  async createRunAtomically(request: BuildWorkflowRunInput): Promise<RunCreationResolution & { jobEnqueued: boolean }> {
+    const existing = await this.findRunByIdempotencyKey(request.workflowId, request.idempotencyKey);
+    const resolution = resolveRunCreation(existing ? toRunContract(existing) : null, request);
+    if (resolution.kind === 'replayed') {
+      const job = await this.queue.findByIdempotencyKey(request.idempotencyKey);
+      return { ...resolution, jobEnqueued: job !== null };
+    }
+    const run = await WorkflowRun.fromContract(resolution.run).save();
+    await this.appendRunEvent(resolution.run, {
+      type: 'run:queued',
+      payload: { message: `run en file (origine ${resolution.run.origin})` },
+    });
+    try {
+      await this.queue.enqueue({
+        jobId: `job-${run.runId.toHexString()}`,
+        runId: run.runId.toHexString(),
+        workflowId: run.workflowId.toHexString(),
+        idempotencyKey: run.idempotencyKey,
+      });
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+    }
+    return { kind: 'created', run: { ...resolution.run, seq: 1 }, jobEnqueued: true };
+  }
+
+  /**
+   * Append d'un event de run avec `seq` strictement monotone : l'event est
+   * construit par le contrat (`buildWorkflowRunEvent`), persisté (index unique
+   * `(runId, seq)`), puis le `seq` du run est avancé CONDITIONNELLEMENT
+   * (`findOneAndUpdate({ runId, seq: ancien })`) — deux appends concurrents ne
+   * peuvent pas produire le même `seq`.
+   */
+  async appendRunEvent(
+    run: Pick<WorkflowRunContract, 'runId' | 'workflowId' | 'seq'>,
+    input: Parameters<typeof buildWorkflowRunEvent>[1],
+  ): Promise<IWorkflowRunEvent> {
+    const event = buildWorkflowRunEvent(run, input);
+    const doc = await WorkflowRunEvent.fromContract(event).save();
+    const advanced = await WorkflowRun.findOneAndUpdate(
+      { runId: new mongoose.Types.ObjectId(run.runId), seq: run.seq },
+      { $set: { seq: event.seq, updatedAt: new Date() } },
+      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+    );
+    if (!advanced) {
+      throw new Error(`Concurrent run event append for run ${run.runId}: seq ${run.seq} already advanced`);
+    }
+    return doc;
+  }
+
+  /** Transition de statut du run, gardée par la state machine du contrat. */
+  async transitionRun(
+    runId: string,
+    from: WorkflowRunStatus,
+    to: WorkflowRunStatus,
+    extra?: { startedAt?: Date; finishedAt?: Date },
+    now: Date = new Date(),
+  ): Promise<IWorkflowRun> {
+    assertWorkflowRunTransition(from, to, runId);
+    const updated = await WorkflowRun.findOneAndUpdate(
+      { runId: new mongoose.Types.ObjectId(runId), status: from },
+      {
+        $set: {
+          status: to,
+          updatedAt: now,
+          ...(extra?.startedAt !== undefined ? { startedAt: extra.startedAt } : {}),
+          ...(extra?.finishedAt !== undefined ? { finishedAt: extra.finishedAt } : {}),
+        },
+      },
+      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+    );
+    if (!updated) {
+      throw new Error(`Run ${runId} is not in status '${from}' — transition to '${to}' refused`);
+    }
+    return updated;
+  }
+
+  async listRunEvents(runId: string): Promise<IWorkflowRunEvent[]> {
+    return WorkflowRunEvent.find({ runId: new mongoose.Types.ObjectId(runId) }).sort({ seq: 1 });
+  }
+
+  async listTrace(runId: string): Promise<IAgentTurnTrace[]> {
+    return AgentTurnTrace.find({ runId: new mongoose.Types.ObjectId(runId) }).sort({ seq: 1 });
+  }
+
+  /**
+   * Persiste une entrée de trace `AgentTurnTraceEntry` (avec ses clés
+   * d'idempotence d'effets et le checkpoint machine) — append-only, index
+   * unique `(runId, seq)`.
+   */
+  async appendTraceEntry(
+    runId: string,
+    entry: AgentTurnTraceEntry & { machineSnapshot: AgentTurnMachine },
+    effectIdempotencyKeys: string[],
+  ): Promise<IAgentTurnTrace> {
+    return AgentTurnTrace.create({
+      traceId: `trace-${runId}-${entry.seq}`,
+      runId: new mongoose.Types.ObjectId(runId),
+      seq: entry.seq,
+      event: entry.event,
+      from: entry.from,
+      to: entry.to,
+      effects: entry.effects,
+      effectIdempotencyKeys,
+      machineSnapshot: entry.machineSnapshot,
+      occurredAt: new Date(),
+    });
+  }
+}
+
+export type { WorkflowRunContract, WorkflowRunEventContract, AgentTurnMachine };
