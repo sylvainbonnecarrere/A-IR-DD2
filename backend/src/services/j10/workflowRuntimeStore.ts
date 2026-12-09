@@ -4,7 +4,9 @@ import { WorkflowRunEvent, type IWorkflowRunEvent } from '../../models/WorkflowR
 import { WorkflowRelease, type IWorkflowRelease } from '../../models/WorkflowRelease.model';
 import { WorkflowDeployment, type IWorkflowDeployment } from '../../models/WorkflowDeployment.model';
 import { AgentTurnTrace, type IAgentTurnTrace } from '../../models/AgentTurnTrace.model';
+import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 import { MongoWorkflowQueue } from './MongoWorkflowQueue.service';
+import type { RunWorkspace } from './runWorkspace';
 import { DURABLE_RUN_WRITE_CONCERN } from '../runtime/durableRunWriteConcern';
 import {
   assertWorkflowRunTransition,
@@ -40,7 +42,10 @@ function isDuplicateKeyError(error: unknown): boolean {
 }
 
 export class WorkflowRuntimeStore {
-  constructor(private readonly queue: MongoWorkflowQueue = new MongoWorkflowQueue()) {}
+  constructor(
+    private readonly queue: MongoWorkflowQueue = new MongoWorkflowQueue(),
+    private readonly workspace?: RunWorkspace,
+  ) {}
 
   async createRelease(release: WorkflowReleaseContract): Promise<IWorkflowRelease> {
     return WorkflowRelease.fromContract(release).save();
@@ -96,6 +101,8 @@ export class WorkflowRuntimeStore {
       return { ...resolution, jobEnqueued: job !== null };
     }
     const run = await WorkflowRun.fromContract(resolution.run).save();
+    // US-J10-04 : le RunWorkspace isole est cree a la creation du run (API ou worker).
+    await this.workspace?.ensureRunDir(run.runId.toHexString());
     await this.appendRunEvent(resolution.run, {
       type: 'run:queued',
       payload: { message: `run en file (origine ${resolution.run.origin})` },
@@ -162,6 +169,21 @@ export class WorkflowRuntimeStore {
       throw new Error(`Run ${runId} is not in status '${from}' — transition to '${to}' refused`);
     }
     return updated;
+  }
+
+  /**
+   * Suppression d'un run AVEC ses artefacts (US-J10-04, rétention décision
+   * 2026-12-08) : job de queue, events, trace, document run, répertoire
+   * `RunWorkspace` et métadonnées d'artefacts. Le répertoire est supprimé
+   * uniquement sous `runs/<runId>/` (jamais hors préfixe).
+   */
+  async deleteRunCascade(runId: string): Promise<void> {
+    const runObjectId = new mongoose.Types.ObjectId(runId);
+    await WorkflowQueueJob.deleteMany({ runId: runObjectId });
+    await WorkflowRunEvent.deleteMany({ runId: runObjectId });
+    await AgentTurnTrace.deleteMany({ runId: runObjectId });
+    await WorkflowRun.deleteOne({ runId: runObjectId });
+    await this.workspace?.deleteRun(runId);
   }
 
   async listRunEvents(runId: string): Promise<IWorkflowRunEvent[]> {

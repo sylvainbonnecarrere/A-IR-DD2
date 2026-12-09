@@ -159,7 +159,18 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Agents** : `@03-backend` + `@02-securite`.
 - **Criticité** : critique (collision fichiers runs concurrents, échapement de chemin).
 - **Critères** : ARC-1 #24/#25. **QA testable** : ✅.
-
+- **État d'avancement** : ✅ livré 2026-12-08 — branche `feat/j10-04` (PR ouverte dès le 1er push ; CI verte constatée au head avant « livré »).
+- **Handoff US-J10-04** : `RunWorkspace` isolé `<storageRoot>/runs/<runId>/` (sous-répertoires `input/ scratch/ output/ checkpoint/`, ARC-1 §14.B) créé à la création du run (API via `WorkflowRuntimeStore.createRunAtomically`, worker via `GenericWorkflowWorker.processJob` → `ensureRunDir`) — `backend/src/services/j10/runWorkspace.ts` ; résolveur unique `resolveRunArtifactPath(runId, relativePath)` : `path.resolve` + préfixe résolu + `path.sep`, rejet NUL / `..` / absolu hors préfixe / `..%2f` (formes brute + décodée) / symlink (lstat par composant) → erreur typée `PATH_ESCAPE` (HTTP 400, jamais de 500) ; métadonnées artefacts Mongo `run_artifacts` (index `runId`, unique `(runId, relativePath)`, sha256 + taille + contentType + createdAt) — `backend/src/models/RunArtifact.model.ts` ; le worker US-J10-03 reçoit le `RunWorkspace` (`effectHandlersFactory(runId, workspace)`), le stub `run_tool` écrit via le résolveur et reste borné (PATH_ESCAPE borné en résultat d'erreur outil, aucune écriture hors du run) ; rétention : artefacts supprimés AVEC le run (`WorkflowRuntimeStore.deleteRunCascade` → `RunWorkspace.deleteRun` : répertoire + métadonnées), TTL events 30 j inchangé ; routes QA `GET /api/j10/runs/:runId/artifacts` + `GET .../artifacts/content?path=<relatif>` — références d'artefact relatives UNIQUEMENT, jamais de chemin absolu serveur renvoyé au front (`backend/src/routes/j10Runs.routes.ts`) ; `domain/` inchangé (lecture seule) ; config `J10_STORAGE_ROOT` (défaut `backend/storage/j10`). Tests : `j10-runWorkspace.test.ts` (collision 2 runs concurrents, traversal `../../etc` / `..%2f` / absolu / NUL / symlink rejetés, round-trip artefact + hash vérifié, cascade rétention, worker, stub) + `j10Runs.routes.test.ts` (codes HTTP QA) — suite Mongo (CI a Mongo).
+- **Scénarios QA manuels (DoD §8)** — endpoints `GET /api/j10/runs/:runId/artifacts` et `GET /api/j10/runs/:runId/artifacts/content?path=<relatif>` (JWT requis) :
+  1. Sans header `Authorization` → attendu **401** ;
+  2. `runId` non ObjectId (ex. `not-an-id`) → attendu **400** `INVALID_PARAMS` ;
+  3. `runId` valide mais inconnu → attendu **404** `RUN_NOT_FOUND` ;
+  4. Run appartenant à un autre utilisateur → attendu **403** `RUN_FORBIDDEN` ;
+  5. Liste des artefacts d'un run avec artefact écrit → attendu **200**, body = références relatives (`relativePath`, `sha256`, `sizeBytes`, `contentType`), aucun chemin absolu serveur ;
+  6. `?path=output/result.json` valide → attendu **200** + contenu + header `X-Artifact-Sha256` ;
+  7. `?path=../../etc/passwd`, `?path=..%2f..%2fetc%2fpasswd`, `?path=/etc/passwd` → attendu **400** `PATH_ESCAPE` (jamais de 500) ;
+  8. `?path=output/missing.json` → attendu **404** `ARTIFACT_NOT_FOUND` ;
+  9. `?path` absent → attendu **400** `INVALID_PARAMS`.
 ## US-J10-05 — Phase 3 : moteur serveur interactif (migration agent loop cloud)
 
 - **Agents** : `@16-runtime-engine-specialist` (lead) + `@13-providers-llm` + `@06-frontend` (adaptateur navigateur).

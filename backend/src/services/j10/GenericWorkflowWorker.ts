@@ -12,6 +12,7 @@ import { planReplayFromTrace, runEffectIdempotencyKey, type WorkflowRunStatus } 
 import { MongoWorkflowQueue, type ClaimedJob } from './MongoWorkflowQueue.service';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
 import { createStubAgentTurnEffectHandlers, effectKeyOf, type StubEffectHandlers } from './stubAgentTurnEffectHandlers';
+import { createRunWorkspace, type RunWorkspace } from './runWorkspace';
 import { logger } from '../logger';
 import type { WorkflowQueueJobErrorClass } from '../../models/WorkflowQueueJob.model';
 
@@ -41,8 +42,14 @@ export interface GenericWorkflowWorkerOptions {
   leaseDurationMs?: number;
   heartbeatIntervalMs?: number;
   maxTurns?: number;
-  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03. */
-  effectHandlersFactory?: (runId: string) => StubEffectHandlers;
+  /**
+   * RunWorkspace (US-J10-04) : répertoire isolé `<storageRoot>/runs/<runId>/`
+   * créé à la création du run ; le worker le recoit et garantit son existence
+   * avant d'exécuter un job.
+   */
+  workspace?: RunWorkspace;
+  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. */
+  effectHandlersFactory?: (runId: string, workspace: RunWorkspace) => StubEffectHandlers;
   now?: () => Date;
 }
 
@@ -70,7 +77,8 @@ export class GenericWorkflowWorker {
   private readonly pollIntervalMs: number;
   private readonly heartbeatIntervalMs: number;
   private readonly maxTurns: number;
-  private readonly effectHandlersFactory: (runId: string) => StubEffectHandlers;
+  private readonly workspace: RunWorkspace;
+  private readonly effectHandlersFactory: (runId: string, workspace: RunWorkspace) => StubEffectHandlers;
   private readonly now: () => Date;
   private running = false;
   private loopPromise: Promise<void> | null = null;
@@ -82,7 +90,9 @@ export class GenericWorkflowWorker {
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
     this.maxTurns = options.maxTurns ?? 8;
-    this.effectHandlersFactory = options.effectHandlersFactory ?? (() => createStubAgentTurnEffectHandlers());
+    this.workspace = options.workspace ?? createRunWorkspace();
+    this.effectHandlersFactory =
+      options.effectHandlersFactory ?? ((runId, workspace) => createStubAgentTurnEffectHandlers({ runId, workspace }));
     this.now = options.now ?? (() => new Date());
   }
 
@@ -163,6 +173,10 @@ export class GenericWorkflowWorker {
         return;
       }
 
+      // US-J10-04 : le worker recoit le RunWorkspace a la creation du run et
+      // garantit le repertoire isole avant toute execution d'effets.
+      await this.workspace.ensureRunDir(runId);
+
       if (status === 'queued') {
         await this.store.transitionRun(runId, 'queued', 'running', { startedAt: this.now() }, this.now());
         await this.store.appendRunEvent(
@@ -212,7 +226,7 @@ export class GenericWorkflowWorker {
    */
   private async executeRun(runId: string): Promise<{ state: string; message: string; errorClass?: string }> {
     const trace = await this.store.listTrace(runId);
-    const stub = this.effectHandlersFactory(runId);
+    const stub = this.effectHandlersFactory(runId, this.workspace);
     const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
 
     let machine: AgentTurnMachine;
