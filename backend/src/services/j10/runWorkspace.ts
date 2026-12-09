@@ -147,7 +147,7 @@ export class RunWorkspace {
       }
       let stat;
       try {
-        stat = await fs.lstat(current);
+        stat = await fs.lstat(current); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
         throw error;
@@ -165,8 +165,8 @@ export class RunWorkspace {
   /** Création idempotente du répertoire de run (+ sous-répertoires ARC-1 §14.B). */
   async ensureRunDir(runId: string): Promise<string> {
     const runDir = this.runDir(runId);
-    await Promise.all(RUN_WORKSPACE_SUBDIRS.map((sub) => fs.mkdir(path.join(runDir, sub), { recursive: true })));
-    const stat = await fs.lstat(runDir);
+    await Promise.all(RUN_WORKSPACE_SUBDIRS.map((sub) => fs.mkdir(path.join(runDir, sub), { recursive: true }))); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
+    const stat = await fs.lstat(runDir); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     if (stat.isSymbolicLink() || !stat.isDirectory()) {
       throw new RunWorkspacePathEscapeError(runId, '', 'run root is not a real directory (symlink rejected)');
     }
@@ -182,10 +182,10 @@ export class RunWorkspace {
   async writeArtifact(runId: string, relativePath: string, data: Buffer | string, contentType: string): Promise<WrittenArtifact> {
     const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
     this.resolveContained(this.runDir(runId), absolutePath, runId, relativePath);
-    await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+    await fs.mkdir(path.dirname(absolutePath), { recursive: true }); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf-8');
     const sha256 = createHash('sha256').update(buffer).digest('hex');
-    await fs.writeFile(absolutePath, buffer, { flag: 'w' });
+    await fs.writeFile(absolutePath, buffer, { flag: 'w' }); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     const metadata = await this.recordArtifact(runId, relativePath, buffer.length, sha256, contentType);
     return { absolutePath, metadata };
   }
@@ -194,11 +194,11 @@ export class RunWorkspace {
   async readArtifact(runId: string, relativePath: string): Promise<{ absolutePath: string; data: Buffer; metadata: RunArtifactContract }> {
     const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
     this.resolveContained(this.runDir(runId), absolutePath, runId, relativePath);
-    const stat = await fs.lstat(absolutePath).catch(() => null);
+    const stat = await fs.lstat(absolutePath).catch(() => null); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
       throw new RunWorkspacePathEscapeError(runId, relativePath, 'artifact is not a regular file');
     }
-    const data = await fs.readFile(absolutePath);
+    const data = await fs.readFile(absolutePath); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     const metadata = await this.findArtifact(runId, relativePath);
     if (!metadata) {
       throw new RunWorkspacePathEscapeError(runId, relativePath, 'artifact metadata missing');
@@ -254,12 +254,12 @@ export class RunWorkspace {
     if (runDir !== runsRoot && !runDir.startsWith(runsRoot + path.sep)) {
       throw new RunWorkspacePathEscapeError(runId, '', 'run root escapes the runs prefix');
     }
-    const stat = await fs.lstat(runDir).catch(() => null);
+    const stat = await fs.lstat(runDir).catch(() => null); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     if (stat) {
       if (stat.isSymbolicLink() || !stat.isDirectory()) {
         throw new RunWorkspacePathEscapeError(runId, '', 'run root is not a real directory (symlink rejected)');
       }
-      await fs.rm(runDir, { recursive: true, force: true });
+      await fs.rm(runDir, { recursive: true, force: true }); // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     }
     await RunArtifact.deleteMany({ runId: new mongoose.Types.ObjectId(runId) });
     logger.info('[J10 RunWorkspace] run supprimé (répertoire + métadonnées artefacts)', { runId });
