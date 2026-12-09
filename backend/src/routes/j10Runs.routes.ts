@@ -1,8 +1,9 @@
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import mongoose from 'mongoose';
 import path from 'path';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.middleware';
+import { j10RunsRateLimiter } from '../middleware/rateLimiter';
 import { IUser } from '../models/User.model';
 import { WorkflowRun } from '../models/WorkflowRun.model';
 import { getDefaultRunWorkspace, isRunWorkspacePathEscapeError, type RunWorkspace } from '../services/j10/runWorkspace';
@@ -26,6 +27,8 @@ const artifactQuerySchema = z.object({
 
 export interface J10RunsRouterDeps {
   workspace: RunWorkspace;
+  /** Rate limiter (défaut : j10RunsRateLimiter, 60 req/min/user) — injectable en test. */
+  rateLimiter?: RequestHandler;
 }
 
 function sendPathEscape(res: Response, error: unknown): Response {
@@ -39,6 +42,7 @@ function sendPathEscape(res: Response, error: unknown): Response {
 export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
   const router = Router();
   const { workspace } = deps;
+  const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
 
   async function loadOwnedRun(req: Request, res: Response) {
     const paramsResult = runIdParamSchema.safeParse(req.params.runId);
@@ -59,7 +63,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
     return { runId: paramsResult.data, run };
   }
 
-  router.get('/:runId/artifacts', requireAuth, async (req, res) => {
+  router.get('/:runId/artifacts', requireAuth, rateLimiter, async (req, res) => {
     try {
       const loaded = await loadOwnedRun(req, res);
       if (!loaded) return;
@@ -71,7 +75,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
     }
   });
 
-  router.get('/:runId/artifacts/content', requireAuth, async (req, res) => {
+  router.get('/:runId/artifacts/content', requireAuth, rateLimiter, async (req, res) => {
     try {
       const loaded = await loadOwnedRun(req, res);
       if (!loaded) return;

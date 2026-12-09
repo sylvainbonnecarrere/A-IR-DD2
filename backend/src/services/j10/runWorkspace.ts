@@ -135,6 +135,7 @@ export class RunWorkspace {
       current = path.join(current, segment);
       let stat;
       try {
+        // codeql[js/path-injection]: `current` derive de `runDir` (runId validé ObjectId) + segments de `target`, lui-même produit par resolveRunArtifactPath (préfixe résolu + path.sep + rejet symlink)
         stat = await fs.lstat(current);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
@@ -169,9 +170,11 @@ export class RunWorkspace {
    */
   async writeArtifact(runId: string, relativePath: string, data: Buffer | string, contentType: string): Promise<WrittenArtifact> {
     const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
+    // codeql[js/path-injection]: `absolutePath` est produit par resolveRunArtifactPath (résolu sous le préfixe du run + path.sep, lstat anti-symlink) — jamais de valeur utilisateur brute
     await fs.mkdir(path.dirname(absolutePath), { recursive: true });
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf-8');
     const sha256 = createHash('sha256').update(buffer).digest('hex');
+    // codeql[js/path-injection]: idem — chemin assaini par le résolveur unique
     await fs.writeFile(absolutePath, buffer, { flag: 'w' });
     const metadata = await this.recordArtifact(runId, relativePath, buffer.length, sha256, contentType);
     return { absolutePath, metadata };
@@ -180,10 +183,12 @@ export class RunWorkspace {
   /** Lecture d'un artefact résolu (lstat : symlink rejeté, doit être un fichier). */
   async readArtifact(runId: string, relativePath: string): Promise<{ absolutePath: string; data: Buffer; metadata: RunArtifactContract }> {
     const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
+    // codeql[js/path-injection]: `absolutePath` assaini par resolveRunArtifactPath (préfixe résolu + path.sep + lstat anti-symlink)
     const stat = await fs.lstat(absolutePath).catch(() => null);
     if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
       throw new RunWorkspacePathEscapeError(runId, relativePath, 'artifact is not a regular file');
     }
+    // codeql[js/path-injection]: idem — chemin produit par le résolveur unique, vérifié sous le préfixe du run
     const data = await fs.readFile(absolutePath);
     const metadata = await this.findArtifact(runId, relativePath);
     if (!metadata) {

@@ -124,3 +124,38 @@ export function createLlmProxyRateLimiter(max: number = resolveLlmProxyRateLimit
 }
 
 export const llmProxyRateLimiter = createLlmProxyRateLimiter();
+
+/**
+ * Rate limiter des routes J10-RUNTIME (`/api/j10/runs/...`, US-J10-04) :
+ * par utilisateur (clé = userId JWT, repli IP via ipKeyGenerator), 60 req/min
+ * (5 en `NODE_ENV=test`). Configurable par env `J10_RUNS_RATE_LIMIT_PER_MIN`.
+ * Réponse 429 JSON stable.
+ */
+export function resolveJ10RunsRateLimitPerMin(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.J10_RUNS_RATE_LIMIT_PER_MIN;
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return env.NODE_ENV === 'test' ? 5 : 60;
+}
+
+export function createJ10RunsRateLimiter(max: number = resolveJ10RunsRateLimitPerMin()): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    keyGenerator: (req) => {
+      const user = req.user as IUser | undefined;
+      if (user?.id) return `user:${user.id}`;
+      return req.ip ? ipKeyGenerator(req.ip) : 'unknown';
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      const user = req.user as IUser | undefined;
+      logger.warn('[J10 runs] Rate limit exceeded', { userId: user?.id ?? null });
+      res.set('Retry-After', '60');
+      res.status(429).json({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+    },
+  });
+}
+
+export const j10RunsRateLimiter = createJ10RunsRateLimiter();

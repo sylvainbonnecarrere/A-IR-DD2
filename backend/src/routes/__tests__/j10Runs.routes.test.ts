@@ -1,7 +1,7 @@
 import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
-import express from 'express';
+import express, { type RequestHandler } from 'express';
 import passport from 'passport';
 import request from 'supertest';
 import '../../middleware/auth.middleware';
@@ -20,7 +20,9 @@ function buildApp(workspace: RunWorkspace) {
   const app = express();
   app.use(express.json());
   app.use(passport.initialize());
-  app.use('/api/j10/runs', createJ10RunsRouter({ workspace }));
+  // Limiter pass-through en test (le vrai j10RunsRateLimiter est à 5 req/min en NODE_ENV=test).
+  const passThrough: RequestHandler = (_req, _res, next) => next();
+  app.use('/api/j10/runs', createJ10RunsRouter({ workspace, rateLimiter: passThrough }));
   return app;
 }
 
