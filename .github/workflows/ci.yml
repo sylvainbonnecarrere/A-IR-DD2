@@ -235,6 +235,56 @@ jobs:
       - name: Run semi-e2e specs (incl. anti-leak navigateur)
         run: npx playwright test tests/fonctionnels/*.semi-e2e.spec.ts
 
+  j10-e2e-playwright:
+    # US-J10-19 : batterie E2E phase 3 contre le backend RÉEL buildé +
+    # service Mongo 8.0 + worker J10 embedded (playwright.j10e2e.config.ts
+    # démarre build + migration 010 + serveur + vite dev en webServer).
+    name: J10 E2E Playwright Phase 3 (backend buildé, Mongo 8.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval \"db.runCommand({ ping: 1 }).ok\""
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27018/irdd-j10-e2e
+      JWT_SECRET: ci-jwt-secret-not-for-production
+      REFRESH_TOKEN_SECRET: ci-refresh-secret-not-for-production
+      ENCRYPTION_KEY: ci-master-encryption-key-32-chars-minimum-length-required
+      J10_STORAGE_ROOT: /tmp/j10-e2e-storage
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Install Playwright chromium (+ deps système)
+        run: npx playwright install --with-deps chromium
+
+      - name: Run J10 E2E battery (US-J10-19)
+        run: npx playwright test -c playwright.j10e2e.config.ts
+
   hygiene-gate:
     name: Hygiene Gate
     runs-on: ubuntu-latest
@@ -409,6 +459,7 @@ jobs:
       - backend-build
       - backend-tests-mongo
       - semi-e2e-playwright
+      - j10-e2e-playwright
       - hygiene-gate
       - j10-terminology-gate
       - j10-agent-turn-gate
