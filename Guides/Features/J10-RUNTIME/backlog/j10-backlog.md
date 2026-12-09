@@ -310,7 +310,9 @@ sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US corrective
   (nodes+edges, transactionnelles, ownership), `draftRevision` sur les modèles
   Workflow/Node, migration des edges existantes. Agents : `@15-architecte-bdd-j10` +
   `@03-backend` + `@06-frontend`. **Avant US-J10-07 (releases).**
-  - **État d'avancement** : 🔲 en cours — branche `feat/j10-15` : routes V2 canoniques
+  - **État d'avancement** : ✅ livré 2026-12-09 — branche `feat/j10-15`, **PR #112** (draft,
+    CI verte constatée au head `554925d` : 26/26 PASS + nightly skipping, incluant `Backend
+    Tests With Mongo`, `CodeQL`, `J10 Terminology Gate`, `lockfile-dual-npm-ci`) : routes V2 canoniques
     `POST/PUT/DELETE /:id/v2/nodes` + `POST/PUT/DELETE /:id/v2/edges` (transactionnelles,
     ownership → 403, validation edges→nœuds via `validateReleaseSnapshotGraph` US-J10-14 +
     anti-boucle → 422, doublon → 409), `draftRevision` optionnel sur `Workflow`/`WorkflowNodeV2`
