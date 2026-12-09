@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { computeReleaseContentHash } from './releaseHash';
+import { computeReleaseContentHash, stableStringify } from './releaseHash';
 
 /**
  * Contrat domaine pur (US-J10-01, Phase 1) : `WorkflowRelease` — snapshot
@@ -65,6 +65,47 @@ export const ReleaseSnapshotNodeKindSchema = z.enum(RELEASE_SNAPSHOT_NODE_KIND_V
 
 export type ReleaseSnapshotNodeKind = z.infer<typeof ReleaseSnapshotNodeKindSchema>;
 
+/* ------------------------------------------------------------------------ */
+/* US-J10-16 — Sémantique d'exécution du graphe (extension ADDITIVE du contrat). */
+/* Tout champ ajouté ici est OPTIONNEL SANS défaut zod : les snapshots existants */
+/* (sans ces champs) sont re-parsés à l'identique et leur contentHash est inchangé. */
+/* ------------------------------------------------------------------------ */
+
+/** Prédicat d'une arête conditionnelle, évalué sur l'output du nœud amont. */
+export const RELEASE_EDGE_CONDITION_OP_VALUES = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'contains', 'exists'] as const;
+
+export const ReleaseEdgeConditionSchema = z
+  .object({
+    /** Chemin pointillé dans l'output amont (ex. `status`, `data.score`). */
+    field: z.string().trim().min(1).max(200),
+    op: z.enum(RELEASE_EDGE_CONDITION_OP_VALUES),
+    /** Valeur de comparaison (absente pour `exists`). */
+    value: z.unknown().optional(),
+  })
+  .strict();
+
+export type ReleaseEdgeCondition = z.infer<typeof ReleaseEdgeConditionSchema>;
+
+/** Stratégie d'échec d'un nœud : `fail-fast` (défaut sémantique) / `continue` / `retry` borné. */
+export const RELEASE_NODE_FAILURE_STRATEGY_VALUES = ['fail-fast', 'continue', 'retry'] as const;
+
+export const ReleaseNodeFailureStrategySchema = z.enum(RELEASE_NODE_FAILURE_STRATEGY_VALUES);
+
+export type ReleaseNodeFailureStrategy = z.infer<typeof ReleaseNodeFailureStrategySchema>;
+
+/** Stratégie effective d'un nœud de snapshot (défaut `fail-fast`, sans défaut zod). */
+export function resolveNodeFailureStrategy(node: Pick<ReleaseSnapshotNode, 'onFailure'>): ReleaseNodeFailureStrategy {
+  return node.onFailure ?? 'fail-fast';
+}
+
+/** Nombre maximal de tentatives d'un nœud en stratégie `retry` (défaut 2, borné). */
+export const DEFAULT_NODE_MAX_RETRIES = 2;
+export const MAX_NODE_MAX_RETRIES = 20;
+
+export function resolveNodeMaxRetries(node: Pick<ReleaseSnapshotNode, 'maxRetries'>): number {
+  return node.maxRetries ?? DEFAULT_NODE_MAX_RETRIES;
+}
+
 /** Référence vault obligatoire pour un secret de webhook — jamais la valeur du secret. */
 const VAULT_REF_RE = /^vault:\/\/[A-Za-z0-9._/-]{1,199}$/;
 
@@ -98,6 +139,9 @@ export const ReleaseSnapshotNodeSchema = z
       .optional(),
     eventKey: z.string().trim().min(1).max(200).optional(),
     actionKey: z.string().trim().min(1).max(200).optional(),
+    // US-J10-16 (additif, optionnel sans défaut) : stratégie d'échec par nœud.
+    onFailure: ReleaseNodeFailureStrategySchema.optional(),
+    maxRetries: z.number().int().min(0).max(MAX_NODE_MAX_RETRIES).optional(),
   })
   .strict()
   .superRefine((node, ctx) => {
@@ -139,6 +183,9 @@ export const ReleaseSnapshotEdgeSchema = z
     targetNodeId: z.string().trim().min(1).max(160),
     edgeType: z.string().trim().min(1).max(80).default('default'),
     label: z.string().trim().max(300).optional(),
+    // US-J10-16 (additif, optionnel sans défaut) : arête conditionnelle —
+    // active seulement si le prédicat est vrai sur l'output du nœud source.
+    condition: ReleaseEdgeConditionSchema.optional(),
   })
   .strict();
 
@@ -320,6 +367,217 @@ export function assertReleaseImmutable(previous: WorkflowRelease, next: Workflow
   }
   if (next.version !== previous.version + 1) {
     throw new Error(`Immutable release violation: version must be strictly +1 per workflow (${previous.version} -> ${next.version})`);
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* US-J10-16 — Chaînage typé entre nœuds + sémantique de parcours (pur).       */
+/* ------------------------------------------------------------------------ */
+
+/** Référence d'artefact RELATIVE au RunWorkspace d'un run (jamais de chemin absolu). */
+export const ArtifactRefSchema = z
+  .object({
+    relativePath: z
+      .string()
+      .trim()
+      .min(1)
+      .max(1024)
+      .refine((value) => !value.includes('\\0') && !value.split('/').includes('..'), 'relativePath must be relative and escape-free'),
+    sha256: ReleaseContentHashSchema,
+    contentType: z.string().trim().min(1).max(160),
+    sizeBytes: z.number().int().min(0),
+  })
+  .strict();
+
+export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
+
+export const RELEASE_NODE_OUTPUT_STATUS_VALUES = ['completed', 'failed', 'skipped'] as const;
+
+/**
+ * Output typé produit par chaque nœud exécuté, consommé par les nœuds suivants
+ * (chaînage). Persisté comme artefact `output/nodes/<nodeId>/result.json` dans le
+ * RunWorkspace du run — les nœuds aval ne lisent que des `ArtifactRef` relatives
+ * (hash sha256 vérifié à la lecture par le RunWorkspace).
+ */
+export const ReleaseNodeOutputSchema = z
+  .object({
+    nodeId: z.string().trim().min(1).max(160),
+    kind: ReleaseSnapshotNodeKindSchema.optional(),
+    status: z.enum(RELEASE_NODE_OUTPUT_STATUS_VALUES),
+    /** Artefacts produits par le nœud (références relatives + hash). */
+    artifacts: z.array(ArtifactRefSchema).default([]),
+    /** Données structurées transmises aux nœuds aval (ex. résultat de l'agent). */
+    data: z.record(z.string(), z.unknown()).default({}),
+    errorClass: z.string().trim().min(1).max(80).optional(),
+    message: z.string().trim().max(2000).optional(),
+  })
+  .strict();
+
+export type ReleaseNodeOutput = z.infer<typeof ReleaseNodeOutputSchema>;
+
+/** Forme minimale du graphe pour les fonctions de sémantique (nœuds + arêtes). */
+export interface GraphLike {
+  nodes: readonly Pick<ReleaseSnapshotNode, 'nodeId' | 'kind'>[];
+  edges: readonly Pick<ReleaseSnapshotEdge, 'sourceNodeId' | 'targetNodeId'>[];
+}
+
+/**
+ * Détection de boucles (US-J10-16) : DFS tricolore déterministe (nœuds visités
+ * par nodeId croissant). Retourne la liste des cycles trouvés, chacun sous forme
+ * de chemin de nodeId refermé sur lui-même (ex. `['a','b','a']`), triée pour
+ * être déterministe. Vide = graphe acyclique (DAG).
+ */
+export function detectGraphCycles(graph: GraphLike): string[][] {
+  const adjacency = new Map<string, string[]>();
+  for (const node of graph.nodes) adjacency.set(node.nodeId, []);
+  for (const edge of graph.edges) {
+    if (!adjacency.has(edge.sourceNodeId)) adjacency.set(edge.sourceNodeId, []);
+    adjacency.get(edge.sourceNodeId)!.push(edge.targetNodeId);
+  }
+  for (const targets of adjacency.values()) targets.sort();
+
+  const state = new Map<string, 'white' | 'gray' | 'black'>();
+  for (const nodeId of adjacency.keys()) state.set(nodeId, 'white');
+  const cycles: string[][] = [];
+  const stack: string[] = [];
+
+  const visit = (nodeId: string): void => {
+    state.set(nodeId, 'gray');
+    stack.push(nodeId);
+    for (const next of adjacency.get(nodeId) ?? []) {
+      const nextState = state.get(next) ?? 'white';
+      if (nextState === 'gray') {
+        const start = stack.indexOf(next);
+        if (start >= 0) cycles.push([...stack.slice(start), next]);
+      } else if (nextState === 'white') {
+        visit(next);
+      }
+    }
+    stack.pop();
+    state.set(nodeId, 'black');
+  };
+
+  for (const nodeId of [...adjacency.keys()].sort()) {
+    if (state.get(nodeId) === 'white') visit(nodeId);
+  }
+  cycles.sort((a, b) => a.join('>').localeCompare(b.join('>')));
+  return cycles;
+}
+
+export interface GraphExecutionPlan {
+  /** Nœuds d'entrée (kind `trigger`/`event`, sinon nœuds sans prédécesseur). */
+  roots: string[];
+  /** Ordre topologique aplati, déterministe (tri stable par nodeId). */
+  order: string[];
+  /** Niveaux topologiques successifs (fan-out = branches d'un même niveau). */
+  layers: string[][];
+}
+
+export type GraphExecutionPlanResult = { kind: 'ok'; plan: GraphExecutionPlan } | { kind: 'cycle'; cycles: string[][] };
+
+/**
+ * Plan d'exécution déterministe d'un graphe de release (US-J10-16) : tri
+ * topologique depuis les nœuds `trigger`/`event` (à défaut, tous les nœuds sans
+ * arête entrante), en suivant les edges — Kahn par niveaux, nœuds prêts triés par
+ * `nodeId` (tri stable). Retourne `kind: 'cycle'` si le graphe contient une boucle.
+ */
+export function planGraphExecution(graph: GraphLike): GraphExecutionPlanResult {
+  const cycles = detectGraphCycles(graph);
+  if (cycles.length > 0) return { kind: 'cycle', cycles };
+
+  const nodeIds = graph.nodes.map((node) => node.nodeId);
+  const kindById = new Map(graph.nodes.map((node) => [node.nodeId, node.kind ?? 'agent']));
+  const inDegree = new Map<string, number>();
+  const outgoing = new Map<string, string[]>();
+  for (const nodeId of nodeIds) {
+    inDegree.set(nodeId, 0);
+    outgoing.set(nodeId, []);
+  }
+  for (const edge of graph.edges) {
+    if (!inDegree.has(edge.sourceNodeId) || !inDegree.has(edge.targetNodeId)) continue;
+    inDegree.set(edge.targetNodeId, (inDegree.get(edge.targetNodeId) ?? 0) + 1);
+    outgoing.get(edge.sourceNodeId)!.push(edge.targetNodeId);
+  }
+
+  const triggerRoots = nodeIds.filter((nodeId) => kindById.get(nodeId) === 'trigger' || kindById.get(nodeId) === 'event');
+  const roots = (triggerRoots.length > 0 ? triggerRoots : nodeIds.filter((nodeId) => (inDegree.get(nodeId) ?? 0) === 0)).sort();
+
+  const layers: string[][] = [];
+  const order: string[] = [];
+  const remaining = new Map(inDegree);
+  let frontier = roots;
+  while (frontier.length > 0) {
+    const sorted = [...frontier].sort();
+    layers.push(sorted);
+    order.push(...sorted);
+    const next: string[] = [];
+    for (const nodeId of sorted) {
+      for (const target of outgoing.get(nodeId) ?? []) {
+        const degree = (remaining.get(target) ?? 0) - 1;
+        remaining.set(target, degree);
+        if (degree === 0) next.push(target);
+      }
+    }
+    frontier = next;
+  }
+
+  if (order.length !== nodeIds.length) {
+    // Inatteignable après detectGraphCycles (défense en profondeur) : nœuds
+    // non ordonnés = reste de boucle.
+    const leftover = nodeIds.filter((nodeId) => !order.includes(nodeId)).sort();
+    return { kind: 'cycle', cycles: [leftover.length > 0 ? [...leftover, leftover[0]] : []] };
+  }
+  return { kind: 'ok', plan: { roots, order, layers } };
+}
+
+/** Résout un chemin pointillé (`a.b.0.c`) dans un objet. */
+function resolveFieldPath(source: unknown, field: string): { found: boolean; value: unknown } {
+  let current: unknown = source;
+  for (const segment of field.split('.')) {
+    if (current === null || typeof current !== 'object') return { found: false, value: undefined };
+    if (!(segment in current)) return { found: false, value: undefined };
+    current = (current as Record<string, unknown>)[segment];
+  }
+  return { found: true, value: current };
+}
+
+function deepEquals(a: unknown, b: unknown): boolean {
+  return stableStringify(a) === stableStringify(b);
+}
+
+/**
+ * Évalue le prédicat d'une arête conditionnelle sur l'output du nœud amont
+ * (US-J10-16). Toute erreur d'évaluation vaut `false` (branche non prise),
+ * jamais de throw : un prédicat mal formé ne casse pas le run.
+ */
+export function evaluateEdgeCondition(condition: ReleaseEdgeCondition, upstreamOutput: ReleaseNodeOutput): boolean {
+  try {
+    const { found, value } = resolveFieldPath(upstreamOutput, condition.field);
+    switch (condition.op) {
+      case 'exists':
+        return found && value !== null && value !== undefined;
+      case 'eq':
+        return found && deepEquals(value, condition.value);
+      case 'ne':
+        return !found || !deepEquals(value, condition.value);
+      case 'gt':
+        return found && typeof value === 'number' && typeof condition.value === 'number' && value > condition.value;
+      case 'gte':
+        return found && typeof value === 'number' && typeof condition.value === 'number' && value >= condition.value;
+      case 'lt':
+        return found && typeof value === 'number' && typeof condition.value === 'number' && value < condition.value;
+      case 'lte':
+        return found && typeof value === 'number' && typeof condition.value === 'number' && value <= condition.value;
+      case 'contains':
+        if (!found) return false;
+        if (typeof value === 'string') return typeof condition.value === 'string' && value.includes(condition.value);
+        if (Array.isArray(value)) return value.some((item) => deepEquals(item, condition.value));
+        return false;
+      default:
+        return false;
+    }
+  } catch {
+    return false;
   }
 }
 

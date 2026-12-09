@@ -10,6 +10,8 @@ import {
 } from '../../models/WorkflowDeploymentAudit.model';
 import { AgentTurnTrace, type IAgentTurnTrace } from '../../models/AgentTurnTrace.model';
 import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
+import { WorkflowNodeV2 } from '../../models/WorkflowNodeV2.model';
+import { WorkflowEdge } from '../../models/WorkflowEdge.model';
 import { MongoWorkflowQueue } from './MongoWorkflowQueue.service';
 import type { RunWorkspace } from './runWorkspace';
 import { DURABLE_RUN_WRITE_CONCERN } from '../runtime/durableRunWriteConcern';
@@ -23,7 +25,12 @@ import {
   type WorkflowRunEvent as WorkflowRunEventContract,
   type WorkflowRunStatus,
 } from '../../domain/workflow/workflowRun.contract';
-import type { WorkflowRelease as WorkflowReleaseContract } from '../../domain/workflow/workflowRelease.contract';
+import type {
+  ReleaseEdgeCondition,
+  ReleaseSnapshotEdge,
+  ReleaseSnapshotNode,
+  WorkflowRelease as WorkflowReleaseContract,
+} from '../../domain/workflow/workflowRelease.contract';
 import type { WorkflowDeployment as WorkflowDeploymentContract } from '../../domain/workflow/workflowDeployment.contract';
 import type { AgentTurnTraceEntry, AgentTurnMachine } from '../../domain/agentTurn/agentTurnStateMachine';
 
@@ -273,12 +280,14 @@ export class WorkflowRuntimeStore {
   /**
    * Persiste une entrée de trace `AgentTurnTraceEntry` (avec ses clés
    * d'idempotence d'effets et le checkpoint machine) — append-only, index
-   * unique `(runId, seq)`.
+   * unique `(runId, seq)`. US-J10-16 : `nodeId` taggue l'entrée quand le run
+   * est multi-nœuds (reprise par nœud après crash).
    */
   async appendTraceEntry(
     runId: string,
     entry: AgentTurnTraceEntry & { machineSnapshot: AgentTurnMachine },
     effectIdempotencyKeys: string[],
+    nodeId?: string,
   ): Promise<IAgentTurnTrace> {
     return AgentTurnTrace.create({
       traceId: `trace-${runId}-${entry.seq}`,
@@ -290,8 +299,58 @@ export class WorkflowRuntimeStore {
       effects: entry.effects,
       effectIdempotencyKeys,
       machineSnapshot: entry.machineSnapshot,
+      ...(nodeId !== undefined ? { nodeId } : {}),
       occurredAt: new Date(),
     });
+  }
+
+  /**
+   * US-J10-16 : graphe V2 brouillon d'un workflow (run interactif) sous forme de
+   * contrat de snapshot (nœuds `kind` + arêtes + `condition`), consommé par
+   * l'orchestrateur multi-nœuds. Retourne `null` si le workflow n'a aucun nœud V2.
+   */
+  async findDraftGraph(workflowId: string): Promise<{
+    nodes: ReleaseSnapshotNode[];
+    edges: ReleaseSnapshotEdge[];
+  } | null> {
+    const objectId = new mongoose.Types.ObjectId(workflowId);
+    const [nodes, edges] = await Promise.all([
+      WorkflowNodeV2.find({ workflowId: objectId }).sort({ createdAt: 1 }),
+      WorkflowEdge.find({
+        workflowId: objectId,
+        sourceNodeId: { $type: 'objectId' },
+        targetNodeId: { $type: 'objectId' },
+      }).sort({ createdAt: 1 }),
+    ]);
+    if (nodes.length === 0) return null;
+    const graphNodes: ReleaseSnapshotNode[] = nodes.map((node) => {
+      const data = (node.nodeData ?? {}) as Record<string, unknown>;
+      const config =
+        data.config !== null && typeof data.config === 'object' && !Array.isArray(data.config)
+          ? (data.config as Record<string, unknown>)
+          : {};
+      const kind =
+        node.nodeType === 'agent' ? 'agent' : node.nodeType === 'trigger' ? 'trigger' : node.nodeType === 'event' ? 'event' : 'action';
+      const snapshotNode: ReleaseSnapshotNode = {
+        nodeId: node._id.toHexString(),
+        kind,
+        capabilities: [],
+        tools: [],
+        config,
+      };
+      if (data.onFailure !== undefined) (snapshotNode as Record<string, unknown>).onFailure = data.onFailure;
+      if (data.maxRetries !== undefined) (snapshotNode as Record<string, unknown>).maxRetries = data.maxRetries;
+      return snapshotNode;
+    });
+    const graphEdges: ReleaseSnapshotEdge[] = edges.map((edge) => ({
+      edgeId: edge._id.toHexString(),
+      sourceNodeId: edge.sourceNodeId!.toHexString(),
+      targetNodeId: edge.targetNodeId!.toHexString(),
+      edgeType: edge.edgeType ?? 'default',
+      ...(edge.label !== undefined ? { label: edge.label } : {}),
+      ...(edge.condition !== undefined && edge.condition !== null ? { condition: edge.condition as ReleaseEdgeCondition } : {}),
+    }));
+    return { nodes: graphNodes, edges: graphEdges };
   }
 }
 

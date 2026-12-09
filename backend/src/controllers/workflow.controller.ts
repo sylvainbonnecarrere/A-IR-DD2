@@ -28,7 +28,7 @@ import { CanonicalRobotIdEnum, DEFAULT_ROBOT_ID } from '../types/robotIds';
 import { WorkflowRepository } from '../repositories/WorkflowRepository';
 import { CreateWorkflowInstanceUseCase } from '../application/workflows/createWorkflowInstance.usecase';
 // US-J10-15 : validation edges→nœuds via le contrat US-J10-14 (domain/ en lecture seule).
-import { validateReleaseSnapshotGraph } from '../domain/workflow/workflowRelease.contract';
+import { ReleaseEdgeConditionSchema, validateReleaseSnapshotGraph } from '../domain/workflow/workflowRelease.contract';
 
 // ============================================
 // SCHÉMAS DE VALIDATION ZOD
@@ -112,6 +112,8 @@ const CreateEdgeBodySchema = z.object({
   type: EdgeTypeSchema.optional(),
   animated: z.boolean().optional(),
   label: z.string().max(300).optional(),
+  // US-J10-16 : arête conditionnelle (prédicat sur l'output du nœud source).
+  condition: ReleaseEdgeConditionSchema.optional(),
 });
 
 const UpdateEdgeBodySchema = z.object({
@@ -122,6 +124,8 @@ const UpdateEdgeBodySchema = z.object({
   type: EdgeTypeSchema.optional(),
   animated: z.boolean().optional(),
   label: z.string().max(300).optional(),
+  // US-J10-16 : arête conditionnelle (prédicat sur l'output du nœud source).
+  condition: ReleaseEdgeConditionSchema.optional(),
 });
 
 const NodeTypeSchema = z.enum(['agent', 'connection', 'event', 'file', 'trigger', 'action']);
@@ -896,6 +900,8 @@ export class WorkflowController {
               edgeType: body.type ?? 'default',
               animated: body.animated ?? false,
               label: body.label,
+              // US-J10-16 : arête conditionnelle (optionnelle).
+              ...(body.condition !== undefined ? { condition: body.condition } : {}),
             },
           ],
           createOptions,
@@ -973,6 +979,8 @@ export class WorkflowController {
         if (body.type !== undefined) existing.edgeType = body.type;
         if (body.animated !== undefined) existing.animated = body.animated;
         if (body.label !== undefined) existing.label = body.label;
+        // US-J10-16 : mise à jour du prédicat d'arête conditionnelle.
+        if (body.condition !== undefined) existing.condition = body.condition as Record<string, unknown>;
 
         const saveOptions = session ? { session } : {};
         await existing.save(saveOptions);

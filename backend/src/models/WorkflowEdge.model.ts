@@ -15,6 +15,9 @@ export interface IWorkflowEdge extends Document {
   edgeType: 'default' | 'step' | 'smoothstep' | 'straight';
   animated: boolean;
   label?: string;
+  // US-J10-16 : prédicat d'arête conditionnelle (évalué sur l'output du nœud
+  // source à l'exécution) — optionnel, validé par `ReleaseEdgeConditionSchema`.
+  condition?: Record<string, unknown>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -63,6 +66,11 @@ const WorkflowEdgeSchema = new Schema<IWorkflowEdge>(
       default: false,
     },
     label: String,
+    // US-J10-16 : arête conditionnelle (optionnel, sans défaut).
+    condition: {
+      type: Schema.Types.Mixed,
+      default: undefined,
+    },
   },
   {
     timestamps: true,

@@ -204,6 +204,15 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       }
 
       const built = await buildReleaseSnapshotFromGraph(workflowId, bodyResult.data);
+      // US-J10-16 : boucle détectée à la publication → 422 `GRAPH_CYCLE` (code dédié).
+      const cycleIssues = built.issues.filter((issue) => issue.startsWith('GRAPH_CYCLE'));
+      if (cycleIssues.length > 0) {
+        return res.status(422).json({
+          error: 'Graphe cyclique — release refusée',
+          code: 'GRAPH_CYCLE',
+          details: cycleIssues,
+        });
+      }
       if (built.issues.length > 0) {
         return res.status(422).json({
           error: 'Graphe invalide — release refusée',
