@@ -614,7 +614,7 @@ export class UserToolRunService {
     if (typeof executionId !== 'string' || !executionId) {
       throw new Error('Invalid executionId');
     }
-    if (!isReconstructionRejectionCode(expectedCode)) {
+    if (typeof expectedCode !== 'string' || !isReconstructionRejectionCode(expectedCode)) {
       throw new Error('Invalid reconstruction quarantine code');
     }
     const actorId = toObjectId(resolvedBy, 'resolvedBy');
