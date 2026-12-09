@@ -483,6 +483,56 @@ sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US corrective
 - **US-J10-16 — Sémantique d'exécution du graphe** (ordre de parcours, données transmises
   entre nœuds, branches, échecs) : cœur du moteur, avant les releases. Agent :
   `@16-runtime-engine-specialist` (lead) + `@01-architecte-applicatif`.
+  - **État d'avancement** : ✅ **livré** — branche `feat/j10-16`, **PR #118** (draft, ouverte
+    dès le 1er push) — **CI verte constatée au head** (`gh pr checks 118` : 29/29 PASS, 1
+    skipping nightly by design, incluant `Backend Tests With Mongo`, `CodeQL`, `J10 No Raw
+    FS Gate`, `J10 E2E Playwright Phase 3`). Livré : (1) contrat domaine additif optionnel sans défaut (hash des snapshots
+    existants inchangé, testé) — `condition` sur arête (prédicat `field/op/value`, ops
+    eq/ne/gt/gte/lt/lte/contains/exists), `onFailure` (`fail-fast` défaut sémantique /
+    `continue` / `retry` borné `maxRetries` défaut 2) sur nœud, `ReleaseNodeOutput` +
+    `ArtifactRef` (chaînage typé), `detectGraphCycles` + `planGraphExecution` (tri
+    topologique déterministe depuis trigger/event, Kahn par niveaux, tri stable nodeId) +
+    `evaluateEdgeCondition` dans `backend/src/domain/workflow/workflowRelease.contract.ts` ;
+    (2) `422 GRAPH_CYCLE` à la publication (`POST /api/j10/workflows/:id/releases`, via
+    `releaseSnapshotBuilder` + mapping dédié dans la route) ; `condition` porté par
+    `WorkflowEdge` (champ Mixed optionnel) + `POST/PUT /:id/v2/edges` ; (3) orchestrateur
+    multi-nœuds `backend/src/services/j10/graphRunOrchestrator.ts` (pur, I/O injectées) :
+    parcours topo, arêtes conditionnelles, fan-out borné par `maxConcurrentRuns` du
+    déploiement, join (tous les prédécesseurs terminaux), stratégies d'échec par nœud,
+    chaînage d'artefacts `output/nodes/<nodeId>/result.json` (sha256 vérifié à la lecture),
+    reprise par nœud sans ré-exécution ; (4) worker `GenericWorkflowWorker` : run avec
+    graphe (release ou brouillon V2) → orchestration multi-nœuds, sinon tranche verticale
+    historique inchangée ; trace taguée `nodeId`, `step:*` events par nœud, compteur `seq`
+    de trace partagé + appends d'events sérialisés par run (fan-out parallèle). Tests :
+    13/13 contrat pur + 7/7 worker Mongo (linéaire 3 nœuds + chaînage hash, branche V/F,
+    fan-out/join maxConcurrentRuns=2, fail-fast isolé, continue, retry 2+succès, retry
+    épuisé) + 3/3 routes HTTP (422 GRAPH_CYCLE, 201 condition figée, 422 condition
+    invalide) ; back complet 1533/1533, tsc 0, gates PASS (no-raw-fs, audit strict,
+    audit:all), prettier OK. Scénarios QA manuels (DoD §8) :
+    - `POST /api/workflows/:id/v2/edges` avec `condition: {"field":"status","op":"eq","value":"completed"}`
+      → 201 (arête conditionnelle persistée) ; condition invalide → 400 ;
+    - `POST /api/j10/workflows/:id/releases` sur graphe acyclique → **201** (snapshot fige
+      la `condition` + `onFailure`/`maxRetries`) ; sur graphe cyclique (boucle insérée hors
+      route) → **422 `GRAPH_CYCLE`** ; autre graphe invalide → 422 `RELEASE_GRAPH_INVALID` ;
+      doublon/concurrence → 409 `RELEASE_VERSION_CONFLICT` ;
+    - run sur release multi-nœuds (trigger cron/webhook US-J10-08 ou manuel) → `GET
+      /api/j10/runs/:runId` **200** `completed` avec `step:started/completed` par nœud en
+      ordre topologique ; `GET /api/j10/runs/:runId/artifacts` **200** liste
+      `output/nodes/<nodeId>/result.json` (hash sha256) ;
+    - branche conditionnelle fausse → nœud aval non exécuté (pas de `step:started`), run
+      `completed` ; nœud en échec `fail-fast` → run **failed** + `errorClass` (job `failed`,
+      worker indemne) ; `continue` → run `completed` avec `step:failed` ; `retry` borné →
+      tentatives rejouées puis `completed`/`failed`.
+  - **Handoff US-J10-16** : sémantique figée dans le contrat domaine
+    (`workflowRelease.contract.ts`, additif) + `graphRunOrchestrator.ts` (pur) ; le worker
+    J10 orchestre (pas le front — `V2AgentNode` inchangé, aucune logique runtime) ; chaînage
+    = `ArtifactRef` relatives uniquement (jamais de chemin absolu), hash vérifié par
+    `RunWorkspace.readArtifact` ; `maxConcurrentRuns` du déploiement borne le fan-out ;
+    un nœud en échec isole SON run (`errorClass` précis), jamais la boucle worker ; boucle →
+    `422 GRAPH_CYCLE` à la publication (dernier rempart après le rejet US-J10-15 à
+    l'écriture). Insight : `../insight/insight-11-semantique-execution-graphe-us-j10-16.md`.
+    **Pour US-J10-09 (UX)** : le canvas peut poser des `condition` sur les arêtes et un
+    `onFailure` par nœud ; l'ordre d'exécution affiché = `planGraphExecution`.
 - **US-J10-17 — Résilience/concurrence worker** : erreur de dispatch isolée par run (le
   worker ne s'arrête plus définitivement — `DurableRunWorker` passe à `stopped` au premier
   throw), concurrence bornée par `maxConcurrentRuns`, événements d'abord écrits à Mongo

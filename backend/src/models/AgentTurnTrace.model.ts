@@ -25,6 +25,8 @@ export interface IAgentTurnTrace extends Document {
   effects: AgentTurnEffect[];
   effectIdempotencyKeys: string[];
   machineSnapshot: AgentTurnMachine;
+  // US-J10-16 : nœud du graphe auquel appartient cette entrée (run multi-nœuds).
+  nodeId?: string;
   occurredAt: Date;
 }
 
@@ -39,6 +41,7 @@ const AgentTurnTraceMongooseSchema = new Schema<IAgentTurnTrace>(
     effects: { type: Schema.Types.Mixed, default: [] },
     effectIdempotencyKeys: { type: [String], default: [] },
     machineSnapshot: { type: Schema.Types.Mixed, required: true },
+    nodeId: { type: String, trim: true, maxlength: 160, default: undefined },
     occurredAt: { type: Date, required: true },
   },
   {

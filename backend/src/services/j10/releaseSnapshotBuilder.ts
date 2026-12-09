@@ -5,6 +5,9 @@ import { WorkflowEdge } from '../../models/WorkflowEdge.model';
 import { AgentInstance } from '../../models/AgentInstance.model';
 import { UserTool } from '../../models/UserTool.model';
 import {
+  detectGraphCycles,
+  ReleaseEdgeConditionSchema,
+  ReleaseNodeFailureStrategySchema,
   ReleaseSnapshotSchema,
   validateReleaseSnapshotGraph,
   type ReleaseBudget,
@@ -210,13 +213,50 @@ export async function buildReleaseSnapshotFromGraph(
     if (built) snapshotNodes.push(built);
   }
 
-  const snapshotEdges: ReleaseSnapshotEdge[] = edges.map((edge) => ({
-    edgeId: edge._id.toHexString(),
-    sourceNodeId: edge.sourceNodeId!.toHexString(),
-    targetNodeId: edge.targetNodeId!.toHexString(),
-    edgeType: edge.edgeType ?? 'default',
-    ...(edge.label !== undefined ? { label: edge.label } : {}),
-  }));
+  const snapshotEdges: ReleaseSnapshotEdge[] = edges.map((edge) => {
+    const snapshotEdge: ReleaseSnapshotEdge = {
+      edgeId: edge._id.toHexString(),
+      sourceNodeId: edge.sourceNodeId!.toHexString(),
+      targetNodeId: edge.targetNodeId!.toHexString(),
+      edgeType: edge.edgeType ?? 'default',
+      ...(edge.label !== undefined ? { label: edge.label } : {}),
+    };
+    // US-J10-16 : arête conditionnelle — prédicat validé par le contrat domaine.
+    if (edge.condition !== undefined && edge.condition !== null) {
+      const conditionParse = ReleaseEdgeConditionSchema.safeParse(edge.condition);
+      if (conditionParse.success) {
+        snapshotEdge.condition = conditionParse.data;
+      } else {
+        issues.push(
+          `edge '${edge._id.toHexString()}': invalid condition — ${conditionParse.error.issues.map((i) => i.message).join('; ')}`,
+        );
+      }
+    }
+    return snapshotEdge;
+  });
+
+  // US-J10-16 : stratégie d'échec par nœud lue dans `nodeData` (optionnelle,
+  // validée par le contrat domaine — toute valeur invalide produit une issue).
+  for (const node of nodes) {
+    const data = node.nodeData as Record<string, unknown> | undefined;
+    const target = snapshotNodes.find((snapshotNode) => snapshotNode.nodeId === node._id.toHexString());
+    if (!target || !data) continue;
+    if (data.onFailure !== undefined) {
+      const strategyParse = ReleaseNodeFailureStrategySchema.safeParse(data.onFailure);
+      if (strategyParse.success) {
+        target.onFailure = strategyParse.data;
+      } else {
+        issues.push(`node '${target.nodeId}': invalid onFailure '${String(data.onFailure)}' (fail-fast|continue|retry)`);
+      }
+    }
+    if (data.maxRetries !== undefined) {
+      if (typeof data.maxRetries === 'number' && Number.isInteger(data.maxRetries) && data.maxRetries >= 0 && data.maxRetries <= 20) {
+        target.maxRetries = data.maxRetries;
+      } else {
+        issues.push(`node '${target.nodeId}': invalid maxRetries '${String(data.maxRetries)}' (entier 0..20)`);
+      }
+    }
+  }
 
   const agentCapabilities = snapshotNodes.filter((node) => (node.kind ?? 'agent') === 'agent').flatMap((node) => node.capabilities);
 
@@ -241,6 +281,12 @@ export async function buildReleaseSnapshotFromGraph(
       snapshot: candidate as ReleaseSnapshot,
       issues: [...issues, ...validateReleaseSnapshotGraph(candidate).errors],
     };
+  }
+
+  // US-J10-16 : boucle détectée → issue `GRAPH_CYCLE` (la route de publication
+  // traduit ce marqueur en `422 GRAPH_CYCLE`).
+  for (const cycle of detectGraphCycles(parsed.data)) {
+    issues.push(`GRAPH_CYCLE: ${cycle.join(' -> ')}`);
   }
 
   return { snapshot: parsed.data, issues: [...issues, ...validateReleaseSnapshotGraph(parsed.data).errors] };

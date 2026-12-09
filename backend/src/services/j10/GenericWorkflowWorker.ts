@@ -15,6 +15,13 @@ import {
   runEffectIdempotencyKey,
   type WorkflowRunStatus,
 } from '../../domain/workflow/workflowRun.contract';
+import {
+  ReleaseNodeOutputSchema,
+  type ArtifactRef,
+  type ReleaseNodeOutput,
+  type ReleaseSnapshot,
+} from '../../domain/workflow/workflowRelease.contract';
+import { graphDefFromSnapshot, orchestrateGraphRun, type GraphNodeDef } from './graphRunOrchestrator';
 import { MongoWorkflowQueue, type ClaimedJob } from './MongoWorkflowQueue.service';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
 import { createStubAgentTurnEffectHandlers, effectKeyOf } from './stubAgentTurnEffectHandlers';
@@ -76,8 +83,8 @@ export interface GenericWorkflowWorkerOptions {
    * avant d'exécuter un job.
    */
   workspace?: RunWorkspace;
-  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. US-J10-06 : le contexte (allowlist web_fetch, replayOf) est transmis à la fabrique. */
-  effectHandlersFactory?: (runId: string, workspace: RunWorkspace, context?: RunEffectContext) => EffectHandlersBundle;
+  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. US-J10-06 : le contexte (allowlist web_fetch, replayOf) est transmis à la fabrique. US-J10-16 : `nodeId` (4e arg) permet une fabrique par nœud en run multi-nœuds. */
+  effectHandlersFactory?: (runId: string, workspace: RunWorkspace, context?: RunEffectContext, nodeId?: string) => EffectHandlersBundle;
   now?: () => Date;
   /**
    * US-J10-08 : hook appelé quand un run atteint un statut terminal (completed,
@@ -112,11 +119,22 @@ export class GenericWorkflowWorker {
   private readonly heartbeatIntervalMs: number;
   private readonly maxTurns: number;
   private readonly workspace: RunWorkspace;
-  private readonly effectHandlersFactory: (runId: string, workspace: RunWorkspace, context?: RunEffectContext) => EffectHandlersBundle;
+  private readonly effectHandlersFactory: (
+    runId: string,
+    workspace: RunWorkspace,
+    context?: RunEffectContext,
+    nodeId?: string,
+  ) => EffectHandlersBundle;
   private readonly onRunSettled?: (runId: string, status: WorkflowRunStatus) => void | Promise<void>;
   private readonly now: () => Date;
   private running = false;
   private loopPromise: Promise<void> | null = null;
+  /**
+   * US-J10-16 : sérialise les appends d'événements de run PAR run — en fan-out,
+   * plusieurs nœuds parallèles du même run appendent des `step:*` simultanément ;
+   * une chaîne de promesses par runId évite la course sur le `seq` monotone.
+   */
+  private readonly runEventChains = new Map<string, Promise<unknown>>();
 
   constructor(options: GenericWorkflowWorkerOptions = {}) {
     this.workerId = options.workerId ?? `j10-worker-${randomUUID()}`;
@@ -239,7 +257,13 @@ export class GenericWorkflowWorker {
         );
       }
 
-      const outcome = await this.executeRun(runId, effectContext);
+      // US-J10-16 : run multi-nœuds quand le run a un graphe (release ou brouillon V2) ;
+      // sinon la tranche verticale historique (1 tour agentique) est inchangée.
+      const graph = await this.loadRunGraph(run);
+      const outcome =
+        graph !== null && graph.nodes.length > 0
+          ? await this.executeGraphRun(runId, run, graph, effectContext)
+          : await this.executeRun(runId, effectContext);
       const runStatus = RUN_STATUS_BY_TURN_STATE[outcome.state] ?? 'failed';
 
       const reloaded = await this.store.findRun(runId);
@@ -311,7 +335,10 @@ export class GenericWorkflowWorker {
    * clés d'effet), et un run annulé (`cancelled`) est stoppé au prochain
    * checkpoint sans exécuter d'effet supplémentaire.
    */
-  private async executeRun(runId: string, ctx: RunEffectContext = {}): Promise<{ state: string; message: string; errorClass?: string }> {
+  private async executeRun(
+    runId: string,
+    ctx: RunEffectContext = {},
+  ): Promise<{ state: string; message: string; errorClass?: string; answer?: string }> {
     const trace = await this.store.listTrace(runId);
     const bundle = this.effectHandlersFactory(runId, this.workspace, ctx);
     const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
@@ -362,6 +389,198 @@ export class GenericWorkflowWorker {
       );
     }
 
+    return this.driveTurnLoop(runId, machine, pending, seqCounter, persistedKeys, bundle, persistedEffectKeys);
+  }
+
+  /**
+   * US-J10-16 : graphe d'exécution d'un run — snapshot de la release (run
+   * autonome) ou graphe V2 brouillon (run interactif). `null` = pas de graphe
+   * persisté → tranche verticale historique (1 tour agentique).
+   */
+  private async loadRunGraph(run: {
+    releaseId: unknown;
+    workflowId: { toHexString(): string };
+    mode: string;
+  }): Promise<Pick<ReleaseSnapshot, 'nodes' | 'edges'> | null> {
+    try {
+      if (run.releaseId) {
+        const release = await this.store.findRelease((run.releaseId as { toHexString(): string }).toHexString());
+        if (release) {
+          const snapshot = release.snapshot as ReleaseSnapshot;
+          return { nodes: snapshot.nodes, edges: snapshot.edges };
+        }
+        return null;
+      }
+      if (run.mode === 'interactive') {
+        return this.store.findDraftGraph(run.workflowId.toHexString());
+      }
+      return null;
+    } catch (error) {
+      logger.warn('[J10 worker] chargement du graphe du run en échec — repli tranche verticale', {
+        workerId: this.workerId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
+   * US-J10-16 : exécute un run multi-nœuds via l'orchestrateur de graphe
+   * (parcours topologique déterministe, branches conditionnelles, fan-out borné
+   * par `maxConcurrentRuns` du déploiement, join, stratégies d'échec par nœud,
+   * chaînage d'artefacts hash-vérifiés dans le RunWorkspace).
+   */
+  private async executeGraphRun(
+    runId: string,
+    run: { workflowId: { toHexString(): string } },
+    graph: Pick<ReleaseSnapshot, 'nodes' | 'edges'>,
+    ctx: RunEffectContext,
+  ): Promise<{ state: string; message: string; errorClass?: string }> {
+    const workflowId = run.workflowId.toHexString();
+    const deployment = await this.store.findDeployment(workflowId).catch(() => null);
+    const maxConcurrentRuns = deployment?.maxConcurrentRuns ?? 1;
+
+    const outputPath = (nodeId: string): string => `output/nodes/${nodeId}/result.json`;
+
+    const readNodeOutput = async (nodeId: string): Promise<ReleaseNodeOutput | null> => {
+      try {
+        if ((await this.workspace.findArtifact(runId, outputPath(nodeId))) === null) return null;
+        const { data } = await this.workspace.readArtifact(runId, outputPath(nodeId));
+        return ReleaseNodeOutputSchema.parse(JSON.parse(data.toString('utf-8')));
+      } catch {
+        return null;
+      }
+    };
+
+    const writeNodeOutput = async (output: ReleaseNodeOutput): Promise<ArtifactRef> => {
+      const written = await this.workspace.writeArtifact(runId, outputPath(output.nodeId), JSON.stringify(output), 'application/json');
+      return {
+        relativePath: written.metadata.relativePath,
+        sha256: written.metadata.sha256,
+        contentType: written.metadata.contentType,
+        sizeBytes: written.metadata.sizeBytes,
+      };
+    };
+
+    const appendStepEvent = async (
+      type: 'step:started' | 'step:completed' | 'step:failed',
+      nodeId: string,
+      payload: Record<string, unknown>,
+    ): Promise<void> => {
+      const append = async (): Promise<void> => {
+        const current = await this.store.findRun(runId);
+        await this.store.appendRunEvent({ runId, workflowId, seq: current?.seq ?? 0 }, { type, nodeId, payload });
+      };
+      const previous = this.runEventChains.get(runId) ?? Promise.resolve();
+      const chained = previous.then(append, append);
+      this.runEventChains.set(
+        runId,
+        chained.catch(() => undefined),
+      );
+      await chained;
+    };
+
+    // US-J10-16 : compteur `seq` de trace + clés d'idempotence PARTAGÉS entre tous
+    // les nœuds du run — en fan-out (nœuds parallèles), chaque nœud a son propre
+    // tour mais la trace du run reste strictement monotone (index unique runId+seq).
+    const initialTrace = await this.store.listTrace(runId);
+    const sharedSeqCounter = { seq: initialTrace.length };
+    const sharedPersistedKeys = new Set(initialTrace.flatMap((entry) => entry.effectIdempotencyKeys));
+
+    const executeNode = async (
+      node: GraphNodeDef,
+      inputs: ArtifactRef[],
+    ): Promise<{
+      status: 'completed' | 'failed';
+      data: Record<string, unknown>;
+      artifacts: ArtifactRef[];
+      errorClass?: string;
+      message?: string;
+    }> => {
+      await appendStepEvent('step:started', node.nodeId, { message: `nœud '${node.nodeId}' démarré` });
+      const outcome = await this.executeNodeTurn(runId, node, ctx, sharedSeqCounter, sharedPersistedKeys);
+      if (outcome.state === 'done') {
+        await appendStepEvent('step:completed', node.nodeId, { message: outcome.message });
+        return { status: 'completed', data: { answer: outcome.answer ?? outcome.message, inputs }, artifacts: [] };
+      }
+      const errorClass = outcome.errorClass ?? 'unknown';
+      await appendStepEvent('step:failed', node.nodeId, { message: outcome.message, errorClass: errorClass as never });
+      return { status: 'failed', data: {}, artifacts: [], errorClass, message: outcome.message };
+    };
+
+    const outcome = await orchestrateGraphRun(graphDefFromSnapshot(graph), {
+      maxConcurrentRuns,
+      executeNode,
+      writeNodeOutput,
+      readNodeOutput,
+    });
+
+    logger.info('[J10 worker] run multi-nœuds terminé', {
+      workerId: this.workerId,
+      runId,
+      status: outcome.status,
+      nodes: outcome.nodeResults.map((r) => `${r.nodeId}:${r.status}`),
+    });
+
+    if (outcome.status === 'failed') {
+      return { state: 'error', message: outcome.message, errorClass: outcome.errorClass };
+    }
+    return { state: 'done', message: outcome.message };
+  }
+
+  /**
+   * US-J10-16 : exécute le tour agentique d'UN nœud du graphe (machine à états
+   * dédiée au nœud, trace taguée `nodeId`). Reprise : si la dernière entrée de
+   * trace de CE nœud existe, la machine est restaurée depuis son checkpoint.
+   */
+  private async executeNodeTurn(
+    runId: string,
+    node: GraphNodeDef,
+    ctx: RunEffectContext,
+    seqCounter: { seq: number },
+    persistedKeys: Set<string>,
+  ): Promise<{ state: string; message: string; errorClass?: string; answer?: string }> {
+    const trace = await this.store.listTrace(runId);
+    const bundle = this.effectHandlersFactory(runId, this.workspace, ctx, node.nodeId);
+    const pending: AgentTurnEvent[] = [];
+
+    const nodeEntries = trace.filter((entry) => entry.nodeId === node.nodeId);
+    let machine: AgentTurnMachine;
+    const lastSnapshot = nodeEntries.length > 0 ? (nodeEntries[nodeEntries.length - 1].machineSnapshot as AgentTurnMachine) : null;
+    // Reprise uniquement si le checkpoint restauré est NON terminal — sinon
+    // (retry US-J10-16) on repart d'une machine neuve pour retenter le nœud.
+    if (lastSnapshot !== null && !isAgentTurnTerminal(lastSnapshot.state)) {
+      machine = lastSnapshot;
+    } else {
+      machine = createAgentTurnStateMachine({
+        maxTurns: this.maxTurns,
+        knownTools: bundle.knownTools,
+        requireHumanForTools: bundle.requireHumanForTools ?? [],
+      });
+      const dispatched = dispatchTurn(machine, { type: 'start' });
+      machine = dispatched.machine;
+      pending.push(
+        ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, undefined, node.nodeId)),
+      );
+    }
+    return this.driveTurnLoop(runId, machine, pending, seqCounter, persistedKeys, bundle, undefined, node.nodeId);
+  }
+
+  /**
+   * Boucle commune de conduite d'une machine à états agentique jusqu'à un état
+   * terminal / attente (US-J10-16 : partagée entre la tranche verticale 1 nœud
+   * et chaque nœud d'un run multi-nœuds).
+   */
+  private async driveTurnLoop(
+    runId: string,
+    machine: AgentTurnMachine,
+    pending: AgentTurnEvent[],
+    seqCounter: { seq: number },
+    persistedKeys: Set<string>,
+    bundle: EffectHandlersBundle,
+    persistedEffectKeys?: Set<string>,
+    nodeId?: string,
+  ): Promise<{ state: string; message: string; errorClass?: string; answer?: string }> {
     let iterations = 0;
     while (!isAgentTurnTerminal(machine.state) && machine.state !== 'waiting_human' && machine.state !== 'blocked') {
       // US-J10-06 : checkpoint d'annulation — un run passé à `cancelled` (par la
@@ -381,7 +600,7 @@ export class GenericWorkflowWorker {
       const dispatched = dispatchTurn(machine, event);
       machine = dispatched.machine;
       pending.push(
-        ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys)),
+        ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys, nodeId)),
       );
       if (++iterations > MAX_LOOP_ITERATIONS) {
         throw new Error(`Agent turn loop exceeded ${MAX_LOOP_ITERATIONS} iterations for run ${runId}`);
@@ -389,7 +608,10 @@ export class GenericWorkflowWorker {
     }
 
     if (machine.state === 'done') {
-      return { state: 'done', message: 'tour agentique terminé (stub US-J10-03)' };
+      // US-J10-16 : la réponse finale du nœud (dernier message assistant du
+      // transcript) est transmise comme `data.answer` aux nœuds aval.
+      const lastAssistant = [...machine.transcript].reverse().find((message) => message.role === 'assistant');
+      return { state: 'done', message: 'tour agentique terminé (stub US-J10-03)', answer: lastAssistant?.content };
     }
     if (machine.state === 'error') {
       return { state: 'error', message: machine.lastError?.message ?? 'erreur inconnue', errorClass: machine.lastError?.errorClass };
@@ -400,7 +622,7 @@ export class GenericWorkflowWorker {
     };
   }
 
-  /** Exécute les effets NON persistés de l'entrée, persiste la trace (seq+1) + checkpoint, renvoie les événements produits. US-J10-06 : `persistedEffectKeys` (replay depuis un run source) fait aussi sauter un effet dont la clé d'effet est déjà persistée. */
+  /** Exécute les effets NON persistés de l'entrée, persiste la trace (seq+1) + checkpoint, renvoie les événements produits. US-J10-06 : `persistedEffectKeys` (replay depuis un run source) fait aussi sauter un effet dont la clé d'effet est déjà persistée. US-J10-16 : `nodeId` taggue l'entrée de trace en run multi-nœuds. */
   private async executeAndPersist(
     runId: string,
     entry: AgentTurnTraceEntry,
@@ -409,6 +631,7 @@ export class GenericWorkflowWorker {
     persistedKeys: Set<string>,
     stub: EffectHandlersBundle,
     persistedEffectKeys?: Set<string>,
+    nodeId?: string,
   ): Promise<AgentTurnEvent[]> {
     const seq = seqCounter.seq + 1;
     seqCounter.seq = seq;
@@ -418,7 +641,7 @@ export class GenericWorkflowWorker {
     );
     stub.events.length = 0;
     const failEvents = await executeEffects(toExecute, stub.handlers);
-    await this.store.appendTraceEntry(runId, { ...entry, seq, machineSnapshot: machineAfter }, keys);
+    await this.store.appendTraceEntry(runId, { ...entry, seq, machineSnapshot: machineAfter }, keys, nodeId);
     for (const key of keys) persistedKeys.add(key);
     return [...failEvents, ...stub.events];
   }
