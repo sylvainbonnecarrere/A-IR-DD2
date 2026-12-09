@@ -135,7 +135,7 @@ jobs:
     timeout-minutes: 50
     services:
       mongo:
-        image: mongo:6.0
+        image: mongo:8.0
         ports:
           - 27018:27017
         options: >-
@@ -196,7 +196,7 @@ jobs:
     timeout-minutes: 60
     services:
       mongo:
-        image: mongo:6.0
+        image: mongo:8.0
         ports:
           - 27018:27017
         options: >-

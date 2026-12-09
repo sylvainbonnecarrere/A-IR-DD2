@@ -6,6 +6,17 @@ dependabot `dependabot/npm_and_yarn/backend/multi-0c621b435c`, PR #111, mergée 
 par les breaking changes mongoose 9, `scripts/ci/audit-gate.mjs`.
 Hors périmètre : contrats purs `backend/src/domain/` (inchangés), front (inchangé).
 
+## ⚠️ Prérequis serveur — MongoDB ≥ 7.0 (testé sur 8.0)
+
+Le driver `mongodb` 7.9.1 (embarqué par mongoose 9.13.3) **ne termine pas le handshake
+contre un serveur 6.0** (boucle de server-selection, tests Jest qui timeout — constaté en CI
+le 2026-12-09, job Backend Tests With Mongo 30 min). Toutes les images de service CI/gates
+sont passées à `mongo:8.0` (ci.yml, runtime.yml, deploy.yml).
+
+**Action déploiement** : le Mongo de production (externe/managé) doit être ≥ 7.0 avant le
+rollout de cette migration — à vérifier dans l'infra cible. Rollback = revert du bump mongoose
++ restauration de `mongo:6.0` dans les workflows.
+
 ## §1 — Pourquoi
 
 2 advisories CRITICAL sur le driver `mongodb < 7.8.0` embarqué par mongoose 8
