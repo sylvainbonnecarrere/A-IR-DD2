@@ -613,6 +613,7 @@ export class UserToolRunService {
     }
     const actorId = toObjectId(resolvedBy, 'resolvedBy');
     const run = await UserToolRun.findOneAndUpdate(
+      // codeql[js/sql-injection] FP : executionId = String(req.params.executionId).trim() (route admin runs.routes.ts), expectedCode = enum zod — valeurs scalaires, jamais un objet de requête
       {
         executionId,
         status: 'queued',
