@@ -16,10 +16,11 @@
   validé `npm ci --dry-run` sous **npm 10 + npm 11** (racine + backend) — driver
   `mongodb 7.9.1 ≥ 7.8.0`, lockfileVersion 3.
 - ✅ Breaking changes traités : hooks `pre('save')`/`pre('validate')` réécrits en `async`
-  sans `next` (`User.model.ts`, `MediaReference.model.ts`) ; virtual `id` ré-ajouté aux
-  typings via `backend/src/types/mongoose-document.d.ts` (présent au runtime, retiré des
-  types mongoose 9) ; `CreateWorkflowInstanceUseCase` accepte la signature `create`
-  mongoose 9 ; fixtures de test (`as const` enums, `null`→`undefined` ObjectId).
+  sans `next` (`User.model.ts`, `MediaReference.model.ts`) ; virtual `id` re-déclaré
+  `id: string` sur `IUser`/`IWorkflow`/`IAgentInstance`/`IAgentPrototype` (présent au
+  runtime, retiré des typings mongoose 9) ; `CreateWorkflowInstanceUseCase` paramétré en
+  `Array<Partial<…>>` (accepte `Model.create` mongoose 9 sans `any`) ; fixtures de test
+  (`as const` enums, `null`→`undefined` ObjectId). Ratchet hygiène stable 0→0.
   Contrats `backend/src/domain/` inchangés. `tsc --noEmit` = **0 erreur**.
 - ✅ `npm audit` backend : **0 high / 0 critical**, plus aucune trace de
   GHSA-qmhq-mh7j-xr7c ni GHSA-77w5-j825-v4qm → les 2 entrées retirées de
