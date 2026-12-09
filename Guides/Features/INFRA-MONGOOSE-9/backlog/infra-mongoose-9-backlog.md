@@ -31,7 +31,14 @@
   rollback = revert bump + lockfile, points de vigilance, smoke déclarés).
 - ✅ Insight : `Guides/Features/INFRA-MONGOOSE-9/insight/insight-us-infra-01-mongoose-9.md`.
 - ⏳ CI : suite backend Mongo (`backend-tests-mongo`), migrations rejouées 2×, smoke
-  démarrage + workflow/run — à constater en CI au head de la PR (`gh pr checks <N>`).
+  démarrage + workflow/run — à constater en CI au head de la PR (`gh pr checks 115`).
+- **Historique CI** : head `5fa4596` → 25/26 checks PASS, seul `Backend Tests With Mongo`
+  en échec : (a) `mongoose.connect()` hang sous Jest = NODE-7832 (driver ≥ 7.6, `import('os')`
+  dynamique) → contournement `runtimeAdapters: { os }` dans `setup.ts` + test replica ;
+  images service Mongo `mongo:6.0` → `mongo:8.0` (commit c42c4ae) ; (b) 109 tests en échec
+  « Cannot pass an array to query updates » → `updatePipeline: true` sur les 7 updates
+  pipeline modèle (commit `ec21b5f`). Head `26c6a0e` : check-suite CI en `queued` — aucune
+  exécution GitHub Actions démarrée dans le dépôt depuis 14:25 UTC (blocage plateforme).
 
 ## Handoff US-INFRA-01 (2026-12-09)
 
