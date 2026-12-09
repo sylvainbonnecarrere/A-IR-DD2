@@ -483,8 +483,10 @@ sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US corrective
 - **US-J10-16 — Sémantique d'exécution du graphe** (ordre de parcours, données transmises
   entre nœuds, branches, échecs) : cœur du moteur, avant les releases. Agent :
   `@16-runtime-engine-specialist` (lead) + `@01-architecte-applicatif`.
-  - **État d'avancement** : 🟡 **en cours** — branche `feat/j10-16`, PR ouverte dès le 1er
-    push. Livré : (1) contrat domaine additif optionnel sans défaut (hash des snapshots
+  - **État d'avancement** : ✅ **livré** — branche `feat/j10-16`, **PR #118** (draft, ouverte
+    dès le 1er push) — **CI verte constatée au head** (`gh pr checks 118` : 29/29 PASS, 1
+    skipping nightly by design, incluant `Backend Tests With Mongo`, `CodeQL`, `J10 No Raw
+    FS Gate`, `J10 E2E Playwright Phase 3`). Livré : (1) contrat domaine additif optionnel sans défaut (hash des snapshots
     existants inchangé, testé) — `condition` sur arête (prédicat `field/op/value`, ops
     eq/ne/gt/gte/lt/lte/contains/exists), `onFailure` (`fail-fast` défaut sémantique /
     `continue` / `retry` borné `maxRetries` défaut 2) sur nœud, `ReleaseNodeOutput` +
