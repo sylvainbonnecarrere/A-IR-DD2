@@ -33,6 +33,7 @@ import toolsRoutes from './routes/tools.routes';
 import runsRoutes from './routes/runs.routes';
 import j10RunsRoutes from './routes/j10Runs.routes';
 import j10WorkflowRunsRoutes from './routes/j10WorkflowRuns.routes';
+import j10WorkflowDeploymentsRoutes from './routes/j10WorkflowDeployments.routes';
 import mediaRoutes from './routes/media.routes';
 import sandboxRoutes from './routes/sandbox.routes';
 import { initializeDatabase } from './services/databaseInit';
@@ -284,6 +285,8 @@ app.use('/api/runs', runsRoutes);
 app.use('/api/j10/runs', j10RunsRoutes);
 // J10-RUNTIME (US-J10-05) : déclenchement manuel + lecture run interactif
 app.use('/api/j10', j10WorkflowRunsRoutes);
+// J10-RUNTIME (US-J10-07) : releases immuables + activation transactionnelle + kill switch
+app.use('/api/j10', j10WorkflowDeploymentsRoutes);
 
 // ⭐ NOUVEAU: Routes média (stockage images, fichiers générés par agents)
 app.use('/api/media', mediaRoutes);

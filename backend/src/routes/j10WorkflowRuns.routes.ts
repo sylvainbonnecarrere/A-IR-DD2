@@ -14,6 +14,8 @@ import { IUser } from '../models/User.model';
 
 import { Workflow } from '../models/Workflow.model';
 
+import { WorkflowRelease, toReleaseContract } from '../models/WorkflowRelease.model';
+
 import { WorkflowRun } from '../models/WorkflowRun.model';
 
 import { WorkflowRunEvent } from '../models/WorkflowRunEvent.model';
@@ -153,7 +155,22 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       }
 
       const body = bodyResult.data;
-      const budget = body.budget ?? DEFAULT_BUDGET;
+
+      // US-J10-07 : budgets par release — un run adossé à une release (`releaseId`)
+      // hérite des budgets figés dans le snapshot de la release, sauf budget
+      // explicite fourni dans le body. Release inconnue pour ce workflow → 404.
+      let releaseBudget: RunBudget | null = null;
+      if (body.releaseId) {
+        const releaseDoc = await WorkflowRelease.findOne({
+          releaseId: new mongoose.Types.ObjectId(body.releaseId),
+          workflowId: new mongoose.Types.ObjectId(workflowId),
+        });
+        if (!releaseDoc) {
+          return res.status(404).json({ error: 'Release introuvable pour ce workflow', code: 'RELEASE_NOT_FOUND' });
+        }
+        releaseBudget = toReleaseContract(releaseDoc).snapshot.budgets;
+      }
+      const budget = body.budget ?? releaseBudget ?? DEFAULT_BUDGET;
 
       // Vérification du budget avant création (422 budget_exceeded si incohérent).
       const budgetCheck = checkRunBudget(budget, { steps: 0, llmTurns: 0, toolCalls: 0, wallTimeMs: 0 });
@@ -169,6 +186,14 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       if (!body.draftRevision && !body.releaseId) {
         return res.status(422).json({
           error: "Un run interactif exige 'draftRevision' ou 'releaseId'",
+          code: 'INVALID_RUN_MODE',
+        });
+      }
+      // Le contrat run exige un draftRevision non nul en mode interactif : sans
+      // draftRevision ni au body ni sur le workflow, refuser proprement (pas de 500).
+      if (!body.draftRevision && !workflow.draftRevision) {
+        return res.status(422).json({
+          error: 'Aucun draftRevision disponible (ni body ni workflow) pour un run interactif',
           code: 'INVALID_RUN_MODE',
         });
       }

@@ -1,0 +1,625 @@
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+
+import mongoose from 'mongoose';
+
+import { z } from 'zod';
+
+import { requireAuth } from '../middleware/auth.middleware';
+
+import { j10RunsRateLimiter } from '../middleware/rateLimiter';
+
+import { IUser } from '../models/User.model';
+
+import { Workflow } from '../models/Workflow.model';
+
+import { WorkflowRelease, toReleaseContract } from '../models/WorkflowRelease.model';
+
+import { toDeploymentContract } from '../models/WorkflowDeployment.model';
+
+import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
+
+import { buildReleaseSnapshotFromGraph } from '../services/j10/releaseSnapshotBuilder';
+
+import { withJ10Transaction } from '../services/j10/j10Transaction';
+
+import {
+  ReleaseBudgetSchema,
+  ReleaseNetworkPolicySchema,
+  ReleaseSnapshotIsolatedNodesPolicySchema,
+  ReleaseTimeoutsSchema,
+  buildWorkflowRelease,
+  type WorkflowRelease as WorkflowReleaseContract,
+} from '../domain/workflow/workflowRelease.contract';
+
+import {
+  buildDeployment,
+  buildDeploymentActivation,
+  buildDeploymentReleaseSwap,
+  clearKillSwitch,
+  deploymentAcceptsNewTriggers,
+  type WorkflowDeployment as WorkflowDeploymentContract,
+} from '../domain/workflow/workflowDeployment.contract';
+
+import { logger } from '../services/logger';
+
+/**
+ * Routes J10-RUNTIME Phase 4 (US-J10-07) — releases immuables + activation
+ * transactionnelle + kill switch + budgets par release :
+ *
+ * - `POST /api/j10/workflows/:workflowId/releases` : fige le graphe V2 persisté
+ *   (nodes+edges) en snapshot immuable + `contentHash` (sha256) → `201` ;
+ *   graphe invalide → `422` ; aucune mise à jour possible (immuable) ;
+ * - `GET  /api/j10/workflows/:workflowId/releases` : liste des releases (200) ;
+ * - `POST /api/j10/workflows/:workflowId/deployments/activate` `{ releaseId }` :
+ *   activation atomique → `200` ; déjà actif → `409` (pointer vers le swap) ;
+ *   release inconnue → `404` ; release invalide ou modèle local/browser → `422` ;
+ * - `POST /api/j10/workflows/:workflowId/deployments/swap` `{ releaseId }` :
+ *   swap `active→active` journalisé → `200`, ne désactive jamais ;
+ * - `POST /api/j10/workflows/:workflowId/deployments/kill-switch` `{ enabled: true }` → `200` ;
+ * - `POST /api/j10/workflows/:workflowId/deployments/kill-switch/clear` `{ reason }` :
+ *   reset explicite tracé (raison obligatoire) → `200` ;
+ * - `GET  /api/j10/workflows/:workflowId/deployments` : état + `acceptsNewTriggers`
+ *   (alimente les triggers Tim en US-J10-08) + journal d'audit.
+ *
+ * Transaction : replica set → `session.withTransaction` ; standalone (CI) →
+ * validate-first (les builders de contrat lancent AVANT toute écriture).
+ */
+
+const workflowIdParamSchema = z.string().regex(/^[a-f\d]{24}$/i, 'workflowId doit être un ObjectId MongoDB valide');
+const releaseIdBodySchema = z.object({
+  releaseId: z.string().regex(/^[a-f\d]{24}$/i, 'releaseId doit être un ObjectId MongoDB valide'),
+});
+
+const createReleaseBodySchema = z
+  .object({
+    budgets: ReleaseBudgetSchema.optional(),
+    networkPolicy: ReleaseNetworkPolicySchema.optional(),
+    timeouts: ReleaseTimeoutsSchema.optional(),
+    capabilities: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
+    secretRefs: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
+    isolatedNodesPolicy: ReleaseSnapshotIsolatedNodesPolicySchema.optional(),
+  })
+  .strict();
+
+const killSwitchBodySchema = z.object({ enabled: z.literal(true) });
+
+const killSwitchClearBodySchema = z.object({ reason: z.string().max(500) });
+
+function isDuplicateKeyError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000;
+}
+
+function serializeRelease(release: WorkflowReleaseContract) {
+  return {
+    releaseId: release.releaseId,
+    workflowId: release.workflowId,
+    version: release.version,
+    contentHash: release.contentHash,
+    compatibilitySchemaVersion: release.compatibilitySchemaVersion,
+    createdAt: release.createdAt,
+    authorUserId: release.authorUserId,
+    validation: release.validation,
+    snapshot: release.snapshot,
+  };
+}
+
+function serializeDeployment(deployment: WorkflowDeploymentContract) {
+  return {
+    deploymentId: deployment.deploymentId,
+    workflowId: deployment.workflowId,
+    status: deployment.status,
+    activeReleaseId: deployment.activeReleaseId,
+    maxConcurrentRuns: deployment.maxConcurrentRuns,
+    killSwitch: deployment.killSwitch,
+    updatedAt: deployment.updatedAt,
+    ...(deployment.lastError !== undefined ? { lastError: deployment.lastError } : {}),
+  };
+}
+
+/** 404 si le workflow n'existe pas, 403 s'il appartient à un autre utilisateur (pas d'oracle d'énumération). */
+async function findOwnedWorkflow(workflowId: string, userId: string) {
+  const workflow = await Workflow.findOne({
+    _id: new mongoose.Types.ObjectId(workflowId),
+    userId: new mongoose.Types.ObjectId(userId),
+  });
+  if (workflow) return { workflow, error: null as null };
+  const exists = await Workflow.exists({ _id: new mongoose.Types.ObjectId(workflowId) });
+  return { workflow: null, error: exists ? ('forbidden' as const) : ('not_found' as const) };
+}
+
+/** Classe les erreurs des builders de contrat en réponses HTTP déterministes. */
+function deploymentErrorResponse(error: Error, res: Response): Response {
+  const message = error.message;
+  if (message.includes('already active')) {
+    return res.status(409).json({
+      error: 'Déploiement déjà actif — utiliser POST /deployments/swap pour changer de release sans interrompre les triggers',
+      code: 'DEPLOYMENT_ALREADY_ACTIVE',
+      hint: 'POST /api/j10/workflows/:workflowId/deployments/swap',
+    });
+  }
+  if (message.includes('local (loopback) model')) {
+    return res.status(422).json({
+      error: 'Release refusee : modele local/browser interdit en deploiement autonome (ARC-1 #9, executionLocus server requis)',
+      code: 'LOCAL_MODEL_NOT_ALLOWED',
+    });
+  }
+  if (message.includes('is not valid')) {
+    return res.status(422).json({ error: 'Release invalide — non déployable', code: 'RELEASE_INVALID' });
+  }
+  if (message.includes('requires an active deployment')) {
+    return res.status(422).json({
+      error: "Swap exige un deploiement actif — utiliser POST /deployments/activate d'abord",
+      code: 'DEPLOYMENT_NOT_ACTIVE',
+    });
+  }
+  if (message.includes('already the active release')) {
+    return res.status(409).json({ error: 'Release déjà active sur ce déploiement', code: 'RELEASE_ALREADY_ACTIVE' });
+  }
+  if (message.includes('already off')) {
+    return res.status(409).json({ error: 'Kill switch déjà éteint — rien à acquitter', code: 'KILL_SWITCH_ALREADY_OFF' });
+  }
+  if (message.includes('non-empty reason')) {
+    return res.status(422).json({ error: 'Raison obligatoire (audit trail)', code: 'KILL_SWITCH_REASON_REQUIRED' });
+  }
+  if (message.includes('Invalid WorkflowDeployment transition') || message.includes('does not belong to workflow')) {
+    return res.status(422).json({ error: message, code: 'DEPLOYMENT_INVALID' });
+  }
+  return res.status(422).json({ error: message, code: 'DEPLOYMENT_INVALID' });
+}
+
+export interface J10WorkflowDeploymentsRouterDeps {
+  store?: WorkflowRuntimeStore;
+  rateLimiter?: RequestHandler;
+}
+
+export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsRouterDeps = {}): Router {
+  const router = Router();
+  const store = deps.store ?? new WorkflowRuntimeStore();
+  const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+
+  /**
+   * POST /api/j10/workflows/:workflowId/releases
+   * Fige le graphe V2 persisté en release immuable (snapshot + contentHash sha256).
+   * - 201 `{ release }` ; graphe invalide → 422 `RELEASE_GRAPH_INVALID` ;
+   * - 403 autre propriétaire, 404 workflow inconnu, 409 conflit de version.
+   */
+  router.post('/workflows/:workflowId/releases', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const bodyResult = createReleaseBodySchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(400).json({ error: 'Corps de requête invalide', code: 'INVALID_BODY', details: bodyResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const built = await buildReleaseSnapshotFromGraph(workflowId, bodyResult.data);
+      if (built.issues.length > 0) {
+        return res.status(422).json({
+          error: 'Graphe invalide — release refusée',
+          code: 'RELEASE_GRAPH_INVALID',
+          details: built.issues,
+        });
+      }
+
+      const last = await WorkflowRelease.findOne({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ version: -1 });
+      const version = (last?.version ?? 0) + 1;
+
+      let release: WorkflowReleaseContract;
+      try {
+        release = buildWorkflowRelease({
+          releaseId: new mongoose.Types.ObjectId().toHexString(),
+          workflowId,
+          version,
+          authorUserId: String(user.id),
+          validation: { status: 'valid', issues: [] },
+          snapshot: built.snapshot,
+        });
+      } catch (err) {
+        return res.status(422).json({
+          error: 'Snapshot invalide — release refusée',
+          code: 'RELEASE_GRAPH_INVALID',
+          details: [err instanceof Error ? err.message : String(err)],
+        });
+      }
+
+      try {
+        await withJ10Transaction(async (session) => {
+          await store.createRelease(release, session);
+        });
+      } catch (err) {
+        if (isDuplicateKeyError(err)) {
+          return res.status(409).json({
+            error: 'Conflit de version de release (création concurrente) — réessayer',
+            code: 'RELEASE_VERSION_CONFLICT',
+          });
+        }
+        throw err;
+      }
+
+      logger.info('[J10DeploymentsRoute] release publiée', { workflowId, version, contentHash: release.contentHash });
+      return res.status(201).json({ release: serializeRelease(release) });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST /workflows/:workflowId/releases error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la publication de la release', code: 'RELEASE_CREATE_FAILED' });
+    }
+  });
+
+  /**
+   * GET /api/j10/workflows/:workflowId/releases — liste des releases (version desc).
+   */
+  router.get('/workflows/:workflowId/releases', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+      const releases = await WorkflowRelease.find({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ version: -1 });
+      return res.status(200).json({ releases: releases.map((doc) => serializeRelease(toReleaseContract(doc))) });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] GET /workflows/:workflowId/releases error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la lecture des releases', code: 'RELEASE_LIST_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/workflows/:workflowId/deployments/activate — « Activer l'automatisation ».
+   * Body `{ releaseId }` → 200 `{ deployment, audit }` ; 409 si déjà actif (hint swap) ;
+   * 404 release inconnue ; 422 release invalide ou modèle local (ARC-1 #9) ; kill switch préservé.
+   */
+  router.post('/workflows/:workflowId/deployments/activate', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const bodyResult = releaseIdBodySchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(400).json({ error: 'Corps de requête invalide', code: 'INVALID_BODY', details: bodyResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const releaseDoc = await WorkflowRelease.findOne({
+        releaseId: new mongoose.Types.ObjectId(bodyResult.data.releaseId),
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+      });
+      if (!releaseDoc) {
+        return res.status(404).json({ error: 'Release introuvable pour ce workflow', code: 'RELEASE_NOT_FOUND' });
+      }
+      const release = toReleaseContract(releaseDoc);
+
+      const deploymentDoc = await store.findDeployment(workflowId);
+      let current: WorkflowDeploymentContract = deploymentDoc
+        ? toDeploymentContract(deploymentDoc)
+        : buildDeployment({ deploymentId: new mongoose.Types.ObjectId().toHexString(), workflowId });
+
+      // State machine §4.2 : not_configured -> inactive -> active (étape intermédiaire persistée).
+      let intermediate: WorkflowDeploymentContract | null = null;
+      if (current.status === 'not_configured') {
+        intermediate = buildDeployment({ ...current, status: 'inactive' });
+        current = intermediate;
+      }
+
+      let activated: WorkflowDeploymentContract;
+      try {
+        activated = buildDeploymentActivation(current, release);
+      } catch (err) {
+        return deploymentErrorResponse(err as Error, res);
+      }
+
+      const audit = await withJ10Transaction(async (session) => {
+        if (intermediate) {
+          await store.saveDeployment(intermediate, session);
+        }
+        await store.saveDeployment(activated, session);
+        return store.appendDeploymentAudit(
+          {
+            deploymentId: activated.deploymentId,
+            workflowId,
+            action: 'activate',
+            fromReleaseId: current.activeReleaseId,
+            toReleaseId: release.releaseId,
+            authorUserId: String(user.id),
+          },
+          session,
+        );
+      });
+
+      logger.info('[J10DeploymentsRoute] déploiement activé', {
+        workflowId,
+        deploymentId: activated.deploymentId,
+        activeReleaseId: activated.activeReleaseId,
+        killSwitch: activated.killSwitch,
+      });
+      return res.status(200).json({ deployment: serializeDeployment(activated), auditId: audit.auditId.toHexString() });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST .../deployments/activate error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: "Erreur lors de l'activation", code: 'DEPLOYMENT_ACTIVATE_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/workflows/:workflowId/deployments/swap — swap `active→active` journalisé.
+   * Body `{ releaseId }` → 200 `{ deployment, journal }` ; ne désactive jamais les
+   * triggers, kill switch préservé. 409 si release déjà active ; 422 si déploiement
+   * non actif ou release non publiable (modèle local, ARC-1 #9).
+   */
+  router.post('/workflows/:workflowId/deployments/swap', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const bodyResult = releaseIdBodySchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(400).json({ error: 'Corps de requête invalide', code: 'INVALID_BODY', details: bodyResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const releaseDoc = await WorkflowRelease.findOne({
+        releaseId: new mongoose.Types.ObjectId(bodyResult.data.releaseId),
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+      });
+      if (!releaseDoc) {
+        return res.status(404).json({ error: 'Release introuvable pour ce workflow', code: 'RELEASE_NOT_FOUND' });
+      }
+      const release = toReleaseContract(releaseDoc);
+
+      const deploymentDoc = await store.findDeployment(workflowId);
+      if (!deploymentDoc) {
+        return res.status(422).json({
+          error: "Aucun déploiement — utiliser POST /deployments/activate d'abord",
+          code: 'DEPLOYMENT_NOT_ACTIVE',
+        });
+      }
+      const current = toDeploymentContract(deploymentDoc);
+
+      let result: ReturnType<typeof buildDeploymentReleaseSwap>;
+      try {
+        result = buildDeploymentReleaseSwap(current, release, { authorUserId: String(user.id) });
+      } catch (err) {
+        return deploymentErrorResponse(err as Error, res);
+      }
+
+      const audit = await withJ10Transaction(async (session) => {
+        await store.saveDeployment(result.deployment, session);
+        return store.appendDeploymentAudit(
+          {
+            deploymentId: result.deployment.deploymentId,
+            workflowId,
+            action: 'swap',
+            fromReleaseId: result.journal.fromReleaseId,
+            toReleaseId: result.journal.toReleaseId,
+            authorUserId: String(user.id),
+            occurredAt: new Date(result.journal.swappedAt),
+          },
+          session,
+        );
+      });
+
+      logger.info('[J10DeploymentsRoute] swap de release', {
+        workflowId,
+        fromReleaseId: result.journal.fromReleaseId,
+        toReleaseId: result.journal.toReleaseId,
+        killSwitch: result.deployment.killSwitch,
+      });
+      return res
+        .status(200)
+        .json({ deployment: serializeDeployment(result.deployment), journal: result.journal, auditId: audit.auditId.toHexString() });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST .../deployments/swap error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors du swap de release', code: 'DEPLOYMENT_SWAP_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/workflows/:workflowId/deployments/kill-switch — active le kill switch.
+   * Body `{ enabled: true }` → 200 `{ deployment }` ; 409 si déjà actif.
+   * Le kill switch n'est jamais réinitialisé implicitement (activation/swap le préservent).
+   */
+  router.post('/workflows/:workflowId/deployments/kill-switch', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const bodyResult = killSwitchBodySchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(400).json({
+          error: 'Corps invalide — seul { enabled: true } est accepté ici ; pour éteindre utiliser /kill-switch/clear avec une raison',
+          code: 'INVALID_BODY',
+          details: bodyResult.error.issues,
+        });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const deploymentDoc = await store.findDeployment(workflowId);
+      const current: WorkflowDeploymentContract = deploymentDoc
+        ? toDeploymentContract(deploymentDoc)
+        : buildDeployment({ deploymentId: new mongoose.Types.ObjectId().toHexString(), workflowId });
+      if (current.killSwitch) {
+        return res.status(409).json({ error: 'Kill switch déjà actif', code: 'KILL_SWITCH_ALREADY_ON' });
+      }
+      const updated = buildDeployment({ ...current, killSwitch: true });
+
+      await withJ10Transaction(async (session) => {
+        await store.saveDeployment(updated, session);
+        await store.appendDeploymentAudit(
+          { deploymentId: updated.deploymentId, workflowId, action: 'kill_switch_on', authorUserId: String(user.id) },
+          session,
+        );
+      });
+
+      return res.status(200).json({ deployment: serializeDeployment(updated) });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST .../deployments/kill-switch error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors du kill switch', code: 'KILL_SWITCH_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/workflows/:workflowId/deployments/kill-switch/clear — reset EXPLICIT
+   * du kill switch : raison obligatoire, tracée dans l'audit. → 200 `{ deployment, audit }` ;
+   * 409 si déjà éteint ; 422 si raison vide.
+   */
+  router.post('/workflows/:workflowId/deployments/kill-switch/clear', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const bodyResult = killSwitchClearBodySchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(400).json({ error: 'Corps de requête invalide', code: 'INVALID_BODY', details: bodyResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const deploymentDoc = await store.findDeployment(workflowId);
+      if (!deploymentDoc) {
+        return res.status(409).json({ error: 'Kill switch déjà éteint — rien à acquitter', code: 'KILL_SWITCH_ALREADY_OFF' });
+      }
+      const current = toDeploymentContract(deploymentDoc);
+
+      let result: ReturnType<typeof clearKillSwitch>;
+      try {
+        result = clearKillSwitch(current, bodyResult.data.reason, { clearedBy: String(user.id) });
+      } catch (err) {
+        return deploymentErrorResponse(err as Error, res);
+      }
+
+      const audit = await withJ10Transaction(async (session) => {
+        await store.saveDeployment(result.deployment, session);
+        return store.appendDeploymentAudit(
+          {
+            deploymentId: result.deployment.deploymentId,
+            workflowId,
+            action: 'kill_switch_clear',
+            reason: result.audit.reason,
+            authorUserId: String(user.id),
+            occurredAt: new Date(result.audit.clearedAt),
+          },
+          session,
+        );
+      });
+
+      return res.status(200).json({
+        deployment: serializeDeployment(result.deployment),
+        audit: { ...result.audit, auditId: audit.auditId.toHexString() },
+      });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST .../deployments/kill-switch/clear error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors du reset du kill switch', code: 'KILL_SWITCH_CLEAR_FAILED' });
+    }
+  });
+
+  /**
+   * GET /api/j10/workflows/:workflowId/deployments — état du déploiement +
+   * `acceptsNewTriggers` (consommé par les triggers Tim, US-J10-08) + journal d'audit.
+   */
+  router.get('/workflows/:workflowId/deployments', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+      const deploymentDoc = await store.findDeployment(workflowId);
+      if (!deploymentDoc) {
+        return res.status(200).json({ deployment: null, acceptsNewTriggers: false, audit: [] });
+      }
+      const deployment = toDeploymentContract(deploymentDoc);
+      const audit = await store.listDeploymentAudit(workflowId);
+      return res.status(200).json({
+        deployment: serializeDeployment(deployment),
+        acceptsNewTriggers: deploymentAcceptsNewTriggers(deployment),
+        audit: audit.map((entry) => ({
+          auditId: entry.auditId.toHexString(),
+          action: entry.action,
+          fromReleaseId: entry.fromReleaseId ? entry.fromReleaseId.toHexString() : null,
+          toReleaseId: entry.toReleaseId ? entry.toReleaseId.toHexString() : null,
+          ...(entry.reason !== undefined ? { reason: entry.reason } : {}),
+          authorUserId: entry.authorUserId.toHexString(),
+          occurredAt: entry.occurredAt.toISOString(),
+        })),
+      });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] GET .../deployments error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la lecture du déploiement', code: 'DEPLOYMENT_READ_FAILED' });
+    }
+  });
+
+  return router;
+}
+
+export default createJ10WorkflowDeploymentsRouter();
