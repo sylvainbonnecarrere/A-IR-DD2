@@ -326,6 +326,12 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
+          # 2026-12-08 : les commentaires inline `// codeql[...]` ne sont PAS pris en
+          # compte par le code scanning par défaut (github/codeql#11427) — il faut
+          # exécuter la query AlertSuppression via `packs` pour qu'ils suppriment les
+          # alertes. Suite épinglée = `code-scanning` (comportement actuel inchangé).
+          queries: code-scanning
+          packs: codeql/javascript-queries:AlertSuppression.ql
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
