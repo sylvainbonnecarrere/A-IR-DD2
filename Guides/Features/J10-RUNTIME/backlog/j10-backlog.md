@@ -258,8 +258,11 @@ selon politique existante, payloads webhook effacés après traitement, médias 
   disjoints : tests E2E + config CI uniquement).
 - **Critères** : ARC-1 §14 + QA. **QA testable** : ✅ par construction (c'est la batterie).
 
-- **État d'avancement** : 🟡 en cours — branche `vibe/j10-19-d3f40e`, PR draft ouverte dès le
-  1er push. Spec `tests/fonctionnels/J10.US-J10-19.e2e.spec.ts` + config
+- **État d'avancement** : ✅ **livré** 2026-12-09 — branche `vibe/j10-19-d3f40e`, **PR #116**
+  (draft ouverte dès le 1er push). **CI verte constatée au head** (run `48321850378`) :
+  28/28 checks pass (1 nightly skipping by design), job `j10-e2e-playwright` PASS —
+  **6/6 scénarios E2E passés en 27,8 s** contre backend buildé + Mongo 8.0. Spec
+  `tests/fonctionnels/J10.US-J10-19.e2e.spec.ts` + config
   `playwright.j10e2e.config.ts` (backend buildé + migration 010 + serveur réel, webServer
   frontend ; la spec ne matche PAS le glob `*.semi-e2e.spec.ts` du job existant → aucun test
   existant impacté) + job CI `j10-e2e-playwright` (service **Mongo 8.0**, backend buildé,
