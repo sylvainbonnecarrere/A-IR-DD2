@@ -26,6 +26,8 @@ import { getDefaultRunWorkspace } from '../services/j10/runWorkspace';
 
 import { checkRunBudget, type RunBudget } from '../domain/workflow/workflowRun.contract';
 
+import { isIpAddress } from '../services/urlValidator';
+
 import { logger } from '../services/logger';
 
 /**
@@ -42,6 +44,14 @@ import { logger } from '../services/logger';
  * validation Zod des params/body, budget vérifié avant création (422
  * `budget_exceeded` si le budget fourni est incohérent).
  */
+
+/**
+ * US-J10-06 : config run `webFetchAllowedHosts` — allowlist d'hôtes web_fetch
+ * AU NIVEAU RUN pour un run interactif (bornée à 32 hostnames RFC 1123 ; pour un
+ * run de release, c'est le snapshot `networkPolicy.webFetchAllowlist` qui fait
+ * autorité). Sans allowlist, `web_fetch` est refusé `WEB_FETCH_NOT_ALLOWED`.
+ */
+const WEB_FETCH_ALLOWED_HOST_ENTRY_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$/i;
 
 const workflowIdParamSchema = z.string().regex(/^[a-f\d]{24}$/i, 'workflowId doit être un ObjectId MongoDB valide');
 
@@ -64,6 +74,18 @@ const createRunBodySchema = z.object({
       maxTokensOut: z.number().int().min(0).optional(),
       maxCostUsdPerRun: z.number().min(0).optional(),
     })
+    .optional(),
+  webFetchAllowedHosts: z
+    .array(
+      z
+        .string()
+        .trim()
+        .min(1)
+        .max(253)
+        .regex(WEB_FETCH_ALLOWED_HOST_ENTRY_RE, "hostname RFC 1123 requis (pas d'IP, pas de schéma)")
+        .refine((entry) => !isIpAddress(entry), "IP littérale interdite dans l'allowlist"),
+    )
+    .max(32)
     .optional(),
 });
 
@@ -154,18 +176,22 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       const idempotencyKey = body.idempotencyKey ?? `interactive:${workflowId}:${randomUUID()}`;
       const runId = new mongoose.Types.ObjectId().toHexString();
 
-      const resolution = await store.createRunAtomically({
-        runId,
-        workflowId,
-        ownerUserId: String(user.id),
-        origin: 'interactive_test',
-        mode: 'interactive',
-        executionLocus: 'server',
-        idempotencyKey,
-        budget,
-        releaseId: body.releaseId ?? null,
-        draftRevision: body.draftRevision ?? workflow.draftRevision ?? null,
-      });
+      const resolution = await store.createRunAtomically(
+        {
+          runId,
+          workflowId,
+          ownerUserId: String(user.id),
+          origin: 'interactive_test',
+          mode: 'interactive',
+          executionLocus: 'server',
+          idempotencyKey,
+          budget,
+          releaseId: body.releaseId ?? null,
+          draftRevision: body.draftRevision ?? workflow.draftRevision ?? null,
+        },
+        // US-J10-06 : config run portée par le job — allowlist web_fetch du run.
+        { jobPayload: { allowedHosts: body.webFetchAllowedHosts ?? [] } },
+      );
 
       if (resolution.kind === 'replayed') {
         return res.status(200).json({

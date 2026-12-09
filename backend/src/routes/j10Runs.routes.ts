@@ -1,12 +1,24 @@
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import mongoose from 'mongoose';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.middleware';
 import { j10RunsRateLimiter } from '../middleware/rateLimiter';
 import { IUser } from '../models/User.model';
-import { WorkflowRun } from '../models/WorkflowRun.model';
+import { toRunContract, WorkflowRun } from '../models/WorkflowRun.model';
+import { WorkflowQueueJob } from '../models/WorkflowQueueJob.model';
+import type { AgentTurnEffect } from '../domain/agentTurn/agentTurnStateMachine';
+import {
+  isWorkflowRunTerminalStatus,
+  planReplayFromTrace,
+  runEffectIdempotencyKey,
+  type WorkflowRunStatus,
+} from '../domain/workflow/workflowRun.contract';
 import { getDefaultRunWorkspace, isRunWorkspacePathEscapeError, type RunWorkspace } from '../services/j10/runWorkspace';
+import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
+import { effectKeyOf } from '../services/j10/stubAgentTurnEffectHandlers';
+import { resolveRunAllowedHosts } from '../services/j10/webFetchGuard';
 import { logger } from '../services/logger';
 
 /**
@@ -18,6 +30,16 @@ import { logger } from '../services/logger';
  *   artefact via le résolveur unique `resolveRunArtifactPath` ; toute tentative
  *   d'échappement (`../`, absolu hors préfixe, symlink, `..%2f`) répond
  *   `400 { code: 'PATH_ESCAPE' }` — jamais de 500.
+ *
+ * US-J10-06 (Phase 3 — QA-testable) :
+ * - `GET /api/j10/runs/:runId/trace` : trace rejouable (`seq` monotone, events,
+ *   transcript, clés d'idempotence des effets — lecture seule, sans ré-exécution) ;
+ * - `POST /api/j10/runs/:runId/cancel` : annulation propre
+ *   (`running→cancelled`, 409 si déjà terminal, 403 non-owner, 404 inconnu) ;
+ * - `POST /api/j10/runs/:runId/replay` : nouveau run depuis la trace
+ *   (`planReplayFromTrace`, effets déjà persistés sautés) — 422
+ *   `WEB_FETCH_NOT_ALLOWED` si la trace source contient des effets `web_fetch`
+ *   et que le run replayé n'a aucune allowlist.
  */
 
 const runIdParamSchema = z.string().regex(/^[a-f\d]{24}$/i, 'runId doit être un ObjectId MongoDB valide');
@@ -27,6 +49,8 @@ const artifactQuerySchema = z.object({
 
 export interface J10RunsRouterDeps {
   workspace: RunWorkspace;
+  /** Store runtime (défaut : nouveau store adossé à la queue par défaut) — injectable en test. */
+  store?: WorkflowRuntimeStore;
   /** Rate limiter (défaut : j10RunsRateLimiter, 60 req/min/user) — injectable en test. */
   rateLimiter?: RequestHandler;
 }
@@ -42,6 +66,7 @@ function sendPathEscape(res: Response, error: unknown): Response {
 export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
   const router = Router();
   const { workspace } = deps;
+  const store = deps.store ?? new WorkflowRuntimeStore(undefined, workspace);
   const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
 
   async function loadOwnedRun(req: Request, res: Response) {
@@ -104,6 +129,178 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
       }
       logger.error('[J10RunsRoute] GET /:runId/artifacts/content error', { error: error instanceof Error ? error.message : String(error) });
       return res.status(500).json({ error: "Erreur lors de la lecture de l'artefact", code: 'ARTIFACT_READ_FAILED' });
+    }
+  });
+
+  /**
+   * GET /api/j10/runs/:runId/trace (US-J10-06)
+   * Trace rejouable du run : `seq` monotone, events, transcript aplati et clés
+   * d'idempotence des effets — LECTURE SEULE, aucune ré-exécution d'effet.
+   * - 200 `{ runId, status, seq, trace[], events[], transcript[] }`
+   * - 400 INVALID_PARAMS / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND
+   */
+  router.get('/:runId/trace', requireAuth, rateLimiter, async (req, res) => {
+    try {
+      const loaded = await loadOwnedRun(req, res);
+      if (!loaded) return;
+      const trace = await store.listTrace(loaded.runId);
+      const events = await store.listRunEvents(loaded.runId);
+      const transcript = trace
+        .flatMap((entry) => {
+          const snapshot = entry.machineSnapshot as { transcript?: unknown[] } | undefined;
+          return snapshot?.transcript ?? [];
+        })
+        .filter((m) => typeof m === 'object' && m !== null);
+      return res.status(200).json({
+        runId: loaded.runId,
+        status: loaded.run.status,
+        seq: loaded.run.seq,
+        trace: trace.map((t) => ({
+          seq: t.seq,
+          event: t.event,
+          from: t.from,
+          to: t.to,
+          effects: t.effects,
+          effectIdempotencyKeys: t.effectIdempotencyKeys,
+        })),
+        events: events.map((e) => ({ seq: e.seq, type: e.type, payload: e.payload })),
+        transcript,
+      });
+    } catch (error) {
+      logger.error('[J10RunsRoute] GET /:runId/trace error', { error: error instanceof Error ? error.message : String(error) });
+      return res.status(500).json({ error: 'Erreur lors de la lecture de la trace', code: 'TRACE_READ_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/runs/:runId/cancel (US-J10-06)
+   * Annulation propre : transition `running→cancelled` (tout statut non terminal
+   * autorisé par le contrat → `cancelled`, `finishedAt` renseigné), event
+   * `run:cancelled`, trace conservée ; le job re-claimé est acquitté sans reprise
+   * et les effets non exécutés sont stoppés au prochain checkpoint du worker.
+   * - 200 `{ runId, status: 'cancelled', cancelledAt }`
+   * - 400 INVALID_PARAMS / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND / 409 RUN_ALREADY_TERMINAL
+   */
+  router.post('/:runId/cancel', requireAuth, rateLimiter, async (req, res) => {
+    try {
+      const loaded = await loadOwnedRun(req, res);
+      if (!loaded) return;
+      const { runId, run } = loaded;
+      const currentStatus = run.status as WorkflowRunStatus;
+      if (isWorkflowRunTerminalStatus(currentStatus)) {
+        return res.status(409).json({ error: `Run déjà terminal (${currentStatus})`, code: 'RUN_ALREADY_TERMINAL' });
+      }
+      const now = new Date();
+      try {
+        await store.appendRunEvent(
+          { runId, workflowId: run.workflowId.toHexString(), seq: run.seq },
+          { type: 'run:cancelled', payload: { message: 'annulation demandée par le propriétaire du run' } },
+        );
+        await store.transitionRun(runId, currentStatus, 'cancelled', { finishedAt: now }, now);
+      } catch (error) {
+        // Course avec le worker : si le run est déjà passé à cancelled, c'est un succès.
+        const reloaded = await store.findRun(runId);
+        if (reloaded && reloaded.status === 'cancelled') {
+          return res.status(200).json({ runId, status: 'cancelled', cancelledAt: (reloaded.finishedAt ?? now).toISOString() });
+        }
+        throw error;
+      }
+      return res.status(200).json({ runId, status: 'cancelled', cancelledAt: now.toISOString() });
+    } catch (error) {
+      logger.error('[J10RunsRoute] POST /:runId/cancel error', { error: error instanceof Error ? error.message : String(error) });
+      return res.status(500).json({ error: "Erreur lors de l'annulation du run", code: 'RUN_CANCEL_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/runs/:runId/replay (US-J10-06)
+   * Nouveau run depuis la trace du run source (`planReplayFromTrace` ; les effets
+   * déjà persistés dans la trace source sont sautés par le worker — jamais de
+   * ré-exécution d'effet externe).
+   * - 201 `{ runId (nouveau), replayOf, status: 'queued', plan: { skipped, execute } }`
+   * - 400 INVALID_PARAMS / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND
+   * - 409 RUN_NOT_TERMINAL si le run source n'est pas terminal
+   * - 422 WEB_FETCH_NOT_ALLOWED si la trace source contient des effets `web_fetch`
+   *   et que l'allowlist résolue pour le run replayé est vide
+   */
+  router.post('/:runId/replay', requireAuth, rateLimiter, async (req, res) => {
+    try {
+      const loaded = await loadOwnedRun(req, res);
+      if (!loaded) return;
+      const { runId, run } = loaded;
+      // toObject() : budget et champs imbriqués en objets purs (le contrat Zod est strict).
+      const source = toRunContract(run.toObject() as unknown as Parameters<typeof toRunContract>[0]);
+      if (!isWorkflowRunTerminalStatus(source.status)) {
+        return res
+          .status(409)
+          .json({ error: `Le replay exige un run terminal (statut actuel: ${source.status})`, code: 'RUN_NOT_TERMINAL' });
+      }
+
+      const sourceTrace = await store.listTrace(runId);
+      const sourceJob = await WorkflowQueueJob.findOne({ runId: new mongoose.Types.ObjectId(runId) });
+      const sourcePayload = (sourceJob?.payload ?? {}) as Record<string, unknown>;
+      const runConfigAllowlist = Array.isArray(sourcePayload.allowedHosts)
+        ? sourcePayload.allowedHosts.filter((h): h is string => typeof h === 'string')
+        : [];
+      const release = source.releaseId ? await store.findRelease(source.releaseId) : null;
+      const allowedHosts = resolveRunAllowedHosts(
+        release ? release.snapshot.networkPolicy.webFetchAllowlist : null,
+        runConfigAllowlist,
+        source.releaseId !== null,
+      );
+
+      const sourceEffects = sourceTrace.flatMap((entry) => entry.effects as AgentTurnEffect[]);
+      const hasWebFetchEffects = sourceEffects.some((effect) => effect.kind === 'run_tool' && effect.toolCall.name === 'web_fetch');
+      if (hasWebFetchEffects && allowedHosts.length === 0) {
+        return res.status(422).json({
+          error:
+            "Replay refusé : la trace source contient des effets web_fetch et aucune allowlist n'est configurée pour le run (422 WEB_FETCH_NOT_ALLOWED)",
+          code: 'WEB_FETCH_NOT_ALLOWED',
+        });
+      }
+
+      const newRunId = new mongoose.Types.ObjectId().toHexString();
+      const plan = planReplayFromTrace({
+        runId: newRunId,
+        trace: sourceTrace.map((entry) => ({ seq: entry.seq, type: entry.event as never })),
+        persistedIdempotencyKeys: sourceTrace.flatMap((entry) =>
+          (entry.effects as AgentTurnEffect[]).map((effect) => runEffectIdempotencyKey(newRunId, entry.seq, effectKeyOf(effect))),
+        ),
+        effectKeysForEvent: (event) => {
+          const entry = sourceTrace.find((t) => t.seq === event.seq);
+          return entry ? (entry.effects as AgentTurnEffect[]).map((effect) => effectKeyOf(effect)) : [event.type];
+        },
+      });
+
+      const resolution = await store.createRunAtomically(
+        {
+          runId: newRunId,
+          workflowId: source.workflowId,
+          ownerUserId: source.ownerUserId,
+          origin: source.origin,
+          mode: source.mode,
+          executionLocus: source.executionLocus,
+          idempotencyKey: `replay:${runId}:${randomUUID()}`,
+          budget: source.budget,
+          releaseId: source.releaseId,
+          draftRevision: source.draftRevision,
+          triggerKey: source.triggerKey,
+        },
+        { jobPayload: { replayOf: runId, allowedHosts } },
+      );
+      if (resolution.kind === 'replayed') {
+        return res.status(200).json({ runId: resolution.run.runId, replayOf: runId, status: resolution.run.status, replayed: true });
+      }
+      return res.status(201).json({
+        runId: newRunId,
+        replayOf: runId,
+        status: resolution.run.status,
+        replayed: false,
+        plan: { skipped: plan.skipped.length, execute: plan.execute.length },
+      });
+    } catch (error) {
+      logger.error('[J10RunsRoute] POST /:runId/replay error', { error: error instanceof Error ? error.message : String(error) });
+      return res.status(500).json({ error: 'Erreur lors du replay du run', code: 'RUN_REPLAY_FAILED' });
     }
   });
 

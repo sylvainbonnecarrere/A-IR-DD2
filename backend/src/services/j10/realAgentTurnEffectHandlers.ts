@@ -13,7 +13,7 @@ import type { UnifiedChatMessage, UnifiedChatRequest } from '../../domain/llm/un
 
 import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyErrors';
 
-import { validateUrl } from '../urlValidator';
+import { checkWebFetchUrl, createDefaultWebFetcher, isWebFetchGuardError, WEB_FETCH_HTTP_ERROR, type WebFetchPort } from './webFetchGuard';
 
 import { isRunWorkspacePathEscapeError, type RunWorkspace } from './runWorkspace';
 
@@ -27,8 +27,10 @@ import { logger } from '../logger';
  *   jamais de secret exposé) ; le transcript J9 `AgentTranscriptMessage[]` est
  *   converti en `UnifiedChatMessage[]` ;
  * - `runTool` → 1 seul outil supporté en tranche verticale : `web_fetch`
- *   sandboxé (SSRF guard `validateUrl`) ; le résultat est persisté comme
- *   artefact RunWorkspace via `resolveRunArtifactPath` ;
+ *   sandboxé (US-J10-06 : allowlist d'hôtes AU NIVEAU RUN — sans allowlist le
+ *   tool est refusé `WEB_FETCH_NOT_ALLOWED` avant tout appel réseau ; `validateUrl`
+ *   + allowlist + blocage IP privée/loopback ; fetch borné par `WebFetchPort`,
+ *   résultat persisté comme artefact RunWorkspace, jamais de chemin absolu) ;
  * - `requestHuman` / `emitFinal` → persistés en trace (événements re-dispatchés
  *   par le runner).
  *
@@ -67,6 +69,14 @@ export interface RealEffectHandlersOptions {
   /** Outil autorisé en tranche verticale (défaut : `web_fetch`). */
   allowedTool?: string;
   abortSignal?: AbortSignal;
+  /**
+   * US-J10-06 : allowlist d'hôtes web_fetch AU NIVEAU RUN (résolue par le worker
+   * depuis le snapshot de release ou la config du run). Vide = aucun fetch
+   * autorisé (`WEB_FETCH_NOT_ALLOWED`).
+   */
+  allowedHosts?: readonly string[];
+  /** Port fetch borné injectable (défaut : `createDefaultWebFetcher(allowedHosts)`). */
+  fetcher?: WebFetchPort;
 }
 
 /** Convertit un transcript J9 `AgentTranscriptMessage[]` en `UnifiedChatMessage[]`. */
@@ -179,33 +189,80 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
           record(effectKeyOf(effect), { type: 'tool_result', result });
           return result;
         }
-        // SSRF guard : validateUrl bloque les IP littérales + schémas non-https.
-        try {
-          validateUrl(url);
-        } catch (urlError) {
+
+        // US-J10-06 : garde-fou AU NIVEAU RUN, avant tout appel réseau —
+        // allowlist d'hôtes du run (release ou config run) ; sans allowlist →
+        // WEB_FETCH_NOT_ALLOWED ; validateUrl + allowlist + blocage IP
+        // privée/loopback (réseau) via checkWebFetchUrl.
+        const allowedHosts = options.allowedHosts ?? [];
+        const guard = checkWebFetchUrl(url, allowedHosts);
+        if (!guard.ok) {
           const result: AgentToolResult = {
             toolCallId: toolCall.toolCallId,
             status: 'error',
-            errorClass: 'tool',
-            message: `URL refusée (SSRF guard): ${urlError instanceof Error ? urlError.message : String(urlError)}`,
+            errorClass: 'protocol',
+            message: `web_fetch refusé (${guard.code}): ${guard.reason}`,
+            output: { code: guard.code, url },
           };
           record(effectKeyOf(effect), { type: 'tool_result', result });
           return result;
         }
 
-        // Tranche verticale : on simule le fetch sandboxé et on persiste le
-        // résultat comme artefact RunWorkspace (jamais de chemin absolu en dur).
+        // Fetch borné (taille max, content-type allowlisté, timeout, redirections
+        // re-validées) via le port injecté — aucun appel réseau hors allowlist.
+        const fetcher = options.fetcher ?? createDefaultWebFetcher(allowedHosts);
+        let fetched;
+        try {
+          fetched = await fetcher(url, options.abortSignal ?? new AbortController().signal);
+        } catch (fetchError) {
+          const code = isWebFetchGuardError(fetchError) ? fetchError.code : 'WEB_FETCH_FAILED';
+          const result: AgentToolResult = {
+            toolCallId: toolCall.toolCallId,
+            status: 'error',
+            errorClass: 'tool',
+            message: `web_fetch a échoué (${code}): ${fetchError instanceof Error ? fetchError.message : String(fetchError)}`,
+            output: { code, url },
+          };
+          record(effectKeyOf(effect), { type: 'tool_result', result });
+          return result;
+        }
+        if (fetched.status >= 400) {
+          const result: AgentToolResult = {
+            toolCallId: toolCall.toolCallId,
+            status: 'error',
+            errorClass: 'tool',
+            message: `web_fetch: statut HTTP ${fetched.status} pour ${url}`,
+            output: { code: WEB_FETCH_HTTP_ERROR, url, httpStatus: fetched.status },
+          };
+          record(effectKeyOf(effect), { type: 'tool_result', result });
+          return result;
+        }
+
+        // Résultat borné persisté comme artefacts RunWorkspace (références
+        // relatives uniquement, jamais de chemin absolu exposé).
+        const metaPath = `output/web_fetch/${toolCall.toolCallId}.json`;
+        const bodyPath = `output/web_fetch/${toolCall.toolCallId}.body`;
         let artifactRef: string | undefined;
+        let bodyArtifactRef: string | undefined;
         if (options.workspace) {
-          const relativePath = `output/web_fetch/${toolCall.toolCallId}.json`;
           try {
-            const written = await options.workspace.writeArtifact(
+            const writtenMeta = await options.workspace.writeArtifact(
               options.runId,
-              relativePath,
-              JSON.stringify({ url, fetchedAt: new Date().toISOString(), stub: false }),
+              metaPath,
+              JSON.stringify({
+                url,
+                finalUrl: fetched.finalUrl,
+                httpStatus: fetched.status,
+                contentType: fetched.contentType,
+                sizeBytes: fetched.data.length,
+                truncated: fetched.truncated,
+                fetchedAt: new Date().toISOString(),
+              }),
               'application/json',
             );
-            artifactRef = written.metadata.relativePath;
+            artifactRef = writtenMeta.metadata.relativePath;
+            const writtenBody = await options.workspace.writeArtifact(options.runId, bodyPath, fetched.data, fetched.contentType);
+            bodyArtifactRef = writtenBody.metadata.relativePath;
           } catch (error) {
             if (isRunWorkspacePathEscapeError(error)) {
               const result: AgentToolResult = {
@@ -223,7 +280,16 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
         const result: AgentToolResult = {
           toolCallId: toolCall.toolCallId,
           status: 'success',
-          output: { url, fetched: true, ...(artifactRef !== undefined ? { artifact: artifactRef } : {}) },
+          output: {
+            url,
+            finalUrl: fetched.finalUrl,
+            httpStatus: fetched.status,
+            contentType: fetched.contentType,
+            sizeBytes: fetched.data.length,
+            truncated: fetched.truncated,
+            ...(artifactRef !== undefined ? { artifact: artifactRef } : {}),
+            ...(bodyArtifactRef !== undefined ? { bodyArtifact: bodyArtifactRef } : {}),
+          },
         };
         record(effectKeyOf(effect), { type: 'tool_result', result });
         return result;

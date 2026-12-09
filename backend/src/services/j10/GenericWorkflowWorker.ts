@@ -4,14 +4,21 @@ import {
   dispatchAgentTurn as dispatchTurn,
   executeAgentTurnEffects as executeEffects,
   isAgentTurnTerminal,
+  type AgentTurnEffect,
   type AgentTurnEvent,
   type AgentTurnMachine,
   type AgentTurnTraceEntry,
 } from '../../domain/agentTurn/agentTurnStateMachine';
-import { planReplayFromTrace, runEffectIdempotencyKey, type WorkflowRunStatus } from '../../domain/workflow/workflowRun.contract';
+import {
+  isWorkflowRunTerminalStatus,
+  planReplayFromTrace,
+  runEffectIdempotencyKey,
+  type WorkflowRunStatus,
+} from '../../domain/workflow/workflowRun.contract';
 import { MongoWorkflowQueue, type ClaimedJob } from './MongoWorkflowQueue.service';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
 import { createStubAgentTurnEffectHandlers, effectKeyOf } from './stubAgentTurnEffectHandlers';
+import { MAX_WEB_FETCH_ALLOWED_HOSTS, resolveRunAllowedHosts } from './webFetchGuard';
 
 /** Forme minimale d'un lot de handlers d'effets (stub US-J10-03/04 ou réels US-J10-05). */
 export interface EffectHandlersBundle {
@@ -25,6 +32,17 @@ export interface EffectHandlersBundle {
 import { createRunWorkspace, type RunWorkspace } from './runWorkspace';
 import { logger } from '../logger';
 import type { WorkflowQueueJobErrorClass } from '../../models/WorkflowQueueJob.model';
+
+/**
+ * Contexte d'effets d'un run (US-J10-06) : `allowedHosts` = allowlist web_fetch
+ * résolue pour CE run (snapshot de release ou config run du payload de job) ;
+ * `replayOf` = run source quand le job est un replay (effets déjà persistés
+ * dans la trace source = sautés, jamais ré-exécutés).
+ */
+export interface RunEffectContext {
+  allowedHosts?: readonly string[];
+  replayOf?: string;
+}
 
 /**
  * Worker générique J10-RUNTIME (US-J10-03, Phase 2 — RAPPORT-ARC-1 §11, #5/#6/#7).
@@ -58,8 +76,8 @@ export interface GenericWorkflowWorkerOptions {
    * avant d'exécuter un job.
    */
   workspace?: RunWorkspace;
-  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. */
-  effectHandlersFactory?: (runId: string, workspace: RunWorkspace) => EffectHandlersBundle;
+  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. US-J10-06 : le contexte (allowlist web_fetch, replayOf) est transmis à la fabrique. */
+  effectHandlersFactory?: (runId: string, workspace: RunWorkspace, context?: RunEffectContext) => EffectHandlersBundle;
   now?: () => Date;
 }
 
@@ -88,7 +106,7 @@ export class GenericWorkflowWorker {
   private readonly heartbeatIntervalMs: number;
   private readonly maxTurns: number;
   private readonly workspace: RunWorkspace;
-  private readonly effectHandlersFactory: (runId: string, workspace: RunWorkspace) => EffectHandlersBundle;
+  private readonly effectHandlersFactory: (runId: string, workspace: RunWorkspace, context?: RunEffectContext) => EffectHandlersBundle;
   private readonly now: () => Date;
   private running = false;
   private loopPromise: Promise<void> | null = null;
@@ -178,10 +196,28 @@ export class GenericWorkflowWorker {
         return;
       }
       const status = run.status as WorkflowRunStatus;
-      if (['completed', 'failed', 'cancelled', 'timed_out', 'worker_lost', 'quarantined'].includes(status)) {
+      // US-J10-06 : le worker respecte `cancelled` — un run annulé (même re-claimé
+      // après expiration de lease) n'est JAMAIS repris : le job est acquitté.
+      if (isWorkflowRunTerminalStatus(status)) {
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
         return;
       }
+
+      // US-J10-06 : contexte d'effets du run — allowlist web_fetch (snapshot de
+      // release si run de release, sinon config run du payload de job) et
+      // `replayOf` quand le job rejoue un run depuis sa trace.
+      const payload = (job.payload ?? {}) as Record<string, unknown>;
+      const replayOf = typeof payload.replayOf === 'string' && /^[a-f\d]{24}$/i.test(payload.replayOf) ? payload.replayOf : undefined;
+      const runConfigAllowlist = Array.isArray(payload.allowedHosts)
+        ? payload.allowedHosts.filter((h): h is string => typeof h === 'string').slice(0, MAX_WEB_FETCH_ALLOWED_HOSTS)
+        : [];
+      const release = run.releaseId ? await this.store.findRelease(run.releaseId.toHexString()) : null;
+      const allowedHosts = resolveRunAllowedHosts(
+        release ? release.snapshot.networkPolicy.webFetchAllowlist : null,
+        runConfigAllowlist,
+        run.releaseId !== null,
+      );
+      const effectContext: RunEffectContext = { allowedHosts, ...(replayOf !== undefined ? { replayOf } : {}) };
 
       // US-J10-04 : le worker recoit le RunWorkspace a la creation du run et
       // garantit le repertoire isole avant toute execution d'effets.
@@ -195,12 +231,38 @@ export class GenericWorkflowWorker {
         );
       }
 
-      const outcome = await this.executeRun(runId);
+      const outcome = await this.executeRun(runId, effectContext);
       const runStatus = RUN_STATUS_BY_TURN_STATE[outcome.state] ?? 'failed';
 
       const reloaded = await this.store.findRun(runId);
       const currentSeq = reloaded?.seq ?? 0;
-      if (outcome.state === 'done') {
+      if (outcome.state === 'cancelled') {
+        // US-J10-06 : annulation propre — effets non exécutés stoppés au
+        // checkpoint, trace conservée, transition running→cancelled si la route
+        // ne l'a pas déjà fait (job acquitté dans tous les cas).
+        try {
+          if (reloaded && !isWorkflowRunTerminalStatus(reloaded.status as WorkflowRunStatus)) {
+            await this.store.appendRunEvent(
+              { runId, workflowId: run.workflowId.toHexString(), seq: reloaded.seq },
+              { type: 'run:cancelled', payload: { message: outcome.message } },
+            );
+            await this.store.transitionRun(
+              runId,
+              reloaded.status as WorkflowRunStatus,
+              'cancelled',
+              { finishedAt: this.now() },
+              this.now(),
+            );
+          }
+        } catch (error) {
+          logger.warn('[J10 worker] transition cancelled en course (déjà annulé ?)', {
+            workerId: this.workerId,
+            runId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+      } else if (outcome.state === 'done') {
         await this.store.appendRunEvent(
           { runId, workflowId: run.workflowId.toHexString(), seq: currentSeq },
           { type: 'run:completed', payload: { message: outcome.message } },
@@ -233,11 +295,31 @@ export class GenericWorkflowWorker {
    * Exécute (ou reprend) le tour agentique d'un run. Reprise après crash :
    * la machine est restaurée depuis le dernier checkpoint de la trace et les
    * effets déjà persistés (clés d'idempotence) sont sautés — jamais ré-exécutés.
+   * US-J10-06 : un run REPLAY (`ctx.replayOf`) amorce les effets sautés depuis
+   * la trace du run source (clés d'idempotence recalculées pour ce runId +
+   * clés d'effet), et un run annulé (`cancelled`) est stoppé au prochain
+   * checkpoint sans exécuter d'effet supplémentaire.
    */
-  private async executeRun(runId: string): Promise<{ state: string; message: string; errorClass?: string }> {
+  private async executeRun(runId: string, ctx: RunEffectContext = {}): Promise<{ state: string; message: string; errorClass?: string }> {
     const trace = await this.store.listTrace(runId);
-    const bundle = this.effectHandlersFactory(runId, this.workspace);
+    const bundle = this.effectHandlersFactory(runId, this.workspace, ctx);
     const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
+    let persistedEffectKeys: Set<string> | undefined;
+    if (ctx.replayOf) {
+      const sourceTrace = await this.store.listTrace(ctx.replayOf);
+      for (const sourceEntry of sourceTrace) {
+        for (const sourceEffect of sourceEntry.effects as AgentTurnEffect[]) {
+          const key = effectKeyOf(sourceEffect);
+          persistedKeys.add(runEffectIdempotencyKey(runId, sourceEntry.seq, key));
+          (persistedEffectKeys ??= new Set<string>()).add(key);
+        }
+      }
+      logger.info('[J10 worker] replay : effets persistés du run source sautés', {
+        runId,
+        replayOf: ctx.replayOf,
+        skipped: persistedEffectKeys?.size ?? 0,
+      });
+    }
 
     let machine: AgentTurnMachine;
     const seqCounter = { seq: trace.length };
@@ -264,11 +346,19 @@ export class GenericWorkflowWorker {
       });
       const dispatched = dispatchTurn(machine, { type: 'start' });
       machine = dispatched.machine;
-      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle)));
+      pending.push(
+        ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys)),
+      );
     }
 
     let iterations = 0;
     while (!isAgentTurnTerminal(machine.state) && machine.state !== 'waiting_human' && machine.state !== 'blocked') {
+      // US-J10-06 : checkpoint d'annulation — un run passé à `cancelled` (par la
+      // route) est stoppé ici, avant toute exécution d'effet supplémentaire.
+      const currentRun = await this.store.findRun(runId);
+      if (currentRun && currentRun.status === 'cancelled') {
+        return { state: 'cancelled', message: 'run annulé — effets non exécutés stoppés au checkpoint' };
+      }
       if (pending.length === 0) {
         // Reprise : l'état restauré attend un événement dont l'effet est déjà
         // persisté — on re-délivre le résultat SANS ré-exécuter l'effet.
@@ -279,7 +369,9 @@ export class GenericWorkflowWorker {
       const event = pending.shift() as AgentTurnEvent;
       const dispatched = dispatchTurn(machine, event);
       machine = dispatched.machine;
-      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle)));
+      pending.push(
+        ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys)),
+      );
       if (++iterations > MAX_LOOP_ITERATIONS) {
         throw new Error(`Agent turn loop exceeded ${MAX_LOOP_ITERATIONS} iterations for run ${runId}`);
       }
@@ -297,7 +389,7 @@ export class GenericWorkflowWorker {
     };
   }
 
-  /** Exécute les effets NON persistés de l'entrée, persiste la trace (seq+1) + checkpoint, renvoie les événements produits. */
+  /** Exécute les effets NON persistés de l'entrée, persiste la trace (seq+1) + checkpoint, renvoie les événements produits. US-J10-06 : `persistedEffectKeys` (replay depuis un run source) fait aussi sauter un effet dont la clé d'effet est déjà persistée. */
   private async executeAndPersist(
     runId: string,
     entry: AgentTurnTraceEntry,
@@ -305,11 +397,14 @@ export class GenericWorkflowWorker {
     seqCounter: { seq: number },
     persistedKeys: Set<string>,
     stub: EffectHandlersBundle,
+    persistedEffectKeys?: Set<string>,
   ): Promise<AgentTurnEvent[]> {
     const seq = seqCounter.seq + 1;
     seqCounter.seq = seq;
     const keys = entry.effects.map((effect) => runEffectIdempotencyKey(runId, seq, effectKeyOf(effect)));
-    const toExecute = entry.effects.filter((_, index) => !persistedKeys.has(keys[index]));
+    const toExecute = entry.effects.filter(
+      (effect, index) => !persistedKeys.has(keys[index]) && !persistedEffectKeys?.has(effectKeyOf(effect)),
+    );
     stub.events.length = 0;
     const failEvents = await executeEffects(toExecute, stub.handlers);
     await this.store.appendTraceEntry(runId, { ...entry, seq, machineSnapshot: machineAfter }, keys);

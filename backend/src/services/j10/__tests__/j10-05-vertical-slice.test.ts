@@ -7,6 +7,24 @@ import { MongoWorkflowQueue } from '../MongoWorkflowQueue.service';
 import { WorkflowRuntimeStore } from '../workflowRuntimeStore';
 
 import { createRealAgentTurnEffectHandlers, transcriptToUnifiedMessages, type LlmCallerPort } from '../realAgentTurnEffectHandlers';
+import type { WebFetchPort } from '../webFetchGuard';
+
+/** Faux fetch borné US-J10-06 (aucun appel réseau en test) : contenu fixe + compteur. */
+function makeFakeFetcher(content = '{"ok":true}'): WebFetchPort & { calls: number } {
+  const state = { calls: 0 };
+  const fn = (async (url: string) => {
+    state.calls += 1;
+    return {
+      status: 200,
+      finalUrl: url,
+      contentType: 'application/json',
+      data: Buffer.from(content, 'utf-8'),
+      truncated: false,
+    };
+  }) as unknown as WebFetchPort & { calls: number };
+  Object.defineProperty(fn, 'calls', { get: () => state.calls });
+  return fn;
+}
 
 import { LlmProxyError, LLMProxyErrorCode } from '../../../domain/llm/llmProxyErrors';
 
@@ -124,6 +142,9 @@ describe('US-J10-05 — Tranche verticale (1 agent, 1 outil, 1 run manuel)', () 
           provider: 'openai',
           model: 'gpt-5',
           llmCaller,
+          // US-J10-06 : allowlist au niveau run + fetch borné injecté (pas de réseau en test).
+          allowedHosts: ['example.com'],
+          fetcher: makeFakeFetcher(),
         }),
       now: () => nowRef.now,
     });
@@ -171,6 +192,8 @@ describe('US-J10-05 — Tranche verticale (1 agent, 1 outil, 1 run manuel)', () 
           provider: 'openai',
           model: 'gpt-5',
           llmCaller,
+          allowedHosts: ['example.com'],
+          fetcher: makeFakeFetcher(),
         });
         const origRunTool = real.handlers.runTool;
         real.handlers.runTool = async (effect) => {
