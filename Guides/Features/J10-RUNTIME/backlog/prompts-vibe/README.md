@@ -11,7 +11,8 @@ branche `feat/j10-XX` depuis main, PR ouverte dès le 1er push, CI verte constat
 - `us-j10-04.prompt.md` — Phase 2 : RunWorkspace isolé par runId + chemins artefacts sûrs — `feat/j10-04`. ✅ mergé #110.
 - `us-j10-15.prompt.md` — Persistance V2 des liens + brouillon `draftRevision` — `feat/j10-15`. ✅ mergé #112.
 - `us-j10-05.prompt.md` — Phase 3 : moteur serveur interactif, **tranche verticale d'abord** (1 agent/1 outil/1 run manuel, adaptateurs réels + re-dispatch des `fail` + dédup externe idempotencyKey, déclenchement manuel 201/200) — `feat/j10-05`. ✅ livré sur main (push direct `52b21ed` + correctifs revue `9d8b584`) (QA-testable : oui).
-- `us-j10-06.prompt.md` — Phase 3 : replay/relecture + annulation + garde-fous web_fetch au niveau run (422 sans allowlist) — `feat/j10-06`. ▶️ **prêt, lancer maintenant** (QA-testable : oui).
+- `us-j10-06.prompt.md` — Phase 3 : replay/relecture + annulation + garde-fous web_fetch au niveau run (422 sans allowlist) — `feat/j10-06`. ✅ mergé #113 (QA-testable : oui).
+- `us-j10-07.prompt.md` — Phase 4 : activation transactionnelle + releases immuables (publication snapshot+hash, activate 200/422/409, swap active→active journalisé, kill switch préservé, budgets atomiques) — `feat/j10-07`. ▶️ **prêt, lancer maintenant** (US-J10-15 requise, mergée ; QA-testable : oui).
 - `us-j10-13.prompt.md` — correctif US-J10-02 (state machine) — `feat/j10-13`. ✅ mergé #107.
 - `us-j10-14.prompt.md` — correctif US-J10-01 (contrats) — `feat/j10-14`. ✅ mergé #108.
 - `us-j10-04…12` — à écrire au fil des phases (RunWorkspace, moteur serveur, replay, releases, **egress sandbox US-J10-12 AVANT Tim US-J10-08**, UX Atelier/Supervision, overlay, worker dédié).
