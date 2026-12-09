@@ -108,6 +108,7 @@ export interface IAgentInstanceMetrics {
 // ============================================
 
 export interface IAgentInstance extends Document {
+  id: string; // virtual mongoose (présent au runtime, retiré des typings mongoose 9)
   workflowId: mongoose.Types.ObjectId; // FK → Workflow (LOCAL)
   userId: mongoose.Types.ObjectId; // FK → User (dénormalisé pour queries)
   prototypeId?: mongoose.Types.ObjectId; // FK → AgentPrototype (optionnel)

@@ -38,8 +38,8 @@ async function createSnapshotFixture(): Promise<SnapshotFixture> {
     email: `snapshot-${Date.now()}-${Math.random()}@test.com`,
     password: 'hashedpassword12345',
     username: `snapshot${Date.now()}${Math.floor(Math.random() * 1000)}`,
-    defaultWorkflowId: null,
-    lastActiveWorkflowId: null,
+    defaultWorkflowId: undefined,
+    lastActiveWorkflowId: undefined,
   });
 
   const workflow = await Workflow.create({
@@ -68,7 +68,7 @@ async function createSnapshotFixture(): Promise<SnapshotFixture> {
     capabilities: ['Chat'],
     tools: [new mongoose.Types.ObjectId()],
     toolSelections: [{ toolId: 'tool.snapshot', versionRef: { versionTag: 'v1', versionNumber: 1, workspaceId: 'ws-1' } }],
-    robotId: 'AR_001',
+    robotId: 'AR_001' as const,
   });
 
   const baseInstance = {
@@ -81,7 +81,7 @@ async function createSnapshotFixture(): Promise<SnapshotFixture> {
     llmModel: 'gemini-2.0-flash',
     capabilities: ['Chat'],
     tools: [],
-    robotId: 'AR_001',
+    robotId: 'AR_001' as const,
     position: { x: 120, y: 180 },
     content: [],
     metrics: {
@@ -97,7 +97,7 @@ async function createSnapshotFixture(): Promise<SnapshotFixture> {
       saveLinks: false,
       saveTasks: false,
       saveMedia: true,
-      mediaStorage: 'db',
+      mediaStorage: 'db' as const,
     },
   };
 

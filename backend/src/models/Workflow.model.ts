@@ -8,6 +8,7 @@ export interface ICanvasState {
 }
 
 export interface IWorkflow extends Document {
+  id: string; // virtual mongoose (présent au runtime, retiré des typings mongoose 9)
   __v?: number;
   userId: mongoose.Types.ObjectId;
   name: string;
