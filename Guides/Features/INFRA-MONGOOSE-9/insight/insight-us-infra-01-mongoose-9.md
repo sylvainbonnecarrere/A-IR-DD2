@@ -33,7 +33,20 @@ minimal côté tests : `as const` sur les littéraux d'enum, `null` → `undefin
 `documents: unknown[]` à `documents: any[]` pour accepter la signature `create` de
 mongoose 9 tout en gardant les mocks `jest.fn()` des tests.
 
-## §4 — Le lockfile dual-npm se regagne sous npm 10, pas sous npm 11
+## §4 — NODE-7832 : le driver 7.x hang sous Jest (pas en prod)
+
+Échec CI constaté : `Backend Tests With Mongo` — toutes les suites en
+« buffering timed out », `beforeAll` de `setup.ts` à 30 s. Cause : depuis le driver
+7.6, `resolveRuntimeAdapters` charge `os` via `await import('os')` ; sous le sandbox CJS
+de Jest il n'y a pas de callback d'import dynamique
+(`ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG`, reproduit localement), le handshake
+part sans la métadonnée `driver` et le serveur le rejette → `connect()` ne se termine
+jamais. Contournement retenu : `runtimeAdapters: { os }` sur les connexions en-process
+sous Jest (setup global + test replica docker) ; vérifié localement que l'option
+court-circuite l'`import()`. Hors Jest (app, migrations, workers forkés) aucun impact.
+Le fix amont driver (NODE-7832 / PR #5059) n'est pas livré dans le driver 7.10.0.
+
+## §5 — Le lockfile dual-npm se regagne sous npm 10, pas sous npm 11
 
 Après le merge de la PR dependabot (lock écrit par npm 11), `npm install` sous npm 10.9.9
 a réécrit 63 lignes du lockfile backend (hoisting des deps imbriquées de mongoose) —

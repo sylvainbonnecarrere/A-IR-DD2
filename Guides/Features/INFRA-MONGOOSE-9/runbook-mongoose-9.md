@@ -55,11 +55,21 @@ risques acceptés à péremption 2026-12-31 dans `scripts/ci/audit-gate.mjs`.
    GHSA-77w5-j825-v4qm (0 high/critical au backend) → les 2 entrées retirées de
    `ACCEPTED_RISK_ADVISORIES` (liste vide) + self-test mis à jour. Gate root + backend
    **PASS**, self-test OK.
-5. **Vérifications locales** : `tsc --noEmit` = 0 erreur ; prettier sur les fichiers
-   modifiés ; `guard-j10-terminology`, `guard-agent-turn-isolation`, `guard-no-sourcemaps`
-   PASS ; `npm ci --dry-run` npm 10/11 × root/backend PASS.
-   Suite backend complète (service Mongo CI) + migrations rejouées 2× + smoke :
-   **en CI** (`backend-tests-mongo`).
+5. **NODE-7832 (driver ≥ 7.6 sous Jest)** : le driver charge `os` via `import()` dynamique,
+   indisponible dans le sandbox CJS de Jest → handshake sans métadonnée `driver`, rejeté
+   par le serveur, `mongoose.connect()` hang jusqu'au timeout (constaté en CI :
+   toutes les suites en « buffering timed out »). Contournement : passer
+   `runtimeAdapters: { os }` aux connexions **en-process sous Jest**
+   (`src/__tests__/setup.ts`, `mongo-docker-journal-replica.integration.test.ts`).
+   Vérifié localement sous Jest : sans l'option →
+   `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG` ; avec l'option → OK.
+   Les fixtures `fork()`ées et l'app (Node réel) ne sont pas concernées.
+   Le fix amont (mongodb/node-mongodb-native#5059) n'est PAS dans le driver 7.10.0.
+6. **Vérifications locales** : `tsc --noEmit` = 0 erreur ; prettier sur les fichiers
+   modifiés ; ratchet hygiène stable 0→0 ; `guard-j10-terminology`,
+   `guard-agent-turn-isolation`, `guard-no-sourcemaps` PASS ; `npm ci --dry-run`
+   npm 10/11 × root/backend PASS. Suite backend complète (service Mongo CI) +
+   migrations rejouées 2× + smoke : **en CI** (`backend-tests-mongo`).
 
 ## §3 — Smoke déclarés (à rejouer en CI / staging)
 
