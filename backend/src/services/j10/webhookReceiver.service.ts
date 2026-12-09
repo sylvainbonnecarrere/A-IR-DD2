@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual, createHash } from 'crypto';
 import mongoose from 'mongoose';
 
 import { WorkflowDeployment, toDeploymentContract } from '../../models/WorkflowDeployment.model';
-import { WorkflowRelease, toReleaseContract } from '../../models/WorkflowRelease.model';
+import { toReleaseContract } from '../../models/WorkflowRelease.model';
 import { Workflow } from '../../models/Workflow.model';
 import { WorkflowTrigger, toTriggerContract } from '../../models/WorkflowTrigger.model';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';

@@ -161,7 +161,7 @@ describe('US-J10-08 — POST /api/j10/webhooks/:triggerKey (HMAC, anti-replay, r
     expect(res.status).toBe(202);
 
     const collections = mongoose.connection.collections;
-    for (const [name, collection] of Object.entries(collections)) {
+    for (const [, collection] of Object.entries(collections)) {
       const docs = await collection.find({}).toArray();
       for (const doc of docs) {
         expect(JSON.stringify(doc)).not.toContain(marker);

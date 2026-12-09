@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 import { WorkflowDeployment, toDeploymentContract } from '../../models/WorkflowDeployment.model';
-import { WorkflowRelease, toReleaseContract } from '../../models/WorkflowRelease.model';
+import { toReleaseContract } from '../../models/WorkflowRelease.model';
 import { WorkflowRun } from '../../models/WorkflowRun.model';
 import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 import { WorkflowTrigger, toTriggerContract, type IWorkflowTrigger } from '../../models/WorkflowTrigger.model';
