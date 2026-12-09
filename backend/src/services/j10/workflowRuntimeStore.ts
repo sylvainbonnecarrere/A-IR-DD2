@@ -1,8 +1,13 @@
-import mongoose from 'mongoose';
+import mongoose, { type ClientSession } from 'mongoose';
 import { WorkflowRun, toRunContract, type IWorkflowRun } from '../../models/WorkflowRun.model';
 import { WorkflowRunEvent, type IWorkflowRunEvent } from '../../models/WorkflowRunEvent.model';
 import { WorkflowRelease, type IWorkflowRelease } from '../../models/WorkflowRelease.model';
 import { WorkflowDeployment, type IWorkflowDeployment } from '../../models/WorkflowDeployment.model';
+import {
+  WorkflowDeploymentAudit,
+  type IWorkflowDeploymentAudit,
+  type WorkflowDeploymentAuditAction,
+} from '../../models/WorkflowDeploymentAudit.model';
 import { AgentTurnTrace, type IAgentTurnTrace } from '../../models/AgentTurnTrace.model';
 import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 import { MongoWorkflowQueue } from './MongoWorkflowQueue.service';
@@ -47,8 +52,8 @@ export class WorkflowRuntimeStore {
     private readonly workspace?: RunWorkspace,
   ) {}
 
-  async createRelease(release: WorkflowReleaseContract): Promise<IWorkflowRelease> {
-    return WorkflowRelease.fromContract(release).save();
+  async createRelease(release: WorkflowReleaseContract, session?: ClientSession | null): Promise<IWorkflowRelease> {
+    return WorkflowRelease.fromContract(release).save(session ? { session } : undefined);
   }
 
   async findRelease(releaseId: string): Promise<IWorkflowRelease | null> {
@@ -63,8 +68,10 @@ export class WorkflowRuntimeStore {
     return WorkflowDeployment.findOne({ workflowId: new mongoose.Types.ObjectId(workflowId) });
   }
 
-  async saveDeployment(deployment: WorkflowDeploymentContract): Promise<IWorkflowDeployment> {
-    const existing = await this.findDeployment(deployment.workflowId);
+  async saveDeployment(deployment: WorkflowDeploymentContract, session?: ClientSession | null): Promise<IWorkflowDeployment> {
+    const existing = session
+      ? await WorkflowDeployment.findOne({ workflowId: new mongoose.Types.ObjectId(deployment.workflowId) }).session(session)
+      : await this.findDeployment(deployment.workflowId);
     const doc = existing ?? WorkflowDeployment.fromContract(deployment);
     if (existing) {
       existing.status = deployment.status;
@@ -74,7 +81,47 @@ export class WorkflowRuntimeStore {
       existing.updatedAt = new Date(deployment.updatedAt);
       if (deployment.lastError !== undefined) existing.lastError = deployment.lastError;
     }
-    return doc.save();
+    return doc.save(session ? { session } : undefined);
+  }
+
+  /**
+   * US-J10-07 : append-only du journal d'audit d'un déploiement (activation,
+   * swap `active→active`, kill switch on, clear tracé avec raison).
+   */
+  async appendDeploymentAudit(
+    entry: {
+      deploymentId: string;
+      workflowId: string;
+      action: WorkflowDeploymentAuditAction;
+      fromReleaseId?: string | null;
+      toReleaseId?: string | null;
+      reason?: string;
+      authorUserId: string;
+      occurredAt?: Date;
+    },
+    session?: ClientSession | null,
+  ): Promise<IWorkflowDeploymentAudit> {
+    const doc = await WorkflowDeploymentAudit.create(
+      [
+        {
+          auditId: new mongoose.Types.ObjectId(),
+          deploymentId: new mongoose.Types.ObjectId(entry.deploymentId),
+          workflowId: new mongoose.Types.ObjectId(entry.workflowId),
+          action: entry.action,
+          fromReleaseId: entry.fromReleaseId ? new mongoose.Types.ObjectId(entry.fromReleaseId) : null,
+          toReleaseId: entry.toReleaseId ? new mongoose.Types.ObjectId(entry.toReleaseId) : null,
+          ...(entry.reason !== undefined ? { reason: entry.reason } : {}),
+          authorUserId: new mongoose.Types.ObjectId(entry.authorUserId),
+          occurredAt: entry.occurredAt ?? new Date(),
+        },
+      ],
+      session ? { session } : undefined,
+    );
+    return doc[0];
+  }
+
+  async listDeploymentAudit(workflowId: string): Promise<IWorkflowDeploymentAudit[]> {
+    return WorkflowDeploymentAudit.find({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ occurredAt: -1 });
   }
 
   async findRun(runId: string): Promise<IWorkflowRun | null> {
