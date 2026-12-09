@@ -175,10 +175,27 @@ interface AuthenticatedRequest extends Request {
 }
 
 function isTransactionUnsupported(error: unknown): boolean {
-  const errorCode = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: number }).code : undefined;
-  const message = error instanceof Error ? error.message : '';
-
-  return errorCode === 20 || message.includes('Transaction numbers are only allowed');
+  // Driver mongodb >= 7 enveloppe l'erreur serveur (MongoBulkWriteError/MongoServerError
+  // avec `originalError`/`errorResponse`) : le message utile peut etre "This MongoDB
+  // deployment does not support retryable writes" au lieu de "Transaction numbers are only
+  // allowed on a replica set member or mongos". On deroule la chaine d'erreurs.
+  const seen = new Set<unknown>();
+  let current: unknown = error;
+  while (typeof current === 'object' && current !== null && !seen.has(current)) {
+    seen.add(current);
+    const e = current as { code?: unknown; message?: unknown; originalError?: unknown; errorResponse?: unknown };
+    const errorCode = typeof e.code === 'number' ? e.code : undefined;
+    const message = typeof e.message === 'string' ? e.message : '';
+    if (
+      errorCode === 20 ||
+      message.includes('Transaction numbers are only allowed') ||
+      message.includes('does not support retryable writes')
+    ) {
+      return true;
+    }
+    current = e.originalError ?? e.errorResponse;
+  }
+  return false;
 }
 
 function isDuplicateKeyError(error: unknown): boolean {
