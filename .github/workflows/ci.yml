@@ -340,6 +340,32 @@ jobs:
             exit 1
           fi
 
+  j10-no-raw-fs-gate:
+    # US-J10-18 (insight-05) : aucun accès fs.* dans backend/src/services/j10 hors
+    # runWorkspace.ts — tout artefact passe par RunWorkspace.resolveRunArtifactPath.
+    name: J10 No Raw FS Gate (US-J10-18)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+
+      - name: Gate — aucun fs.* hors runWorkspace.ts dans services/j10
+        run: node scripts/ci/guard-j10-no-raw-fs.mjs
+
+      - name: Self-test du gate (dérive contrôlée -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-j10-no-raw-fs.mjs --self-test; then
+            echo "self-test FAILED: la dérive contrôlée n'a pas été bloquée" >&2
+            exit 1
+          fi
+
   lockfile-dual-npm-ci:
     # Garde-fou régression 2026-12-08 (J10-RUNTIME/erreurs/erreurs-j10-02) : les lockfiles
     # (lockfileVersion 3) doivent rester acceptés par `npm ci` sous npm 10 (Node 22, ex.
