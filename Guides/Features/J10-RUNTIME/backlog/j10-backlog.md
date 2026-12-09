@@ -210,11 +210,65 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 
 - **Agents** : `@03-backend` + `@01-architecte-applicatif`.
 - **Critères** : ARC-1 #10/#13/#14, une seule action « Activer l'automatisation ». **QA testable** : ✅.
+- **État d'avancement** : ✅ livrée (branche `feat/j10-07`) — `POST/GET /api/j10/workflows/:id/releases` (snapshot immuable du graphe V2 persisté + `contentHash` sha256, 201 ; graphe invalide → 422 `RELEASE_GRAPH_INVALID` ; aucune route de mutation), `POST .../deployments/activate` (200 ; 409 `DEPLOYMENT_ALREADY_ACTIVE` + hint swap ; 404 `RELEASE_NOT_FOUND` ; 422 `LOCAL_MODEL_NOT_ALLOWED` (ARC-1 #9) / `RELEASE_INVALID` ; kill switch préservé ; transaction Mongo sur replica set, validate-first sur standalone), `POST .../deployments/swap` (200 journalisé `active→active`, jamais de désactivation ; 409 `RELEASE_ALREADY_ACTIVE` ; 422 `DEPLOYMENT_NOT_ACTIVE` ; rollback = swap vers l'ancienne release), `POST .../deployments/kill-switch` (200, 409 si déjà on) + `.../kill-switch/clear` (200 tracé avec raison obligatoire, 409 si déjà off, 422 raison vide), `GET .../deployments` (`acceptsNewTriggers` pour Tim US-J10-08 + journal d'audit `workflow_deployment_audit`), budgets du snapshot de release appliqués à la création du run (`releaseId` → budget de la release, 404 si inconnue). Tests : **21/21** `j10Deployments.routes.test.ts` (Mongo) + 165/165 suites J10 existantes rejouées ; tsc 0 ; gates PASS ; prettier OK. Insight : `insight-09-activation-transactionnelle-releases-j10-07.md`.
+- **Handoff US-J10-07** : Tim (US-J10-08) consomme `GET /api/j10/workflows/:id/deployments` → `deployment.acceptsNewTriggers` + `deployment.activeReleaseId` (résolu via `resolveActiveReleaseId` : `active` + kill switch off) ; les runs autonomes créés par trigger portent `releaseId` + `mode: 'production'` + `executionLocus: 'server'` et héritent du budget figé du snapshot ; le front publie via `POST .../releases` puis active via `POST .../deployments/activate` (une seule action « Activer l'automatisation ») ; rollback = `POST .../deployments/swap` vers l'ancienne release. Jamais de modèle local en release autonome (422 `LOCAL_MODEL_NOT_ALLOWED`).
+- **Scénarios QA manuels (DoD §8)** :
+  1. `POST /api/j10/workflows/<id>/releases` (graphe V2 valide) → **201** `{ release: { version: 1, contentHash: <sha256> } }` ; rejouer → **201** `version: 2`, **même `contentHash`** ; graphe avec arête vers nœud inexistant → **422** `RELEASE_GRAPH_INVALID` ; autre user → **403**, workflow inconnu → **404**, sans token → **401** ;
+  2. `POST /api/j10/workflows/<id>/deployments/activate` `{ releaseId }` → **200** `{ deployment: { status: "active", activeReleaseId } }` ; rejouer avec une autre release → **409** `DEPLOYMENT_ALREADY_ACTIVE` ; release inconnue → **404** ; release avec modèle `lmstudio` → **422** `LOCAL_MODEL_NOT_ALLOWED` ;
+  3. `POST .../deployments/swap` `{ releaseId: <v2> }` → **200** `{ journal: { fromReleaseId: <v1>, toReleaseId: <v2> } }` ; rollback `swap` vers `<v1>` → **200** ; swap vers la release déjà active → **409** ; swap sans activation → **422** `DEPLOYMENT_NOT_ACTIVE` ;
+  4. `POST .../deployments/kill-switch` `{ enabled: true }` → **200** `killSwitch: true` (répéter → **409**) ; `GET .../deployments` → `acceptsNewTriggers: false` ; `POST .../kill-switch/clear` `{ reason: "" }` → **422** `KILL_SWITCH_REASON_REQUIRED` ; avec raison → **200** + audit `kill_switch_clear` tracé ; répéter → **409** `KILL_SWITCH_ALREADY_OFF` ;
+  5. `POST /api/j10/workflows/<id>/runs` `{ releaseId, draftRevision }` sans budget → **201**, le run persisté porte le budget du snapshot de la release ; `releaseId` inconnu → **404** `RELEASE_NOT_FOUND`.
 
 ## US-J10-08 — Phase 5 : Tim — scheduler Mongo, webhooks HMAC, CRON, concurrence bornée (défaut 1), circuit breaker
 
 - **Agents** : `@17-tim-triggers-specialist` (lead) + `@03-backend` + `@04-cicd-installation`.
 - **Critères** : ARC-1 #5/#6. **QA testable** : ✅.
+- **État d'avancement** : ✅ livrée 2026-12-09 — branche `vibe/feat-j10-08-6480b8`, **PR #117**, **mergé `701f4e8`** (CI 27/27 PASS au head, revue Vibe §10) — scheduler 100% Mongo
+  (`workflow_triggers`, aucun `setInterval`/`Map` d'état : `TriggerScheduler.tick()` sync les
+  nœuds `kind:'trigger'` du snapshot de la release active de chaque déploiement `active`, fire
+  les CRON dus en UTC (parser cron pur 5 champs `domain/workflow/workflowTrigger.contract.ts`),
+  **tick idempotent** (clé `cron:<triggerKey>:<fireTime>` + index unique `(workflowId,
+  idempotencyKey)` → double tick = 1 run, testé), **missedRuns** `skip` (défaut, exécutions
+  manquées ignorées) / `runOnce` (au plus 1 rattrapage), reprise après crash (état `nextRunAt`
+  persisté, nouveau scheduler repart du fireTime). Webhooks : `POST /api/j10/webhooks/:triggerKey`
+  (body raw monté avant le parser JSON, pas de JWT) — HMAC-SHA256 `sha256=<hex>` de
+  `<timestamp>.<rawBody>` vérifié en temps constant (secret lu côté serveur via `webhookSecretRef`
+  `vault://…`, jamais la valeur), timestamp anti-replay ±5 min → **202** (enqueue idempotent,
+  rejeu = même `runId`) / **401** signature invalide ou triggerKey inconnu / **400** timestamp
+  expiré ou headers malformés / **409** kill switch ON (`TRIGGERS_DISABLED`) / **429** rate limit
+  30 req/min par triggerKey+IP. **Payload effacé après traitement** (décision 2026-12-08,
+  US-J10-20) : jamais persisté, seule l'empreinte sha256 sert de clé d'idempotence (vérifié en
+  Mongo : scan de toutes les collections). Concurrence bornée : `maxConcurrentRuns` du
+  déploiement — au-delà, le run est créé `queued` SANS job et admis quand une capacité se
+  libère (`admitAllWaitingRuns` au tick). Kill switch ON ⇒ aucun nouveau trigger. Circuit
+  breaker : N=5 échecs consécutifs d'un trigger (hook `onRunSettled` du worker) → déploiement
+  `paused_error` + audit `circuit_breaker_open`. Audit append-only : actions `trigger_received`,
+  `trigger_fired`, `trigger_throttled`, `circuit_breaker_open` ajoutées à
+  `WorkflowDeploymentAudit`. Migration `012_j10_triggers_persistence.ts`
+  (`npm run migrate:j10-triggers`). Tests : **23/23** nouveaux (cron 8, scheduler 8, webhooks
+  HTTP 7) + 120/120 suites J10 rejouées ; tsc 0 ; gates PASS (`guard-j10-no-raw-fs`,
+  `guard-j10-terminology`) ; prettier OK. Insight :
+  `insight-10-triggers-scheduler-webhooks-j10-08.md`.
+- **Handoff US-J10-08** : le scheduler tourne en embedded dans le process API
+  (`TriggerScheduler.start()` dans `server.ts`, arrêté au shutdown) ; en
+  `J10_WORKER_MODE=dedicated` le worker reste dans son process mais le scheduler reste embedded
+  (état 100% Mongo, donc multi-instance sûr). QA front/US-J10-09 : badge « Automatisation active »
+  lu depuis `GET /api/j10/workflows/:id/deployments` (`acceptsNewTriggers`, `paused_error` visible
+  quand le circuit breaker a ouvert). Prochaine US (J10-11) : worker dédié prod + métriques
+  queue/latence. Scénarios QA manuels (DoD §8) :
+  1. Déploiement actif avec nœud trigger CRON `*/15 * * * *` → attendre le prochain quart
+     d'heure : 1 run `origin: cron` créé (`mode: production`, `releaseId` = release active) ;
+     rejouer le tick (redémarrer le backend) → toujours 1 run pour ce fireTime ;
+  2. Webhook : `POST /api/j10/webhooks/hook-main` avec `x-j10-signature: sha256=<hmac>` et
+     `x-j10-timestamp` frais → **202** `{ accepted: true, runId }` ; rejouer → **202** même
+     `runId` ; signature avec mauvais secret → **401** ; timestamp de +10 min → **400**
+     `WEBHOOK_TIMESTAMP_EXPIRED` ; triggerKey inconnu → **401** ; kill switch ON → **409**
+     `TRIGGERS_DISABLED` ; 31 requêtes/min → **429** ;
+  3. `maxConcurrentRuns: 1` + 1 run en cours → fire trigger : run créé `queued` sans job ;
+     terminer le run en cours → au tick suivant le job est admis (run `running`) ;
+  4. 5 runs `failed` consécutifs d'un même trigger → `GET .../deployments` → `status:
+     "paused_error"` + audit `circuit_breaker_open` ; kill switch ON → aucun nouveau run de
+     trigger (webhook 409, CRON skippé).
 
 ## US-J10-09 — Phase 6 : UX canvas — vues Atelier / Supervision (après 3 US, décision 2026-12-08)
 
@@ -243,6 +297,78 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Réordonné 2026-12-08 (audit externe)** : US-J10-12 est un **prérequis bloquant des runs
   autonomes** → il passe **avant US-J10-08 (Tim)** (phase 5). Ordre corrigé : …US-J10-07 →
   **US-J10-12 (egress)** → US-J10-08 (Tim) → …
+
+## US-J10-19 — Phase 3 : batterie E2E Playwright (QA complète post-US-J10-06)
+
+- **Agents** : `@04-cicd-installation` + `@06-frontend`. Parallèle US-J10-08 (fichiers
+  disjoints : tests E2E + config CI uniquement).
+- **Critères** : ARC-1 §14 + QA. **QA testable** : ✅ par construction (c'est la batterie).
+
+- **État d'avancement** : ✅ **livré** 2026-12-09 — branche `vibe/j10-19-d3f40e`, **PR #116** (draft
+  ouverte dès le 1er push), **mergé `12bfc6b`** (revue Vibe §10). **CI verte constatée au head** (run
+  `48321850378`) :
+  28/28 checks pass (1 nightly skipping by design), job `j10-e2e-playwright` PASS —
+  **6/6 scénarios E2E passés en 27,8 s** contre backend buildé + Mongo 8.0. Spec
+  `tests/fonctionnels/J10.US-J10-19.e2e.spec.ts` + config
+  `playwright.j10e2e.config.ts` (backend buildé + migration 010 + serveur réel, webServer
+  frontend ; la spec ne matche PAS le glob `*.semi-e2e.spec.ts` du job existant → aucun test
+  existant impacté) + job CI `j10-e2e-playwright` (service **Mongo 8.0**, backend buildé,
+  `npx playwright test -c playwright.j10e2e.config.ts`, ajouté au `report.needs`) + script
+  `npm run test:j10:e2e`. CI verte à constater au head (`gh pr checks <N>`) avant « livré ».
+
+- **Scénarios couverts** (6/6 de la mission) :
+  1. **Run manuel interactif** : `POST /api/j10/workflows/:id/runs` → 201 puis 200 même
+     `runId` (idempotent), statut suivi jusqu'à `completed`, transcript structuré non vide,
+     réponses run/trace/artefacts scannées (aucun marqueur de chemin absolu `/home/`,
+     `/Users/`, `/workspace/`, `/tmp/`, lettre de lecteur ; `relativePath` d'artefacts
+     jamais absolu ni `..`), transcript relu **depuis le navigateur** (fetch in-page, CORS dev).
+  2. **web_fetch** : allowlist run — IP littérale / schéma+chemin / credentials / >32
+     entrées → 400 `INVALID_BODY` (fail closed à la frontière API, avant toute exécution) ;
+     hostname RFC 1123 valide → 201 ; replay d'un run non terminal → 409 `RUN_NOT_TERMINAL`.
+     Le 422 `WEB_FETCH_NOT_ALLOWED` du replay (trace source contenant `web_fetch` sans
+     allowlist) et la matrice URL hors allowlist / IP privée / redirect metadata restent
+     couverts niveau route par `j10Runs-phase3.routes.test.ts` + tests `webFetchGuard` : non
+     atteignables en HTTP pur tant que le serveur embarque le stub d'effets borné
+     (`GenericWorkflowWorker` par défaut, aucun effet `web_fetch` produit sans handler réel).
+  3. **Annulation** : cancel 200 (`cancelled`) puis 409 `RUN_ALREADY_TERMINAL`, event
+     `run:cancelled` tracé, statut toujours `cancelled` après 3,5 s (> 3 cycles de poll du
+     worker) → jamais repris.
+  4. **Replay** : 201 nouveau `runId` ≠ source, `replayOf` = source, `plan.skipped` =
+     nombre d'effets persistés de la trace source et `plan.execute` = 0 (aucune
+     ré-exécution), run replayé → `completed`.
+  5. **Releases** : publication 201 + `contentHash` sha256 64 hex, activation 200,
+     re-activation 409 `DEPLOYMENT_ALREADY_ACTIVE`, modèle local (lmstudio/loopback) en prod
+     → 422 `LOCAL_MODEL_NOT_ALLOWED`, swap `active→active` 200 journalisé (from/to dans le
+     journal d'audit), swap vers la release déjà active → 409 `RELEASE_ALREADY_ACTIVE`,
+     kill switch ON → `acceptsNewTriggers: false`, 409 `KILL_SWITCH_ALREADY_ON`, clear sans
+     raison → 422 `KILL_SWITCH_REASON_REQUIRED`, clear avec raison → 200 + raison tracée dans
+     l'audit, re-clear → 409 `KILL_SWITCH_ALREADY_OFF`.
+  6. **Auth** : 401 sans token sur les 13 routes J10 (runs create/read/trace/artifacts/
+     cancel/replay, releases create/list, activate, swap, kill-switch, kill-switch/clear,
+     deployments) ; 403 cross-user (`RUN_FORBIDDEN`, `WORKFLOW_FORBIDDEN`, deployments,
+     releases).
+
+- **Couverture ARC-1 §14 (27 critères)** : cochés par cette batterie — #25 (chemins d'artefact
+  relatifs au run, aucun chemin absolu exposé), #12 (aucun chemin/secret serveur dans les
+  runtime events/transcript), #13 (kill switch bloque les nouveaux triggers sans toucher aux
+  runs), #9 (modèle loopback non publiable en autonome → 422), #14 (ancienne release
+  rejouable : swap journalisé + replay de trace), #4/#10 (run interactif idempotent +
+  déterministe via budget/worker). Restent couverts ailleurs ou non encore applicables :
+  #1/#7/#8 (reprise worker/WebSocket — US-J10-11), #5/#6 (triggers dédupliqués — US-J10-08
+  Tim), #2/#3 (concurrence multi-runs — US-J10-08), #11 (quarantaine — US-J10-05 real
+  handlers), #15/#26/#27 (V2AgentNode hors moteur — US-J10-09/10), #16–#22 (vues
+  Atelier/Supervision — US-J10-09), #23 (fixtures partagées state machine — gate
+  `j10-agent-turn-gate`), #24 (scratch/output isolés par runId — `j10-runWorkspace.test.ts`).
+
+- **Handoff US-J10-19** : pour rejouer la batterie en local il faut un Mongo (`MONGODB_URI`,
+  défaut `mongodb://127.0.0.1:27017/irdd-j10-e2e`) puis `npm ci && npm --prefix backend ci`
+  puis `npm run test:j10:e2e` (la config webServer build le backend, applique la migration
+  010 et démarre serveur + vite). En CI : job `j10-e2e-playwright` (mongo:8.0). La spec
+  n'utilise que HTTP + un fetch in-page navigateur : aucune dépendance ajoutée, aucun import
+  front→back. Point d'attention : le scénario 2 (422 replay `WEB_FETCH_NOT_ALLOWED`) exige une
+  trace contenant `web_fetch` — impossible à produire via HTTP tant que le serveur embarque
+  le stub d'effets ; à rebrancher en E2E quand les handlers réels (US-J10-05+) seront câblés
+  dans `server.ts`. Insight : `insight/insight-10-batterie-e2e-playwright-phase3.md`.
 
 ## §11 — Correctifs issus de l'audit externe 2026-12-08 (triage : `insight/insight-audit-externe-j10-02-triage.md`)
 
@@ -405,3 +531,6 @@ Tous les insights J10 (insight-00…08 + audit externe + triage + insight-us-j10
 | action manuelle | **Dismissal des 3 faux positifs CodeQL** js/path-injection (US-J10-04) dans l'onglet Security (false positive) — API inaccessible au token | §10 2026-12-08 | à faire côté responsable |
 
 Règles transversales retenues du sweep (à propager) : contrat = optionnel sans défaut zod (hash stable) ; lease = contrat ; standalone ≠ replica set → validate-first ; un résultat par tool call ; fail re-dispatchés par le runner ; tout `fs.*` d'artefact passe par `resolveRunArtifactPath` ; `// codeql[...]` sur sa propre ligne au-dessus de la ligne alertée ; PR dès le 1er push, jamais de push direct sur main.
+| 2026-12-09 | Revue PR #114 (US-J10-07, head `ec58193`) — CI **26/26 PASS** ; **86/86 tests rejoués localement** (Mongo memory : releases + déploiements + j10). Vérifié : publication release depuis le graphe V2 persisté (nodes+edges, agents résolus depuis AgentInstance provider/model/localLLMProfileId), hash sha256 + validation contrat à la publication, immuabilité ; activation transactionnelle avec codes propres (200 / 409 `DEPLOYMENT_ALREADY_ACTIVE` / 422 `LOCAL_MODEL_NOT_ALLOWED` `RELEASE_INVALID` `DEPLOYMENT_NOT_ACTIVE` / 403 / 404), swap `active→active` journalisé via `buildDeploymentReleaseSwap`, kill switch **préservé** à l'activation/swap + `clearKillSwitch` avec raison tracée (422 `KILL_SWITCH_REASON_REQUIRED`, 409 `KILL_SWITCH_ALREADY_OFF`), journal d'audit append-only (`WorkflowDeploymentAudit`), budgets par release appliqués à la création du run. `insight-09` évalué — règles NOTÉES : une seule action « Activer l'automatisation » ; rollback = nouvelle activation journalisée (jamais de mutation de release) ; audit append-only pour toute action de déploiement | conforme | **VALIDÉ** — mergé #114 (`b98e1f3`). US-J10-18 (gate no-raw-fs) livré directement sur main (`a41270f`, gate PASS + self-test + job CI) |
+| 2026-12-09 | Revue PR #117 (US-J10-08, head `bd74860`) — revue indépendante : CI **27/27 PASS** au head ; **81/81 tests J10 rejoués localement** (Mongo memory) ; vérifié : scheduler 100% Mongo (aucun `setInterval`/`Map` d'état de planification), tick idempotent `cron:<triggerKey>:<fireTime>` + index unique `(workflowId, idempotencyKey)` → double tick = 1 run, `missedRuns: skip` par défaut, webhooks HMAC `timingSafeEqual` sur body raw (`express.raw` monté avant `express.json`) + anti-replay ±5 min + secret via `webhookSecretRef` `vault://…` résolu côté serveur seul + triggerKey inconnu → 401 (anti-énumération), **payload effacé après traitement** (scan de toutes les collections, seule l'empreinte sha256 persiste), enqueue idempotent, `maxConcurrentRuns` (run `queued` sans job au-delà), circuit breaker N=5 → `paused_error` + audit `circuit_breaker_open`, kill switch bloque les triggers (webhook 409 `TRIGGERS_DISABLED`, CRON skippé), migration 012 + audit append-only 4 actions. `insight-10-triggers-scheduler-webhooks-j10-08.md` évalué — règles NOTÉES et faisables : (a) état de planification jamais en mémoire (100% Mongo = multi-instance sûr ; le scheduler reste embedded même en `J10_WORKER_MODE=dedicated`) ; (b) HMAC vérifié en temps constant AVANT toute réponse métier, body raw monté avant le parser JSON global ; (c) secret webhook = référence `vault://` uniquement, jamais la valeur en clair ; (d) ordre fire-then-advance avec avance conditionnelle atomique (`findOneAndUpdate({nextRunAt: fireTime})`) → crash entre les deux = ni perte ni doublon ; (e) cron pur maison 5 champs UTC (dom/dow = OU si les deux restreints), zéro dépendance ajoutée ; (f) horloge injectée dans les tests (anti-replay ±5 min) | conforme | **VALIDÉ** — mergé #117 (`701f4e8`) |
+| 2026-12-09 | Revue PR #116 (US-J10-19, head `16ab12c`) — CI **28/28 PASS** au head (run `48321850378`) incl. job `j10-e2e-playwright` **6/6 scénarios E2E en 27,8 s** contre backend buildé + Mongo 8.0 + worker embedded ; spec `*.e2e.spec.ts` disjoint du glob `*.semi-e2e.spec.ts` existant (aucun test existant impacté), webServer backend buildé `reuseExistingServer: false` + readiness en 2 temps (`/api/health` au démarrage, `/api/health/ready` en `beforeAll`), utilisateur frais par test (rate limit 60 req/min/user), scan anti-chemin-absolu par marqueurs (`/home/`, `/Users/`, `/workspace/`, `/tmp/`, lettre de lecteur). `insight-10-batterie-e2e-playwright-phase3.md` évalué — règles NOTÉES et faisables : (a) **un glob de test = un contrat de CI** (testMatch disjoint ou prérequis Mongo/build assumés) ; (b) webServer backend buildé → `reuseExistingServer: false` (hériter d'un serveur local sans Mongo = échecs non reproductibles) ; (c) readiness en 2 temps (port ouvert ≠ worker J10 tournant) ; (d) le stub d'effets borne aussi la couverture E2E — ne jamais semer Mongo depuis la spec front, la couverture 422 `WEB_FETCH_NOT_ALLOWED` reste niveau route ; (e) scan anti-fuite par marqueurs plutôt que valeur d'env `J10_STORAGE_ROOT` | conforme | **VALIDÉ** — mergé #116 (`12bfc6b`) |
