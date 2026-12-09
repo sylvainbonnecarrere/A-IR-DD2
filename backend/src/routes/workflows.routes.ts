@@ -8,6 +8,7 @@ import { WorkflowEdge } from '../models/WorkflowEdge.model';
 import { IUser } from '../models/User.model';
 import { WorkflowNodeV2 } from '../models/WorkflowNodeV2.model'; // ⭐ PERF: Top-level import instead of dynamic require
 import { requireAuth, requireOwnershipAsync } from '../middleware/auth.middleware';
+import { workflowGraphMutationRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validation.middleware';
 import { WorkflowSelfHealingService } from '../services/workflowSelfHealing.service';
 import { buildWorkspaceSnapshot, sanitizeLegacyWorkflowGraphFields } from '../utils/workspaceSnapshot';
@@ -26,7 +27,18 @@ import { WorkflowValidationError, WorkflowValidator } from '../validators/workfl
 import { buildWorkflowOwnershipResolver } from './workflowAccess';
 
 // ⭐ V2 IMPORTS - Nouvelle architecture de persistance (Jalon 1-2)
-import { createInstance, deleteNode, getWorkflowGraph, updateNode } from '../controllers/workflow.controller';
+import {
+  createInstance,
+  deleteNode,
+  getWorkflowGraph,
+  updateNode,
+  createNode,
+  replaceNode,
+  createEdge,
+  updateEdge,
+  deleteEdge,
+  saveDraft,
+} from '../controllers/workflow.controller';
 
 const router = Router();
 
@@ -658,6 +670,92 @@ router.patch(
   requireAuth,
   requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
   (req: Request, res: Response) => updateNode(req as Request & { user: IUser }, res),
+);
+
+/**
+ * US-J10-15 — POST /api/workflows/:id/v2/nodes
+ *
+ * Création transactionnelle d'un nœud V2 (sans instance agent).
+ * Body: { nodeType, position: { x, y }, instanceId?, uiConfig?, nodeData?, draftRevision? }
+ * Response: 201 { success, node } — nœud au format React Flow.
+ */
+router.post(
+  '/:id/v2/nodes',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => createNode(req as Request & { user: IUser }, res),
+);
+
+/**
+ * US-J10-15 — PUT /api/workflows/:id/v2/nodes/:nodeId
+ *
+ * Remplacement transactionnel des champs mutables d'un nœud V2.
+ * Body: { position: { x, y }, nodeType?, uiConfig?, nodeData?, draftRevision? }
+ */
+router.put(
+  '/:id/v2/nodes/:nodeId',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => replaceNode(req as Request & { user: IUser }, res),
+);
+
+/**
+ * US-J10-15 — POST /api/workflows/:id/v2/edges
+ *
+ * Création transactionnelle d'une arête V2 (références nœuds, pas de boucle → 422 ;
+ * doublon → 409). Body: { source, target, sourceHandle?, targetHandle?, type?, animated?, label? }
+ * Response: 201 { success, edge } — arête au format React Flow.
+ */
+router.post(
+  '/:id/v2/edges',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => createEdge(req as Request & { user: IUser }, res),
+);
+
+/**
+ * US-J10-15 — PUT /api/workflows/:id/v2/edges/:edgeId
+ *
+ * Mise à jour transactionnelle d'une arête (mêmes validations → 422).
+ */
+router.put(
+  '/:id/v2/edges/:edgeId',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => updateEdge(req as Request & { user: IUser }, res),
+);
+
+/**
+ * US-J10-15 — DELETE /api/workflows/:id/v2/edges/:edgeId
+ *
+ * Suppression transactionnelle d'une arête. Response: { success, deletedEdgeId }.
+ */
+router.delete(
+  '/:id/v2/edges/:edgeId',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => deleteEdge(req as Request & { user: IUser }, res),
+);
+
+/**
+ * US-J10-15 — PUT /api/workflows/:id/draft
+ *
+ * Sauvegarde transactionnelle du brouillon : `draftRevision` sur le workflow
+ * (+ par nœud via `nodes: [{ nodeId, draftRevision }]`). La publication (release)
+ * reste US-J10-07.
+ * Body: { draftRevision: string, nodes?: [{ nodeId, draftRevision? }] }
+ */
+router.put(
+  '/:id/draft',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => saveDraft(req as Request & { user: IUser }, res),
 );
 
 export default router;

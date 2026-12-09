@@ -43,6 +43,55 @@ type NodeCreationInput = Partial<V2WorkflowNode> & {
   label?: string;
 };
 
+/** Nœud tel que retourné par les routes V2 (`GET /:id/v2/graph`, `POST/PUT /:id/v2/nodes`). */
+interface V2GraphNodePayload {
+  id: string;
+  type: string;
+  position: { x: number; y: number };
+  data?: Record<string, unknown> & { label?: string; robotId?: string };
+}
+
+/** Arête telle que retournée par les routes V2 (`GET /:id/v2/graph`, `POST/PUT /:id/v2/edges`). */
+interface V2GraphEdgePayload {
+  id: string;
+  source: string;
+  target: string;
+  type?: V2WorkflowEdge['type'];
+  animated?: boolean;
+  label?: string;
+  sourceHandle?: string;
+  targetHandle?: string;
+}
+
+/** Convertit le payload graphe V2 (serveur) en V2WorkflowNode (React Flow). */
+const toV2Node = (raw: V2GraphNodePayload): V2WorkflowNode => ({
+  id: String(raw.id),
+  type: (raw.type || 'agent') as V2WorkflowNode['type'],
+  position: raw.position || { x: 0, y: 0 },
+  data: {
+    robotId: (raw.data?.robotId || 'Archi') as RobotId,
+    label: raw.data?.label || 'Node',
+    ...(raw.data ?? {}),
+  } as V2WorkflowNode['data'],
+});
+
+/** Convertit le payload arête V2 (serveur) en V2WorkflowEdge (React Flow). */
+const toV2Edge = (raw: V2GraphEdgePayload): V2WorkflowEdge => ({
+  id: String(raw.id),
+  source: String(raw.source),
+  target: String(raw.target),
+  type: raw.type,
+  data: raw.label ? { label: raw.label } : undefined,
+});
+
+/** Exige un workflowId pour les mutations V2 en mode authentifié. */
+const requireWorkflowId = (workflowId?: string): string => {
+  if (!workflowId) {
+    throw new Error('workflowId is required for authenticated V2 graph mutations');
+  }
+  return workflowId;
+};
+
 /**
  * Service: Workflows
  * Encapsule l'accès aux workflows avec basculement API/localStorage
@@ -229,28 +278,40 @@ export const WorkflowService = {
 export const WorkflowNodeService = {
   async getNodesByWorkflow(workflowId: string, options: PersistenceOptions): Promise<V2WorkflowNode[]> {
     if (options.isAuthenticated && options.token) {
-      return WorkflowService._fetchFromAPI(`/api/workflows/${workflowId}/nodes`, {
+      // US-J10-15 : graphe complet depuis le serveur (lecture V2 canonique).
+      const response = await WorkflowService._fetchFromAPI<{ nodes?: V2GraphNodePayload[] }>(`/api/workflows/${workflowId}/v2/graph`, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${options.token}`,
         },
       });
+      return Array.isArray(response?.nodes) ? response.nodes.map(toV2Node) : [];
     } else {
       const nodes = WorkflowService._loadFromStorage<StoredWorkflowNode[]>(GUEST_NODES_KEY, []);
       return nodes.filter((n: StoredWorkflowNode) => n.workflowId === workflowId);
     }
   },
 
-  async createNode(node: Partial<V2WorkflowNode>, options: PersistenceOptions): Promise<V2WorkflowNode> {
+  async createNode(node: Partial<V2WorkflowNode>, options: PersistenceOptions, workflowId?: string): Promise<V2WorkflowNode> {
     if (options.isAuthenticated && options.token) {
-      return WorkflowService._fetchFromAPI('/api/nodes', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${options.token}`,
+      // US-J10-15 : création V2 canonique (transactionnelle côté serveur).
+      const response = await WorkflowService._fetchFromAPI<{ node: V2GraphNodePayload }>(
+        `/api/workflows/${requireWorkflowId(workflowId)}/v2/nodes`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${options.token}`,
+          },
+          body: JSON.stringify({
+            nodeType: node.type || 'agent',
+            position: node.position || { x: 0, y: 0 },
+            uiConfig: node.data ? { label: node.data.label } : undefined,
+            nodeData: node.data ? { ...node.data } : undefined,
+          }),
         },
-        body: JSON.stringify(node),
-      });
+      );
+      return toV2Node(response.node);
     } else {
       const nodes = WorkflowService._loadFromStorage<StoredWorkflowNode[]>(GUEST_NODES_KEY, []) as V2WorkflowNode[];
       // Construire un V2WorkflowNode valid avec les données fournies
@@ -271,16 +332,30 @@ export const WorkflowNodeService = {
     }
   },
 
-  async updateNode(nodeId: string, updates: Partial<V2WorkflowNode>, options: PersistenceOptions): Promise<V2WorkflowNode> {
+  async updateNode(
+    nodeId: string,
+    updates: Partial<V2WorkflowNode>,
+    options: PersistenceOptions,
+    workflowId?: string,
+  ): Promise<V2WorkflowNode> {
     if (options.isAuthenticated && options.token) {
-      return WorkflowService._fetchFromAPI(`/api/nodes/${nodeId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${options.token}`,
+      // US-J10-15 : mise à jour V2 canonique (PUT /v2/nodes/:nodeId).
+      const response = await WorkflowService._fetchFromAPI<{ node: V2GraphNodePayload }>(
+        `/api/workflows/${requireWorkflowId(workflowId)}/v2/nodes/${nodeId}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${options.token}`,
+          },
+          body: JSON.stringify({
+            position: updates.position || { x: 0, y: 0 },
+            uiConfig: updates.data ? { label: updates.data.label } : undefined,
+            nodeData: updates.data ? { ...updates.data } : undefined,
+          }),
         },
-        body: JSON.stringify(updates),
-      });
+      );
+      return toV2Node(response.node);
     } else {
       const nodes = WorkflowService._loadFromStorage<StoredWorkflowNode[]>(GUEST_NODES_KEY, []);
       const index = nodes.findIndex((n: StoredWorkflowNode) => n._id === nodeId);
@@ -293,9 +368,10 @@ export const WorkflowNodeService = {
     }
   },
 
-  async deleteNode(nodeId: string, options: PersistenceOptions): Promise<void> {
+  async deleteNode(nodeId: string, options: PersistenceOptions, workflowId?: string): Promise<void> {
     if (options.isAuthenticated && options.token) {
-      await WorkflowService._fetchFromAPI(`/api/nodes/${nodeId}`, {
+      // US-J10-15 : suppression V2 canonique (cascade edges côté serveur).
+      await WorkflowService._fetchFromAPI(`/api/workflows/${requireWorkflowId(workflowId)}/v2/nodes/${nodeId}`, {
         method: 'DELETE',
         headers: {
           Authorization: `Bearer ${options.token}`,
@@ -315,22 +391,39 @@ export const WorkflowNodeService = {
 export const WorkflowEdgeService = {
   async getEdgesByWorkflow(workflowId: string, options: PersistenceOptions): Promise<V2WorkflowEdge[]> {
     if (options.isAuthenticated && options.token) {
-      const response = await WorkflowService._fetchFromAPI<{ edges?: V2WorkflowEdge[] }>(`/api/workflows/${workflowId}/v2/graph`, {
+      const response = await WorkflowService._fetchFromAPI<{ edges?: V2GraphEdgePayload[] }>(`/api/workflows/${workflowId}/v2/graph`, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${options.token}`,
         },
       });
-      return Array.isArray(response?.edges) ? response.edges : [];
+      return Array.isArray(response?.edges) ? response.edges.map(toV2Edge) : [];
     } else {
       const edges = WorkflowService._loadFromStorage<StoredWorkflowEdge[]>(GUEST_EDGES_KEY, []);
       return edges.filter((e: StoredWorkflowEdge) => e.workflowId === workflowId);
     }
   },
 
-  async createEdge(edge: Partial<V2WorkflowEdge>, options: PersistenceOptions): Promise<V2WorkflowEdge> {
+  async createEdge(edge: Partial<V2WorkflowEdge>, options: PersistenceOptions, workflowId?: string): Promise<V2WorkflowEdge> {
     if (options.isAuthenticated && options.token) {
-      throw new Error('Deprecated workflow V1 edge mutation is forbidden. Use the canonical V2 workflow graph APIs for edge persistence.');
+      // US-J10-15 : création V2 canonique (validation serveur : nœuds existants, pas de boucle → 422).
+      const response = await WorkflowService._fetchFromAPI<{ edge: V2GraphEdgePayload }>(
+        `/api/workflows/${requireWorkflowId(workflowId)}/v2/edges`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${options.token}`,
+          },
+          body: JSON.stringify({
+            source: edge.source,
+            target: edge.target,
+            type: edge.type,
+            label: edge.data?.label,
+          }),
+        },
+      );
+      return toV2Edge(response.edge);
     }
 
     const edges = WorkflowService._loadFromStorage<StoredWorkflowEdge[]>(GUEST_EDGES_KEY, []) as V2WorkflowEdge[];
@@ -346,9 +439,16 @@ export const WorkflowEdgeService = {
     return newEdge;
   },
 
-  async deleteEdge(edgeId: string, options: PersistenceOptions): Promise<void> {
+  async deleteEdge(edgeId: string, options: PersistenceOptions, workflowId?: string): Promise<void> {
     if (options.isAuthenticated && options.token) {
-      throw new Error('Deprecated workflow V1 edge mutation is forbidden. Use the canonical V2 workflow graph APIs for edge persistence.');
+      // US-J10-15 : suppression V2 canonique.
+      await WorkflowService._fetchFromAPI(`/api/workflows/${requireWorkflowId(workflowId)}/v2/edges/${edgeId}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${options.token}`,
+        },
+      });
+      return;
     }
 
     const edges = WorkflowService._loadFromStorage<StoredWorkflowEdge[]>(GUEST_EDGES_KEY, []);

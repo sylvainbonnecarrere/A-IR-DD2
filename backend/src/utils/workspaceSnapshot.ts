@@ -196,8 +196,11 @@ export function sanitizeLegacyWorkflowGraphFields(workflow: SnapshotWorkflowLike
 }
 
 function transformWorkflowEdgeForFrontend(edge: SnapshotEdgeDoc) {
-  const sourceInstanceId = edge.sourceInstanceId?.toString() || edge.sourceId || edge.sourceNodeId || '';
-  const targetInstanceId = edge.targetInstanceId?.toString() || edge.targetId || edge.targetNodeId || '';
+  // US-J10-15 : les arêtes V2 peuvent référencer des nœuds (ObjectId) — normaliser en string.
+  const sourceInstanceId =
+    edge.sourceInstanceId?.toString() || edge.sourceId || (edge.sourceNodeId != null ? String(edge.sourceNodeId) : '') || '';
+  const targetInstanceId =
+    edge.targetInstanceId?.toString() || edge.targetId || (edge.targetNodeId != null ? String(edge.targetNodeId) : '') || '';
 
   return {
     id: (edge._id?.toString() || edge.id) as string,
@@ -354,7 +357,7 @@ export async function buildWorkspaceSnapshot({
       model: instance.model,
       createdAt: instance.createdAt,
     })),
-    edges: edges.map((edge) => transformWorkflowEdgeForFrontend(edge)),
+    edges: edges.map((edge) => transformWorkflowEdgeForFrontend(edge as unknown as SnapshotEdgeDoc)),
     agentInstances: transformedInstances,
     agentPrototypes: agentPrototypes.map((proto) => transformAgentPrototypeForFrontend(proto)),
     llmConfigs: llmConfigs.map((config) => ({

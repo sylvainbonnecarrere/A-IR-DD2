@@ -310,6 +310,27 @@ sur la state machine + lecture des contrats + greps) : CONFIRMÉS. US corrective
   (nodes+edges, transactionnelles, ownership), `draftRevision` sur les modèles
   Workflow/Node, migration des edges existantes. Agents : `@15-architecte-bdd-j10` +
   `@03-backend` + `@06-frontend`. **Avant US-J10-07 (releases).**
+  - **État d'avancement** : ✅ livré 2026-12-09 — branche `feat/j10-15`, **PR #112** (draft,
+    CI verte constatée au head `554925d` : 26/26 PASS + nightly skipping, incluant `Backend
+    Tests With Mongo`, `CodeQL`, `J10 Terminology Gate`, `lockfile-dual-npm-ci`) : routes V2 canoniques
+    `POST/PUT/DELETE /:id/v2/nodes` + `POST/PUT/DELETE /:id/v2/edges` (transactionnelles,
+    ownership → 403, validation edges→nœuds via `validateReleaseSnapshotGraph` US-J10-14 +
+    anti-boucle → 422, doublon → 409), `draftRevision` optionnel sur `Workflow`/`WorkflowNodeV2`
+    + `PUT /api/workflows/:id/draft`, migration 011 idempotente (index unique partiel +
+    validation arêtes existantes), front `workflowService`/`useWorkflowData` branchés sur les
+    routes V2 en authentifié (guest localStorage inchangé). Tests : 13/13 Mongo (round-trip,
+    rollback observable, 403, 422, 409, brouillon, migration) ; tsc 0 ; back 1413/1413 ;
+    front 1089/1089 ; prettier OK. Scénarios QA manuels (DoD §8) : voir
+    `../runbook-j10-15.md` §3.
+  - **Handoff US-J10-15** : arête V2 canonique = références **nœuds**
+    (`WorkflowEdge.sourceNodeId/targetNodeId`, repli lecture legacy `sourceInstanceId`) ;
+    `GET /:id/v2/graph` inchangé + expose `draftRevision` ; suppression nœud cascade aussi
+    sur les arêtes par nœud ; `withGraphTransaction` (session replica set, repli standalone +
+    validate-first) dans `backend/src/controllers/workflow.controller.ts` ; contrats
+    `domain/` lecture seule ; insight :
+    `../insight/insight-06-persistance-v2-liens-brouillon-j10-15.md`. **Pour US-J10-07
+    (releases)** : le snapshot de release consomme les arêtes persistées telles quelles
+    (déjà validées à l'écriture edges→nœuds).
 - **US-J10-16 — Sémantique d'exécution du graphe** (ordre de parcours, données transmises
   entre nœuds, branches, échecs) : cœur du moteur, avant les releases. Agent :
   `@16-runtime-engine-specialist` (lead) + `@01-architecte-applicatif`.

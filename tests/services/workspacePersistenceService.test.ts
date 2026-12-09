@@ -70,11 +70,68 @@ describe('WorkspacePersistenceService V2 cutover', () => {
     expect(fetchSpy).not.toHaveBeenCalledWith(`${API_BASE_URL}/api/workflows/workflow-123/edges`, expect.anything());
   });
 
-  it('rejects legacy edge creation in authenticated mode', async () => {
+  it('US-J10-15 — crée l’edge via la route V2 canonique en authentifié', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({ success: true, edge: { id: 'edge-9', source: 'node-a', target: 'node-b', type: 'default' } }),
+    });
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    const edge = await WorkflowEdgeService.createEdge(
+      { source: 'node-a', target: 'node-b' },
+      { isAuthenticated: true, token: 'token-123' },
+      'workflow-123',
+    );
+
+    expect(edge).toEqual({ id: 'edge-9', source: 'node-a', target: 'node-b', type: 'default', data: undefined });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${API_BASE_URL}/api/workflows/workflow-123/v2/edges`,
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ Authorization: 'Bearer token-123' }),
+      }),
+    );
+  });
+
+  it('US-J10-15 — supprime l’edge via la route V2 canonique en authentifié', async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ success: true }) });
+    const fetchSpy = jest.spyOn(global, 'fetch');
+
+    await WorkflowEdgeService.deleteEdge('edge-9', { isAuthenticated: true, token: 'token-123' }, 'workflow-123');
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      `${API_BASE_URL}/api/workflows/workflow-123/v2/edges/edge-9`,
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+  });
+
+  it('US-J10-15 — exige un workflowId pour les mutations V2 en authentifié', async () => {
     global.fetch = jest.fn();
 
     await expect(
       WorkflowEdgeService.createEdge({ source: 'node-a', target: 'node-b' }, { isAuthenticated: true, token: 'token-123' }),
-    ).rejects.toThrow(/deprecated workflow V1 edge/i);
+    ).rejects.toThrow(/workflowId is required/);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('US-J10-15 — invité : createEdge/deleteEdge restent en localStorage (zéro régression)', async () => {
+    global.fetch = jest.fn();
+
+    const created = await WorkflowEdgeService.createEdge(
+      { source: 'node-a', target: 'node-b' },
+      { isAuthenticated: false, token: null },
+      'guest-wf',
+    );
+    expect(created.id).toMatch(/^edge-/);
+    expect(global.fetch).not.toHaveBeenCalled();
+
+    const stored = JSON.parse(localStorage.getItem('guest_workflow_edges_v1') || '[]');
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toEqual(expect.objectContaining({ source: 'node-a', target: 'node-b' }));
+
+    // Comportement invité inchangé : deleteEdge reste local, sans appel réseau.
+    await WorkflowEdgeService.deleteEdge(created.id, { isAuthenticated: false, token: null }, 'guest-wf');
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

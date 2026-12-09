@@ -149,8 +149,11 @@ export class WorkflowValidator {
     nodes: Array<Pick<IWorkflowNodeV2, '_id' | 'nodeType' | 'instanceId'>>,
     edges: Array<{
       _id?: unknown;
-      sourceInstanceId: { toString(): string } | string;
-      targetInstanceId: { toString(): string } | string;
+      // US-J10-15 : arêtes V2 référençant des nœuds (sourceNodeId/targetNodeId) ou legacy des instances.
+      sourceInstanceId?: { toString(): string } | string;
+      targetInstanceId?: { toString(): string } | string;
+      sourceNodeId?: { toString(): string } | string;
+      targetNodeId?: { toString(): string } | string;
       sourceHandle?: string;
       targetHandle?: string;
     }>,
@@ -194,11 +197,19 @@ export class WorkflowValidator {
     const adjacency = new Map<string, Set<string>>();
     const validEdges: Array<{ source: string; target: string }> = [];
 
-    edges.forEach((edge) => {
-      const source = edge.sourceInstanceId.toString();
-      const target = edge.targetInstanceId.toString();
+    // US-J10-15 : extrémités valides = instance existante OU nœud V2 existant.
+    const nodeIds = new Set(nodes.map((node) => node._id?.toString?.() ?? String(node._id)));
 
-      if (!agentInstanceIds.has(source) || !agentInstanceIds.has(target)) {
+    edges.forEach((edge) => {
+      const source = (edge.sourceNodeId ?? edge.sourceInstanceId)?.toString();
+      const target = (edge.targetNodeId ?? edge.targetInstanceId)?.toString();
+
+      if (
+        !source ||
+        !target ||
+        !(agentInstanceIds.has(source) || nodeIds.has(source)) ||
+        !(agentInstanceIds.has(target) || nodeIds.has(target))
+      ) {
         issues.push({
           code: 'BROKEN_EDGE_REFERENCE',
           message: 'Une connexion référence une instance source ou cible absente du workflow.',

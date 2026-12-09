@@ -70,6 +70,9 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
    */
   const persistenceOptions = useMemo(() => ({ isAuthenticated, token: accessToken }), [isAuthenticated, accessToken]);
 
+  /** Workflow courant (utilisé pour les mutations V2 qui exigent un workflowId). */
+  const currentWorkflowId = state.currentWorkflow?._id;
+
   /**
    * Charger tous les workflows
    */
@@ -233,7 +236,7 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
           ...data,
           position: data?.position || { x: 0, y: 0 },
         };
-        const node = await WorkflowNodeService.createNode(nodeData, persistenceOptions);
+        const node = await WorkflowNodeService.createNode(nodeData, persistenceOptions, workflowId);
         setState((s) => ({
           ...s,
           nodes: [...s.nodes, node],
@@ -257,7 +260,7 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
     async (nodeId: string, updates: Partial<V2WorkflowNode>) => {
       setState((s) => ({ ...s, error: null }));
       try {
-        const updated = await WorkflowNodeService.updateNode(nodeId, updates, persistenceOptions);
+        const updated = await WorkflowNodeService.updateNode(nodeId, updates, persistenceOptions, currentWorkflowId);
         setState((s) => ({
           ...s,
           nodes: s.nodes.map((n) => (n.id === nodeId ? updated : n)),
@@ -270,7 +273,7 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
         throw err;
       }
     },
-    [persistenceOptions],
+    [persistenceOptions, currentWorkflowId],
   );
 
   /**
@@ -280,7 +283,7 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
     async (nodeId: string) => {
       setState((s) => ({ ...s, error: null }));
       try {
-        await WorkflowNodeService.deleteNode(nodeId, persistenceOptions);
+        await WorkflowNodeService.deleteNode(nodeId, persistenceOptions, currentWorkflowId);
         setState((s) => ({
           ...s,
           nodes: s.nodes.filter((n) => n.id !== nodeId),
@@ -293,17 +296,17 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
         throw err;
       }
     },
-    [persistenceOptions],
+    [persistenceOptions, currentWorkflowId],
   );
 
   /**
    * Ajouter une connexion (edge)
    */
   const addEdge = useCallback(
-    async (source: string, target: string, _workflowId: string): Promise<V2WorkflowEdge> => {
+    async (source: string, target: string, workflowId: string): Promise<V2WorkflowEdge> => {
       setState((s) => ({ ...s, error: null }));
       try {
-        const edge = await WorkflowEdgeService.createEdge({ source, target } as Partial<V2WorkflowEdge>, persistenceOptions);
+        const edge = await WorkflowEdgeService.createEdge({ source, target } as Partial<V2WorkflowEdge>, persistenceOptions, workflowId);
         setState((s) => ({
           ...s,
           edges: [...s.edges, edge],
@@ -327,7 +330,7 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
     async (edgeId: string) => {
       setState((s) => ({ ...s, error: null }));
       try {
-        await WorkflowEdgeService.deleteEdge(edgeId, persistenceOptions);
+        await WorkflowEdgeService.deleteEdge(edgeId, persistenceOptions, currentWorkflowId);
         setState((s) => ({
           ...s,
           edges: s.edges.filter((e) => e.id !== edgeId),
@@ -340,7 +343,7 @@ export const useWorkflowData = (): UseWorkflowDataState & UseWorkflowDataActions
         throw err;
       }
     },
-    [persistenceOptions],
+    [persistenceOptions, currentWorkflowId],
   );
 
   /**
