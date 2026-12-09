@@ -11,7 +11,16 @@ import {
 import { planReplayFromTrace, runEffectIdempotencyKey, type WorkflowRunStatus } from '../../domain/workflow/workflowRun.contract';
 import { MongoWorkflowQueue, type ClaimedJob } from './MongoWorkflowQueue.service';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
-import { createStubAgentTurnEffectHandlers, effectKeyOf, type StubEffectHandlers } from './stubAgentTurnEffectHandlers';
+import { createStubAgentTurnEffectHandlers, effectKeyOf } from './stubAgentTurnEffectHandlers';
+
+import type { StubEffectHandlers } from './stubAgentTurnEffectHandlers';
+
+/** Forme minimale d'un lot de handlers d'effets (stub US-J10-03/04 ou réels US-J10-05). */
+export interface EffectHandlersBundle {
+  handlers: import('../../domain/agentTurn/agentTurnStateMachine').AgentTurnEffectHandlers;
+  events: AgentTurnEvent[];
+  executedEffectKeys: string[];
+}
 import { createRunWorkspace, type RunWorkspace } from './runWorkspace';
 import { logger } from '../logger';
 import type { WorkflowQueueJobErrorClass } from '../../models/WorkflowQueueJob.model';
@@ -48,8 +57,8 @@ export interface GenericWorkflowWorkerOptions {
    * avant d'exécuter un job.
    */
   workspace?: RunWorkspace;
-  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. */
-  effectHandlersFactory?: (runId: string, workspace: RunWorkspace) => StubEffectHandlers;
+  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. */
+  effectHandlersFactory?: (runId: string, workspace: RunWorkspace) => EffectHandlersBundle;
   now?: () => Date;
 }
 
@@ -78,7 +87,7 @@ export class GenericWorkflowWorker {
   private readonly heartbeatIntervalMs: number;
   private readonly maxTurns: number;
   private readonly workspace: RunWorkspace;
-  private readonly effectHandlersFactory: (runId: string, workspace: RunWorkspace) => StubEffectHandlers;
+  private readonly effectHandlersFactory: (runId: string, workspace: RunWorkspace) => EffectHandlersBundle;
   private readonly now: () => Date;
   private running = false;
   private loopPromise: Promise<void> | null = null;
@@ -226,7 +235,7 @@ export class GenericWorkflowWorker {
    */
   private async executeRun(runId: string): Promise<{ state: string; message: string; errorClass?: string }> {
     const trace = await this.store.listTrace(runId);
-    const stub = this.effectHandlersFactory(runId, this.workspace);
+    const stub = this.effectHandlersFactory(runId, this.workspace) as StubEffectHandlers;
     const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
 
     let machine: AgentTurnMachine;
@@ -290,7 +299,7 @@ export class GenericWorkflowWorker {
     machineAfter: AgentTurnMachine,
     seqCounter: { seq: number },
     persistedKeys: Set<string>,
-    stub: StubEffectHandlers,
+    stub: EffectHandlersBundle,
   ): Promise<AgentTurnEvent[]> {
     const seq = seqCounter.seq + 1;
     seqCounter.seq = seq;

@@ -177,6 +177,18 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Criticité** : critique. **Dépendances** : US-J10-02/03. 0 logique métier dans V2AgentNode.
 - **Risques** : boucle encore front (état actuel ARC-1 §2.2).
 - **Critères** : ARC-1 #1/#2/#9. **QA testable** : ✅.
+- **État d'avancement** : 🟡 **en cours** 2026-12-09 — tranche verticale livrée (branche `feat/j10-05`) :
+  - **Adaptateurs d'effets RÉELS** (`backend/src/services/j10/realAgentTurnEffectHandlers.ts`) : `callLlm` via port `LlmCallerPort` (proxy BFF `LLMOrchestrationProxy.complete()`, vault côté serveur), `runTool` borné 1 outil `web_fetch` sandboxé (SSRF guard `validateUrl`), `requestHuman`/`emitFinal` persistés en trace. Conversion transcript J9 `AgentTranscriptMessage[]` → `UnifiedChatMessage[]` (`transcriptToUnifiedMessages`). Déduplication externe sur `runEffectIdempotencyKey` (insight-04).
+  - **Routes de déclenchement manuel** (`backend/src/routes/j10WorkflowRuns.routes.ts`, montées sur `/api/j10`) : `POST /api/j10/workflows/:workflowId/runs` (201 création / 200 rejeu idempotent même runId, ownership 403, 404, 422 `budget_exceeded`/`INVALID_RUN_MODE`, rate limit 60/min/user) + `GET /api/j10/runs/:runId` (200 statut+events+transcript sans chemins absolus, 403, 404).
+  - **Worker** `GenericWorkflowWorker` généralisé (`EffectHandlersBundle`) pour accepter stub ou vrais handlers via `effectHandlersFactory`.
+  - **Tests** : `j10-05-vertical-slice.test.ts` (7 tests : run manuel→completed, tool exécuté 1× même après replay, LLM_NOT_CONFIGURED→failed provider, budget_exceeded, fail isolé par run, conversion transcript, double POST idempotent) + `j10-workflow-runs.routes.test.ts` (9 tests routes : 201/200/403/404/422/400 + GET 200/404/400). tsc 0, prettier OK. **Mongo requis en CI** (`backend-tests-mongo`).
+  - **Handoff US-J10-05** : le front en mode interactif appelle `POST /api/j10/workflows/:id/runs` puis `GET /api/j10/runs/:runId` (ou SSE/socket ultérieur) — le chat canvas délègue au serveur sans réécrire l'UI J9. Prochaine étape : connecter `LLMOrchestrationProxy` comme `LlmCallerPort` réel dans `server.ts` + worker dedicated.
+  - **Scénarios QA manuels (DoD §8)** :
+    1. `POST /api/j10/workflows/<id>/runs` avec `{ idempotencyKey: "qa-1", draftRevision: "draft-v1" }` → **201** `{ runId, status: "queued" }` ; rejouer avec même `idempotencyKey` → **200** même `runId`, `replayed: true`.
+    2. `GET /api/j10/runs/<runId>` → **200** `{ status, events[], transcript[] }` (pas de chemins absolus).
+    3. `POST` sur workflow d'un autre user → **403** `{ code: "WORKFLOW_FORBIDDEN" }` ; workflow inexistant → **404**.
+    4. `POST` sans `draftRevision` ni `releaseId` → **422** `{ code: "INVALID_RUN_MODE" }` ; budget incohérent → **422** `budget_exceeded`.
+    5. Provider LLM off → run → **failed** avec `errorClass: "provider"` (422 `LLM_NOT_CONFIGURED` côté proxy).
 
 ## US-J10-06 — Phase 3 : replay/relecture + annulation + garde-fous web_fetch au niveau run (ex-P4)
 

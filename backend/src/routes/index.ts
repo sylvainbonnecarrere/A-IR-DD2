@@ -28,6 +28,8 @@ export { default as workspacesRoutes } from './workspaces.routes';
 export { default as toolsRoutes } from './tools.routes';
 export { default as runsRoutes } from './runs.routes';
 export { default as j10RunsRoutes, createJ10RunsRouter } from './j10Runs.routes';
+
+export { default as j10WorkflowRunsRoutes, createJ10WorkflowRunsRouter } from './j10WorkflowRuns.routes';
 export { default as lmstudioRoutes } from './lmstudio.routes';
 export { default as localLLMRoutes } from './local-llm.routes';
 

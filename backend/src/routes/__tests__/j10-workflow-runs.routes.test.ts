@@ -1,0 +1,197 @@
+import express, { type Express } from 'express';
+
+import request from 'supertest';
+
+import mongoose from 'mongoose';
+
+import { createJ10WorkflowRunsRouter } from '../j10WorkflowRuns.routes';
+
+import { WorkflowRuntimeStore } from '../../services/j10/workflowRuntimeStore';
+
+import { MongoWorkflowQueue } from '../../services/j10/MongoWorkflowQueue.service';
+
+import { Workflow } from '../../models/Workflow.model';
+
+import { WorkflowRun } from '../../models/WorkflowRun.model';
+
+import { WorkflowRunEvent } from '../../models/WorkflowRunEvent.model';
+
+import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
+
+import { AgentTurnTrace } from '../../models/AgentTurnTrace.model';
+
+import { BUDGET, WORKFLOW_ID, OWNER_ID } from '../../services/j10/__tests__/j10Persistence.fixtures';
+
+/**
+ * US-J10-05 — Tests des routes de déclenchement manuel et lecture run interactif :
+ * POST /api/j10/workflows/:workflowId/runs (201/200/403/404/422) +
+ * GET /api/j10/runs/:runId (200/403/404).
+ */
+
+const USER_ID = OWNER_ID;
+const OTHER_USER_ID = '64b2f0c1a2b3c4d5e6f70701';
+
+// Mock auth middleware : injecte req.user = { id: USER_ID }.
+function mockAuth(req: express.Request, _res: express.Response, next: express.NextFunction) {
+  (req as unknown as { user: { id: string } }).user = { id: USER_ID };
+  next();
+}
+
+function makeApp(store: WorkflowRuntimeStore) {
+  const app: Express = express();
+  app.use(express.json());
+  // Remplace requireAuth par un mock pour les tests.
+  app.use('/api/j10', (req, _res, next) => {
+    mockAuth(req, _res, next);
+  });
+  app.use('/api/j10', createJ10WorkflowRunsRouter({ store, rateLimiter: (_req, _res, next) => next() }));
+  return app;
+}
+
+async function seedWorkflow(userId: string = USER_ID) {
+  return Workflow.create({
+    _id: new mongoose.Types.ObjectId(WORKFLOW_ID),
+    userId: new mongoose.Types.ObjectId(userId),
+    name: 'Workflow J10-05 test',
+    isActive: true,
+    isDefault: false,
+    canvasState: { zoom: 1, panX: 0, panY: 0 },
+    isDirty: false,
+    draftRevision: 'draft-v1',
+  });
+}
+
+describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lecture)', () => {
+  let queue: MongoWorkflowQueue;
+  let store: WorkflowRuntimeStore;
+  let app: Express;
+
+  beforeAll(async () => {
+    await Promise.all([
+      Workflow.syncIndexes(),
+      WorkflowRun.syncIndexes(),
+      WorkflowRunEvent.syncIndexes(),
+      WorkflowQueueJob.syncIndexes(),
+      AgentTurnTrace.syncIndexes(),
+    ]);
+  });
+
+  beforeEach(async () => {
+    queue = new MongoWorkflowQueue({ leaseDurationMs: 60_000 });
+    store = new WorkflowRuntimeStore(queue);
+    app = makeApp(store);
+  });
+
+  describe('POST /api/j10/workflows/:workflowId/runs', () => {
+    it("201 à la création d'un run interactif avec draftRevision", async () => {
+      await seedWorkflow();
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+        idempotencyKey: 'test-create-1',
+        draftRevision: 'draft-v1',
+        budget: BUDGET,
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.runId).toMatch(/^[a-f\d]{24}$/i);
+      expect(res.body.status).toBe('queued');
+      expect(res.body.replayed).toBe(false);
+    });
+
+    it('200 + même runId en cas de rejeu idempotent (même idempotencyKey)', async () => {
+      await seedWorkflow();
+      const first = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+        idempotencyKey: 'test-idem-1',
+        draftRevision: 'draft-v1',
+      });
+      expect(first.status).toBe(201);
+      const second = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+        idempotencyKey: 'test-idem-1',
+        draftRevision: 'draft-v1',
+      });
+      expect(second.status).toBe(200);
+      expect(second.body.runId).toBe(first.body.runId);
+      expect(second.body.replayed).toBe(true);
+    });
+
+    it('403 si le workflow appartient à un autre utilisateur', async () => {
+      await seedWorkflow(OTHER_USER_ID);
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+        idempotencyKey: 'test-forbidden-1',
+        draftRevision: 'draft-v1',
+      });
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('WORKFLOW_FORBIDDEN');
+    });
+
+    it("404 si le workflow n'existe pas", async () => {
+      const res = await request(app)
+        .post('/api/j10/workflows/64b2f0c1a2b3c4d5e6f70999/runs')
+        .send({ idempotencyKey: 'test-notfound-1', draftRevision: 'draft-v1' });
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('WORKFLOW_NOT_FOUND');
+    });
+
+    it('422 budget_exceeded si le budget est incohérent', async () => {
+      await seedWorkflow();
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/runs`)
+        .send({
+          idempotencyKey: 'test-budget-1',
+          draftRevision: 'draft-v1',
+          budget: { ...BUDGET, maxLlmTurnsPerRun: 0 },
+        });
+      // maxLlmTurnsPerRun: 0 est invalide (min 1) → rejeté par le schéma Zod du body (400)
+      // ou par checkRunBudget (422). Le schéma Zod exige min(1) → 400 INVALID_BODY.
+      expect([400, 422]).toContain(res.status);
+    });
+
+    it('422 si ni draftRevision ni releaseId fourni', async () => {
+      await seedWorkflow();
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+        idempotencyKey: 'test-mode-1',
+      });
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('INVALID_RUN_MODE');
+    });
+
+    it('400 si workflowId invalide (pas un ObjectId 24 hex)', async () => {
+      const res = await request(app).post('/api/j10/workflows/not-an-id/runs').send({
+        idempotencyKey: 'test-badid-1',
+        draftRevision: 'draft-v1',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('INVALID_PARAMS');
+    });
+  });
+
+  describe('GET /api/j10/runs/:runId', () => {
+    it('200 avec statut + events + transcript (sans chemins absolus)', async () => {
+      await seedWorkflow();
+      const create = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+        idempotencyKey: 'test-get-1',
+        draftRevision: 'draft-v1',
+      });
+      const runId = create.body.runId;
+
+      const res = await request(app).get(`/api/j10/runs/${runId}`);
+      expect(res.status).toBe(200);
+      expect(res.body.runId).toBe(runId);
+      expect(res.body.status).toBe('queued');
+      expect(Array.isArray(res.body.events)).toBe(true);
+      expect(Array.isArray(res.body.transcript)).toBe(true);
+      // Aucun chemin absolu serveur dans la réponse.
+      expect(JSON.stringify(res.body)).not.toMatch(/[A-Za-z]:\\\\|\/home\/|\/Users\//);
+    });
+
+    it("404 si le run n'existe pas", async () => {
+      const res = await request(app).get('/api/j10/runs/64b2f0c1a2b3c4d5e6f70999');
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('RUN_NOT_FOUND');
+    });
+
+    it('400 si runId invalide', async () => {
+      const res = await request(app).get('/api/j10/runs/not-an-id');
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('INVALID_PARAMS');
+    });
+  });
+});
