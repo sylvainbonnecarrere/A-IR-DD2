@@ -10,7 +10,7 @@ import { createRealAgentTurnEffectHandlers, transcriptToUnifiedMessages, type Ll
 
 import { LlmProxyError, LLMProxyErrorCode } from '../../../domain/llm/llmProxyErrors';
 
-import { runEffectIdempotencyKey, checkRunBudget, assertMonotoneRunEventSeq } from '../../../domain/workflow/workflowRun.contract';
+import { checkRunBudget, assertMonotoneRunEventSeq } from '../../../domain/workflow/workflowRun.contract';
 
 import { WorkflowRun } from '../../../models/WorkflowRun.model';
 

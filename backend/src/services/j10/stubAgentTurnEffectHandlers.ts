@@ -31,6 +31,7 @@ export interface StubEffectHandlers {
   handlers: AgentTurnEffectHandlers;
   events: AgentTurnEvent[];
   executedEffectKeys: string[];
+  knownTools: readonly string[];
 }
 
 export function createStubAgentTurnEffectHandlers(options?: {
@@ -102,7 +103,7 @@ export function createStubAgentTurnEffectHandlers(options?: {
     },
   };
 
-  return { handlers, events, executedEffectKeys };
+  return { handlers, events, executedEffectKeys, knownTools: ['stub_tool'] };
 }
 
 export function effectKeyOf(effect: AgentTurnEffect): string {

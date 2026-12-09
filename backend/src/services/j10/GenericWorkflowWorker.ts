@@ -13,13 +13,14 @@ import { MongoWorkflowQueue, type ClaimedJob } from './MongoWorkflowQueue.servic
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
 import { createStubAgentTurnEffectHandlers, effectKeyOf } from './stubAgentTurnEffectHandlers';
 
-import type { StubEffectHandlers } from './stubAgentTurnEffectHandlers';
-
 /** Forme minimale d'un lot de handlers d'effets (stub US-J10-03/04 ou réels US-J10-05). */
 export interface EffectHandlersBundle {
   handlers: import('../../domain/agentTurn/agentTurnStateMachine').AgentTurnEffectHandlers;
   events: AgentTurnEvent[];
   executedEffectKeys: string[];
+  /** Outils connus de la state machine — DOIT venir du bundle (stub vs réel), jamais en dur. */
+  knownTools: readonly string[];
+  requireHumanForTools?: readonly string[];
 }
 import { createRunWorkspace, type RunWorkspace } from './runWorkspace';
 import { logger } from '../logger';
@@ -235,7 +236,7 @@ export class GenericWorkflowWorker {
    */
   private async executeRun(runId: string): Promise<{ state: string; message: string; errorClass?: string }> {
     const trace = await this.store.listTrace(runId);
-    const stub = this.effectHandlersFactory(runId, this.workspace) as StubEffectHandlers;
+    const bundle = this.effectHandlersFactory(runId, this.workspace);
     const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
 
     let machine: AgentTurnMachine;
@@ -256,10 +257,14 @@ export class GenericWorkflowWorker {
       });
       logger.info('[J10 worker] reprise par replay de la trace', { runId, persisted: plan.skipped.length, aExecuter: plan.execute.length });
     } else {
-      machine = createAgentTurnStateMachine({ maxTurns: this.maxTurns, knownTools: ['stub_tool'], requireHumanForTools: [] });
+      machine = createAgentTurnStateMachine({
+        maxTurns: this.maxTurns,
+        knownTools: bundle.knownTools,
+        requireHumanForTools: bundle.requireHumanForTools ?? [],
+      });
       const dispatched = dispatchTurn(machine, { type: 'start' });
       machine = dispatched.machine;
-      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, stub)));
+      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle)));
     }
 
     let iterations = 0;
@@ -274,7 +279,7 @@ export class GenericWorkflowWorker {
       const event = pending.shift() as AgentTurnEvent;
       const dispatched = dispatchTurn(machine, event);
       machine = dispatched.machine;
-      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, stub)));
+      pending.push(...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle)));
       if (++iterations > MAX_LOOP_ITERATIONS) {
         throw new Error(`Agent turn loop exceeded ${MAX_LOOP_ITERATIONS} iterations for run ${runId}`);
       }

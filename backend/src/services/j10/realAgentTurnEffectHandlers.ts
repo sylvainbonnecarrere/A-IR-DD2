@@ -40,6 +40,7 @@ export interface RealEffectHandlers {
   handlers: AgentTurnEffectHandlers;
   events: AgentTurnEvent[];
   executedEffectKeys: string[];
+  knownTools: readonly string[];
 }
 
 /** Port LLM injecté — typiquement `LLMOrchestrationProxy.complete()`. */
@@ -252,5 +253,5 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
     },
   };
 
-  return { handlers, events, executedEffectKeys };
+  return { handlers, events, executedEffectKeys, knownTools: [allowedTool] };
 }

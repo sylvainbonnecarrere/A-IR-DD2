@@ -20,7 +20,13 @@ import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 
 import { AgentTurnTrace } from '../../models/AgentTurnTrace.model';
 
-import { BUDGET, WORKFLOW_ID, OWNER_ID } from '../../services/j10/__tests__/j10Persistence.fixtures';
+import { BUDGET, WORKFLOW_ID } from '../../services/j10/__tests__/j10Persistence.fixtures';
+
+// Auth réelle (comme j10Runs.routes.test.ts US-J10-04) : vrai JWT via generateAccessToken,
+// PAS de middleware mock — le routeur applique requireAuth (passport JWT) en interne.
+import '../../middleware/auth.middleware';
+import { User } from '../../models/User.model';
+import { generateAccessToken } from '../../utils/jwt';
 
 /**
  * US-J10-05 — Tests des routes de déclenchement manuel et lecture run interactif :
@@ -28,27 +34,19 @@ import { BUDGET, WORKFLOW_ID, OWNER_ID } from '../../services/j10/__tests__/j10P
  * GET /api/j10/runs/:runId (200/403/404).
  */
 
-const USER_ID = OWNER_ID;
 const OTHER_USER_ID = '64b2f0c1a2b3c4d5e6f70701';
 
-// Mock auth middleware : injecte req.user = { id: USER_ID }.
-function mockAuth(req: express.Request, _res: express.Response, next: express.NextFunction) {
-  (req as unknown as { user: { id: string } }).user = { id: USER_ID };
-  next();
-}
+let ownerId: string;
+let token: string;
 
 function makeApp(store: WorkflowRuntimeStore) {
   const app: Express = express();
   app.use(express.json());
-  // Remplace requireAuth par un mock pour les tests.
-  app.use('/api/j10', (req, _res, next) => {
-    mockAuth(req, _res, next);
-  });
   app.use('/api/j10', createJ10WorkflowRunsRouter({ store, rateLimiter: (_req, _res, next) => next() }));
   return app;
 }
 
-async function seedWorkflow(userId: string = USER_ID) {
+async function seedWorkflow(userId: string = ownerId) {
   return Workflow.create({
     _id: new mongoose.Types.ObjectId(WORKFLOW_ID),
     userId: new mongoose.Types.ObjectId(userId),
@@ -80,12 +78,32 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
     queue = new MongoWorkflowQueue({ leaseDurationMs: 60_000 });
     store = new WorkflowRuntimeStore(queue);
     app = makeApp(store);
+    const owner = await User.create({
+      email: `j10-wf-runs-${Date.now()}@test.com`,
+      password: 'test-only-password-123',
+      username: `j10wfruns${Date.now()}`,
+    });
+    ownerId = owner.id;
+    token = generateAccessToken({ sub: owner.id, email: owner.email, role: owner.role });
+  });
+
+  afterEach(async () => {
+    await User.deleteMany({ email: /j10-wf-runs-/i });
   });
 
   describe('POST /api/j10/workflows/:workflowId/runs', () => {
-    it("201 à la création d'un run interactif avec draftRevision", async () => {
+    it('401 sans token', async () => {
       await seedWorkflow();
       const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+        idempotencyKey: 'test-noauth-1',
+        draftRevision: 'draft-v1',
+      });
+      expect(res.status).toBe(401);
+    });
+
+    it("201 à la création d'un run interactif avec draftRevision", async () => {
+      await seedWorkflow();
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-create-1',
         draftRevision: 'draft-v1',
         budget: BUDGET,
@@ -98,12 +116,12 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
 
     it('200 + même runId en cas de rejeu idempotent (même idempotencyKey)', async () => {
       await seedWorkflow();
-      const first = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+      const first = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-idem-1',
         draftRevision: 'draft-v1',
       });
       expect(first.status).toBe(201);
-      const second = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+      const second = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-idem-1',
         draftRevision: 'draft-v1',
       });
@@ -114,7 +132,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
 
     it('403 si le workflow appartient à un autre utilisateur', async () => {
       await seedWorkflow(OTHER_USER_ID);
-      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-forbidden-1',
         draftRevision: 'draft-v1',
       });
@@ -125,6 +143,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
     it("404 si le workflow n'existe pas", async () => {
       const res = await request(app)
         .post('/api/j10/workflows/64b2f0c1a2b3c4d5e6f70999/runs')
+        .set('Authorization', `Bearer ${token}`)
         .send({ idempotencyKey: 'test-notfound-1', draftRevision: 'draft-v1' });
       expect(res.status).toBe(404);
       expect(res.body.code).toBe('WORKFLOW_NOT_FOUND');
@@ -134,6 +153,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
       await seedWorkflow();
       const res = await request(app)
         .post(`/api/j10/workflows/${WORKFLOW_ID}/runs`)
+        .set('Authorization', `Bearer ${token}`)
         .send({
           idempotencyKey: 'test-budget-1',
           draftRevision: 'draft-v1',
@@ -146,7 +166,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
 
     it('422 si ni draftRevision ni releaseId fourni', async () => {
       await seedWorkflow();
-      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-mode-1',
       });
       expect(res.status).toBe(422);
@@ -154,7 +174,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
     });
 
     it('400 si workflowId invalide (pas un ObjectId 24 hex)', async () => {
-      const res = await request(app).post('/api/j10/workflows/not-an-id/runs').send({
+      const res = await request(app).post('/api/j10/workflows/not-an-id/runs').set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-badid-1',
         draftRevision: 'draft-v1',
       });
@@ -166,13 +186,13 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
   describe('GET /api/j10/runs/:runId', () => {
     it('200 avec statut + events + transcript (sans chemins absolus)', async () => {
       await seedWorkflow();
-      const create = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).send({
+      const create = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-get-1',
         draftRevision: 'draft-v1',
       });
       const runId = create.body.runId;
 
-      const res = await request(app).get(`/api/j10/runs/${runId}`);
+      const res = await request(app).get(`/api/j10/runs/${runId}`).set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(200);
       expect(res.body.runId).toBe(runId);
       expect(res.body.status).toBe('queued');
@@ -183,13 +203,13 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
     });
 
     it("404 si le run n'existe pas", async () => {
-      const res = await request(app).get('/api/j10/runs/64b2f0c1a2b3c4d5e6f70999');
+      const res = await request(app).get('/api/j10/runs/64b2f0c1a2b3c4d5e6f70999').set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(404);
       expect(res.body.code).toBe('RUN_NOT_FOUND');
     });
 
     it('400 si runId invalide', async () => {
-      const res = await request(app).get('/api/j10/runs/not-an-id');
+      const res = await request(app).get('/api/j10/runs/not-an-id').set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(400);
       expect(res.body.code).toBe('INVALID_PARAMS');
     });
