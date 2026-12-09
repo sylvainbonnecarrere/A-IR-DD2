@@ -1053,7 +1053,9 @@ export class WorkflowController {
         const nodeDrafts = body.nodes ?? [];
         const resolvedNodes: { node: IWorkflowNodeV2; nodeId: string; draftRevision: string | null }[] = [];
         for (const nodeDraft of nodeDrafts) {
-          const nodeQuery = WorkflowNodeV2.findOne({ _id: nodeDraft.nodeId, workflowId, ownerId: user.id });
+          // nodeId déjà validé 24-hex par le schéma zod : conversion en ObjectId (requête typée).
+          const nodeObjectId = new mongoose.Types.ObjectId(nodeDraft.nodeId);
+          const nodeQuery = WorkflowNodeV2.findOne({ _id: nodeObjectId, workflowId, ownerId: user.id });
           const node = session ? await nodeQuery.session(session) : await nodeQuery;
           if (!node) {
             throw new GraphValidationError([`node '${nodeDraft.nodeId}' does not exist in workflow '${workflowId}'`]);

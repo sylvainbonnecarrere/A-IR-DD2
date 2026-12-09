@@ -159,3 +159,39 @@ export function createJ10RunsRateLimiter(max: number = resolveJ10RunsRateLimitPe
 }
 
 export const j10RunsRateLimiter = createJ10RunsRateLimiter();
+
+/**
+ * Rate limiter des mutations du graphe workflow V2 (US-J10-15 :
+ * `POST/PUT/DELETE /api/workflows/:id/v2/nodes|edges`, `PUT /api/workflows/:id/draft`) :
+ * par utilisateur (clé = userId JWT, repli IP via ipKeyGenerator), 60 req/min
+ * (5 en `NODE_ENV=test`). Configurable par env `WORKFLOW_GRAPH_RATE_LIMIT_PER_MIN`.
+ * Réponse 429 JSON stable.
+ */
+export function resolveWorkflowGraphRateLimitPerMin(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.WORKFLOW_GRAPH_RATE_LIMIT_PER_MIN;
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return env.NODE_ENV === 'test' ? 5 : 60;
+}
+
+export function createWorkflowGraphRateLimiter(max: number = resolveWorkflowGraphRateLimitPerMin()): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    keyGenerator: (req) => {
+      const user = req.user as IUser | undefined;
+      if (user?.id) return `user:${user.id}`;
+      return req.ip ? ipKeyGenerator(req.ip) : 'unknown';
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      const user = req.user as IUser | undefined;
+      logger.warn('[Workflow graph V2] Rate limit exceeded', { userId: user?.id ?? null });
+      res.set('Retry-After', '60');
+      res.status(429).json({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+    },
+  });
+}
+
+export const workflowGraphMutationRateLimiter = createWorkflowGraphRateLimiter();

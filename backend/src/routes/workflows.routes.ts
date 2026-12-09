@@ -8,6 +8,7 @@ import { WorkflowEdge } from '../models/WorkflowEdge.model';
 import { IUser } from '../models/User.model';
 import { WorkflowNodeV2 } from '../models/WorkflowNodeV2.model'; // ⭐ PERF: Top-level import instead of dynamic require
 import { requireAuth, requireOwnershipAsync } from '../middleware/auth.middleware';
+import { workflowGraphMutationRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validation.middleware';
 import { WorkflowSelfHealingService } from '../services/workflowSelfHealing.service';
 import { buildWorkspaceSnapshot, sanitizeLegacyWorkflowGraphFields } from '../utils/workspaceSnapshot';
@@ -678,8 +679,12 @@ router.patch(
  * Body: { nodeType, position: { x, y }, instanceId?, uiConfig?, nodeData?, draftRevision? }
  * Response: 201 { success, node } — nœud au format React Flow.
  */
-router.post('/:id/v2/nodes', requireAuth, requireOwnershipAsync(resolveWorkflowOwnershipByRequest), (req: Request, res: Response) =>
-  createNode(req as Request & { user: IUser }, res),
+router.post(
+  '/:id/v2/nodes',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => createNode(req as Request & { user: IUser }, res),
 );
 
 /**
@@ -688,8 +693,12 @@ router.post('/:id/v2/nodes', requireAuth, requireOwnershipAsync(resolveWorkflowO
  * Remplacement transactionnel des champs mutables d'un nœud V2.
  * Body: { position: { x, y }, nodeType?, uiConfig?, nodeData?, draftRevision? }
  */
-router.put('/:id/v2/nodes/:nodeId', requireAuth, requireOwnershipAsync(resolveWorkflowOwnershipByRequest), (req: Request, res: Response) =>
-  replaceNode(req as Request & { user: IUser }, res),
+router.put(
+  '/:id/v2/nodes/:nodeId',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => replaceNode(req as Request & { user: IUser }, res),
 );
 
 /**
@@ -699,8 +708,12 @@ router.put('/:id/v2/nodes/:nodeId', requireAuth, requireOwnershipAsync(resolveWo
  * doublon → 409). Body: { source, target, sourceHandle?, targetHandle?, type?, animated?, label? }
  * Response: 201 { success, edge } — arête au format React Flow.
  */
-router.post('/:id/v2/edges', requireAuth, requireOwnershipAsync(resolveWorkflowOwnershipByRequest), (req: Request, res: Response) =>
-  createEdge(req as Request & { user: IUser }, res),
+router.post(
+  '/:id/v2/edges',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => createEdge(req as Request & { user: IUser }, res),
 );
 
 /**
@@ -708,8 +721,12 @@ router.post('/:id/v2/edges', requireAuth, requireOwnershipAsync(resolveWorkflowO
  *
  * Mise à jour transactionnelle d'une arête (mêmes validations → 422).
  */
-router.put('/:id/v2/edges/:edgeId', requireAuth, requireOwnershipAsync(resolveWorkflowOwnershipByRequest), (req: Request, res: Response) =>
-  updateEdge(req as Request & { user: IUser }, res),
+router.put(
+  '/:id/v2/edges/:edgeId',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => updateEdge(req as Request & { user: IUser }, res),
 );
 
 /**
@@ -720,6 +737,7 @@ router.put('/:id/v2/edges/:edgeId', requireAuth, requireOwnershipAsync(resolveWo
 router.delete(
   '/:id/v2/edges/:edgeId',
   requireAuth,
+  workflowGraphMutationRateLimiter,
   requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
   (req: Request, res: Response) => deleteEdge(req as Request & { user: IUser }, res),
 );
@@ -732,8 +750,12 @@ router.delete(
  * reste US-J10-07.
  * Body: { draftRevision: string, nodes?: [{ nodeId, draftRevision? }] }
  */
-router.put('/:id/draft', requireAuth, requireOwnershipAsync(resolveWorkflowOwnershipByRequest), (req: Request, res: Response) =>
-  saveDraft(req as Request & { user: IUser }, res),
+router.put(
+  '/:id/draft',
+  requireAuth,
+  workflowGraphMutationRateLimiter,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  (req: Request, res: Response) => saveDraft(req as Request & { user: IUser }, res),
 );
 
 export default router;
