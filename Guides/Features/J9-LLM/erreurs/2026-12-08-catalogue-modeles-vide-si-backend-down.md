@@ -37,3 +37,10 @@ non redémarré / en panne → reachability down → catalogue vide silencieux.
 Onglet Network : si aucune requête `/api/llm/models` n'est émise et les selects sont vides →
 backend down (voir `/api/health/ready`). Si une requête est émise et renvoie 200 mais que
 les selects restent vides → remonter un vrai bug (filtrage par provider désactivé, US-J9-21).
+
+## Résolution (2026-12-08, retour QA)
+
+Confirmé par re-test QA : le déploiement était trop rapide (pull + restart sans `npm ci`).
+Après `npm ci` puis restart back+front, les modèles/capacités réapparaissent. Cohérent avec
+le diagnostic (backend down ou build front périmé → repli silencieux du catalogue, zéro
+requête, zéro erreur). Aucun changement de code nécessaire côté catalogue.
