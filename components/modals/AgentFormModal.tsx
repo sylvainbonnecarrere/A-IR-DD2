@@ -868,7 +868,14 @@ export const AgentFormModal = ({
                       model={resolvedLlm.descriptor.displayName || resolvedLlm.descriptor.id}
                       adjustments={reconcileAdjustments}
                       onAccept={() => setAdjustmentsAccepted(true)}
-                      onCorrect={() => setAdjustmentsAccepted(false)}
+                      onCorrect={() => {
+                        // Correctif QA 2026-12-08 : « corriger » câblé — bannière conservée +
+                        // focus sur le formulaire LLM ci-dessous.
+                        setAdjustmentsAccepted(false);
+                        const form = document.querySelector('[data-testid="agent-form-llm-exec-section"]');
+                        form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        form?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
+                      }}
                     />
                   )}
                   <LLMConfigForm

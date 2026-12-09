@@ -1144,7 +1144,7 @@ const ConfigurationTab: React.FC<{
 
         {/* US-J9-08 : formulaire polymorphe piloté par le descripteur + bannières d'état */}
         {resolvedLlm.descriptor && (
-          <div className="mt-4 flex flex-col gap-3">
+          <div className="mt-4 flex flex-col gap-3" id="instance-llm-config-form" data-testid="instance-llm-config-form">
             {prototypeSync?.show && (
               <PrototypeSyncPanel
                 prototypeName={prototypeSync.prototypeName}
@@ -1159,7 +1159,15 @@ const ConfigurationTab: React.FC<{
                 model={resolvedLlm.descriptor.displayName || resolvedLlm.descriptor.id}
                 adjustments={reconcileAdjustments}
                 onAccept={() => setAdjustmentsAccepted(true)}
-                onCorrect={() => setAdjustmentsAccepted(false)}
+                onCorrect={() => {
+                  // Correctif QA 2026-12-08 : « corriger » n'était pas câblé (no-op visuel).
+                  // On garde la bannière visible et on amène l'utilisateur au formulaire
+                  // LLM juste en dessous pour corriger manuellement la configuration.
+                  setAdjustmentsAccepted(false);
+                  const form = document.getElementById('instance-llm-config-form');
+                  form?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  form?.querySelector<HTMLElement>('input, select, textarea, button')?.focus();
+                }}
               />
             )}
             <LLMConfigForm
