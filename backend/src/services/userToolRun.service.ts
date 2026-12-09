@@ -608,12 +608,18 @@ export class UserToolRunService {
     expectedCode: RunReconstructionRejectionCode,
     resolvedBy: ObjectIdLike,
   ): Promise<{ kind: 'failed'; run: IUserToolRun } | { kind: 'not_found' } | { kind: 'conflict' }> {
+    // Barrière de type reconnue par CodeQL (js/sql-injection) : un query object Mongo ne
+    // peut pas être injecté via une valeur scalaire string. La route admin valide aussi
+    // `String(req.params.executionId).trim()` non vide (runs.routes.ts).
+    if (typeof executionId !== 'string' || !executionId) {
+      throw new Error('Invalid executionId');
+    }
     if (!isReconstructionRejectionCode(expectedCode)) {
       throw new Error('Invalid reconstruction quarantine code');
     }
     const actorId = toObjectId(resolvedBy, 'resolvedBy');
     const run = await UserToolRun.findOneAndUpdate(
-      // codeql[js/sql-injection] FP : executionId = String(req.params.executionId).trim() (route admin runs.routes.ts), expectedCode = enum zod — valeurs scalaires, jamais un objet de requête
+      // codeql[js/sql-injection] FP : executionId (string guard ci-dessus) + expectedCode (enum zod) — valeurs scalaires, jamais un objet de requête
       {
         executionId,
         status: 'queued',
