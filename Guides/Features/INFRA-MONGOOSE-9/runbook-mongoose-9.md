@@ -55,7 +55,13 @@ risques acceptés à péremption 2026-12-31 dans `scripts/ci/audit-gate.mjs`.
    GHSA-77w5-j825-v4qm (0 high/critical au backend) → les 2 entrées retirées de
    `ACCEPTED_RISK_ADVISORIES` (liste vide) + self-test mis à jour. Gate root + backend
    **PASS**, self-test OK.
-5. **NODE-7832 (driver ≥ 7.6 sous Jest)** : le driver charge `os` via `import()` dynamique,
+5. **Mises à jour pipeline (mongoose 9)** : `findOneAndUpdate`/`updateOne` avec un
+   update en **tableau** exigent désormais `updatePipeline: true` (sinon
+   « Cannot pass an array to query updates… » — 109 tests en échec en CI). 7 sites
+   modèle corrigés (`userToolRun.service.ts` ×3, `MongoRunLeaseService.ts` ×4,
+   `MongoSupervisedAttemptService.ts` ×1). Les `collection().updateOne` raw (driver)
+   acceptent nativement les pipelines — aucun flag requis.
+6. **NODE-7832 (driver ≥ 7.6 sous Jest)** : le driver charge `os` via `import()` dynamique,
    indisponible dans le sandbox CJS de Jest → handshake sans métadonnée `driver`, rejeté
    par le serveur, `mongoose.connect()` hang jusqu'au timeout (constaté en CI :
    toutes les suites en « buffering timed out »). Contournement : passer

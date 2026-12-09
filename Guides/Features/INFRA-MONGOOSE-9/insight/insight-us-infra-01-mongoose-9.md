@@ -33,7 +33,17 @@ minimal côté tests : `as const` sur les littéraux d'enum, `null` → `undefin
 `documents: unknown[]` à `documents: any[]` pour accepter la signature `create` de
 mongoose 9 tout en gardant les mocks `jest.fn()` des tests.
 
-## §4 — NODE-7832 : le driver 7.x hang sous Jest (pas en prod)
+## §4 — Mongoose 9 exige `updatePipeline: true` pour les updates en tableau
+
+CI : 16 suites / 109 tests en échec avec « Cannot pass an array to query updates
+unless the `updatePipeline` option is set ». 7 appels modèle passaient un pipeline
+d'aggregation en update (`MongoRunLeaseService` claim/renew/defer/quarantine,
+`MongoSupervisedAttemptService`, `UserToolRunService` ×3) → `updatePipeline: true` ajouté.
+Les `collection().updateOne` raw (driver) ne prennent pas ce flag (option mongoose
+Query uniquement) — le driver accepte nativement les pipelines. Scan automatisé
+(parseur d'arguments) pour ne rater aucun site.
+
+## §5 — NODE-7832 : le driver 7.x hang sous Jest (pas en prod)
 
 Échec CI constaté : `Backend Tests With Mongo` — toutes les suites en
 « buffering timed out », `beforeAll` de `setup.ts` à 30 s. Cause : depuis le driver
@@ -46,7 +56,7 @@ sous Jest (setup global + test replica docker) ; vérifié localement que l'opti
 court-circuite l'`import()`. Hors Jest (app, migrations, workers forkés) aucun impact.
 Le fix amont driver (NODE-7832 / PR #5059) n'est pas livré dans le driver 7.10.0.
 
-## §5 — Le lockfile dual-npm se regagne sous npm 10, pas sous npm 11
+## §6 — Le lockfile dual-npm se regagne sous npm 10, pas sous npm 11
 
 Après le merge de la PR dependabot (lock écrit par npm 11), `npm install` sous npm 10.9.9
 a réécrit 63 lignes du lockfile backend (hoisting des deps imbriquées de mongoose) —
