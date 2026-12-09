@@ -32,6 +32,7 @@
     "setup:tools-v2": "node --env-file=.env --import tsx src/scripts/setupToolsV2.ts",
     "migrate:j10-runtime": "node --env-file=.env --import tsx src/migrations/010_j10_runtime_persistence.ts up",
     "migrate:j10-graph-v2": "node --env-file=.env --import tsx src/migrations/011_workflow_v2_edges_draft.ts up",
+    "migrate:j10-triggers": "node --env-file=.env --import tsx src/migrations/012_j10_triggers_persistence.ts up",
     "worker:j10": "node --env-file=.env --import tsx src/scripts/j10WorkerMain.ts"
   },
   "dependencies": {

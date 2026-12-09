@@ -79,6 +79,12 @@ export interface GenericWorkflowWorkerOptions {
   /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. US-J10-06 : le contexte (allowlist web_fetch, replayOf) est transmis à la fabrique. */
   effectHandlersFactory?: (runId: string, workspace: RunWorkspace, context?: RunEffectContext) => EffectHandlersBundle;
   now?: () => Date;
+  /**
+   * US-J10-08 : hook appelé quand un run atteint un statut terminal (completed,
+   * failed, cancelled, …) — alimente le circuit breaker des triggers
+   * (`TriggerScheduler.recordRunOutcome`).
+   */
+  onRunSettled?: (runId: string, status: WorkflowRunStatus) => void | Promise<void>;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
@@ -107,6 +113,7 @@ export class GenericWorkflowWorker {
   private readonly maxTurns: number;
   private readonly workspace: RunWorkspace;
   private readonly effectHandlersFactory: (runId: string, workspace: RunWorkspace, context?: RunEffectContext) => EffectHandlersBundle;
+  private readonly onRunSettled?: (runId: string, status: WorkflowRunStatus) => void | Promise<void>;
   private readonly now: () => Date;
   private running = false;
   private loopPromise: Promise<void> | null = null;
@@ -121,6 +128,7 @@ export class GenericWorkflowWorker {
     this.workspace = options.workspace ?? createRunWorkspace();
     this.effectHandlersFactory =
       options.effectHandlersFactory ?? ((runId, workspace) => createStubAgentTurnEffectHandlers({ runId, workspace }));
+    this.onRunSettled = options.onRunSettled;
     this.now = options.now ?? (() => new Date());
   }
 
@@ -262,6 +270,7 @@ export class GenericWorkflowWorker {
           });
         }
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+        await this.onRunSettled?.(runId, 'cancelled');
       } else if (outcome.state === 'done') {
         await this.store.appendRunEvent(
           { runId, workflowId: run.workflowId.toHexString(), seq: currentSeq },
@@ -269,6 +278,7 @@ export class GenericWorkflowWorker {
         );
         await this.store.transitionRun(runId, 'running', 'completed', { finishedAt: this.now() }, this.now());
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+        await this.onRunSettled?.(runId, 'completed');
       } else if (outcome.state === 'error') {
         const errorClass = JOB_ERROR_CLASS_BY_TURN_ERROR[outcome.errorClass ?? 'protocol'] ?? 'unknown';
         await this.store.appendRunEvent(
@@ -277,6 +287,7 @@ export class GenericWorkflowWorker {
         );
         await this.store.transitionRun(runId, 'running', 'failed', { finishedAt: this.now() }, this.now());
         await this.queue.fail(job.jobId, this.workerId, errorClass, outcome.message, { now: this.now() });
+        await this.onRunSettled?.(runId, 'failed');
       } else {
         await this.store.appendRunEvent(
           { runId, workflowId: run.workflowId.toHexString(), seq: currentSeq },

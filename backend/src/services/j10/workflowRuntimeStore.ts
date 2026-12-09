@@ -145,7 +145,7 @@ export class WorkflowRuntimeStore {
    */
   async createRunAtomically(
     request: BuildWorkflowRunInput,
-    options?: { jobPayload?: Record<string, unknown> },
+    options?: { jobPayload?: Record<string, unknown>; deferJob?: boolean },
   ): Promise<RunCreationResolution & { jobEnqueued: boolean }> {
     const existing = await this.findRunByIdempotencyKey(request.workflowId, request.idempotencyKey);
     const resolution = resolveRunCreation(existing ? toRunContract(existing) : null, request);
@@ -160,18 +160,40 @@ export class WorkflowRuntimeStore {
       type: 'run:queued',
       payload: { message: `run en file (origine ${resolution.run.origin})` },
     });
+    // US-J10-08 : `deferJob` (concurrence bornée) — le run reste `queued` SANS
+    // job de queue tant qu'aucune capacité n'est libérée ; l'admission se fait
+    // par `enqueueRunJob` (idempotent, index unique `idempotencyKey`).
+    if (options?.deferJob === true) {
+      return { kind: 'created', run: { ...resolution.run, seq: 1 }, jobEnqueued: false };
+    }
+    await this.enqueueRunJob(run.runId.toHexString(), run.workflowId.toHexString(), run.idempotencyKey, options?.jobPayload ?? {});
+    return { kind: 'created', run: { ...resolution.run, seq: 1 }, jobEnqueued: true };
+  }
+
+  /**
+   * US-J10-08 : enqueue (idempotent) du job d'un run encore en attente —
+   * utilisé par l'admission de concurrence bornée quand une capacité se libère.
+   * Un double appel retourne le job existant (jamais de second job).
+   */
+  async enqueueRunJob(
+    runId: string,
+    workflowId: string,
+    idempotencyKey: string,
+    jobPayload: Record<string, unknown> = {},
+  ): Promise<boolean> {
     try {
-      await this.queue.enqueue({
-        jobId: `job-${run.runId.toHexString()}`,
-        runId: run.runId.toHexString(),
-        workflowId: run.workflowId.toHexString(),
-        idempotencyKey: run.idempotencyKey,
-        payload: options?.jobPayload ?? {},
+      const result = await this.queue.enqueue({
+        jobId: `job-${runId}`,
+        runId,
+        workflowId,
+        idempotencyKey,
+        payload: jobPayload,
       });
+      return result.kind === 'enqueued';
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;
+      return false;
     }
-    return { kind: 'created', run: { ...resolution.run, seq: 1 }, jobEnqueued: true };
   }
 
   /**

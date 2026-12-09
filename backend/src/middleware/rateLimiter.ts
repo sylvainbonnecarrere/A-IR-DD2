@@ -161,6 +161,39 @@ export function createJ10RunsRateLimiter(max: number = resolveJ10RunsRateLimitPe
 export const j10RunsRateLimiter = createJ10RunsRateLimiter();
 
 /**
+ * Rate limiter des webhooks J10 (US-J10-08, `POST /api/j10/webhooks/:triggerKey`) :
+ * par `triggerKey` + IP (pas de JWT — l'authentification est la signature HMAC),
+ * 30 req/min par défaut (1000 en `NODE_ENV=test`). Configurable par env
+ * `J10_WEBHOOK_RATE_LIMIT_PER_MIN`. Réponse 429 JSON stable.
+ */
+export function resolveJ10WebhookRateLimitPerMin(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.J10_WEBHOOK_RATE_LIMIT_PER_MIN;
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return env.NODE_ENV === 'test' ? 1000 : 30;
+}
+
+export function createJ10WebhookRateLimiter(max: number = resolveJ10WebhookRateLimitPerMin()): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    keyGenerator: (req) => {
+      const triggerKey = typeof req.params?.triggerKey === 'string' ? req.params.triggerKey : 'unknown';
+      return req.ip ? `webhook:${triggerKey}:${ipKeyGenerator(req.ip)}` : `webhook:${triggerKey}:unknown`;
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      logger.warn('[J10 webhook] Rate limit exceeded', { triggerKey: req.params?.triggerKey ?? null });
+      res.set('Retry-After', '60');
+      res.status(429).json({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+    },
+  });
+}
+
+export const j10WebhookRateLimiter = createJ10WebhookRateLimiter();
+
+/**
  * Rate limiter des mutations du graphe workflow V2 (US-J10-15 :
  * `POST/PUT/DELETE /api/workflows/:id/v2/nodes|edges`, `PUT /api/workflows/:id/draft`) :
  * par utilisateur (clé = userId JWT, repli IP via ipKeyGenerator), 60 req/min
