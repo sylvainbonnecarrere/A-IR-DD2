@@ -106,15 +106,7 @@ export class RunWorkspace {
       if (candidate.includes('\0')) {
         throw new RunWorkspacePathEscapeError(runId, relativePath, 'NUL byte rejected');
       }
-      const candidateResolved = path.resolve(runDir, candidate);
-      const contained = candidateResolved === runDir || candidateResolved.startsWith(runDir + path.sep);
-      if (!contained) {
-        throw new RunWorkspacePathEscapeError(
-          runId,
-          relativePath,
-          `resolved path escapes the run prefix (${path.isAbsolute(candidate) ? 'absolute' : 'traversal'})`,
-        );
-      }
+      const candidateResolved = this.resolveContained(runDir, candidate, runId, relativePath);
       if (candidateResolved !== runDir) {
         resolved = candidateResolved;
       }
@@ -126,6 +118,23 @@ export class RunWorkspace {
     return resolved;
   }
 
+  /**
+   * Garde de confinement reconnue par l'analyse statique (CodeQL js/path-injection) :
+   * `path.resolve` sous la racine du run puis `startsWith(racine + path.sep)` —
+   * toute valeur retournée est prouvée sous le préfixe du run.
+   */
+  private resolveContained(runDir: string, candidate: string, runId: string, relativePath: string): string {
+    const resolved = path.resolve(runDir, candidate);
+    if (resolved !== runDir && !resolved.startsWith(runDir + path.sep)) {
+      throw new RunWorkspacePathEscapeError(
+        runId,
+        relativePath,
+        `resolved path escapes the run prefix (${path.isAbsolute(candidate) ? 'absolute' : 'traversal'})`,
+      );
+    }
+    return resolved;
+  }
+
   /** lstat de chaque composant existant entre la racine du run et la cible. */
   private async assertNoSymlinkAlong(runDir: string, target: string): Promise<void> {
     const relative = path.relative(runDir, target);
@@ -133,10 +142,12 @@ export class RunWorkspace {
     let current = runDir;
     for (const segment of segments) {
       current = path.join(current, segment);
+      if (current !== runDir && !current.startsWith(runDir + path.sep)) {
+        throw new RunWorkspacePathEscapeError(path.basename(runDir), path.relative(runDir, target), 'path escapes the run prefix');
+      }
       let stat;
       try {
-        // codeql[js/path-injection]: `current` = runDir (runId validé ObjectId) + segments de `target`, produit par resolveRunArtifactPath (préfixe résolu + path.sep + rejet symlink)
-        stat = await fs.lstat(current); // codeql[js/path-injection]
+        stat = await fs.lstat(current);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
         throw error;
@@ -170,10 +181,11 @@ export class RunWorkspace {
    */
   async writeArtifact(runId: string, relativePath: string, data: Buffer | string, contentType: string): Promise<WrittenArtifact> {
     const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
-    await fs.mkdir(path.dirname(absolutePath), { recursive: true }); // codeql[js/path-injection]: produit par resolveRunArtifactPath (préfixe résolu + path.sep)
+    this.resolveContained(this.runDir(runId), absolutePath, runId, relativePath);
+    await fs.mkdir(path.dirname(absolutePath), { recursive: true });
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf-8');
     const sha256 = createHash('sha256').update(buffer).digest('hex');
-    await fs.writeFile(absolutePath, buffer, { flag: 'w' }); // codeql[js/path-injection]: chemin assaini par le résolveur unique
+    await fs.writeFile(absolutePath, buffer, { flag: 'w' });
     const metadata = await this.recordArtifact(runId, relativePath, buffer.length, sha256, contentType);
     return { absolutePath, metadata };
   }
@@ -181,11 +193,12 @@ export class RunWorkspace {
   /** Lecture d'un artefact résolu (lstat : symlink rejeté, doit être un fichier). */
   async readArtifact(runId: string, relativePath: string): Promise<{ absolutePath: string; data: Buffer; metadata: RunArtifactContract }> {
     const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
-    const stat = await fs.lstat(absolutePath).catch(() => null); // codeql[js/path-injection]: chemin produit par resolveRunArtifactPath (préfixe résolu + path.sep + lstat anti-symlink)
+    this.resolveContained(this.runDir(runId), absolutePath, runId, relativePath);
+    const stat = await fs.lstat(absolutePath).catch(() => null);
     if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
       throw new RunWorkspacePathEscapeError(runId, relativePath, 'artifact is not a regular file');
     }
-    const data = await fs.readFile(absolutePath); // codeql[js/path-injection]: chemin produit par le résolveur unique, sous le préfixe du run
+    const data = await fs.readFile(absolutePath);
     const metadata = await this.findArtifact(runId, relativePath);
     if (!metadata) {
       throw new RunWorkspacePathEscapeError(runId, relativePath, 'artifact metadata missing');
