@@ -9,10 +9,11 @@ guards PASS.
 Mongoose 9 retire `id` des typings de `Document` (d'où ~380 erreurs `TS2339` sur
 `user.id`/`workflow.id`…), pourtant le virtual est **toujours créé au runtime**
 (vérifié sur mongoose 9.13.3 : `new Model().id === _id.toHexString()`,
-`schema.virtuals` contient `id`). Correctif retenu : une seule augmentation de module
-`backend/src/types/mongoose-document.d.ts` qui ré-ajoute `id: string` sur `Document`
-(avec les type params du class Document recopiés à l'identique) — zéro réécriture de code
-métier, et les types redeviennent fidèles au runtime. Leçon : face à une breaking
+`schema.virtuals` contient `id`). Correctif retenu : re-déclarer `id: string` sur les
+interfaces de modèles concernées (`IUser`, `IWorkflow`, `IAgentInstance`,
+`IAgentPrototype`) — zéro réécriture de code métier, et conforme au ratchet hygiène
+(une augmentation de module sur le `Document` générique aurait imposé de recopier ses
+type params `any`, ce qui aurait fait échouer le gate). Leçon : face à une breaking
 "typing-only", vérifier d'abord le runtime avant de toucher à N sites d'appel.
 
 ## §2 — Les callbacks de middleware sont supprimés (pas seulement dépréciés)

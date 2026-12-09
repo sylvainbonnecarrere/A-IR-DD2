@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import config from '../config/environment';
 
 export interface IUser extends Document {
+  id: string; // virtual mongoose (présent au runtime, retiré des typings mongoose 9)
   email: string;
   username?: string;
   password: string; // Hash uniquement

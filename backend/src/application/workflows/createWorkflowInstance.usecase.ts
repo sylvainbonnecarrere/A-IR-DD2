@@ -27,13 +27,13 @@ export class CreateWorkflowInstanceUseCase {
   constructor(
     private readonly workflowRepository: IWorkflowRepository,
     private readonly agentInstanceModel: {
-      create: (documents: any[], options?: { session?: mongoose.ClientSession }) => Promise<IAgentInstance[]>;
+      create: (documents: Array<Partial<IAgentInstance>>, options?: { session?: mongoose.ClientSession }) => Promise<IAgentInstance[]>;
     },
     private readonly workflowNodeModel: {
-      create: (documents: any[], options?: { session?: mongoose.ClientSession }) => Promise<IWorkflowNodeV2[]>;
+      create: (documents: Array<Partial<IWorkflowNodeV2>>, options?: { session?: mongoose.ClientSession }) => Promise<IWorkflowNodeV2[]>;
     },
     private readonly agentJournalModel: {
-      create: (documents: any[], options?: { session?: mongoose.ClientSession }) => Promise<IAgentJournal[]>;
+      create: (documents: Array<Partial<IAgentJournal>>, options?: { session?: mongoose.ClientSession }) => Promise<IAgentJournal[]>;
     },
   ) {}
 
@@ -63,7 +63,8 @@ export class CreateWorkflowInstanceUseCase {
       llmProvider: config.llmProvider || 'openai',
       llmModel: config.llmModel || 'gpt-4',
       systemPrompt: config.systemPrompt || '',
-      tools: config.tools || [],
+      // tools inline legacy conservés en rétrocompat (schema non strict) ; le typage fort du champ est ObjectId[]
+      tools: (config.tools || []) as unknown as mongoose.Types.ObjectId[],
       capabilities: [],
       outputConfig: config.outputConfig,
       historyConfig: config.historyConfig,
@@ -79,11 +80,14 @@ export class CreateWorkflowInstanceUseCase {
         lastExecutionTime: new Date(),
         errorCount: 0,
       },
-      status: 'running',
+      status: 'running' as const,
       persistenceConfig,
     };
 
-    const [instance] = await this.agentInstanceModel.create([instanceData], session ? { session } : undefined);
+    const [instance] = await this.agentInstanceModel.create(
+      [instanceData as unknown as Partial<IAgentInstance>],
+      session ? { session } : undefined,
+    );
 
     const nodeData = {
       workflowId: new mongoose.Types.ObjectId(input.workflowId),
@@ -97,7 +101,10 @@ export class CreateWorkflowInstanceUseCase {
       },
     };
 
-    const [node] = await this.workflowNodeModel.create([nodeData], session ? { session } : undefined);
+    const [node] = await this.workflowNodeModel.create(
+      [nodeData as unknown as Partial<IWorkflowNodeV2>],
+      session ? { session } : undefined,
+    );
 
     const [journal] = await this.agentJournalModel.create(
       [

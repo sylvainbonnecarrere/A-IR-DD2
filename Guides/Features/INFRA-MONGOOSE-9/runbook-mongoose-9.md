@@ -29,9 +29,9 @@ risques acceptés à péremption 2026-12-31 dans `scripts/ci/audit-gate.mjs`.
      `async` sans `next` (`throw new Error(...)` au lieu de `next(err)`).
    - **Typings `Document.id`** : le virtual `id` est retiré des *types* mongoose 9 mais
      **toujours présent au runtime** (vérifié : `new Model().id` renvoie l'hex de `_id`).
-     Ré-ajouté centralement via `backend/src/types/mongoose-document.d.ts`
-     (augmentation de module `declare module 'mongoose' { interface Document… { id: string } }`)
-     → aucun `doc.id` à réécrire (~380 usages `user.id` préservés).
+     Re-déclaré `id: string` sur les interfaces de modèles utilisées avec `.id`
+     (`IUser`, `IWorkflow`, `IAgentInstance`, `IAgentPrototype`) → aucun `doc.id` à
+     réécrire (~380 usages `user.id` préservés), sans `any` (ratchet hygiène à 0).
    - **Connect options** : `backend/src/config/database.ts` déjà conforme (aucun
      `useNewUrlParser`/`useUnifiedTopology`/`useCreateIndex`/`useFindAndModify`).
    - **`create()` plus strict** : signatures des aides de test resserrées (`as const`
