@@ -92,8 +92,14 @@ export class WorkflowRuntimeStore {
    * Création atomique idempotente d'un run + enqueue du job : si un run existe
    * déjà pour `(workflowId, idempotencyKey)`, il est rejoué tel quel (jamais de
    * second run, jamais de second job).
+   * US-J10-06 : `options.jobPayload` (ex. `{ allowedHosts, replayOf }`) est porté
+   * par le job de queue — c'est la config run lue par le worker (allowlist
+   * web_fetch, run source d'un replay).
    */
-  async createRunAtomically(request: BuildWorkflowRunInput): Promise<RunCreationResolution & { jobEnqueued: boolean }> {
+  async createRunAtomically(
+    request: BuildWorkflowRunInput,
+    options?: { jobPayload?: Record<string, unknown> },
+  ): Promise<RunCreationResolution & { jobEnqueued: boolean }> {
     const existing = await this.findRunByIdempotencyKey(request.workflowId, request.idempotencyKey);
     const resolution = resolveRunCreation(existing ? toRunContract(existing) : null, request);
     if (resolution.kind === 'replayed') {
@@ -113,6 +119,7 @@ export class WorkflowRuntimeStore {
         runId: run.runId.toHexString(),
         workflowId: run.workflowId.toHexString(),
         idempotencyKey: run.idempotencyKey,
+        payload: options?.jobPayload ?? {},
       });
     } catch (error) {
       if (!isDuplicateKeyError(error)) throw error;
