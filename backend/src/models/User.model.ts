@@ -3,7 +3,6 @@ import bcrypt from 'bcrypt';
 import config from '../config/environment';
 
 export interface IUser extends Document {
-  id: string; // Mongoose virtual getter for _id.toString()
   email: string;
   username?: string;
   password: string; // Hash uniquement
@@ -61,11 +60,12 @@ const UserSchema = new Schema<IUser>(
       ref: 'Workflow',
       sparse: true,
       validate: {
-        async validator(this: IUser, value: unknown) {
+        async validator(value: unknown) {
           if (!value) return true; // Optional field
           const Workflow = mongoose.model('Workflow');
           const workflow = await Workflow.findById(value);
-          return workflow?.userId?.equals(this._id);
+          const self = this as unknown as { _id: mongoose.Types.ObjectId };
+          return workflow?.userId?.equals(self._id);
         },
         message: 'defaultWorkflowId must belong to this user',
       },
@@ -95,13 +95,12 @@ UserSchema.index({ email: 1, defaultWorkflowId: 1 });
 UserSchema.index({ _id: 1, defaultWorkflowId: 1 });
 
 // Middleware: Hash password avant sauvegarde
-UserSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+UserSchema.pre('save', async function () {
+  if (!this.isModified('password')) return;
 
   // SOLID: Utiliser bcrypt.rounds depuis config centralisée
   const salt = await bcrypt.genSalt(config.bcrypt.rounds);
   this.password = await bcrypt.hash(this.password, salt);
-  next();
 });
 
 // Méthode: Vérifier mot de passe

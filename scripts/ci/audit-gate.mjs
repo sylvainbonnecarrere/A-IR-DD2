@@ -49,27 +49,12 @@ const WITHDRAWN_ADVISORIES = [
 /**
  * Risques acceptés temporairement (advisories RÉELS, non retirés) — chacun avec
  * date d'expiration obligatoire. Le gate ÉCHOUE dès qu'une entrée expire.
- * 2026-12-08 : 2 criticals sur le driver mongodb < 7.8.0 embarqué par mongoose 8
- * (lock : mongodb 6.20.0). Aucun correctif dans la ligne mongoose 8 ; le fix
- * upstream est mongoose 9.13.3 (semver major) → jalon infra mongoose 9 dédié
- * (branche dependabot mongoose-9.9.3 prête).
+ * 2026-12-09 : liste VIDE — les 2 criticals sur le driver mongodb < 7.8.0
+ * (GHSA-qmhq-mh7j-xr7c SRV, GHSA-77w5-j825-v4qm timeout) embarqué par mongoose 8
+ * sont résolus par le bump mongoose 9.13.3 (driver mongodb 7.9.1 >= 7.8.0) du
+ * jalon US-INFRA-01. Ne réajouter une entrée que avec une date d'expiration ferme.
  */
-const ACCEPTED_RISK_ADVISORIES = [
-  {
-    ghsa: 'GHSA-qmhq-mh7j-xr7c',
-    expiresOn: '2026-12-31',
-    url: 'https://github.com/advisories/GHSA-qmhq-mh7j-xr7c',
-    reason:
-      'Driver mongodb : la validation SRV peut rediriger le trafic hors du domaine attendu — exploitable UNIQUEMENT avec une URI mongodb+srv://. Tous nos déploiements utilisent mongodb:// (docker-compose local) ; aucun +srv en production. Fix = driver >= 7.8.0 (mongoose 9.13.3) → jalon infra mongoose 9.',
-  },
-  {
-    ghsa: 'GHSA-77w5-j825-v4qm',
-    expiresOn: '2026-12-31',
-    url: 'https://github.com/advisories/GHSA-77w5-j825-v4qm',
-    reason:
-      "Driver mongodb < 7.8.0 (nous : 6.20.0 via mongoose 8) : un timeout peut renvoyer les réponses d'une autre opération. Aucun correctif applicable dans la ligne mongoose 8 (fix = mongoose 9.13.3, major). Risque accepté jusqu'au jalon infra mongoose 9 ; Mongo mono-tenant en réseau local.",
-  },
-];
+const ACCEPTED_RISK_ADVISORIES = [];
 
 function ghsaIdOf(url) {
   if (typeof url !== 'string') return null;
@@ -291,31 +276,12 @@ function runSelfTest() {
     `moderate-level failing packages wrong: ${atModerate.failingPackages.join(', ')}`,
   );
 
-  // Risque accepté valide (GHSA-qmhq-mh7j-xr7c) : supprimé, ne fait pas échouer le gate.
-  const acceptedUrl = ACCEPTED_RISK_ADVISORIES[0].url;
-  const withAccepted = {
-    vulnerabilities: {
-      mongodb: { severity: 'critical', via: [{ url: acceptedUrl, severity: 'critical', title: 'SRV redirect' }] },
-      evil2: { severity: 'high', via: [{ url: 'https://github.com/advisories/GHSA-zzzz-yyyy-xxxx', severity: 'high' }] },
-    },
-  };
-  const acceptedResult = evaluate(withAccepted, 'high');
-  assert(acceptedResult.pass === false, 'gate still fails on evil2 (real high) even with accepted critical suppressed');
-  assert(!acceptedResult.failingPackages.some((p) => p.startsWith('mongodb')), 'accepted-risk mongodb must be suppressed, not failing');
-  assert(
-    acceptedResult.failingPackages.join(',') === 'evil2 (high)',
-    `only evil2 should fail: ${acceptedResult.failingPackages.join(',')}`,
-  );
-  const acceptedOnly = evaluate({ vulnerabilities: { mongodb: withAccepted.vulnerabilities.mongodb } }, 'high');
-  assert(acceptedOnly.pass === true, 'gate passes when only the accepted-risk advisory remains');
-  // Expiration : une entrée expirée fait échouer le gate même sans vulnérabilité effective.
-  const expired = evaluate({ vulnerabilities: {} }, 'high', new Date('2027-06-01T00:00:00Z'));
-  assert(expired.pass === false && expired.expiredRisks.length > 0, 'expired accepted risk must fail the gate');
-  assert(
-    computeExpiredRisks(new Date('2027-06-01T00:00:00Z')).length === ACCEPTED_RISK_ADVISORIES.length,
-    'all accepted risks expired in 2027',
-  );
-  assert(computeExpiredRisks(new Date('2026-12-08T00:00:00Z')).length === 0, 'no accepted risk expired on 2026-12-08');
+  // Post US-INFRA-01 (mongoose 9.13.3) : plus aucun risque accepté — la liste est vide,
+  // donc aucune expiration possible et le mécanisme de risque accepté ne masque rien.
+  assert(ACCEPTED_RISK_ADVISORIES.length === 0, 'accepted-risk allowlist must be empty after the mongoose 9 bump');
+  assert(computeExpiredRisks(new Date('2027-06-01T00:00:00Z')).length === 0, 'no accepted risk can expire when the allowlist is empty');
+  const noVuln = evaluate({ vulnerabilities: {} }, 'high', new Date('2027-06-01T00:00:00Z'));
+  assert(noVuln.pass === true, 'gate passes with no vulnerabilities and an empty accepted-risk allowlist');
 
   console.log('[audit-gate] self-test OK');
 }

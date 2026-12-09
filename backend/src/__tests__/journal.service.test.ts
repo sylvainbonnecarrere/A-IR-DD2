@@ -117,8 +117,8 @@ describe('JournalService payload compatibility', () => {
         ],
       }),
     );
-    expect((savedEntry?.payload as Record<string, unknown>).data).toBeUndefined();
-    expect((savedEntry?.payload as Record<string, unknown>).type).toBeUndefined();
+    expect((savedEntry?.payload as unknown as Record<string, unknown>).data).toBeUndefined();
+    expect((savedEntry?.payload as unknown as Record<string, unknown>).type).toBeUndefined();
   });
 
   it('persists tool_invocation payloads in a top-level projection shape and deduplicates repeated phases per execution', async () => {
@@ -244,8 +244,8 @@ describe('JournalService payload compatibility', () => {
         phase: 'completed',
       }),
     );
-    expect((savedEntries[0]?.payload as Record<string, unknown>).data).toBeUndefined();
-    expect((savedEntries[0]?.payload as Record<string, unknown>).type).toBeUndefined();
+    expect((savedEntries[0]?.payload as unknown as Record<string, unknown>).data).toBeUndefined();
+    expect((savedEntries[0]?.payload as unknown as Record<string, unknown>).type).toBeUndefined();
   });
 
   it('creates a MediaReference catalog entry for inline database media journal writes', async () => {
@@ -511,7 +511,7 @@ describe('JournalService payload compatibility', () => {
 
     const journalEntry = await AgentJournal.findById(result.entryId).lean();
     expect(journalEntry).not.toBeNull();
-    expect((journalEntry?.payload as Record<string, unknown>).storageMode).toBe('cloud');
+    expect((journalEntry?.payload as unknown as Record<string, unknown>).storageMode).toBe('cloud');
 
     const mediaReference = await MediaReference.findOne({ journalEntryId: journalEntry?._id }).lean();
     expect(mediaReference).not.toBeNull();

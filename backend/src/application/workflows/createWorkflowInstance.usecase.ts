@@ -27,13 +27,13 @@ export class CreateWorkflowInstanceUseCase {
   constructor(
     private readonly workflowRepository: IWorkflowRepository,
     private readonly agentInstanceModel: {
-      create: (documents: unknown[], options?: { session?: mongoose.ClientSession }) => Promise<IAgentInstance[]>;
+      create: (documents: any[], options?: { session?: mongoose.ClientSession }) => Promise<IAgentInstance[]>;
     },
     private readonly workflowNodeModel: {
-      create: (documents: unknown[], options?: { session?: mongoose.ClientSession }) => Promise<IWorkflowNodeV2[]>;
+      create: (documents: any[], options?: { session?: mongoose.ClientSession }) => Promise<IWorkflowNodeV2[]>;
     },
     private readonly agentJournalModel: {
-      create: (documents: unknown[], options?: { session?: mongoose.ClientSession }) => Promise<IAgentJournal[]>;
+      create: (documents: any[], options?: { session?: mongoose.ClientSession }) => Promise<IAgentJournal[]>;
     },
   ) {}
 
