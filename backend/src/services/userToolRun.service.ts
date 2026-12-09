@@ -241,7 +241,7 @@ export class UserToolRunService {
           'timing.durationMs': null,
         },
       },
-      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
 
     if (stoppedQueuedRun) {
@@ -262,7 +262,7 @@ export class UserToolRunService {
           cancellationRequestedBy: requestedById,
         },
       },
-      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
 
     if (requestedRunningRun) {
@@ -537,7 +537,7 @@ export class UserToolRunService {
           },
         },
       ],
-      { new: true, updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
     if (!run) return false;
     this.publishRuntimeStateChange(run, 'running', 'worker_lost');
@@ -581,7 +581,7 @@ export class UserToolRunService {
           },
         },
       ],
-      { new: true, updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
     if (!run) return false;
     this.publishRuntimeStateChange(run, 'running', 'quarantined');
@@ -652,7 +652,7 @@ export class UserToolRunService {
           },
         },
       ],
-      { new: true, updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
     if (run) {
       this.publishRuntimeStateChange(run, 'queued', 'failed');
@@ -755,7 +755,7 @@ export class UserToolRunService {
         },
       },
       {
-        new: true,
+        returnDocument: 'after',
         ...(lease ? { writeConcern: DURABLE_RUN_WRITE_CONCERN } : {}),
       },
     );

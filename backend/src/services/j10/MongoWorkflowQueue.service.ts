@@ -118,7 +118,7 @@ export class MongoWorkflowQueue {
         $inc: { attempts: 1 },
       },
       {
-        new: true,
+        returnDocument: 'after',
         sort: { createdAt: 1, _id: 1 },
         writeConcern: DURABLE_RUN_WRITE_CONCERN,
       },
@@ -139,7 +139,7 @@ export class MongoWorkflowQueue {
         lockedUntil: { $gt: now },
       },
       { $set: { lockedUntil, updatedAt: now } },
-      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
     return job !== null;
   }
@@ -165,7 +165,7 @@ export class MongoWorkflowQueue {
     const job = await WorkflowQueueJob.findOneAndUpdate(
       { jobId, status: 'locked', lockedBy: workerId },
       { $set: { ...set, lockedBy: null, lockedUntil: null, updatedAt: now } },
-      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
     return job !== null;
   }

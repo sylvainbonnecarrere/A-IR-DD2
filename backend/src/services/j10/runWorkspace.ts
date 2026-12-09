@@ -233,7 +233,7 @@ export class RunWorkspace {
         $set: { sizeBytes, sha256, contentType, createdAt: new Date(now) },
         $setOnInsert: { artifactId, runId: new mongoose.Types.ObjectId(runId), relativePath: normalizedPath },
       },
-      { new: true, upsert: true },
+      { returnDocument: 'after', upsert: true },
     );
     return toArtifactContract(doc);
   }

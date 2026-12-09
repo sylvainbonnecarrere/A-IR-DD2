@@ -728,7 +728,7 @@ export class WorkflowController {
           ownerId: user.id,
         },
         { $set: updateFields },
-        { new: true },
+        { returnDocument: 'after' },
       );
 
       if (!result) {

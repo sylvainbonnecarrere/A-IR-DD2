@@ -39,7 +39,7 @@ export class UserRepository implements IUserRepository {
             updatedAt: new Date(),
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
 
       if (!user) {
@@ -64,7 +64,7 @@ export class UserRepository implements IUserRepository {
             updatedAt: new Date(),
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
 
       if (!user) {
@@ -89,7 +89,7 @@ export class UserRepository implements IUserRepository {
             updatedAt: new Date(),
           },
         },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
 
       if (!user) {

@@ -307,7 +307,7 @@ export class TriggerScheduler {
           updatedAt: now,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
     return updated !== null;
   }

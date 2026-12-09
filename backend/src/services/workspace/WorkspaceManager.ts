@@ -74,7 +74,7 @@ export class WorkspaceManager {
     };
 
     const workspace = existing
-      ? await Workspace.findOneAndUpdate({ _id: existing._id }, { $set: nextPayload }, { new: true, runValidators: true })
+      ? await Workspace.findOneAndUpdate({ _id: existing._id }, { $set: nextPayload }, { returnDocument: 'after', runValidators: true })
       : await Workspace.create({
           ownerUserId,
           scopeType: scope.scopeType,

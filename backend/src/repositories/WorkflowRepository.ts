@@ -49,7 +49,11 @@ export class WorkflowRepository implements IWorkflowRepository {
 
   async update(workflowId: string, updates: Partial<IWorkflow>): Promise<IWorkflow | null> {
     try {
-      const updated = await Workflow.findByIdAndUpdate(workflowId, { $set: { ...updates, updatedAt: new Date() } }, { new: true }).exec();
+      const updated = await Workflow.findByIdAndUpdate(
+        workflowId,
+        { $set: { ...updates, updatedAt: new Date() } },
+        { returnDocument: 'after' },
+      ).exec();
 
       if (updated) {
         logger.debug(`[WorkflowRepository] Updated workflow ${workflowId}`);
@@ -140,7 +144,7 @@ export class WorkflowRepository implements IWorkflowRepository {
           $inc: { __v: 1 },
         },
         {
-          new: true,
+          returnDocument: 'after',
           runValidators: true,
         },
       ).exec();

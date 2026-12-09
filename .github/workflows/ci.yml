@@ -416,6 +416,34 @@ jobs:
             exit 1
           fi
 
+  mongoose-no-new-option-gate:
+    # Correctif post US-INFRA-01 (mongoose 9.13.3) : l'option `new:` de
+    # findOneAndUpdate/findOneAndReplace est dépréciée sous mongoose 9 (warning runtime) —
+    # utiliser `returnDocument: 'after'`. Bloque aussi les options de connexion supprimées
+    # (useNewUrlParser/useUnifiedTopology/useCreateIndex/useFindAndModify).
+    name: Mongoose No New Option Gate (post US-INFRA-01)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+
+      - name: Gate — aucune option `new:` dépréciée dans backend/src
+        run: node scripts/ci/guard-no-mongoose-new-option.mjs
+
+      - name: Self-test du gate (dérive contrôlée -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-no-mongoose-new-option.mjs --self-test; then
+            echo "self-test FAILED: la dérive contrôlée n'a pas été bloquée" >&2
+            exit 1
+          fi
+
   lockfile-dual-npm-ci:
     # Garde-fou régression 2026-12-08 (J10-RUNTIME/erreurs/erreurs-j10-02) : les lockfiles
     # (lockfileVersion 3) doivent rester acceptés par `npm ci` sous npm 10 (Node 22, ex.

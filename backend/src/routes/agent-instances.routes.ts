@@ -799,7 +799,7 @@ router.put(
               position: instance.position,
             },
           },
-          { new: true },
+          { returnDocument: 'after' },
         );
 
         if (!syncedNode) {

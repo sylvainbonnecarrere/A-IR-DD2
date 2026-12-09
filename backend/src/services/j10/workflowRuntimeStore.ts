@@ -212,7 +212,7 @@ export class WorkflowRuntimeStore {
     const advanced = await WorkflowRun.findOneAndUpdate(
       { runId: new mongoose.Types.ObjectId(run.runId), seq: run.seq },
       { $set: { seq: event.seq, updatedAt: new Date() } },
-      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
     if (!advanced) {
       throw new Error(`Concurrent run event append for run ${run.runId}: seq ${run.seq} already advanced`);
@@ -239,7 +239,7 @@ export class WorkflowRuntimeStore {
           ...(extra?.finishedAt !== undefined ? { finishedAt: extra.finishedAt } : {}),
         },
       },
-      { new: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', writeConcern: DURABLE_RUN_WRITE_CONCERN },
     );
     if (!updated) {
       throw new Error(`Run ${runId} is not in status '${from}' — transition to '${to}' refused`);

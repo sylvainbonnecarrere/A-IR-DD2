@@ -25,11 +25,11 @@ describe('UserRepository', () => {
       const mockUser: Partial<IUser> = {
         _id: new mongoose.Types.ObjectId(userId),
         email,
-        workflowCount: 0
+        workflowCount: 0,
       };
 
       (User.findById as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue(mockUser)
+        exec: jest.fn().mockResolvedValue(mockUser),
       });
 
       const result = await repository.findById(userId);
@@ -40,7 +40,7 @@ describe('UserRepository', () => {
 
     it('should return null if user not found', async () => {
       (User.findById as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue(null)
+        exec: jest.fn().mockResolvedValue(null),
       });
 
       const result = await repository.findById(userId);
@@ -55,11 +55,11 @@ describe('UserRepository', () => {
       const mockUser: Partial<IUser> = {
         _id: new mongoose.Types.ObjectId(userId),
         email,
-        defaultWorkflowId: new mongoose.Types.ObjectId(workflowId)
+        defaultWorkflowId: new mongoose.Types.ObjectId(workflowId),
       };
 
       (User.findByIdAndUpdate as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue(mockUser)
+        exec: jest.fn().mockResolvedValue(mockUser),
       });
 
       const result = await repository.setDefaultWorkflow(userId, workflowId);
@@ -71,21 +71,19 @@ describe('UserRepository', () => {
           $set: expect.objectContaining({
             defaultWorkflowId: workflowId,
             lastActiveWorkflowId: workflowId,
-            updatedAt: expect.any(Date)
-          })
+            updatedAt: expect.any(Date),
+          }),
         },
-        { new: true }
+        { returnDocument: 'after' },
       );
     });
 
     it('should throw error if user not found', async () => {
       (User.findByIdAndUpdate as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue(null)
+        exec: jest.fn().mockResolvedValue(null),
       });
 
-      await expect(
-        repository.setDefaultWorkflow(userId, 'workflowId')
-      ).rejects.toThrow('not found');
+      await expect(repository.setDefaultWorkflow(userId, 'workflowId')).rejects.toThrow('not found');
     });
   });
 
@@ -93,11 +91,11 @@ describe('UserRepository', () => {
     it('should update workflow count', async () => {
       const mockUser: Partial<IUser> = {
         _id: new mongoose.Types.ObjectId(userId),
-        workflowCount: 3
+        workflowCount: 3,
       };
 
       (User.findByIdAndUpdate as jest.Mock).mockReturnValue({
-        exec: jest.fn().mockResolvedValue(mockUser)
+        exec: jest.fn().mockResolvedValue(mockUser),
       });
 
       const result = await repository.syncWorkflowCount(userId, 3);
@@ -107,10 +105,10 @@ describe('UserRepository', () => {
         userId,
         expect.objectContaining({
           $set: expect.objectContaining({
-            workflowCount: 3
-          })
+            workflowCount: 3,
+          }),
         }),
-        { new: true }
+        { returnDocument: 'after' },
       );
     });
   });
@@ -119,13 +117,13 @@ describe('UserRepository', () => {
     it('should get default workflow ID', async () => {
       const workflowId = new mongoose.Types.ObjectId().toString();
       const mockUser: Partial<IUser> = {
-        defaultWorkflowId: new mongoose.Types.ObjectId(workflowId)
+        defaultWorkflowId: new mongoose.Types.ObjectId(workflowId),
       };
 
       (User.findById as jest.Mock).mockReturnValue({
         select: jest.fn().mockReturnValue({
-          exec: jest.fn().mockResolvedValue(mockUser)
-        })
+          exec: jest.fn().mockResolvedValue(mockUser),
+        }),
       });
 
       const result = await repository.getDefaultWorkflowId(userId);
@@ -136,8 +134,8 @@ describe('UserRepository', () => {
     it('should return null if no default workflow', async () => {
       (User.findById as jest.Mock).mockReturnValue({
         select: jest.fn().mockReturnValue({
-          exec: jest.fn().mockResolvedValue(null)
-        })
+          exec: jest.fn().mockResolvedValue(null),
+        }),
       });
 
       const result = await repository.getDefaultWorkflowId(userId);

@@ -49,7 +49,7 @@ export class MongoSupervisedAttemptService implements SupervisedAttemptStore {
           },
         },
       ],
-      { new: true, updatePipeline: true, writeConcern: { w: 'majority', wtimeoutMS: 10_000 } },
+      { returnDocument: 'after', updatePipeline: true, writeConcern: { w: 'majority', wtimeoutMS: 10_000 } },
     ).select('+supervisedAttempt');
     if (!run?.supervisedAttempt || run.supervisedAttempt.attemptId !== attemptId) {
       throw new Error('Supervised attempt was not created: run, lease, cancellation, or attempt state changed');

@@ -79,7 +79,7 @@ export class WorkflowSelfHealingService {
             lastActiveWorkflowId: workflow._id,
             updatedAt: new Date(),
           },
-          { new: true },
+          { returnDocument: 'after' },
         );
       }
       return { workflow, wasCreated: false, healingActions };
@@ -108,7 +108,7 @@ export class WorkflowSelfHealingService {
           lastActiveWorkflowId: workflow._id,
           updatedAt: new Date(),
         },
-        { new: true },
+        { returnDocument: 'after' },
       );
 
       return { workflow, wasCreated: false, healingActions };
@@ -135,7 +135,7 @@ export class WorkflowSelfHealingService {
           lastActiveWorkflowId: workflow._id,
           updatedAt: new Date(),
         },
-        { new: true },
+        { returnDocument: 'after' },
       );
 
       return { workflow, wasCreated: false, healingActions };
@@ -170,7 +170,7 @@ export class WorkflowSelfHealingService {
         lastActiveWorkflowId: new mongoose.Types.ObjectId(workflow.id),
         updatedAt: new Date(),
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     logger.debug(`[WorkflowSelfHealing] Created default workflow for user ${userId}:`, {
@@ -257,7 +257,7 @@ export class WorkflowSelfHealingService {
         lastActiveWorkflowId: workflow._id,
         updatedAt: new Date(),
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     logger.debug(`[WorkflowSelfHealing] Created default workflow for new user ${userId}:`, workflow.id);

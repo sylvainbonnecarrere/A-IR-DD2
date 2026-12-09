@@ -47,7 +47,7 @@ export class MongoRunLeaseService {
           },
         },
       ],
-      { new: true, updatePipeline: true, sort: { 'timing.queuedAt': 1, _id: 1 }, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', updatePipeline: true, sort: { 'timing.queuedAt': 1, _id: 1 }, writeConcern: DURABLE_RUN_WRITE_CONCERN },
     ).select('+lease.token');
 
     if (!run?.lease) {
@@ -71,7 +71,7 @@ export class MongoRunLeaseService {
         $expr: { $gt: ['$lease.expiresAt', '$$NOW'] },
       },
       [{ $set: { 'lease.expiresAt': { $add: ['$$NOW', this.leaseDurationMs] } } }],
-      { new: true, updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
+      { returnDocument: 'after', updatePipeline: true, writeConcern: DURABLE_RUN_WRITE_CONCERN },
     ).select('+lease.token');
     if (!run?.lease) {
       return { kind: 'lost' };

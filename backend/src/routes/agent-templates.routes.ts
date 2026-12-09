@@ -187,7 +187,11 @@ router.put(
       // Sécurité: empêcher modification userId
       delete req.body.userId;
 
-      const template = await AgentTemplate.findOneAndUpdate({ _id: req.params.id, userId: user.id }, { $set: req.body }, { new: true });
+      const template = await AgentTemplate.findOneAndUpdate(
+        { _id: req.params.id, userId: user.id },
+        { $set: req.body },
+        { returnDocument: 'after' },
+      );
 
       if (!template) {
         return res.status(404).json({ success: false, error: 'Template not found' });
@@ -297,7 +301,7 @@ router.patch(
       const template = await AgentTemplate.findOneAndUpdate(
         { _id: req.params.id, userId: user.id },
         { $inc: { usageCount: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       );
 
       if (!template) {

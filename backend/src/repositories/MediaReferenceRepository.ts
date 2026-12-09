@@ -140,7 +140,7 @@ export class MediaReferenceRepository {
       },
       {
         upsert: true,
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
         setDefaultsOnInsert: true,
         ...(params.session ? { session: params.session } : {}),
@@ -221,7 +221,7 @@ export class MediaReferenceRepository {
       },
       {
         upsert: true,
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
         setDefaultsOnInsert: true,
         ...(params.session ? { session: params.session } : {}),

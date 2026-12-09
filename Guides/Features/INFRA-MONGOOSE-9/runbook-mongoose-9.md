@@ -106,3 +106,8 @@ n'est nécessaire. Ne JAMAIS pousser directement sur `main`.
 - Gate audit : si un jour un advisory RÉEL réapparaît sur mongodb/mongoose, le remettre
   dans `ACCEPTED_RISK_ADVISORIES` **avec date d'expiration ferme** (le gate échoue
   à l'expiration).
+- **Options dépréciées (warnings runtime)** : sous mongoose 9, `new: true|false` sur
+  `findOneAndUpdate`/`findOneAndReplace` est déprécié → utiliser `returnDocument:
+  'after'|'before'`. 35 sites corrigés le 2026-12-09 ; le gate CI
+  `mongoose-no-new-option-gate` (`scripts/ci/guard-no-mongoose-new-option.mjs`) bloque
+  toute réintroduction (voir `erreurs/2026-12-09-warning-mongoose-option-new-depreciee.md`).
