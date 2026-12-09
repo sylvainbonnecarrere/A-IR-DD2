@@ -10,7 +10,19 @@ import mongoose, { Document, Schema } from 'mongoose';
  * - rétention : conservée jusqu'à suppression explicite du workflow (pas de TTL).
  */
 
-export const WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES = ['activate', 'swap', 'kill_switch_on', 'kill_switch_clear'] as const;
+// US-J10-08 (Phase 5 — Tim) : actions de trigger journalisées (append-only) —
+// réception webhook, fire CRON, throttle (concurrence bornée / kill switch),
+// ouverture du circuit breaker (déploiement -> paused_error).
+export const WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES = [
+  'activate',
+  'swap',
+  'kill_switch_on',
+  'kill_switch_clear',
+  'trigger_received',
+  'trigger_fired',
+  'trigger_throttled',
+  'circuit_breaker_open',
+] as const;
 
 export type WorkflowDeploymentAuditAction = (typeof WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES)[number];
 

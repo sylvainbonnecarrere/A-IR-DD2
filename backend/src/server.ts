@@ -34,6 +34,7 @@ import runsRoutes from './routes/runs.routes';
 import j10RunsRoutes from './routes/j10Runs.routes';
 import j10WorkflowRunsRoutes from './routes/j10WorkflowRuns.routes';
 import j10WorkflowDeploymentsRoutes from './routes/j10WorkflowDeployments.routes';
+import j10WebhooksRoutes from './routes/j10Webhooks.routes';
 import mediaRoutes from './routes/media.routes';
 import sandboxRoutes from './routes/sandbox.routes';
 import { initializeDatabase } from './services/databaseInit';
@@ -58,6 +59,7 @@ import { MongoRunVisibilityService } from './services/runtime/runVisibility.serv
 import { FenceAndRetryService } from './services/fenceAndRetry.service';
 import { configureLogger, logger } from './services/logger';
 import { GenericWorkflowWorker } from './services/j10/GenericWorkflowWorker';
+import { TriggerScheduler } from './services/j10/triggerScheduler.service';
 import { resolveJ10WorkerMode } from './services/j10/workerMode';
 
 // SOLID: Valider la configuration au démarrage (fail-fast pattern)
@@ -198,6 +200,9 @@ for (const mediaPrefix of ['/api/media', '/api/agent-instances', '/api/workflows
   app.use(mediaPrefix, express.json({ limit: MEDIA_BODY_LIMIT }));
   app.use(mediaPrefix, express.urlencoded({ limit: MEDIA_BODY_LIMIT, extended: true }));
 }
+// US-J10-08 (Phase 5 — Tim) : webhooks HMAC — body lu EN RAW (Buffer) AVANT le
+// parser JSON global : la signature porte sur le corps brut `<ts>.<rawBody>`.
+app.use('/api/j10/webhooks', express.raw({ type: () => true, limit: '256kb' }));
 app.use(express.json({ limit: DEFAULT_BODY_LIMIT }));
 app.use(express.urlencoded({ limit: DEFAULT_BODY_LIMIT, extended: true }));
 
@@ -287,6 +292,8 @@ app.use('/api/j10/runs', j10RunsRoutes);
 app.use('/api/j10', j10WorkflowRunsRoutes);
 // J10-RUNTIME (US-J10-07) : releases immuables + activation transactionnelle + kill switch
 app.use('/api/j10', j10WorkflowDeploymentsRoutes);
+// J10-RUNTIME (US-J10-08, Phase 5 — Tim) : webhooks HMAC `POST /api/j10/webhooks/:triggerKey`
+app.use('/api/j10', j10WebhooksRoutes);
 
 // ⭐ NOUVEAU: Routes média (stockage images, fichiers générés par agents)
 app.use('/api/media', mediaRoutes);
@@ -310,6 +317,7 @@ let wsManager: WebSocketManager | null = null;
 let isShuttingDown = false;
 let runWorker: DurableRunWorker | null = null;
 let j10Worker: GenericWorkflowWorker | null = null;
+let j10Scheduler: TriggerScheduler | null = null;
 
 function ensureWebSocketManager(): WebSocketManager {
   if (!wsManager) {
@@ -389,8 +397,17 @@ async function startServer() {
       // fond, ne bloque jamais la boucle Express ; en J10_WORKER_MODE=dedicated
       // (prod) le worker tourne dans son propre process (scripts/j10WorkerMain).
       if (resolveJ10WorkerMode() === 'embedded') {
-        j10Worker = new GenericWorkflowWorker();
+        // US-J10-08 : le scheduler de triggers (CRON persisté Mongo + admission
+        // concurrence bornée + circuit breaker) partage le store du worker ; le
+        // hook `onRunSettled` alimente le circuit breaker des triggers.
+        j10Scheduler = new TriggerScheduler();
+        j10Worker = new GenericWorkflowWorker({
+          onRunSettled: (runId, status) => {
+            void j10Scheduler?.recordRunOutcome(runId, status).catch(() => undefined);
+          },
+        });
         j10Worker.start();
+        j10Scheduler.start();
       }
     }
 
@@ -467,6 +484,16 @@ async function stopServer() {
       shutdownErrors.push(`J10 worker: ${describeShutdownError(error)}`);
     } finally {
       j10Worker = null;
+    }
+  }
+
+  if (j10Scheduler) {
+    try {
+      await j10Scheduler.stop();
+    } catch (error) {
+      shutdownErrors.push(`J10 scheduler: ${describeShutdownError(error)}`);
+    } finally {
+      j10Scheduler = null;
     }
   }
 

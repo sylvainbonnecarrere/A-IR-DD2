@@ -223,6 +223,52 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 
 - **Agents** : `@17-tim-triggers-specialist` (lead) + `@03-backend` + `@04-cicd-installation`.
 - **Critères** : ARC-1 #5/#6. **QA testable** : ✅.
+- **État d'avancement** : ✅ livrée (branche `vibe/feat-j10-08-6480b8`) — scheduler 100% Mongo
+  (`workflow_triggers`, aucun `setInterval`/`Map` d'état : `TriggerScheduler.tick()` sync les
+  nœuds `kind:'trigger'` du snapshot de la release active de chaque déploiement `active`, fire
+  les CRON dus en UTC (parser cron pur 5 champs `domain/workflow/workflowTrigger.contract.ts`),
+  **tick idempotent** (clé `cron:<triggerKey>:<fireTime>` + index unique `(workflowId,
+  idempotencyKey)` → double tick = 1 run, testé), **missedRuns** `skip` (défaut, exécutions
+  manquées ignorées) / `runOnce` (au plus 1 rattrapage), reprise après crash (état `nextRunAt`
+  persisté, nouveau scheduler repart du fireTime). Webhooks : `POST /api/j10/webhooks/:triggerKey`
+  (body raw monté avant le parser JSON, pas de JWT) — HMAC-SHA256 `sha256=<hex>` de
+  `<timestamp>.<rawBody>` vérifié en temps constant (secret lu côté serveur via `webhookSecretRef`
+  `vault://…`, jamais la valeur), timestamp anti-replay ±5 min → **202** (enqueue idempotent,
+  rejeu = même `runId`) / **401** signature invalide ou triggerKey inconnu / **400** timestamp
+  expiré ou headers malformés / **409** kill switch ON (`TRIGGERS_DISABLED`) / **429** rate limit
+  30 req/min par triggerKey+IP. **Payload effacé après traitement** (décision 2026-12-08,
+  US-J10-20) : jamais persisté, seule l'empreinte sha256 sert de clé d'idempotence (vérifié en
+  Mongo : scan de toutes les collections). Concurrence bornée : `maxConcurrentRuns` du
+  déploiement — au-delà, le run est créé `queued` SANS job et admis quand une capacité se
+  libère (`admitAllWaitingRuns` au tick). Kill switch ON ⇒ aucun nouveau trigger. Circuit
+  breaker : N=5 échecs consécutifs d'un trigger (hook `onRunSettled` du worker) → déploiement
+  `paused_error` + audit `circuit_breaker_open`. Audit append-only : actions `trigger_received`,
+  `trigger_fired`, `trigger_throttled`, `circuit_breaker_open` ajoutées à
+  `WorkflowDeploymentAudit`. Migration `012_j10_triggers_persistence.ts`
+  (`npm run migrate:j10-triggers`). Tests : **23/23** nouveaux (cron 8, scheduler 8, webhooks
+  HTTP 7) + 120/120 suites J10 rejouées ; tsc 0 ; gates PASS (`guard-j10-no-raw-fs`,
+  `guard-j10-terminology`) ; prettier OK. Insight :
+  `insight-10-triggers-scheduler-webhooks-j10-08.md`.
+- **Handoff US-J10-08** : le scheduler tourne en embedded dans le process API
+  (`TriggerScheduler.start()` dans `server.ts`, arrêté au shutdown) ; en
+  `J10_WORKER_MODE=dedicated` le worker reste dans son process mais le scheduler reste embedded
+  (état 100% Mongo, donc multi-instance sûr). QA front/US-J10-09 : badge « Automatisation active »
+  lu depuis `GET /api/j10/workflows/:id/deployments` (`acceptsNewTriggers`, `paused_error` visible
+  quand le circuit breaker a ouvert). Prochaine US (J10-11) : worker dédié prod + métriques
+  queue/latence. Scénarios QA manuels (DoD §8) :
+  1. Déploiement actif avec nœud trigger CRON `*/15 * * * *` → attendre le prochain quart
+     d'heure : 1 run `origin: cron` créé (`mode: production`, `releaseId` = release active) ;
+     rejouer le tick (redémarrer le backend) → toujours 1 run pour ce fireTime ;
+  2. Webhook : `POST /api/j10/webhooks/hook-main` avec `x-j10-signature: sha256=<hmac>` et
+     `x-j10-timestamp` frais → **202** `{ accepted: true, runId }` ; rejouer → **202** même
+     `runId` ; signature avec mauvais secret → **401** ; timestamp de +10 min → **400**
+     `WEBHOOK_TIMESTAMP_EXPIRED` ; triggerKey inconnu → **401** ; kill switch ON → **409**
+     `TRIGGERS_DISABLED` ; 31 requêtes/min → **429** ;
+  3. `maxConcurrentRuns: 1` + 1 run en cours → fire trigger : run créé `queued` sans job ;
+     terminer le run en cours → au tick suivant le job est admis (run `running`) ;
+  4. 5 runs `failed` consécutifs d'un même trigger → `GET .../deployments` → `status:
+     "paused_error"` + audit `circuit_breaker_open` ; kill switch ON → aucun nouveau run de
+     trigger (webhook 409, CRON skippé).
 
 ## US-J10-09 — Phase 6 : UX canvas — vues Atelier / Supervision (après 3 US, décision 2026-12-08)
 
