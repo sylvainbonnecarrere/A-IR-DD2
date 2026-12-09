@@ -15,3 +15,4 @@
 | Date | Sujet | Évaluation | Décision |
 |---|---|---|---|
 | 2026-12-08 | Création du jalon (audit-gate `ACCEPTED_RISK_ADVISORIES`, échéance 2026-12-31, PR #111 prête) | conforme | GO — lancer `us-infra-01.prompt.md` |
+| 2026-12-09 (suite) | PR #115 après correctif mongo:8.0 : le hang est levé (job en 7m26s) mais **109 tests failed / 1378 passed** (16 suites) — 500 sur routes runs-command, échecs lease/orchestrator/retention. Pistes mongoose 9 : minimize/strict/strictQuery, findOneAndUpdate (returnDocument/upsert), casting ObjectId, shape toObject() en pre('save'). **PR non mergée**, commentaire de revue déposé (#115). À rebrancher quand la suite Mongo est 100 % verte | bloquant | en attente agent |
