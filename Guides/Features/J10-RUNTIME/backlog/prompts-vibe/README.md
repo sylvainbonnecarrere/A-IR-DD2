@@ -12,7 +12,9 @@ branche `feat/j10-XX` depuis main, PR ouverte dès le 1er push, CI verte constat
 - `us-j10-15.prompt.md` — Persistance V2 des liens + brouillon `draftRevision` — `feat/j10-15`. ✅ mergé #112.
 - `us-j10-05.prompt.md` — Phase 3 : moteur serveur interactif, **tranche verticale d'abord** (1 agent/1 outil/1 run manuel, adaptateurs réels + re-dispatch des `fail` + dédup externe idempotencyKey, déclenchement manuel 201/200) — `feat/j10-05`. ✅ livré sur main (push direct `52b21ed` + correctifs revue `9d8b584`) (QA-testable : oui).
 - `us-j10-06.prompt.md` — Phase 3 : replay/relecture + annulation + garde-fous web_fetch au niveau run (422 sans allowlist) — `feat/j10-06`. ✅ mergé #113 (QA-testable : oui).
-- `us-j10-07.prompt.md` — Phase 4 : activation transactionnelle + releases immuables (publication snapshot+hash, activate 200/422/409, swap active→active journalisé, kill switch préservé, budgets atomiques) — `feat/j10-07`. ▶️ **prêt, lancer maintenant** (US-J10-15 requise, mergée ; QA-testable : oui).
+- `us-j10-07.prompt.md` — Phase 4 : activation transactionnelle + releases immuables (publication snapshot+hash, activate 200/422/409, swap active→active journalisé, kill switch préservé, budgets atomiques) — `feat/j10-07`. ✅ mergé #114 (US-J10-15 requise, mergée ; QA-testable : oui).
+- `us-j10-08.prompt.md` — Phase 5 : Tim (scheduler Mongo, webhooks HMAC, CRON, concurrence bornée, circuit breaker, kill switch) — `feat/j10-08`. ▶️ **prêt, lancer maintenant** (QA-testable : oui).
+- `us-j10-19.prompt.md` — batterie E2E Playwright Phase 3 (run manuel, web_fetch 422, cancel 409, replay, releases/activation/swap/kill switch, 401/403) — `feat/j10-19`. ▶️ **prêt, lançable en parallèle de 08** (tests E2E uniquement).
 - `us-j10-13.prompt.md` — correctif US-J10-02 (state machine) — `feat/j10-13`. ✅ mergé #107.
 - `us-j10-14.prompt.md` — correctif US-J10-01 (contrats) — `feat/j10-14`. ✅ mergé #108.
 - `us-j10-04…12` — à écrire au fil des phases (RunWorkspace, moteur serveur, replay, releases, **egress sandbox US-J10-12 AVANT Tim US-J10-08**, UX Atelier/Supervision, overlay, worker dédié).
