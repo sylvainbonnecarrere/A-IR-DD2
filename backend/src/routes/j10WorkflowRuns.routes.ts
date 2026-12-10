@@ -323,10 +323,10 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
           .select('createdAt')
           .lean();
         if (cursorDoc) {
-          // Pagination stable sur le tuple (createdAt, _id) décroissant.
+          // Pagination stable sur le tuple (createdAt, runId) décroissant — le cursor EST un runId.
           filter.$or = [
             { createdAt: { $lt: cursorDoc.createdAt } },
-            { createdAt: cursorDoc.createdAt, _id: { $lt: new mongoose.Types.ObjectId(cursor) } },
+            { createdAt: cursorDoc.createdAt, runId: { $lt: new mongoose.Types.ObjectId(cursor) } },
           ];
         } else {
           filter.runId = { $lt: new mongoose.Types.ObjectId(cursor) };

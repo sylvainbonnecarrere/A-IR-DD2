@@ -95,6 +95,19 @@ async function seedEvent(runId: string, seq: number, payload: Record<string, unk
   });
 }
 
+/** Insertion brute (hors validation Mongoose) d'un payload avec clés non whitelistées. */
+async function seedRawEventWithRogueKeys(runId: string, seq: number) {
+  await WorkflowRunEvent.collection.insertOne({
+    eventId: `evt-raw-${runId}-${seq}`,
+    runId: new mongoose.Types.ObjectId(runId),
+    workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
+    seq,
+    type: 'run:progressed',
+    occurredAt: new Date(),
+    payload: { seq, status: 'running', nodeId: 'node-rogue', secretLike: 'sk-should-not-leak', absolutePath: '/home/appuser/secret' },
+  });
+}
+
 describe('US-J10-09 — GET /api/j10/workflows/:workflowId/runs (liste paginée)', () => {
   let store: WorkflowRuntimeStore;
   let app: Express;
@@ -158,8 +171,10 @@ describe('US-J10-09 — GET /api/j10/workflows/:workflowId/runs (liste paginée)
   it('200 liste whitelistée avec lastEvent réduit à la whitelist (pas de fuite de payload)', async () => {
     await seedWorkflow();
     const runId = await seedRun();
-    await seedEvent(runId, 1, { nodeId: 'node-1', secretLike: 'sk-should-not-leak', absolutePath: '/home/appuser/secret' });
+    await seedEvent(runId, 1, { nodeId: 'node-1' });
     await seedEvent(runId, 3, { nodeId: 'node-2' });
+    // Event brut (hors validation Mongoose) avec clés non whitelistées : la route doit les filtrer.
+    await seedRawEventWithRogueKeys(runId, 7);
 
     const res = await request(app).get(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(200);
@@ -169,10 +184,10 @@ describe('US-J10-09 — GET /api/j10/workflows/:workflowId/runs (liste paginée)
     expect(run.runId).toBe(runId);
     expect(run.status).toBe('completed');
     expect(run.seq).toBe(3);
-    // Dernier event (seq max) whitelisté : pas de clés hors whitelist.
-    expect(run.lastEvent.seq).toBe(3);
+    // Dernier event (seq max = 7, doc brut) whitelisté : pas de clés hors whitelist.
+    expect(run.lastEvent.seq).toBe(7);
     expect(run.lastEvent.type).toBe('run:progressed');
-    expect(run.lastEvent.nodeId).toBe('node-2');
+    expect(run.lastEvent.nodeId).toBe('node-rogue');
     expect(run.lastEvent).not.toHaveProperty('secretLike');
     expect(run.lastEvent).not.toHaveProperty('absolutePath');
     expect(run.lastEvent).not.toHaveProperty('payload');
@@ -190,15 +205,16 @@ describe('US-J10-09 — GET /api/j10/workflows/:workflowId/runs (liste paginée)
       updatedAt: new Date(Date.now() - 60_000),
       queuedAt: new Date(Date.now() - 60_000),
     });
-    const newer = await seedRun({ status: 'running' });
-    await seedRun({ status: 'completed' });
+    const running = await seedRun({ status: 'running' });
+    const newestCompleted = await seedRun({ status: 'completed' });
 
     const page1 = await request(app)
       .get(`/api/j10/workflows/${WORKFLOW_ID}/runs?status=completed&limit=1`)
       .set('Authorization', `Bearer ${token}`);
     expect(page1.status).toBe(200);
     expect(page1.body.runs).toHaveLength(1);
-    expect(page1.body.runs[0].runId).toBe(older);
+    // Tri createdAt décroissant : le completed le plus récent en premier.
+    expect(page1.body.runs[0].runId).toBe(newestCompleted);
     expect(page1.body.nextCursor).toMatch(/^[a-f\d]{24}$/i);
 
     const page2 = await request(app)
@@ -206,11 +222,11 @@ describe('US-J10-09 — GET /api/j10/workflows/:workflowId/runs (liste paginée)
       .set('Authorization', `Bearer ${token}`);
     expect(page2.status).toBe(200);
     expect(page2.body.runs).toHaveLength(1);
-    expect(page2.body.runs[0].runId).not.toBe(older);
+    expect(page2.body.runs[0].runId).toBe(older);
     expect(page2.body.runs[0].status).toBe('completed');
 
     // Le run 'running' n'apparaît pas dans le filtre completed.
-    expect(page1.body.runs[0].runId).not.toBe(newer);
-    expect(page2.body.runs[0].runId).not.toBe(newer);
+    expect(page1.body.runs[0].runId).not.toBe(running);
+    expect(page2.body.runs[0].runId).not.toBe(running);
   });
 });
