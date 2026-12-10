@@ -276,12 +276,12 @@ selon politique existante, payloads webhook effacés après traitement, médias 
 - **Criticité** : haute. **Dépendances** : US-J10-05 (moteur) ; démarre après 3 US (décision).
 - **Risques** : logique runtime dans V2AgentNode (interdit) → `RuntimeWorkflowNodeRenderer` +
   overlay séparés.
-- **Critères** : ARC-1 #16–#22, #26/#27. **QA testable** : ✅.
+- **Critères** : ARC-1 #16–#22, #26/#27. **QA testable** : ✅. ▶️ **prompt prêt : `backlog/prompts-vibe/us-j10-09.prompt.md`** (branche `feat/j10-09`, vues Atelier/Supervision read-only, wrapper `RuntimeWorkflowNodeRenderer` + overlay Zustand par nodeId, client j10 front, liste des runs à ajouter si absente, relais `runtime:event` + reconstitution par seq).
 
 ## US-J10-10 — Phase 6 : overlay runtime hors V2AgentNode (badges par run/nœud, waiting_human)
 
 - **Agents** : `@18-canvas-supervision-ui` (lead) + `@14-designer-blur`.
-- **Critères** : ARC-1 #21/#27. **QA testable** : ✅.
+- **Critères** : ARC-1 #21/#27. **QA testable** : ✅. ▶️ **prompt prêt : `backlog/prompts-vibe/us-j10-10.prompt.md`** (branche `feat/j10-10`, après 09 — badges par état, endpoint additif `POST /api/j10/runs/:runId/human-input` typé par toolCallId, overlay de décision waiting_human).
 
 ## US-J10-11 — Phase 7 : worker dédié prod + métriques queue/latence + alertes + tests de charge
 
