@@ -19,6 +19,8 @@ RUN set -eux; \
         *) echo "unsupported architecture: ${dpkg_arch}"; exit 1 ;; \
     esac; \
     apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
+    # base épinglée par digest + paquets apt les plus récents au build (dérive CVE Trivy, ex. libc-bin CVE-2026-136270) ; \
     apt-get install -y --no-install-recommends ca-certificates curl xz-utils libgcc-s1 libstdc++6 libatomic1; \
     rm -rf /var/lib/apt/lists/*; \
     curl -fsSLO --compressed "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz"; \
@@ -51,6 +53,8 @@ COPY --from=node_runtime_builder /tmp/node-runtime-packages.txt /tmp/node-runtim
 
 RUN set -eux; \
     apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
+    # base épinglée par digest + paquets apt les plus récents au build (dérive CVE Trivy, ex. libc-bin CVE-2026-136270) ; \
     apt-get install -y --only-upgrade --no-install-recommends apt libapt-pkg6.0t64; \
     xargs -r apt-get install -y --no-install-recommends < /tmp/node-runtime-packages.txt; \
     rm -rf /var/lib/apt/lists/* /tmp/node-runtime-packages.txt; \

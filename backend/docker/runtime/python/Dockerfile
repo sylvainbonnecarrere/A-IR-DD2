@@ -13,6 +13,8 @@ COPY --from=python:3.12-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344
 
 RUN set -eux; \
     apt-get update; \
+    apt-get upgrade -y --no-install-recommends; \
+    # base épinglée par digest + paquets apt les plus récents au build (dérive CVE Trivy, ex. libc-bin CVE-2026-136270) ; \
     apt-get install -y --only-upgrade --no-install-recommends apt libapt-pkg6.0t64; \
     apt-get install -y --no-install-recommends \
         ca-certificates \

@@ -11,6 +11,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME=/home/provisioner
 
 RUN apt-get update \
+    # base épinglée par digest + paquets apt les plus récents au build (dérive CVE Trivy, ex. libc-bin CVE-2026-136270) \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --only-upgrade --no-install-recommends apt libapt-pkg6.0t64 \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
