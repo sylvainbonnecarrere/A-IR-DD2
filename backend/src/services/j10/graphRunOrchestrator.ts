@@ -259,55 +259,72 @@ export async function orchestrateGraphRun(graph: GraphDef, options: OrchestrateG
       batch.map(async (state) => {
         const strategy = resolveNodeFailureStrategy(state.def);
         const maxRetries = resolveNodeMaxRetries(state.def);
-        const inputs: ArtifactRef[] = activeIncoming(state.def.nodeId).flatMap(({ source }) => [...(source.output?.artifacts ?? [])]);
-        let turn: NodeTurnResult | null = null;
-        while (true) {
-          state.attempts += 1;
-          try {
-            turn = await options.executeNode(state.def, inputs);
-          } catch (error) {
-            turn = {
-              status: 'failed',
-              data: {},
-              artifacts: [],
-              errorClass: 'unknown',
-              message: error instanceof Error ? error.message : String(error),
-            };
+        // US-J10-17 : isolation d'erreur par nœud en fan-out — TOUT le corps
+        // du nœud (exécution + persistance de l'output) est isolé : un throw
+        // inattendu d'un nœud ne rejette jamais le `Promise.all` du batch et ne
+        // casse ni les autres nœuds du run, ni la boucle worker appelante.
+        try {
+          const inputs: ArtifactRef[] = activeIncoming(state.def.nodeId).flatMap(({ source }) => [...(source.output?.artifacts ?? [])]);
+          let turn: NodeTurnResult | null = null;
+          while (true) {
+            state.attempts += 1;
+            try {
+              turn = await options.executeNode(state.def, inputs);
+            } catch (error) {
+              turn = {
+                status: 'failed',
+                data: {},
+                artifacts: [],
+                errorClass: 'unknown',
+                message: error instanceof Error ? error.message : String(error),
+              };
+            }
+            if (turn.status === 'completed') break;
+            if (strategy === 'retry' && state.attempts <= maxRetries) continue;
+            break;
           }
-          if (turn.status === 'completed') break;
-          if (strategy === 'retry' && state.attempts <= maxRetries) continue;
-          break;
-        }
 
-        if (turn !== null && turn.status === 'completed') {
-          state.status = 'completed';
-          state.output = ReleaseNodeOutputSchema.parse({
-            nodeId: state.def.nodeId,
-            ...(kindOf(state) !== undefined ? { kind: kindOf(state) } : {}),
-            status: 'completed',
-            artifacts: turn.artifacts,
-            data: turn.data,
-          });
-          const artifactRef = await options.writeNodeOutput(state.output);
-          state.output = ReleaseNodeOutputSchema.parse({ ...state.output, artifacts: [...state.output.artifacts, artifactRef] });
-        } else {
+          if (turn !== null && turn.status === 'completed') {
+            state.status = 'completed';
+            state.output = ReleaseNodeOutputSchema.parse({
+              nodeId: state.def.nodeId,
+              ...(kindOf(state) !== undefined ? { kind: kindOf(state) } : {}),
+              status: 'completed',
+              artifacts: turn.artifacts,
+              data: turn.data,
+            });
+            const artifactRef = await options.writeNodeOutput(state.output);
+            state.output = ReleaseNodeOutputSchema.parse({ ...state.output, artifacts: [...state.output.artifacts, artifactRef] });
+          } else {
+            state.status = 'failed';
+            state.errorClass = turn?.errorClass ?? 'unknown';
+            state.output = ReleaseNodeOutputSchema.parse({
+              nodeId: state.def.nodeId,
+              ...(kindOf(state) !== undefined ? { kind: kindOf(state) } : {}),
+              status: 'failed',
+              artifacts: turn?.artifacts ?? [],
+              errorClass: state.errorClass,
+              message: turn?.message ?? 'échec du nœud',
+            });
+            try {
+              await options.writeNodeOutput(state.output);
+            } catch {
+              // La persistance de l'output d'échec ne doit jamais casser l'orchestration.
+            }
+          }
+          recordResult(state);
+        } catch (error) {
           state.status = 'failed';
-          state.errorClass = turn?.errorClass ?? 'unknown';
+          state.errorClass = 'unknown';
           state.output = ReleaseNodeOutputSchema.parse({
             nodeId: state.def.nodeId,
             ...(kindOf(state) !== undefined ? { kind: kindOf(state) } : {}),
             status: 'failed',
-            artifacts: turn?.artifacts ?? [],
-            errorClass: state.errorClass,
-            message: turn?.message ?? 'échec du nœud',
+            errorClass: 'unknown',
+            message: error instanceof Error ? error.message : String(error),
           });
-          try {
-            await options.writeNodeOutput(state.output);
-          } catch {
-            // La persistance de l'output d'échec ne doit jamais casser l'orchestration.
-          }
+          recordResult(state);
         }
-        recordResult(state);
 
         if (state.status === 'failed') {
           // `retry` borné épuisé retombe en fail-fast : le run échoue avec l'errorClass du nœud.

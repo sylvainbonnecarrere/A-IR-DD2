@@ -76,3 +76,29 @@ cd backend && MONGODB_URI=mongodb://localhost:27017/aitest npx jest src/services
 # 20 tests : round-trip modèles, hash re-vérifié, index unique, TTL 30 j, double enqueue,
 # claim concurrent, heartbeat, crash/reprise, fail errorClass, replay sans ré-exécution
 ```
+
+## 7. Epoch worker — règle « un seul worker actif par queue » (US-J10-17)
+
+**Règle** : la gateway Docker fonctionne en **single-epoch** (un seul worker actif à la fois) ;
+le même principe s'applique au worker J10 : **deux workers ne doivent jamais exécuter
+concurrently la même queue** — ce n'est pas un bug de les lancer, c'est la reprise qui
+est conçue pour : le lease atomique garantit qu'un job n'est claimé que par UN worker
+(`claim` = `findOneAndUpdate` atomique, filtre `pending` OU `locked && lockedUntil <= now`).
+
+- **Transfert d'epoch explicite embedded → dedicated** : au passage en
+  `J10_WORKER_MODE=dedicated`, le process API **ne démarre plus** le worker embedded
+  (voir `server.ts`) et le process dédié (`npm run worker:j10`) reprend les jobs :
+  - les jobs `locked` dont le lease a expiré sont re-claimables (reprise après crash,
+    §4) ;
+  - les jobs `locked` encore valides restent chez leur détenteur jusqu'à expiration —
+    **ne jamais démarrer deux workers actifs sur la même queue en parallèle** (aucun
+    garde-fou ne l'empêche, c'est une règle d'exploitation : un seul process worker
+    par déploiement) ;
+  - le **relais socket des events J10 reste porté par le process API** dans les deux
+    modes (US-J10-17 §1, `RunEventTailer`) : le worker dédié n'a aucun câblage socket.
+- **Vérification** : deux workers lancés sur la même queue → un seul claim chaque job
+  (test `j10-17-resilience.test.ts` « single-epoch ») ; log d'epoch côté gateway :
+  `Docker gateway worker epoch`.
+- **Métriques** : `GET /api/j10/admin/metrics` (rôle `admin`) expose les compteurs en
+  mémoire du process (jobs claims/heartbeats/completes/fails, runs running/queued,
+  events relayés/ignorés — totaux + par minute).

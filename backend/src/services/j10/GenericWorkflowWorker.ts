@@ -37,6 +37,7 @@ export interface EffectHandlersBundle {
   requireHumanForTools?: readonly string[];
 }
 import { createRunWorkspace, type RunWorkspace } from './runWorkspace';
+import { j10WorkerMetrics, type J10WorkerMetrics } from './workerMetrics';
 import { logger } from '../logger';
 import type { WorkflowQueueJobErrorClass } from '../../models/WorkflowQueueJob.model';
 
@@ -92,6 +93,11 @@ export interface GenericWorkflowWorkerOptions {
    * (`TriggerScheduler.recordRunOutcome`).
    */
   onRunSettled?: (runId: string, status: WorkflowRunStatus) => void | Promise<void>;
+  /**
+   * US-J10-17 : métriques minimales en mémoire (claims/heartbeats/completes/
+   * fails) — par défaut l'instance partagée du process.
+   */
+  metrics?: J10WorkerMetrics;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 1_000;
@@ -126,6 +132,7 @@ export class GenericWorkflowWorker {
     nodeId?: string,
   ) => EffectHandlersBundle;
   private readonly onRunSettled?: (runId: string, status: WorkflowRunStatus) => void | Promise<void>;
+  private readonly metrics: J10WorkerMetrics;
   private readonly now: () => Date;
   private running = false;
   private loopPromise: Promise<void> | null = null;
@@ -147,6 +154,7 @@ export class GenericWorkflowWorker {
     this.effectHandlersFactory =
       options.effectHandlersFactory ?? ((runId, workspace) => createStubAgentTurnEffectHandlers({ runId, workspace }));
     this.onRunSettled = options.onRunSettled;
+    this.metrics = options.metrics ?? j10WorkerMetrics;
     this.now = options.now ?? (() => new Date());
   }
 
@@ -203,6 +211,7 @@ export class GenericWorkflowWorker {
         const message = error instanceof Error ? error.message : String(error);
         logger.error('[J10 worker] job en échec', { workerId: this.workerId, jobId: claimed.job.jobId, error: message });
         await this.queue.fail(claimed.job.jobId, this.workerId, 'unknown', message, { now: this.now() }).catch(() => undefined);
+        this.metrics.jobFailed();
       }
     }
   }
@@ -210,15 +219,22 @@ export class GenericWorkflowWorker {
   /** Traite UN job claimé : claim → exécute → persiste la trace → ack/complete/fail. */
   async processJob(claimed: ClaimedJob): Promise<void> {
     const { job } = claimed;
+    this.metrics.jobClaimed();
     const runId = job.runId.toHexString();
     const heartbeat = setInterval(() => {
-      void this.queue.heartbeat(job.jobId, this.workerId, { now: this.now() }).catch(() => undefined);
+      void this.queue
+        .heartbeat(job.jobId, this.workerId, { now: this.now() })
+        .then((ok) => {
+          if (ok) this.metrics.jobHeartbeat();
+        })
+        .catch(() => undefined);
     }, this.heartbeatIntervalMs);
     heartbeat.unref?.();
     try {
       const run = await this.store.findRun(runId);
       if (!run) {
         await this.queue.fail(job.jobId, this.workerId, 'unknown', `run ${runId} introuvable`, { now: this.now() });
+        this.metrics.jobFailed();
         return;
       }
       const status = run.status as WorkflowRunStatus;
@@ -226,6 +242,7 @@ export class GenericWorkflowWorker {
       // après expiration de lease) n'est JAMAIS repris : le job est acquitté.
       if (isWorkflowRunTerminalStatus(status)) {
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+        this.metrics.jobCompleted();
         return;
       }
 
@@ -294,6 +311,7 @@ export class GenericWorkflowWorker {
           });
         }
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+        this.metrics.jobCompleted();
         await this.onRunSettled?.(runId, 'cancelled');
       } else if (outcome.state === 'done') {
         await this.store.appendRunEvent(
@@ -302,6 +320,7 @@ export class GenericWorkflowWorker {
         );
         await this.store.transitionRun(runId, 'running', 'completed', { finishedAt: this.now() }, this.now());
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+        this.metrics.jobCompleted();
         await this.onRunSettled?.(runId, 'completed');
       } else if (outcome.state === 'error') {
         const errorClass = JOB_ERROR_CLASS_BY_TURN_ERROR[outcome.errorClass ?? 'protocol'] ?? 'unknown';
@@ -311,6 +330,7 @@ export class GenericWorkflowWorker {
         );
         await this.store.transitionRun(runId, 'running', 'failed', { finishedAt: this.now() }, this.now());
         await this.queue.fail(job.jobId, this.workerId, errorClass, outcome.message, { now: this.now() });
+        this.metrics.jobFailed();
         await this.onRunSettled?.(runId, 'failed');
       } else {
         await this.store.appendRunEvent(
@@ -319,6 +339,7 @@ export class GenericWorkflowWorker {
         );
         await this.store.transitionRun(runId, 'running', runStatus, undefined, this.now());
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
+        this.metrics.jobCompleted();
       }
       logger.info('[J10 worker] run traité', { workerId: this.workerId, runId, runStatus });
     } finally {
@@ -497,15 +518,31 @@ export class GenericWorkflowWorker {
       errorClass?: string;
       message?: string;
     }> => {
-      await appendStepEvent('step:started', node.nodeId, { message: `nœud '${node.nodeId}' démarré` });
-      const outcome = await this.executeNodeTurn(runId, node, ctx, sharedSeqCounter, sharedPersistedKeys);
-      if (outcome.state === 'done') {
-        await appendStepEvent('step:completed', node.nodeId, { message: outcome.message });
-        return { status: 'completed', data: { answer: outcome.answer ?? outcome.message, inputs }, artifacts: [] };
+      // US-J10-17 : isolation d'erreur par nœud EN FAN-OUT — un throw d'un nœud
+      // parallèle ne doit ni casser les autres nœuds du run, ni la boucle
+      // worker, ni les appends d'events des autres nœuds : il est converti ici
+      // en résultat `failed` (l'orchestrateur isole à son tour chaque nœud).
+      try {
+        await appendStepEvent('step:started', node.nodeId, { message: `nœud '${node.nodeId}' démarré` });
+        const outcome = await this.executeNodeTurn(runId, node, ctx, sharedSeqCounter, sharedPersistedKeys);
+        if (outcome.state === 'done') {
+          await appendStepEvent('step:completed', node.nodeId, { message: outcome.message });
+          return { status: 'completed', data: { answer: outcome.answer ?? outcome.message, inputs }, artifacts: [] };
+        }
+        const errorClass = outcome.errorClass ?? 'unknown';
+        await appendStepEvent('step:failed', node.nodeId, { message: outcome.message, errorClass: errorClass as never });
+        return { status: 'failed', data: {}, artifacts: [], errorClass, message: outcome.message };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        logger.error('[J10 worker] nœud throwé en fan-out — isolé', {
+          workerId: this.workerId,
+          runId,
+          nodeId: node.nodeId,
+          error: message,
+        });
+        await appendStepEvent('step:failed', node.nodeId, { message: 'échec isolé du nœud', errorClass: 'unknown' }).catch(() => undefined);
+        return { status: 'failed', data: {}, artifacts: [], errorClass: 'unknown', message };
       }
-      const errorClass = outcome.errorClass ?? 'unknown';
-      await appendStepEvent('step:failed', node.nodeId, { message: outcome.message, errorClass: errorClass as never });
-      return { status: 'failed', data: {}, artifacts: [], errorClass, message: outcome.message };
     };
 
     const outcome = await orchestrateGraphRun(graphDefFromSnapshot(graph), {

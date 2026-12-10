@@ -35,6 +35,11 @@ const RUNTIME_EVENT_ALLOWED_PAYLOAD_KEYS = new Set([
   'workflowId',
   'runId',
   'taskId',
+  // ⭐ US-J10-17: relais des events J10 — `seq` (monotone par run) permet la
+  // déduplication idempotente côté front, `nodeId` identifie le nœud d'un run
+  // multi-nœuds (clés non sensibles, additif).
+  'seq',
+  'nodeId',
   // ⭐ J7-09: visibilité quarantaine/fencing (clés non sensibles uniquement)
   'lockHeld',
   'reason',
@@ -75,7 +80,7 @@ const sanitizeRuntimeEventValue = (value: unknown): unknown => {
     Object.entries(value as Record<string, unknown>).forEach(([key, nestedValue]) => {
       const loweredKey = key.toLowerCase();
       const isSensitive = Array.from(RUNTIME_EVENT_SENSITIVE_KEYS).some((sensitiveKey) => loweredKey.includes(sensitiveKey));
-      if (isSensitive || !RUNTIME_EVENT_ALLOWED_PAYLOAD_KEYS.has(key) && !RUNTIME_EVENT_ALLOWED_PAYLOAD_KEYS.has(loweredKey)) {
+      if (isSensitive || (!RUNTIME_EVENT_ALLOWED_PAYLOAD_KEYS.has(key) && !RUNTIME_EVENT_ALLOWED_PAYLOAD_KEYS.has(loweredKey))) {
         return;
       }
       sanitized[key] = sanitizeRuntimeEventValue(nestedValue);
@@ -109,17 +114,22 @@ export const RuntimeEventPayloadSchema = z
   })
   .transform((value) => sanitizeRuntimeEventValue(value) as Record<string, unknown>);
 
-export const RuntimeEventEnvelopeSchema = z.object({
-  id: WorkspaceEventIdSchema,
-  type: RuntimeEventTypeSchema,
-  version: z.literal(1),
-  aggregateType: RuntimeEventAggregateTypeSchema,
-  aggregateId: z.string().trim().min(1).max(160),
-  workspaceId: z.string().trim().regex(/^[a-f\d]{24}$/i, 'workspaceId must be a valid MongoDB ObjectId'),
-  correlationId: RuntimeEventCorrelationIdSchema,
-  occurredAt: z.string().datetime(),
-  payload: RuntimeEventPayloadSchema,
-}).strict();
+export const RuntimeEventEnvelopeSchema = z
+  .object({
+    id: WorkspaceEventIdSchema,
+    type: RuntimeEventTypeSchema,
+    version: z.literal(1),
+    aggregateType: RuntimeEventAggregateTypeSchema,
+    aggregateId: z.string().trim().min(1).max(160),
+    workspaceId: z
+      .string()
+      .trim()
+      .regex(/^[a-f\d]{24}$/i, 'workspaceId must be a valid MongoDB ObjectId'),
+    correlationId: RuntimeEventCorrelationIdSchema,
+    occurredAt: z.string().datetime(),
+    payload: RuntimeEventPayloadSchema,
+  })
+  .strict();
 
 export type RuntimeEventType = z.infer<typeof RuntimeEventTypeSchema>;
 export type RuntimeEventAggregateType = z.infer<typeof RuntimeEventAggregateTypeSchema>;
