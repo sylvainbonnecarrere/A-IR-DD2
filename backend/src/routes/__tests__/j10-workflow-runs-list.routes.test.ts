@@ -83,15 +83,17 @@ async function seedRun(overrides: Partial<Record<string, unknown>> = {}) {
   return runId.toHexString();
 }
 
-async function seedEvent(runId: string, seq: number, payload: Record<string, unknown> = {}) {
+async function seedEvent(runId: string, seq: number, nodeId: string, payload: Record<string, unknown> = {}) {
   await WorkflowRunEvent.create({
     eventId: `evt-${runId}-${seq}`,
     runId: new mongoose.Types.ObjectId(runId),
     workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
     seq,
     type: 'run:progressed',
+    // Contrat persisté : nodeId top-level, payload strict { message?, reason?, errorClass?, progress?, stage? }.
+    nodeId,
     occurredAt: new Date(),
-    payload: { status: 'running', stage: 'node-exec', ...payload },
+    payload: { stage: 'node-exec', ...payload },
   });
 }
 
@@ -103,8 +105,9 @@ async function seedRawEventWithRogueKeys(runId: string, seq: number) {
     workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
     seq,
     type: 'run:progressed',
+    nodeId: 'node-rogue',
     occurredAt: new Date(),
-    payload: { seq, status: 'running', nodeId: 'node-rogue', secretLike: 'sk-should-not-leak', absolutePath: '/home/appuser/secret' },
+    payload: { seq, status: 'running', stage: 'rogue-stage', secretLike: 'sk-should-not-leak', absolutePath: '/home/appuser/secret' },
   });
 }
 
@@ -171,8 +174,8 @@ describe('US-J10-09 — GET /api/j10/workflows/:workflowId/runs (liste paginée)
   it('200 liste whitelistée avec lastEvent réduit à la whitelist (pas de fuite de payload)', async () => {
     await seedWorkflow();
     const runId = await seedRun();
-    await seedEvent(runId, 1, { nodeId: 'node-1' });
-    await seedEvent(runId, 3, { nodeId: 'node-2' });
+    await seedEvent(runId, 1, 'node-1');
+    await seedEvent(runId, 3, 'node-2');
     // Event brut (hors validation Mongoose) avec clés non whitelistées : la route doit les filtrer.
     await seedRawEventWithRogueKeys(runId, 7);
 
@@ -188,6 +191,7 @@ describe('US-J10-09 — GET /api/j10/workflows/:workflowId/runs (liste paginée)
     expect(run.lastEvent.seq).toBe(7);
     expect(run.lastEvent.type).toBe('run:progressed');
     expect(run.lastEvent.nodeId).toBe('node-rogue');
+    expect(run.lastEvent.stage).toBe('rogue-stage');
     expect(run.lastEvent).not.toHaveProperty('secretLike');
     expect(run.lastEvent).not.toHaveProperty('absolutePath');
     expect(run.lastEvent).not.toHaveProperty('payload');

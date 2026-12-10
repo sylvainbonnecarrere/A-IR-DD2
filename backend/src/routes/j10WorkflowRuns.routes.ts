@@ -115,8 +115,8 @@ const listRunsQuerySchema = z.object({
     .optional(),
 });
 
-/** Champs du payload d'event exposés au front (whitelist — aucun chemin absolu, aucun secret). */
-const LAST_EVENT_WHITELIST = ['seq', 'type', 'nodeId', 'status', 'stage', 'occurredAt'] as const;
+/** Champs de l'event exposé au front (whitelist — aucun chemin absolu, aucun secret, pas le payload brut). */
+const LAST_EVENT_WHITELIST = ['seq', 'type', 'nodeId', 'stage', 'occurredAt'] as const;
 
 function whitelistLastEvent(event: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!event) {
@@ -274,7 +274,7 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
    * GET /api/j10/workflows/:workflowId/runs?status=&limit=&cursor=
    * Liste paginée des runs d'un workflow (US-J10-09 — historique Supervision).
    * - 200 `{ runs: [...], nextCursor, limit }` — champs whitelistés, `lastEvent`
-   *   réduit à une whitelist (seq/type/nodeId/status/stage/occurredAt) ;
+   *   réduit à une whitelist (seq/type/nodeId/stage/occurredAt) ;
    * - 400 `INVALID_PARAMS` si la query est invalide ;
    * - 403 si le workflow appartient à un autre utilisateur, 404 s'il n'existe pas.
    */
@@ -351,12 +351,12 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         for (const event of events) {
           const key = event.runId.toHexString();
           if (!lastEvents.has(key)) {
+            // Contrat persisté : `nodeId` est top-level, `stage` est dans le payload typé.
             const payload = (event.payload ?? {}) as Record<string, unknown>;
             lastEvents.set(key, {
               seq: event.seq,
               type: event.type,
-              ...(typeof payload.nodeId === 'string' ? { nodeId: payload.nodeId } : {}),
-              ...(typeof payload.status === 'string' ? { status: payload.status } : {}),
+              ...(typeof event.nodeId === 'string' ? { nodeId: event.nodeId } : {}),
               ...(typeof payload.stage === 'string' ? { stage: payload.stage } : {}),
               occurredAt: event.occurredAt,
             });

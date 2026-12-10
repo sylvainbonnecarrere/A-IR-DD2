@@ -41,7 +41,6 @@ export interface J10RunSummary {
     seq: number;
     type: string;
     nodeId?: string;
-    status?: string;
     stage?: string;
     occurredAt?: string;
   } | null;
