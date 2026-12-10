@@ -35,6 +35,7 @@ import j10RunsRoutes from './routes/j10Runs.routes';
 import j10WorkflowRunsRoutes from './routes/j10WorkflowRuns.routes';
 import j10WorkflowDeploymentsRoutes from './routes/j10WorkflowDeployments.routes';
 import j10WebhooksRoutes from './routes/j10Webhooks.routes';
+import j10AdminRoutes from './routes/j10Admin.routes';
 import mediaRoutes from './routes/media.routes';
 import sandboxRoutes from './routes/sandbox.routes';
 import { initializeDatabase } from './services/databaseInit';
@@ -60,6 +61,7 @@ import { FenceAndRetryService } from './services/fenceAndRetry.service';
 import { configureLogger, logger } from './services/logger';
 import { GenericWorkflowWorker } from './services/j10/GenericWorkflowWorker';
 import { TriggerScheduler } from './services/j10/triggerScheduler.service';
+import { RunEventTailer } from './services/j10/runEventTailer.service';
 import { resolveJ10WorkerMode } from './services/j10/workerMode';
 
 // SOLID: Valider la configuration au démarrage (fail-fast pattern)
@@ -286,6 +288,9 @@ app.use('/api/workspaces', workspacesTransitionRoutes);
 app.use('/api/workspaces', workspaceRunsRoutes);
 app.use('/api/tools', toolsRoutes);
 app.use('/api/runs', runsRoutes);
+// J10-RUNTIME (US-J10-17) : métriques minimales du worker (admin uniquement) —
+// monté AVANT les routers `/api/j10` génériques pour éviter tout shadowing
+app.use('/api/j10/admin', j10AdminRoutes);
 // J10-RUNTIME (US-J10-04) : artefacts de run — références relatives uniquement
 app.use('/api/j10/runs', j10RunsRoutes);
 // J10-RUNTIME (US-J10-05) : déclenchement manuel + lecture run interactif
@@ -318,6 +323,7 @@ let isShuttingDown = false;
 let runWorker: DurableRunWorker | null = null;
 let j10Worker: GenericWorkflowWorker | null = null;
 let j10Scheduler: TriggerScheduler | null = null;
+let j10EventTailer: RunEventTailer | null = null;
 
 function ensureWebSocketManager(): WebSocketManager {
   if (!wsManager) {
@@ -393,6 +399,17 @@ async function startServer() {
       }
       runWorker = createProductionRunWorker();
       runWorker.start();
+      // US-J10-17 : relais socket des events J10 depuis le PROCESS API — dans
+      // les deux modes (embedded OU dedicated) c'est l'API qui porte le relais
+      // (le worker dédié n'a aucun câblage socket). Le tailer ne démarre que si
+      // le wsManager existe ; sinon il n'émet rien. Démarre/arrête proprement
+      // avec le serveur (comme TriggerScheduler.start()).
+      j10EventTailer = new RunEventTailer({
+        emitter: {
+          emitRuntimeEvent: (workspaceId, event) => wsManager?.emitRuntimeEvent(workspaceId, event) ?? false,
+        },
+      });
+      j10EventTailer.start();
       // US-J10-03 : worker J10 embedded (décision 2026-12-08) — tâche async de
       // fond, ne bloque jamais la boucle Express ; en J10_WORKER_MODE=dedicated
       // (prod) le worker tourne dans son propre process (scripts/j10WorkerMain).
@@ -494,6 +511,16 @@ async function stopServer() {
       shutdownErrors.push(`J10 scheduler: ${describeShutdownError(error)}`);
     } finally {
       j10Scheduler = null;
+    }
+  }
+
+  if (j10EventTailer) {
+    try {
+      await j10EventTailer.stop();
+    } catch (error) {
+      shutdownErrors.push(`J10 event tailer: ${describeShutdownError(error)}`);
+    } finally {
+      j10EventTailer = null;
     }
   }
 

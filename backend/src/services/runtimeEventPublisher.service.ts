@@ -10,6 +10,11 @@ export function configureRuntimeEventEmitter(emitter: RuntimeEventEmitter | null
   configuredRuntimeEventEmitter = emitter;
 }
 
+/** US-J10-17 : lecture de l'émetteur configuré (ex. relais socket du process API). */
+export function getConfiguredRuntimeEventEmitter(): RuntimeEventEmitter | null {
+  return configuredRuntimeEventEmitter;
+}
+
 export interface RuntimeEventPublishContext {
   workspaceId: string;
   roomWorkspaceId?: string;

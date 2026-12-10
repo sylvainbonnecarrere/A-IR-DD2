@@ -7,6 +7,7 @@ import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 import { WorkflowTrigger, toTriggerContract, type IWorkflowTrigger } from '../../models/WorkflowTrigger.model';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
 import { MongoWorkflowQueue } from './MongoWorkflowQueue.service';
+import { j10WorkerMetrics } from './workerMetrics';
 import { logger } from '../logger';
 import {
   assertDeploymentTransition,
@@ -135,6 +136,12 @@ export class TriggerScheduler {
     await this.syncAllTriggers(now);
     await this.fireDueCronTriggers(now);
     await this.admitAllWaitingRuns(now);
+    // US-J10-17 : jauges instantanées des runs (métriques minimales en mémoire).
+    const [running, queued] = await Promise.all([
+      WorkflowRun.countDocuments({ status: { $in: EXECUTING_RUN_STATUSES } }),
+      WorkflowRun.countDocuments({ status: 'queued' }),
+    ]);
+    j10WorkerMetrics.setRunGauges(running, queued);
   }
 
   // -------------------------------------------------------------------------
