@@ -171,7 +171,11 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
     await makeCronDue(fireTime);
 
     // "crash" : nouveau scheduler (nouvelle instance), même base Mongo.
-    const scheduler2 = new TriggerScheduler({ store: new WorkflowRuntimeStore(new MongoWorkflowQueue()), now: () => NOW, isRuntimeWired: () => true });
+    const scheduler2 = new TriggerScheduler({
+      store: new WorkflowRuntimeStore(new MongoWorkflowQueue()),
+      now: () => NOW,
+      isRuntimeWired: () => true,
+    });
     await scheduler2.tick({ now: NOW });
     const runs = await WorkflowRun.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID), origin: 'cron' });
     expect(runs).toBe(1);
