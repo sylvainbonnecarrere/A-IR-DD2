@@ -27,6 +27,12 @@ export interface IAgentTurnTrace extends Document {
   machineSnapshot: AgentTurnMachine;
   // US-J10-16 : nœud du graphe auquel appartient cette entrée (run multi-nœuds).
   nodeId?: string;
+  // US-J10-21 (C3) : statut de l'effet journalisé — 'intended' (intention
+  // persistée AVANT exécution) puis 'done' (résultat persisté après exécution).
+  effectStatus?: 'intended' | 'done';
+  // US-J10-21 (C3) : résultats persistés des effets (événement produit par
+  // effet) — à la reprise, re-délivrés SANS ré-exécution (plus de fabrication).
+  effectResults?: { effectKey: string; event: unknown }[];
   occurredAt: Date;
 }
 
@@ -42,6 +48,8 @@ const AgentTurnTraceMongooseSchema = new Schema<IAgentTurnTrace>(
     effectIdempotencyKeys: { type: [String], default: [] },
     machineSnapshot: { type: Schema.Types.Mixed, required: true },
     nodeId: { type: String, trim: true, maxlength: 160, default: undefined },
+    effectStatus: { type: String, enum: ['intended', 'done'], default: undefined },
+    effectResults: { type: Schema.Types.Mixed, default: undefined },
     occurredAt: { type: Date, required: true },
   },
   {

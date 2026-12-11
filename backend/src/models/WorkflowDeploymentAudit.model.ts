@@ -21,6 +21,7 @@ export const WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES = [
   'trigger_received',
   'trigger_fired',
   'trigger_throttled',
+  'trigger_blocked',
   'circuit_breaker_open',
 ] as const;
 

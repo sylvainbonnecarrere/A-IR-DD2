@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import {
+  canDispatchAgentTurn,
   createAgentTurnStateMachine,
   dispatchAgentTurn as dispatchTurn,
   executeAgentTurnEffects as executeEffects,
@@ -19,6 +20,7 @@ import {
 } from '../../domain/workflow/workflowRun.contract';
 import {
   ReleaseNodeOutputSchema,
+  ReleaseSnapshotSchema,
   type ArtifactRef,
   type ReleaseNodeOutput,
   type ReleaseSnapshot,
@@ -37,6 +39,14 @@ export interface EffectHandlersBundle {
   /** Outils connus de la state machine — DOIT venir du bundle (stub vs réel), jamais en dur. */
   knownTools: readonly string[];
   requireHumanForTools?: readonly string[];
+  /** US-J10-21 (C2) : contexte du nœud résolu par la fabrique réelle (systemPrompt, agentInstanceId, provider/model). */
+  nodeContext?: {
+    provider: string;
+    model: string;
+    systemPrompt?: string;
+    agentInstanceId?: string;
+    allowedTools: readonly string[];
+  };
 }
 import { createRunWorkspace, type RunWorkspace } from './runWorkspace';
 import { j10WorkerMetrics, type J10WorkerMetrics } from './workerMetrics';
@@ -88,8 +98,13 @@ export interface GenericWorkflowWorkerOptions {
    * avant d'exécuter un job.
    */
   workspace?: RunWorkspace;
-  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. US-J10-06 : le contexte (allowlist web_fetch, replayOf) est transmis à la fabrique. US-J10-16 : `nodeId` (4e arg) permet une fabrique par nœud en run multi-nœuds. */
-  effectHandlersFactory?: (runId: string, workspace: RunWorkspace, context?: RunEffectContext, nodeId?: string) => EffectHandlersBundle;
+  /** Fabrique de handlers d'effets par run — par défaut le stub borné US-J10-03/04. US-J10-05 : les vrais handlers (LLM BFF + web_fetch) sont injectés ici. US-J10-06 : le contexte (allowlist web_fetch, replayOf) est transmis à la fabrique. US-J10-16 : `nodeId` (4e arg) permet une fabrique par nœud en run multi-nœuds. US-J10-21 (C1) : la fabrique réelle (`createRealEffectHandlersFactory`) est async. */
+  effectHandlersFactory?: (
+    runId: string,
+    workspace: RunWorkspace,
+    context?: RunEffectContext,
+    nodeId?: string,
+  ) => EffectHandlersBundle | Promise<EffectHandlersBundle>;
   now?: () => Date;
   /**
    * US-J10-08 : hook appelé quand un run atteint un statut terminal (completed,
@@ -134,7 +149,7 @@ export class GenericWorkflowWorker {
     workspace: RunWorkspace,
     context?: RunEffectContext,
     nodeId?: string,
-  ) => EffectHandlersBundle;
+  ) => EffectHandlersBundle | Promise<EffectHandlersBundle>;
   private readonly onRunSettled?: (runId: string, status: WorkflowRunStatus) => void | Promise<void>;
   private readonly metrics: J10WorkerMetrics;
   private readonly now: () => Date;
@@ -408,16 +423,31 @@ export class GenericWorkflowWorker {
     ctx: RunEffectContext = {},
   ): Promise<{ state: string; message: string; errorClass?: string; answer?: string }> {
     const trace = await this.store.listTrace(runId);
-    const bundle = this.effectHandlersFactory(runId, this.workspace, ctx);
+    const bundle = await this.effectHandlersFactory(runId, this.workspace, ctx);
     const persistedKeys = new Set(trace.flatMap((entry) => entry.effectIdempotencyKeys));
     let persistedEffectKeys: Set<string> | undefined;
+    // US-J10-21 (C3) : replay — les résultats persistés du run SOURCE (effectResults
+    // 'done') sont re-délivrés tels quels (jamais ré-exécutés, jamais fabriqués).
+    let replayResults: Map<string, AgentTurnEvent> | undefined;
     if (ctx.replayOf) {
       const sourceTrace = await this.store.listTrace(ctx.replayOf);
+      replayResults = new Map<string, AgentTurnEvent>();
       for (const sourceEntry of sourceTrace) {
         for (const sourceEffect of sourceEntry.effects as AgentTurnEffect[]) {
           const key = effectKeyOf(sourceEffect);
           persistedKeys.add(runEffectIdempotencyKey(runId, sourceEntry.seq, key));
           (persistedEffectKeys ??= new Set<string>()).add(key);
+        }
+        for (const result of (sourceEntry.effectResults ?? []) as { effectKey: string; event?: unknown }[]) {
+          if (
+            result !== null &&
+            typeof result === 'object' &&
+            typeof result.effectKey === 'string' &&
+            result.event !== null &&
+            result.event !== undefined
+          ) {
+            replayResults.set(result.effectKey, result.event as AgentTurnEvent);
+          }
         }
       }
       logger.info('[J10 worker] replay : effets persistés du run source sautés', {
@@ -453,7 +483,17 @@ export class GenericWorkflowWorker {
       const dispatched = dispatchTurn(machine, { type: 'start' });
       machine = dispatched.machine;
       pending.push(
-        ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys)),
+        ...(await this.executeAndPersist(
+          runId,
+          dispatched.entry,
+          machine,
+          seqCounter,
+          persistedKeys,
+          bundle,
+          persistedEffectKeys,
+          undefined,
+          replayResults,
+        )),
       );
     }
 
@@ -464,7 +504,7 @@ export class GenericWorkflowWorker {
       pending.push({ type: 'human_input', input: ctx.humanInput });
     }
 
-    return this.driveTurnLoop(runId, machine, pending, seqCounter, persistedKeys, bundle, persistedEffectKeys);
+    return this.driveTurnLoop(runId, machine, pending, seqCounter, persistedKeys, bundle, persistedEffectKeys, undefined, replayResults);
   }
 
   /**
@@ -476,8 +516,20 @@ export class GenericWorkflowWorker {
     releaseId: unknown;
     workflowId: { toHexString(): string };
     mode: string;
+    draftSnapshot?: unknown;
   }): Promise<Pick<ReleaseSnapshot, 'nodes' | 'edges'> | null> {
     try {
+      // US-J10-21 (C4) : le graphe exécuté est le SNAPSHOT FIGÉ sur le run
+      // (`run.draftSnapshot` pour un run interactif) — `workflowRuntimeStore`
+      // ne relit plus les collections vivantes pour l'exécution ; modifier le
+      // canvas pendant un run ne change PAS le graphe exécuté.
+      if (run.draftSnapshot !== undefined && run.draftSnapshot !== null) {
+        const parsed = ReleaseSnapshotSchema.safeParse(run.draftSnapshot);
+        if (parsed.success) {
+          return { nodes: parsed.data.nodes, edges: parsed.data.edges };
+        }
+        logger.warn('[J10 worker] draftSnapshot du run illisible — repli graphe vivant', { workerId: this.workerId });
+      }
       if (run.releaseId) {
         const release = await this.store.findRelease((run.releaseId as { toHexString(): string }).toHexString());
         if (release) {
@@ -578,7 +630,7 @@ export class GenericWorkflowWorker {
       // en résultat `failed` (l'orchestrateur isole à son tour chaque nœud).
       try {
         await appendStepEvent('step:started', node.nodeId, { message: `nœud '${node.nodeId}' démarré` });
-        const outcome = await this.executeNodeTurn(runId, node, ctx, sharedSeqCounter, sharedPersistedKeys);
+        const outcome = await this.executeNodeTurn(runId, node, inputs, ctx, sharedSeqCounter, sharedPersistedKeys);
         if (outcome.state === 'done') {
           await appendStepEvent('step:completed', node.nodeId, { message: outcome.message });
           return { status: 'completed', data: { answer: outcome.answer ?? outcome.message, inputs }, artifacts: [] };
@@ -627,12 +679,13 @@ export class GenericWorkflowWorker {
   private async executeNodeTurn(
     runId: string,
     node: GraphNodeDef,
+    inputs: ArtifactRef[],
     ctx: RunEffectContext,
     seqCounter: { seq: number },
     persistedKeys: Set<string>,
   ): Promise<{ state: string; message: string; errorClass?: string; answer?: string }> {
     const trace = await this.store.listTrace(runId);
-    const bundle = this.effectHandlersFactory(runId, this.workspace, ctx, node.nodeId);
+    const bundle = await this.effectHandlersFactory(runId, this.workspace, ctx, node.nodeId);
     const pending: AgentTurnEvent[] = [];
 
     const nodeEntries = trace.filter((entry) => entry.nodeId === node.nodeId);
@@ -643,11 +696,18 @@ export class GenericWorkflowWorker {
     if (lastSnapshot !== null && !isAgentTurnTerminal(lastSnapshot.state)) {
       machine = lastSnapshot;
     } else {
-      machine = createAgentTurnStateMachine({
-        maxTurns: this.maxTurns,
-        knownTools: bundle.knownTools,
-        requireHumanForTools: bundle.requireHumanForTools ?? [],
-      });
+      // US-J10-21 (C2) : chaque nœud a son PROPRE contexte — systemPrompt de
+      // l'AgentInstance/nœud + entrées amont chaînées par les arêtes (contenu
+      // des artefacts lu via le RunWorkspace, jamais de chemin absolu) + tools
+      // autorisés + agentInstanceId.
+      machine = createAgentTurnStateMachine(
+        {
+          maxTurns: this.maxTurns,
+          knownTools: bundle.knownTools,
+          requireHumanForTools: bundle.requireHumanForTools ?? [],
+        },
+        await this.buildNodeInitialTranscript(runId, bundle, inputs),
+      );
       const dispatched = dispatchTurn(machine, { type: 'start' });
       machine = dispatched.machine;
       pending.push(
@@ -676,9 +736,16 @@ export class GenericWorkflowWorker {
     bundle: EffectHandlersBundle,
     persistedEffectKeys?: Set<string>,
     nodeId?: string,
+    replayResults?: Map<string, AgentTurnEvent>,
   ): Promise<{ state: string; message: string; errorClass?: string; answer?: string }> {
     let iterations = 0;
-    while (!isAgentTurnTerminal(machine.state) && machine.state !== 'waiting_human' && machine.state !== 'blocked') {
+    // US-J10-21 (C6c) : un événement en attente (ex. `human_input` re-dispatché
+    // par la route human-input) est traité MÊME depuis waiting_human/blocked ;
+    // sans événement en attente, ces états restent des points d'arrêt.
+    while (
+      !isAgentTurnTerminal(machine.state) &&
+      (pending.length > 0 || (machine.state !== 'waiting_human' && machine.state !== 'blocked'))
+    ) {
       // US-J10-06 : checkpoint d'annulation — un run passé à `cancelled` (par la
       // route) est stoppé ici, avant toute exécution d'effet supplémentaire.
       const currentRun = await this.store.findRun(runId);
@@ -686,17 +753,36 @@ export class GenericWorkflowWorker {
         return { state: 'cancelled', message: 'run annulé — effets non exécutés stoppés au checkpoint' };
       }
       if (pending.length === 0) {
-        // Reprise : l'état restauré attend un événement dont l'effet est déjà
-        // persisté — on re-délivre le résultat SANS ré-exécuter l'effet.
-        const resumed = this.synthesizeResumeEvent(machine);
-        if (!resumed) break;
-        pending.push(resumed);
+        // US-J10-21 (C3) : reprise après crash — on re-délivre les RÉSULTATS
+        // PERSISTÉS de la dernière entrée de trace (status 'done') SANS ré-exécuter
+        // l'effet ; si l'entrée est restée 'intended' (crash entre intention et
+        // exécution), les effets sont exécutés maintenant (dédup externe par
+        // `runEffectIdempotencyKey` côté adaptateurs réels). PLUS de fabrication.
+        const resumed = await this.resumeFromPersistedTrace(runId, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys, nodeId);
+        if (resumed.length === 0) break;
+        pending.push(...resumed);
       }
       const event = pending.shift() as AgentTurnEvent;
+      // Événement redondant pour l'état courant (ex. `human_required` déjà reflété
+      // par l'état waiting_human) : on s'arrête sur le point d'attente.
+      if (!canDispatchAgentTurn(machine, event.type)) {
+        if (machine.state === 'waiting_human' || machine.state === 'blocked') break;
+        throw new Error(`Agent turn event '${event.type}' not dispatchable from state '${machine.state}' (run ${runId})`);
+      }
       const dispatched = dispatchTurn(machine, event);
       machine = dispatched.machine;
       pending.push(
-        ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys, nodeId)),
+        ...(await this.executeAndPersist(
+          runId,
+          dispatched.entry,
+          machine,
+          seqCounter,
+          persistedKeys,
+          bundle,
+          persistedEffectKeys,
+          nodeId,
+          replayResults,
+        )),
       );
       if (++iterations > MAX_LOOP_ITERATIONS) {
         throw new Error(`Agent turn loop exceeded ${MAX_LOOP_ITERATIONS} iterations for run ${runId}`);
@@ -718,7 +804,15 @@ export class GenericWorkflowWorker {
     };
   }
 
-  /** Exécute les effets NON persistés de l'entrée, persiste la trace (seq+1) + checkpoint, renvoie les événements produits. US-J10-06 : `persistedEffectKeys` (replay depuis un run source) fait aussi sauter un effet dont la clé d'effet est déjà persistée. US-J10-16 : `nodeId` taggue l'entrée de trace en run multi-nœuds. */
+  /**
+   * US-J10-21 (C3) : exécute les effets NON persistés de l'entrée en deux
+   * temps — d'abord l'INTENTION (`effectStatus: 'intended'` + clés
+   * d'idempotence, AVANT toute exécution), puis le RÉSULTAT persisté
+   * (`effectStatus: 'done'` + `effectResults`) — et renvoie les événements
+   * produits. US-J10-06 : `persistedEffectKeys` (replay depuis un run source)
+   * fait aussi sauter un effet dont la clé d'effet est déjà persistée.
+   * US-J10-16 : `nodeId` taggue l'entrée de trace en run multi-nœuds.
+   */
   private async executeAndPersist(
     runId: string,
     entry: AgentTurnTraceEntry,
@@ -728,6 +822,7 @@ export class GenericWorkflowWorker {
     stub: EffectHandlersBundle,
     persistedEffectKeys?: Set<string>,
     nodeId?: string,
+    replayResults?: Map<string, AgentTurnEvent>,
   ): Promise<AgentTurnEvent[]> {
     const seq = seqCounter.seq + 1;
     seqCounter.seq = seq;
@@ -735,27 +830,129 @@ export class GenericWorkflowWorker {
     const toExecute = entry.effects.filter(
       (effect, index) => !persistedKeys.has(keys[index]) && !persistedEffectKeys?.has(effectKeyOf(effect)),
     );
+    // 1) INTENTION persistée AVANT exécution (jamais d'effet exécuté sans trace d'intention).
+    await this.store.appendTraceEntry(runId, { ...entry, seq, machineSnapshot: machineAfter }, keys, nodeId, 'intended', []);
+    for (const key of keys) persistedKeys.add(key);
+    // 2) Exécution des effets non persistés.
     stub.events.length = 0;
     const failEvents = await executeEffects(toExecute, stub.handlers);
-    await this.store.appendTraceEntry(runId, { ...entry, seq, machineSnapshot: machineAfter }, keys, nodeId);
-    for (const key of keys) persistedKeys.add(key);
-    return [...failEvents, ...stub.events];
+    // 3) RÉSULTAT persisté : un événement par effet — produit par l'exécution pour
+    // les effets exécutés, RE-LU depuis la trace source pour les effets sautés
+    // d'un replay (`persistedEffectKeys` + `replayResults`) — jamais fabriqué.
+    const produced = stub.events.filter((event) => event !== null && event !== undefined);
+    const effectResults = entry.effects.map((effect) => {
+      const effectKey = effectKeyOf(effect);
+      if (persistedEffectKeys?.has(effectKey) && replayResults?.has(effectKey)) {
+        return { effectKey, event: replayResults.get(effectKey) as AgentTurnEvent };
+      }
+      const executedIndex = toExecute.findIndex((candidate) => effectKeyOf(candidate) === effectKey);
+      return { effectKey, event: produced[executedIndex] as AgentTurnEvent };
+    });
+    await this.store.finalizeTraceEntry(runId, seq, effectResults, nodeId);
+    const replayedEvents = entry.effects
+      .filter((effect) => persistedEffectKeys?.has(effectKeyOf(effect)) && replayResults?.has(effectKeyOf(effect)))
+      .map((effect) => replayResults!.get(effectKeyOf(effect)) as AgentTurnEvent);
+    return [...failEvents, ...produced, ...replayedEvents];
   }
 
-  /** Re-délivre un résultat d'effet déjà persisté (replay) sans ré-exécuter l'effet. */
-  private synthesizeResumeEvent(machine: AgentTurnMachine): AgentTurnEvent | null {
-    if (machine.state === 'running') {
-      return { type: 'llm_result', result: { kind: 'final', text: '[j10-stub] replayed final answer' } };
+  /**
+   * US-J10-21 (C3) : reprise depuis la trace persistée — dernière entrée du
+   * nœud (ou du run) : si `effectStatus: 'done'`, re-délivre les résultats
+   * persistés sans ré-exécuter ; si 'intended' (crash entre intention et
+   * exécution), exécute les effets maintenant puis persiste le résultat.
+   * Ne FABRIQUE jamais d'événement.
+   */
+  private async resumeFromPersistedTrace(
+    runId: string,
+    machine: AgentTurnMachine,
+    seqCounter: { seq: number },
+    persistedKeys: Set<string>,
+    bundle: EffectHandlersBundle,
+    persistedEffectKeys?: Set<string>,
+    nodeId?: string,
+  ): Promise<AgentTurnEvent[]> {
+    const trace = await this.store.listTrace(runId);
+    const entries = nodeId !== undefined ? trace.filter((entry) => entry.nodeId === nodeId) : trace;
+    const last = entries[entries.length - 1];
+    if (!last) return [];
+    if (last.effectStatus === 'done' && Array.isArray(last.effectResults)) {
+      const events = last.effectResults
+        .map((result) => (result !== null && typeof result === 'object' ? (result as { event?: unknown }).event : undefined))
+        .filter(
+          (event): event is AgentTurnEvent =>
+            typeof event === 'object' && event !== null && typeof (event as { type?: unknown }).type === 'string',
+        );
+      if (events.length > 0) {
+        logger.info('[J10 worker] reprise : résultats persistés re-délivrés sans ré-exécution', {
+          workerId: this.workerId,
+          runId,
+          seq: last.seq,
+          nodeId,
+        });
+        return events;
+      }
     }
-    if (machine.state === 'tool_call') {
-      const toolCall = machine.pendingToolCalls[0];
-      if (!toolCall) return null;
-      return {
-        type: 'tool_result',
-        result: { toolCallId: toolCall.toolCallId, status: 'success', output: { stub: true, replayed: true } },
-      };
+    if (last.effectStatus === 'intended') {
+      // Crash entre intention et exécution : on exécute maintenant (fenêtre
+      // résiduelle fermée côté adaptateurs réels par `runEffectIdempotencyKey`).
+      // Crash entre intention et exécution : l'entrée 'intended' marque une
+      // INTENTION, pas une exécution — l'effet est exécuté maintenant (une seule
+      // fois au total ; la fenêtre résiduelle après exécution est fermée côté
+      // adaptateurs réels par `runEffectIdempotencyKey`).
+      const effects = (last.effects as AgentTurnEffect[]).filter((effect) => {
+        return !persistedEffectKeys?.has(effectKeyOf(effect));
+      });
+      if (effects.length === 0) return [];
+      bundle.events.length = 0;
+      const failEvents = await executeEffects(effects, bundle.handlers);
+      const produced = bundle.events.filter((event) => event !== null && event !== undefined);
+      const effectResults = effects.map((effect, index) => ({
+        effectKey: effectKeyOf(effect),
+        event: produced[index] as AgentTurnEvent,
+      }));
+      await this.store.finalizeTraceEntry(runId, last.seq, effectResults, nodeId);
+      return [...failEvents, ...produced];
     }
-    return null;
+    return [];
+  }
+
+  /**
+   * US-J10-21 (C2) : transcript initial d'un nœud — systemPrompt du nœud +
+   * entrées amont (contenu des artefacts lu via RunWorkspace, borné, jamais
+   * de chemin absolu) + tools autorisés + agentInstanceId.
+   */
+  private async buildNodeInitialTranscript(
+    runId: string,
+    bundle: EffectHandlersBundle,
+    inputs: ArtifactRef[],
+  ): Promise<import('../../domain/agentTurn/agentTurnStateMachine').AgentTranscriptMessage[]> {
+    const nodeContext = bundle.nodeContext;
+    const messages: import('../../domain/agentTurn/agentTurnStateMachine').AgentTranscriptMessage[] = [];
+    if (nodeContext?.systemPrompt) {
+      messages.push({ role: 'system', content: nodeContext.systemPrompt });
+    }
+    const parts: string[] = [];
+    for (const input of inputs) {
+      try {
+        const { data, metadata } = await this.workspace.readArtifact(runId, input.relativePath);
+        const content = data.toString('utf-8');
+        const bounded = content.length > 8_000 ? `${content.slice(0, 8_000)}…[tronqué]` : content;
+        parts.push(`[artifact ${metadata.relativePath} sha256:${metadata.sha256}]\n${bounded}`);
+      } catch (error) {
+        logger.warn('[J10 worker] lecture artefact amont en échec (ignoré)', {
+          workerId: this.workerId,
+          runId,
+          relativePath: input.relativePath,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    if (nodeContext) {
+      parts.push(`Outils autorisés: ${nodeContext.allowedTools.join(', ') || '(aucun)'}`);
+      if (nodeContext.agentInstanceId) parts.push(`agentInstanceId: ${nodeContext.agentInstanceId}`);
+    }
+    messages.push({ role: 'user', content: parts.join('\n\n') });
+    return messages;
   }
 
   private sleep(ms: number): Promise<void> {

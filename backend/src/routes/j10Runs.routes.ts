@@ -287,6 +287,9 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
           releaseId: source.releaseId,
           draftRevision: source.draftRevision,
           triggerKey: source.triggerKey,
+          // US-J10-21 (C4) : « rejouer » rejoue exactement le MÊME graphe figé.
+          ...(source.draftSnapshot !== undefined ? { draftSnapshot: source.draftSnapshot } : {}),
+          ...(source.draftSnapshotHash !== undefined ? { draftSnapshotHash: source.draftSnapshotHash } : {}),
         },
         { jobPayload: { replayOf: runId, allowedHosts } },
       );
@@ -299,6 +302,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
         status: resolution.run.status,
         replayed: false,
         plan: { skipped: plan.skipped.length, execute: plan.execute.length },
+        ...(source.draftSnapshotHash !== undefined ? { draftSnapshotHash: source.draftSnapshotHash } : {}),
       });
     } catch (error) {
       logger.error('[J10RunsRoute] POST /:runId/replay error', { error: error instanceof Error ? error.message : String(error) });
@@ -393,7 +397,14 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
         }
         throw error;
       }
+      // US-J10-21 : le job de reprise conserve l'allowlist web_fetch du run
+      // (lue depuis le job source) — sinon la reprise perdrait la config run.
+      const sourceJob = await WorkflowQueueJob.findOne({ runId: new mongoose.Types.ObjectId(runId) });
+      const sourceAllowlist = Array.isArray((sourceJob?.payload as Record<string, unknown> | undefined)?.allowedHosts)
+        ? ((sourceJob!.payload as Record<string, unknown>).allowedHosts as unknown[]).filter((h): h is string => typeof h === 'string')
+        : [];
       await store.enqueueRunFollowUpJob(runId, run.workflowId.toHexString(), `human-input-${event.seq}`, {
+        ...(sourceAllowlist.length > 0 ? { allowedHosts: sourceAllowlist } : {}),
         humanInput: {
           decision: input.decision,
           ...(input.toolCallId !== undefined ? { toolCallId: input.toolCallId } : {}),

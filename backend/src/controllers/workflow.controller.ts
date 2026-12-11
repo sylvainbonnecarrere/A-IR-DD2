@@ -29,6 +29,7 @@ import { WorkflowRepository } from '../repositories/WorkflowRepository';
 import { CreateWorkflowInstanceUseCase } from '../application/workflows/createWorkflowInstance.usecase';
 // US-J10-15 : validation edges→nœuds via le contrat US-J10-14 (domain/ en lecture seule).
 import { ReleaseEdgeConditionSchema, validateReleaseSnapshotGraph } from '../domain/workflow/workflowRelease.contract';
+import { computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilder';
 
 // ============================================
 // SCHÉMAS DE VALIDATION ZOD
@@ -158,6 +159,9 @@ const SaveDraftBodySchema = z.object({
     )
     .max(500)
     .optional(),
+  // US-J10-21 (C4) : contrôle de révision côté serveur — hash sha256 du brouillon
+  // courant ; un mismatch → 409 REVISION_CONFLICT (deux onglets qui sauvegardent).
+  expectedRevision: z.string().trim().min(64).max(64).optional(),
 });
 
 /** Erreur de validation du graphe → HTTP 422 (jamais de demi-écriture). */
@@ -1065,6 +1069,19 @@ export class WorkflowController {
       }
       const body = parseResult.data;
 
+      // US-J10-21 (C4) : contrôle de révision côté serveur — hash sha256 du
+      // brouillon courant ; `expectedRevision` faux → 409 REVISION_CONFLICT
+      // (deux onglets qui sauvegardent en même temps).
+      const currentRevision = await computeDraftGraphRevision(workflowId);
+      if (body.expectedRevision !== undefined && body.expectedRevision !== currentRevision) {
+        res.status(409).json({
+          error: 'Conflit de révision du brouillon — une autre sauvegarde a modifié le graphe entre-temps',
+          code: 'REVISION_CONFLICT',
+          currentRevision,
+        });
+        return;
+      }
+
       const result = await withGraphTransaction(async (session) => {
         const workflowQuery = Workflow.findOne({ _id: workflowId, userId: user.id });
         const workflow = session ? await workflowQuery.session(session) : await workflowQuery;
@@ -1119,7 +1136,7 @@ export class WorkflowController {
       }
 
       logger.debug(`[WorkflowController] Brouillon sauvegardé: ${body.draftRevision} sur workflow ${workflowId}`);
-      res.json({ success: true, draftRevision: result.draftRevision, nodes: result.updatedNodes });
+      res.json({ success: true, draftRevision: result.draftRevision, revision: currentRevision, nodes: result.updatedNodes });
     } catch (error) {
       if (error instanceof GraphValidationError) {
         res.status(422).json({

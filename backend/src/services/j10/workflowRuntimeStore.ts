@@ -316,6 +316,8 @@ export class WorkflowRuntimeStore {
     entry: AgentTurnTraceEntry & { machineSnapshot: AgentTurnMachine },
     effectIdempotencyKeys: string[],
     nodeId?: string,
+    effectStatus?: 'intended' | 'done',
+    effectResults?: { effectKey: string; event: unknown }[],
   ): Promise<IAgentTurnTrace> {
     return AgentTurnTrace.create({
       traceId: `trace-${runId}-${entry.seq}`,
@@ -328,8 +330,34 @@ export class WorkflowRuntimeStore {
       effectIdempotencyKeys,
       machineSnapshot: entry.machineSnapshot,
       ...(nodeId !== undefined ? { nodeId } : {}),
+      ...(effectStatus !== undefined ? { effectStatus } : {}),
+      ...(effectResults !== undefined ? { effectResults } : {}),
       occurredAt: new Date(),
     });
+  }
+
+  /**
+   * US-J10-21 (C3) : finalise une entrée de trace après exécution des effets —
+   * passe `effectStatus` à 'done' et persiste les résultats (`effectResults`),
+   * conditionnellement au statut 'intended' (une entrée déjà 'done' n'est jamais
+   * réécrite : 0 double exécution d'effet à bord).
+   */
+  async finalizeTraceEntry(
+    runId: string,
+    seq: number,
+    effectResults: { effectKey: string; event: unknown }[],
+    nodeId?: string,
+  ): Promise<IAgentTurnTrace | null> {
+    return AgentTurnTrace.findOneAndUpdate(
+      {
+        runId: new mongoose.Types.ObjectId(runId),
+        seq,
+        ...(nodeId !== undefined ? { nodeId } : { nodeId: { $exists: false } }),
+        effectStatus: 'intended',
+      },
+      { $set: { effectStatus: 'done', effectResults } },
+      { returnDocument: 'after' },
+    );
   }
 
   /**

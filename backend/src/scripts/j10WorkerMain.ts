@@ -1,6 +1,12 @@
 import { connectDatabase, disconnectDatabase } from '../config/database';
 import { configureLogger, logger } from '../services/logger';
 import { GenericWorkflowWorker } from '../services/j10/GenericWorkflowWorker';
+import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
+import {
+  createRealEffectHandlersFactory,
+  j10EffectHandlersEnvWired,
+  setJ10EffectHandlersWired,
+} from '../services/j10/effectHandlersWiring';
 import { resolveJ10WorkerMode } from '../services/j10/workerMode';
 import { j10WorkerMetrics } from '../services/j10/workerMetrics';
 import { snapshotWorkerMetrics } from '../services/j10/workerMetricsSnapshot.service';
@@ -39,7 +45,16 @@ async function main(): Promise<void> {
     return;
   }
   await connectDatabase();
-  const worker = new GenericWorkflowWorker({ workerId: process.env.J10_WORKER_ID ?? undefined });
+  // US-J10-21 (C1) : worker dédié avec les VRAIS handlers quand
+  // `J10_EFFECT_HANDLERS=wired` — fabrique par run (proxy BFF zero-secret).
+  const wired = j10EffectHandlersEnvWired();
+  setJ10EffectHandlersWired(wired);
+  const store = new WorkflowRuntimeStore();
+  const worker = new GenericWorkflowWorker({
+    workerId: process.env.J10_WORKER_ID ?? undefined,
+    store,
+    ...(wired ? { effectHandlersFactory: createRealEffectHandlersFactory({ store }) } : {}),
+  });
   worker.start();
 
   // US-J10-11 : snapshot périodique des métriques (agrégation multi-process côté API).

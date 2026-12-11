@@ -75,6 +75,11 @@ export const WorkflowRunSchema = z
     // Runs autonomes : releaseId renseigne, draftRevision null. Tests interactifs : l'inverse.
     releaseId: ReleaseObjectIdSchema.nullable(),
     draftRevision: z.string().trim().min(1).max(120).nullable(),
+    // US-J10-21 (C4) : snapshot de brouillon FIGÉ à la création du run (même
+    // constructeur/hash que les releases) + son hash sha256 — le run s'exécute
+    // UNIQUEMENT depuis ce snapshot. Additif, optionnel, SANS défaut zod.
+    draftSnapshot: z.unknown().optional(),
+    draftSnapshotHash: z.string().trim().min(64).max(64).optional(),
     origin: WorkflowRunOriginSchema,
     triggerKey: z.string().trim().min(1).max(300).nullable(),
     idempotencyKey: z.string().trim().min(1).max(300),
@@ -161,6 +166,8 @@ export interface BuildWorkflowRunInput {
   releaseId?: string | null;
   draftRevision?: string | null;
   triggerKey?: string | null;
+  draftSnapshot?: unknown;
+  draftSnapshotHash?: string;
   now?: string | Date;
 }
 
@@ -173,6 +180,8 @@ export function buildWorkflowRun(input: BuildWorkflowRunInput): WorkflowRun {
     ownerUserId: input.ownerUserId,
     releaseId: input.releaseId ?? null,
     draftRevision: input.draftRevision ?? null,
+    ...(input.draftSnapshot !== undefined ? { draftSnapshot: input.draftSnapshot } : {}),
+    ...(input.draftSnapshotHash !== undefined ? { draftSnapshotHash: input.draftSnapshotHash } : {}),
     origin: input.origin,
     triggerKey: input.triggerKey ?? null,
     idempotencyKey: input.idempotencyKey,
@@ -232,6 +241,9 @@ export function buildWorkflowRunRetry(
     releaseId: terminalRun.releaseId,
     draftRevision: terminalRun.draftRevision,
     triggerKey: terminalRun.triggerKey,
+    // US-J10-21 (C4) : le retry rejoue le MÊME snapshot figé.
+    ...(terminalRun.draftSnapshot !== undefined ? { draftSnapshot: terminalRun.draftSnapshot } : {}),
+    ...(terminalRun.draftSnapshotHash !== undefined ? { draftSnapshotHash: terminalRun.draftSnapshotHash } : {}),
     now: input.now,
   });
 }

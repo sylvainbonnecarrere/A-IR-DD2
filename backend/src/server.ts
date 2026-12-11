@@ -63,6 +63,13 @@ import { GenericWorkflowWorker } from './services/j10/GenericWorkflowWorker';
 import { TriggerScheduler } from './services/j10/triggerScheduler.service';
 import { RunEventTailer } from './services/j10/runEventTailer.service';
 import { resolveJ10WorkerMode } from './services/j10/workerMode';
+import {
+  createRealEffectHandlersFactory,
+  isJ10EffectHandlersWired,
+  j10EffectHandlersEnvWired,
+  setJ10EffectHandlersWired,
+} from './services/j10/effectHandlersWiring';
+import { WorkflowRuntimeStore } from './services/j10/workflowRuntimeStore';
 
 // SOLID: Valider la configuration au démarrage (fail-fast pattern)
 validateConfig();
@@ -414,15 +421,32 @@ async function startServer() {
       // fond, ne bloque jamais la boucle Express ; en J10_WORKER_MODE=dedicated
       // (prod) le worker tourne dans son propre process (scripts/j10WorkerMain).
       if (resolveJ10WorkerMode() === 'embedded') {
+        // US-J10-21 (C1) : câblage des VRAIS handlers d'effets quand le process
+        // démarre avec `J10_EFFECT_HANDLERS=wired` — fabrique par run (provider/
+        // model/ownerUserId résolus depuis le run, llmCaller = proxy BFF).
+        // Sinon le stub borné reste en place ET le garde-fou fail-closed
+        // (prod + stub → failed/security) reste en backstop ; l'activation d'un
+        // déploiement est refusée 422 RUNTIME_NOT_WIRED tant que non câblé.
+        const wired = j10EffectHandlersEnvWired();
+        setJ10EffectHandlersWired(wired);
+        const j10Store = new WorkflowRuntimeStore();
         // US-J10-08 : le scheduler de triggers (CRON persisté Mongo + admission
         // concurrence bornée + circuit breaker) partage le store du worker ; le
         // hook `onRunSettled` alimente le circuit breaker des triggers.
-        j10Scheduler = new TriggerScheduler();
+        j10Scheduler = new TriggerScheduler({ store: j10Store });
         j10Worker = new GenericWorkflowWorker({
+          store: j10Store,
+          ...(wired ? { effectHandlersFactory: createRealEffectHandlersFactory({ store: j10Store }) } : {}),
           onRunSettled: (runId, status) => {
             void j10Scheduler?.recordRunOutcome(runId, status).catch(() => undefined);
           },
         });
+        if (wired) {
+          logger.info("[J10 worker] vrais handlers d'effets CÂBLÉS (J10_EFFECT_HANDLERS=wired)", {
+            workerId: j10Worker.id,
+            runtimeWired: isJ10EffectHandlersWired(),
+          });
+        }
         j10Worker.start();
         j10Scheduler.start();
       }

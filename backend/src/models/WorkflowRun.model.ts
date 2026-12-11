@@ -25,6 +25,9 @@ export interface IWorkflowRun extends Document {
   ownerUserId: mongoose.Types.ObjectId;
   releaseId: mongoose.Types.ObjectId | null;
   draftRevision: string | null;
+  // US-J10-21 (C4) : snapshot de brouillon figé à la création du run + hash sha256.
+  draftSnapshot?: unknown;
+  draftSnapshotHash?: string;
   origin: (typeof WORKFLOW_RUN_ORIGIN_VALUES)[number];
   triggerKey: string | null;
   idempotencyKey: string;
@@ -60,6 +63,8 @@ const WorkflowRunMongooseSchema = new Schema<IWorkflowRun>(
     ownerUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     releaseId: { type: Schema.Types.ObjectId, ref: 'WorkflowRelease', default: null },
     draftRevision: { type: String, trim: true, maxlength: 120, default: null },
+    draftSnapshot: { type: Schema.Types.Mixed, default: undefined },
+    draftSnapshotHash: { type: String, trim: true, minlength: 64, maxlength: 64, default: undefined },
     origin: { type: String, enum: [...WORKFLOW_RUN_ORIGIN_VALUES], required: true },
     triggerKey: { type: String, trim: true, maxlength: 300, default: null },
     idempotencyKey: { type: String, required: true, trim: true, maxlength: 300 },
@@ -93,6 +98,8 @@ export function toRunContract(
     | 'ownerUserId'
     | 'releaseId'
     | 'draftRevision'
+    | 'draftSnapshot'
+    | 'draftSnapshotHash'
     | 'origin'
     | 'triggerKey'
     | 'idempotencyKey'
@@ -114,6 +121,8 @@ export function toRunContract(
     ownerUserId: doc.ownerUserId.toHexString(),
     releaseId: doc.releaseId ? doc.releaseId.toHexString() : null,
     draftRevision: doc.draftRevision,
+    ...(doc.draftSnapshot !== undefined ? { draftSnapshot: doc.draftSnapshot } : {}),
+    ...(doc.draftSnapshotHash !== undefined ? { draftSnapshotHash: doc.draftSnapshotHash } : {}),
     origin: doc.origin,
     triggerKey: doc.triggerKey,
     idempotencyKey: doc.idempotencyKey,
@@ -146,6 +155,8 @@ WorkflowRunMongooseSchema.statics.fromContract = function fromContract(run: Work
     ownerUserId: new mongoose.Types.ObjectId(parsed.ownerUserId),
     releaseId: parsed.releaseId ? new mongoose.Types.ObjectId(parsed.releaseId) : null,
     draftRevision: parsed.draftRevision,
+    ...(parsed.draftSnapshot !== undefined ? { draftSnapshot: parsed.draftSnapshot } : {}),
+    ...(parsed.draftSnapshotHash !== undefined ? { draftSnapshotHash: parsed.draftSnapshotHash } : {}),
     origin: parsed.origin,
     triggerKey: parsed.triggerKey,
     idempotencyKey: parsed.idempotencyKey,

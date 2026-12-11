@@ -108,7 +108,7 @@ describe('US-J10-08 — POST /api/j10/webhooks/:triggerKey (HMAC, anti-replay, r
   beforeEach(async () => {
     await WorkflowTrigger.syncIndexes();
     store = new WorkflowRuntimeStore(new MongoWorkflowQueue());
-    scheduler = new TriggerScheduler({ store, now: () => NOW });
+    scheduler = new TriggerScheduler({ store, now: () => NOW, isRuntimeWired: () => true });
     await seedActiveWebhookDeployment();
     await scheduler.syncAllTriggers(NOW); // crée le trigger webhook (kind webhook, secretRef vault://)
     app = makeApp(scheduler, store);

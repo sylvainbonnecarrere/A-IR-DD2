@@ -100,6 +100,8 @@ export interface J10DeploymentState {
     lastError?: unknown;
   } | null;
   acceptsNewTriggers: boolean;
+  /** US-J10-21 (C1) : vrai quand le process backend a câblé les vrais handlers d'effets (sinon activation refusée 422 RUNTIME_NOT_WIRED). */
+  runtimeWired?: boolean;
   audit: unknown[];
 }
 

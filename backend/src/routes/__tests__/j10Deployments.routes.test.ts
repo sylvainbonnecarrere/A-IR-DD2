@@ -56,7 +56,7 @@ function makeApp(store: WorkflowRuntimeStore) {
   const app: Express = express();
   app.use(express.json());
   const rateLimiter = (_req: unknown, _res: unknown, next: () => void) => next();
-  app.use('/api/j10', createJ10WorkflowDeploymentsRouter({ store, rateLimiter: rateLimiter as never }));
+  app.use('/api/j10', createJ10WorkflowDeploymentsRouter({ store, rateLimiter: rateLimiter as never, isRuntimeWired: () => true }));
   app.use('/api/j10', createJ10WorkflowRunsRouter({ store, rateLimiter: rateLimiter as never }));
   return app;
 }

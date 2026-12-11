@@ -6,6 +6,7 @@ import { WorkflowRun } from '../../models/WorkflowRun.model';
 import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 import { WorkflowTrigger, toTriggerContract, type IWorkflowTrigger } from '../../models/WorkflowTrigger.model';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
+import { isJ10EffectHandlersWired } from './effectHandlersWiring';
 import { MongoWorkflowQueue } from './MongoWorkflowQueue.service';
 import { j10WorkerMetrics } from './workerMetrics';
 import { logger } from '../logger';
@@ -55,7 +56,7 @@ import {
 export type TriggerFireResult =
   | { kind: 'created'; runId: string; deferred: boolean }
   | { kind: 'replayed'; runId: string; deferred: boolean }
-  | { kind: 'blocked'; reason: 'kill_switch' | 'deployment_not_active' }
+  | { kind: 'blocked'; reason: 'kill_switch' | 'deployment_not_active' | 'runtime_not_wired' }
   | { kind: 'skipped_missed_runs' };
 
 export interface TriggerSchedulerOptions {
@@ -64,6 +65,8 @@ export interface TriggerSchedulerOptions {
   pollIntervalMs?: number;
   circuitBreakerThreshold?: number;
   now?: () => Date;
+  /** US-J10-21 (C1) : garde de tirage — vrai quand le process a câblé les vrais handlers (défaut : flag global au boot). */
+  isRuntimeWired?: () => boolean;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 5_000;
@@ -76,6 +79,7 @@ export class TriggerScheduler {
   private readonly pollIntervalMs: number;
   private readonly circuitBreakerThreshold: number;
   private readonly now: () => Date;
+  private readonly isRuntimeWired: () => boolean;
   private running = false;
   private loopPromise: Promise<void> | null = null;
 
@@ -85,6 +89,7 @@ export class TriggerScheduler {
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
     this.circuitBreakerThreshold = options.circuitBreakerThreshold ?? DEFAULT_CIRCUIT_BREAKER_THRESHOLD;
     this.now = options.now ?? (() => new Date());
+    this.isRuntimeWired = options.isRuntimeWired ?? isJ10EffectHandlersWired;
   }
 
   get isRunning(): boolean {
@@ -340,6 +345,23 @@ export class TriggerScheduler {
   }): Promise<TriggerFireResult> {
     const now = input.now ?? this.now();
     const { deployment, release, trigger, kind, fireKey } = input;
+
+    // US-J10-21 (C1) : le scheduler REFUSE de tirer tant que le process n'a
+    // pas de fabrique de vrais handlers câblée — événement `trigger_blocked` audité.
+    if (!this.isRuntimeWired()) {
+      await this.store.appendDeploymentAudit({
+        deploymentId: deployment.deploymentId,
+        workflowId: deployment.workflowId,
+        action: 'trigger_blocked',
+        reason: `${kind}:${trigger.triggerKey} bloqué (runtime_not_wired — aucun vrai handler d'effets câblé, J10_EFFECT_HANDLERS non 'wired')`,
+        authorUserId: release.authorUserId,
+        occurredAt: now,
+      });
+      logger.warn('[J10 scheduler] trigger bloqué — runtime non câblé (trigger_blocked)', {
+        triggerKey: trigger.triggerKey,
+      });
+      return { kind: 'blocked', reason: 'runtime_not_wired' };
+    }
 
     if (!deploymentAcceptsNewTriggers(deployment)) {
       const reason = deployment.killSwitch ? 'kill_switch' : 'deployment_not_active';

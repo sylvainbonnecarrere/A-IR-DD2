@@ -147,12 +147,16 @@ function makeFactory(options: { texts?: Record<string, string>; failingNodes?: S
     if (nodeId && (options.failingNodes?.has(nodeId) ?? false)) {
       const handlers: AgentTurnEffectHandlers = {
         ...stub.handlers,
+        // US-J10-21 (C3) : comme les vrais handlers, le handler dépose
+        // l'événement résultat dans `stub.events` (plus de fabrication côté worker).
         callLlm: () => {
           const count = (attempts.get(nodeId) ?? 0) + 1;
           attempts.set(nodeId, count);
           const allowed = options.failTimes?.get(nodeId) ?? Number.POSITIVE_INFINITY;
           if (count <= allowed) throw new Error(`échec forcé du nœud ${nodeId} (tentative ${count})`);
-          return { kind: 'final' as const, text: `recouvré après ${count} tentatives` };
+          const result = { kind: 'final' as const, text: `recouvré après ${count} tentatives` };
+          stub.events.push({ type: 'llm_result', result });
+          return result;
         },
       };
       return { ...stub, handlers, knownTools: stub.knownTools };
