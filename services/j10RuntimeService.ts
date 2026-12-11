@@ -1,0 +1,204 @@
+/**
+ * @file services/j10RuntimeService.ts
+ * @description Client REST front du runtime J10 (US-J10-09 — vues Atelier/Supervision)
+ * @domain J10-RUNTIME — API j10 authentifiée (JWT via apiClient)
+ *
+ * Contrat :
+ * - Toutes les routes `/api/j10/*` passent par `apiClient` (header Authorization injecté,
+ *   refresh 401 existant) — mode invité (localStorage) : AUCUN appel j10 (résultat `guest`, 401 attendu côté serveur) ;
+ * - Règle backend-down : `isBackendDown()` → AUCUNE requête émise, résultat `backend-down`
+ *   (zéro requête = zéro erreur console navigateur) ;
+ * - Erreurs HTTP mappées lisiblement : 401 `unauthorized`, 403 `forbidden`, 404 `not-found`,
+ *   409 `conflict`, autres `error` — jamais de throw, résultat discriminé.
+ */
+
+import { AxiosError } from 'axios';
+
+import { apiClient } from '../utils/apiClient';
+import { isBackendDown } from '../utils/backendReachability';
+import { readStoredAuthDataForSession } from '../utils/authSessionService';
+
+export type J10ErrorKind = 'backend-down' | 'guest' | 'unauthorized' | 'forbidden' | 'not-found' | 'conflict' | 'error';
+
+export type J10Result<T> = { ok: true; data: T } | { ok: false; kind: J10ErrorKind; status?: number; code?: string; message?: string };
+
+export interface J10RunSummary {
+  runId: string;
+  workflowId: string;
+  releaseId: string | null;
+  draftRevision: string | null;
+  origin: string;
+  triggerKey: string | null;
+  mode: string;
+  status: string;
+  seq: number;
+  queuedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastEvent: {
+    seq: number;
+    type: string;
+    nodeId?: string;
+    stage?: string;
+    occurredAt?: string;
+  } | null;
+}
+
+export interface J10RunListResponse {
+  runs: J10RunSummary[];
+  limit: number;
+  nextCursor: string | null;
+}
+
+export interface J10RunEvent {
+  seq: number;
+  type: string;
+  payload: Record<string, unknown>;
+}
+
+export interface J10RunDetail {
+  runId: string;
+  status: string;
+  mode: string;
+  origin: string;
+  seq: number;
+  releaseId?: string | null;
+  events: J10RunEvent[];
+  transcript: unknown[];
+  trace: { seq: number; event: string; from: string; to: string }[];
+}
+
+export interface J10ReleaseSummary {
+  releaseId: string;
+  workflowId: string;
+  version: number;
+  contentHash: string;
+  createdAt: string;
+  validation: unknown;
+  snapshot: unknown;
+}
+
+export interface J10DeploymentState {
+  deployment: {
+    deploymentId: string;
+    workflowId: string;
+    status: 'not_configured' | 'inactive' | 'active' | 'paused_error';
+    activeReleaseId: string | null;
+    maxConcurrentRuns: number;
+    killSwitch: { enabled: boolean; reason?: string; enabledAt?: string };
+    updatedAt: string;
+    lastError?: unknown;
+  } | null;
+  acceptsNewTriggers: boolean;
+  audit: unknown[];
+}
+
+export interface ListRunsParams {
+  status?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+function isAxiosError(error: unknown): error is AxiosError<{ code?: string; error?: string }> {
+  return typeof error === 'object' && error !== null && (error as AxiosError).isAxiosError === true;
+}
+
+function toErrorResult(error: unknown): J10Result<never> {
+  if (isAxiosError(error)) {
+    const status = error.response?.status;
+    const code = error.response?.data?.code;
+    const message = error.response?.data?.error;
+    if (status === 401) return { ok: false, kind: 'unauthorized', status, code, message };
+    if (status === 403) return { ok: false, kind: 'forbidden', status, code, message };
+    if (status === 404) return { ok: false, kind: 'not-found', status, code, message };
+    if (status === 409) return { ok: false, kind: 'conflict', status, code, message };
+    return { ok: false, kind: 'error', status, code, message };
+  }
+  return { ok: false, kind: 'error', message: error instanceof Error ? error.message : String(error) };
+}
+
+/** Garde-fou : backend down → zéro requête ; invité → zéro requête (aucune route j10 en invité). */
+function gate(): J10Result<never> | null {
+  if (isBackendDown()) {
+    return { ok: false, kind: 'backend-down', message: 'Backend injoignable — aucune requête j10 émise' };
+  }
+  if (!readStoredAuthDataForSession()?.accessToken) {
+    return { ok: false, kind: 'guest', message: 'Mode invité — aucune route j10 appelée' };
+  }
+  return null;
+}
+
+async function get<T>(url: string, params?: Record<string, string | number | undefined>): Promise<J10Result<T>> {
+  const gateResult = gate();
+  if (gateResult) return gateResult;
+  try {
+    const response = await apiClient.get<T>(url, { params });
+    return { ok: true, data: response.data };
+  } catch (error) {
+    return toErrorResult(error);
+  }
+}
+
+async function post<T>(url: string, body?: unknown): Promise<J10Result<T>> {
+  const gateResult = gate();
+  if (gateResult) return gateResult;
+  try {
+    const response = await apiClient.post<T>(url, body);
+    return { ok: true, data: response.data };
+  } catch (error) {
+    return toErrorResult(error);
+  }
+}
+
+export const j10RuntimeService = {
+  /** GET /api/j10/workflows/:workflowId/runs?status=&limit=&cursor= (US-J10-09 — historique). */
+  listWorkflowRuns(workflowId: string, params: ListRunsParams = {}): Promise<J10Result<J10RunListResponse>> {
+    return get<J10RunListResponse>(`/api/j10/workflows/${workflowId}/runs`, {
+      status: params.status,
+      limit: params.limit,
+      cursor: params.cursor,
+    });
+  },
+
+  /** GET /api/j10/runs/:runId — statut + events séquencés + transcript (reconstitution après reconnexion). */
+  getRun(runId: string): Promise<J10Result<J10RunDetail>> {
+    return get<J10RunDetail>(`/api/j10/runs/${runId}`);
+  },
+
+  /** GET /api/j10/runs/:runId/trace */
+  getRunTrace(runId: string): Promise<J10Result<unknown>> {
+    return get<unknown>(`/api/j10/runs/${runId}/trace`);
+  },
+
+  /** GET /api/j10/workflows/:workflowId/releases — liste des releases (snapshot immuable). */
+  listReleases(workflowId: string): Promise<J10Result<{ releases: J10ReleaseSummary[] }>> {
+    return get<{ releases: J10ReleaseSummary[] }>(`/api/j10/workflows/${workflowId}/releases`);
+  },
+
+  /** GET /api/j10/workflows/:workflowId/deployments — état + acceptsNewTriggers (badge « Automatisation active »). */
+  getDeployment(workflowId: string): Promise<J10Result<J10DeploymentState>> {
+    return get<J10DeploymentState>(`/api/j10/workflows/${workflowId}/deployments`);
+  },
+
+  /** POST /api/j10/workflows/:workflowId/runs — run interactif (Atelier). */
+  createRun(
+    workflowId: string,
+    body: { idempotencyKey?: string; draftRevision?: string; releaseId?: string },
+  ): Promise<J10Result<{ runId: string; status: string; replayed?: boolean }>> {
+    return post<{ runId: string; status: string; replayed?: boolean }>(`/api/j10/workflows/${workflowId}/runs`, body);
+  },
+
+  /** POST /api/j10/runs/:runId/cancel */
+  cancelRun(runId: string): Promise<J10Result<{ runId: string; status: string }>> {
+    return post<{ runId: string; status: string }>(`/api/j10/runs/${runId}/cancel`);
+  },
+
+  /** POST /api/j10/runs/:runId/replay */
+  replayRun(runId: string): Promise<J10Result<{ runId: string; status: string }>> {
+    return post<{ runId: string; status: string }>(`/api/j10/runs/${runId}/replay`);
+  },
+};
+
+export default j10RuntimeService;

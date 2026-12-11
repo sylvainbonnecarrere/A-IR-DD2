@@ -26,7 +26,7 @@ import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 
 import { getDefaultRunWorkspace } from '../services/j10/runWorkspace';
 
-import { checkRunBudget, type RunBudget } from '../domain/workflow/workflowRun.contract';
+import { checkRunBudget, WORKFLOW_RUN_STATUS_VALUES, type RunBudget } from '../domain/workflow/workflowRun.contract';
 
 import { isIpAddress } from '../services/urlValidator';
 
@@ -39,6 +39,8 @@ import { logger } from '../services/logger';
  * - `POST /api/j10/workflows/:workflowId/runs` : déclenche un run interactif
  *   (mode `interactive`, `draftRevision` ou `releaseId`, `idempotencyKey`) →
  *   `201` à la création, `200` + même `runId` en cas de rejeu idempotent ;
+ * - `GET /api/j10/workflows/:workflowId/runs?status=&limit=&cursor=` : liste
+ *   paginée des runs d'un workflow (US-J10-09 — historique Supervision) ;
  * - `GET /api/j10/runs/:runId` : statut + events + transcript (sans chemins
  *   absolus serveur).
  *
@@ -98,6 +100,36 @@ const DEFAULT_BUDGET: RunBudget = {
   maxWallTimeMs: 60_000,
   maxCostUsdPerRun: 2,
 };
+
+/**
+ * US-J10-09 : liste paginée des runs d'un workflow (historique Supervision).
+ * `cursor` = `runId` (ObjectId) du dernier run de la page précédente ; pagination
+ * sur le tuple `(createdAt, _id)` décroissant pour rester stable.
+ */
+const listRunsQuerySchema = z.object({
+  status: z.enum(WORKFLOW_RUN_STATUS_VALUES).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  cursor: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, 'cursor doit être un runId (ObjectId) valide')
+    .optional(),
+});
+
+/** Champs de l'event exposé au front (whitelist — aucun chemin absolu, aucun secret, pas le payload brut). */
+const LAST_EVENT_WHITELIST = ['seq', 'type', 'nodeId', 'stage', 'occurredAt'] as const;
+
+function whitelistLastEvent(event: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!event) {
+    return null;
+  }
+  const picked: Record<string, unknown> = {};
+  for (const key of LAST_EVENT_WHITELIST) {
+    if (event[key] !== undefined) {
+      picked[key] = event[key];
+    }
+  }
+  return picked;
+}
 
 export interface J10WorkflowRunsRouterDeps {
   store?: WorkflowRuntimeStore;
@@ -239,6 +271,132 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
   });
 
   /**
+   * GET /api/j10/workflows/:workflowId/runs?status=&limit=&cursor=
+   * Liste paginée des runs d'un workflow (US-J10-09 — historique Supervision).
+   * - 200 `{ runs: [...], nextCursor, limit }` — champs whitelistés, `lastEvent`
+   *   réduit à une whitelist (seq/type/nodeId/stage/occurredAt) ;
+   * - 400 `INVALID_PARAMS` si la query est invalide ;
+   * - 403 si le workflow appartient à un autre utilisateur, 404 s'il n'existe pas.
+   */
+  router.get('/workflows/:workflowId/runs', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({
+          error: 'Paramètres invalides',
+          code: 'INVALID_PARAMS',
+          details: paramsResult.error.issues,
+        });
+      }
+      const queryResult = listRunsQuerySchema.safeParse(req.query);
+      if (!queryResult.success) {
+        return res.status(400).json({
+          error: 'Paramètres de requête invalides',
+          code: 'INVALID_PARAMS',
+          details: queryResult.error.issues,
+        });
+      }
+
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+      const { status, limit, cursor } = queryResult.data;
+
+      // Ownership check (même politique que POST : 404 si inexistant, 403 si autre propriétaire).
+      const workflow = await Workflow.findOne({
+        _id: new mongoose.Types.ObjectId(workflowId),
+        userId: new mongoose.Types.ObjectId(String(user.id)),
+      });
+      if (!workflow) {
+        const exists = await Workflow.exists({ _id: new mongoose.Types.ObjectId(workflowId) });
+        if (!exists) {
+          return res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' });
+        }
+        return res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const filter: Record<string, unknown> = { workflowId: new mongoose.Types.ObjectId(workflowId) };
+      if (status) {
+        filter.status = status;
+      }
+      if (cursor) {
+        const cursorDoc = await WorkflowRun.findOne({ runId: new mongoose.Types.ObjectId(cursor) })
+          .select('createdAt')
+          .lean();
+        if (cursorDoc) {
+          // Pagination stable sur le tuple (createdAt, runId) décroissant — le cursor EST un runId.
+          filter.$or = [
+            { createdAt: { $lt: cursorDoc.createdAt } },
+            { createdAt: cursorDoc.createdAt, runId: { $lt: new mongoose.Types.ObjectId(cursor) } },
+          ];
+        } else {
+          filter.runId = { $lt: new mongoose.Types.ObjectId(cursor) };
+        }
+      }
+
+      const runs = await WorkflowRun.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(limit + 1)
+        .lean();
+
+      const hasMore = runs.length > limit;
+      const page = hasMore ? runs.slice(0, limit) : runs;
+
+      // Dernier event par run (seq max) — payload réduit à la whitelist.
+      const runIds = page.map((run) => run.runId);
+      const lastEvents = new Map<string, Record<string, unknown>>();
+      if (runIds.length > 0) {
+        const events = await WorkflowRunEvent.find({ runId: { $in: runIds } })
+          .sort({ seq: -1 })
+          .lean();
+        for (const event of events) {
+          const key = event.runId.toHexString();
+          if (!lastEvents.has(key)) {
+            // Contrat persisté : `nodeId` est top-level, `stage` est dans le payload typé.
+            const payload = (event.payload ?? {}) as Record<string, unknown>;
+            lastEvents.set(key, {
+              seq: event.seq,
+              type: event.type,
+              ...(typeof event.nodeId === 'string' ? { nodeId: event.nodeId } : {}),
+              ...(typeof payload.stage === 'string' ? { stage: payload.stage } : {}),
+              occurredAt: event.occurredAt,
+            });
+          }
+        }
+      }
+
+      const serialized = page.map((run) => ({
+        runId: run.runId.toHexString(),
+        workflowId: run.workflowId.toHexString(),
+        releaseId: run.releaseId ? run.releaseId.toHexString() : null,
+        draftRevision: run.draftRevision ?? null,
+        origin: run.origin,
+        triggerKey: run.triggerKey ?? null,
+        mode: run.mode,
+        status: run.status,
+        seq: run.seq,
+        queuedAt: run.queuedAt,
+        startedAt: run.startedAt ?? null,
+        finishedAt: run.finishedAt ?? null,
+        createdAt: run.createdAt,
+        updatedAt: run.updatedAt,
+        lastEvent: whitelistLastEvent(lastEvents.get(run.runId.toHexString()) ?? null),
+      }));
+
+      const lastRun = page[page.length - 1];
+      return res.status(200).json({
+        runs: serialized,
+        limit,
+        nextCursor: hasMore && lastRun ? lastRun.runId.toHexString() : null,
+      });
+    } catch (error) {
+      logger.error('[J10WorkflowRunsRoute] GET /workflows/:workflowId/runs error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la lecture des runs du workflow', code: 'RUNS_LIST_FAILED' });
+    }
+  });
+
+  /**
    * GET /api/j10/runs/:runId
    * Retourne le statut, les events et le transcript d'un run (sans chemins absolus).
    * - 200 `{ runId, status, events, transcript }`
@@ -283,6 +441,9 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
 
       return res.status(200).json({
         runId,
+        workflowId: run.workflowId.toHexString(),
+        // US-J10-09 (#26) : la release portée par le run fait autorité pour l'historique.
+        releaseId: run.releaseId ? run.releaseId.toHexString() : null,
         status: run.status,
         mode: run.mode,
         origin: run.origin,

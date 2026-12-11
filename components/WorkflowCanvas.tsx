@@ -17,7 +17,7 @@ import ReactFlow, {
   ReactFlowProvider,
 } from 'reactflow';
 import 'reactflow/dist/style.css';
-import { V2AgentNode } from './V2AgentNode';
+import RuntimeWorkflowNodeRenderer from './workflow/RuntimeWorkflowNodeRenderer';
 import { OptimizedWorkflowBackground } from './OptimizedWorkflowBackground';
 import { useDayNightTheme } from '../hooks/useDayNightTheme';
 import { WorkflowCanvasProvider } from '../contexts/WorkflowCanvasContext';
@@ -44,6 +44,9 @@ import { registerReactFlowWarningProbe } from '../utils/reactFlowWarningDiagnost
 import { findCollisionFreeWorkflowNodePosition, type WorkflowNodeCollisionRect } from '../utils/workflowNodePlacement';
 import { projectWorkflowNodesToReactFlowNodes, type CanvasWorkflowNode } from '../services/workflowNodeReactFlowAdapter';
 import { publishHydrationComponentReady, recordHydrationLayoutMark } from '../utils/hydrationComponentReadiness';
+import { useCanvasViewStore, isCanvasReadOnly } from '../stores/useCanvasViewStore';
+import { useCanvasViewResolution } from '../hooks/useCanvasViewResolution';
+import { useJ10RuntimeEvents } from '../hooks/useJ10RuntimeEvents';
 
 interface WorkflowCanvasProps {
   nodes?: WorkflowNode[];
@@ -77,8 +80,10 @@ interface WorkflowCanvasProps {
 
 // nodeTypes défini GLOBALEMENT pour éviter les re-créations (React Flow best practice)
 // Ne JAMAIS définir ceci dans le composant ou utiliser useMemo
+// US-J10-09 (ARC-1 #15/#27) : le node custom est rendu via `RuntimeWorkflowNodeRenderer`
+// (V2AgentNode inchangé + overlay runtime séparé) — 0 ligne de logique runtime dans V2AgentNode.
 const NODE_TYPES: NodeTypes = Object.freeze({
-  customAgent: V2AgentNode,
+  customAgent: RuntimeWorkflowNodeRenderer,
 });
 
 const EDGE_TYPES = Object.freeze({});
@@ -453,6 +458,15 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   // Hooks React Flow - avec gestion d'erreur pour éviter les crashes
   const [reactFlowNodes, setReactFlowNodes, onNodesChangeInternal] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+
+  // US-J10-09 — vues Atelier / Supervision (ARC-1 #16–#20) : aiguillage à l'ouverture
+  // (déploiement `active` → Supervision read-only) + abonnement `runtime:event` (ARC-1 #8).
+  // Déclaré AVANT les handlers de mutation pour pouvoir geler le canvas en read-only (#20).
+  const viewMode = useCanvasViewStore((state) => state.viewMode);
+  const readOnly = isCanvasReadOnly(viewMode);
+  const resolutionNodes = useDesignStore((state) => state.nodes);
+  useCanvasViewResolution(workflowId, resolutionNodes && resolutionNodes.length > 0 ? resolutionNodes : (nodes ?? []));
+  useJ10RuntimeEvents();
   const reactFlowContractRef = useRef({
     nodeTypes: NODE_TYPES,
     edgeTypes: EDGE_TYPES,
@@ -513,8 +527,11 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   const onNodesChange = useCallback(
     (changes: NodeChange[]) => {
       try {
-        if (Array.isArray(changes)) {
-          for (const change of changes) {
+        // US-J10-09 (#20) : en Supervision (read-only), aucune mutation de nœud —
+        // defense en profondeur en plus de nodesDraggable={false}.
+        const effectiveChanges = readOnly ? changes.filter((c) => c?.type !== 'position' && c?.type !== 'remove') : changes;
+        if (Array.isArray(effectiveChanges)) {
+          for (const change of effectiveChanges) {
             if (
               change?.type === 'position' &&
               change.position &&
@@ -527,13 +544,13 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
             }
           }
         }
-        onNodesChangeInternal(changes);
+        onNodesChangeInternal(effectiveChanges);
       } catch (error) {
         console.error('[WorkflowCanvas] Error in onNodesChange:', error);
         // Ne pas propager l'erreur pour éviter de casser l'UI
       }
     },
-    [onNodesChangeInternal],
+    [onNodesChangeInternal, readOnly],
   );
 
   // ⭐ FIX SOLID: Utiliser la source unique de vérité pour les nodes.
@@ -659,6 +676,10 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
 
   const onNodeDragStop = useCallback(
     (_: unknown, node: ReactFlowNodeWithMeasuredSize) => {
+      // US-J10-09 (#20) : Supervision read-only — aucun déplacement persisté.
+      if (readOnly) {
+        return;
+      }
       try {
         // En mode contrôlé, le `node` de l'événement provient du store interne de React Flow,
         // resynchronisé seulement au commit du rendu suivant : lors d'un second drag immédiat
@@ -708,7 +729,7 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
         console.error('[WorkflowCanvas] Error in onNodeDragStop:', error);
       }
     },
-    [resolveDroppedNodePosition, setReactFlowNodes],
+    [resolveDroppedNodePosition, setReactFlowNodes, readOnly],
   );
 
   // ⭐ PLAN_DE_PERSISTENCE: Hook de sauvegarde automatique
@@ -1153,13 +1174,17 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   // Handlers stables avec useCallback
   const onConnect = useCallback(
     (connection: Connection) => {
+      // US-J10-09 (#20) : Supervision read-only — aucun ajout d'arête.
+      if (readOnly) {
+        return;
+      }
       if (!isValidWorkflowConnection(connection)) {
         return;
       }
 
       setEdges((eds) => addEdge(connection, eds));
     },
-    [setEdges],
+    [setEdges, readOnly],
   );
 
   // ⭐ Sélection d'un edge au clic + suppression via Delete/Suppr :
@@ -1173,12 +1198,14 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
 
   const handleEdgesChange = useCallback(
     (changes: EdgeChange[]) => {
-      onEdgesChange(changes);
-      if (selectedEdgeId && changes.some((c: EdgeChange) => c?.type === 'remove' && c?.id === selectedEdgeId)) {
+      // US-J10-09 (#20) : Supervision read-only — aucune suppression/ajout d'arête.
+      const effectiveChanges = readOnly ? changes.filter((c: EdgeChange) => c?.type !== 'remove' && c?.type !== 'add') : changes;
+      onEdgesChange(effectiveChanges);
+      if (selectedEdgeId && effectiveChanges.some((c: EdgeChange) => c?.type === 'remove' && c?.id === selectedEdgeId)) {
         setSelectedEdgeId(null);
       }
     },
-    [onEdgesChange, selectedEdgeId],
+    [onEdgesChange, selectedEdgeId, readOnly],
   );
 
   const edgesWithSelection = useMemo(
@@ -1301,7 +1328,7 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
           onNodeDragStop={onNodeDragStop}
           onEdgesChange={handleEdgesChange}
           onEdgeClick={handleEdgeClick}
-          deleteKeyCode={['Backspace', 'Delete']}
+          deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
           onConnect={onConnect}
           isValidConnection={isValidWorkflowConnection}
           onPaneClick={handlePaneClick}
@@ -1315,10 +1342,19 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
           defaultViewport={mountViewport}
           onMoveEnd={(_, viewport) => lastViewportByWorkflow.set(workflowIdRef.current, viewport)}
           proOptions={PRO_OPTIONS}
-          nodesDraggable={true}
-          nodesConnectable={true}
+          nodesDraggable={!readOnly}
+          nodesConnectable={!readOnly}
           elementsSelectable={false}
         >
+          {/* US-J10-09 (#20) : Supervision = release active en lecture seule — affordance claire */}
+          {readOnly && (
+            <div
+              data-testid="supervision-readonly-banner"
+              className="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-cyan-400/40 bg-slate-950/80 px-4 py-1 text-xs text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.35)]"
+            >
+              Supervision — release active en lecture seule
+            </div>
+          )}
           {/* Controls - Harmonisé avec MiniMap (même border et border-radius) */}
           <Controls
             position="bottom-right"
