@@ -192,8 +192,9 @@ metadata.local.json
 TODO.md
 NOTES.md
 *.todo.md
-Guides/TODO/
+Guides/TODO/*
 # ... sauf les TODO liés à une feature (demandé par l'opérateur 2026-12-11, J10) :
+# (règle sur le contenu, pas le répertoire, sinon la négation ne s'applique pas)
 !Guides/TODO/J10-*.md
 
 # Artefacts de provisioning Python generes en local (ne pas versionner)
