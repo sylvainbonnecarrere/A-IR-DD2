@@ -235,9 +235,21 @@ jobs:
           cd backend
           J10_WORKER_MODE=dedicated J10_WORKER_ID=ci-smoke-worker \
             npx tsx src/scripts/j10WorkerMain.ts > /tmp/j10-worker-smoke.log 2>&1 &
-          worker_pid=$!
+          wrapper_pid=$!
           sleep 8
-          kill -TERM "$worker_pid"
-          wait "$worker_pid"
+          # Correctif 2026-12-11 : $! = le wrapper npx, qui meurt en 143 SANS
+          # forwarder SIGTERM au process node (tsx spawne un enfant). On cible donc
+          # TOUS les process dont la cmdline contient j10WorkerMain.ts : le process
+          # node a le handler SIGTERM (arrêt gracieux + exit 0 + logs).
+          pkill -TERM -f 'j10WorkerMain\.ts' || true
+          node_pid=$(pgrep -f 'j10WorkerMain\.ts' | tail -1 || true)
+          for i in $(seq 1 20); do
+            if [ -n "${node_pid:-}" ] && ! kill -0 "$node_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          [ -n "${node_pid:-}" ] && kill -9 "$node_pid" 2>/dev/null || true
+          wait "$wrapper_pid" || true
+          echo '--- worker smoke log ---'
+          cat /tmp/j10-worker-smoke.log
           grep -q "arrêt demandé" /tmp/j10-worker-smoke.log
           grep -q "snapshot persisté" /tmp/j10-worker-smoke.log
