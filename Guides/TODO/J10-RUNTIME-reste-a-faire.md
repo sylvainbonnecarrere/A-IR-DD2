@@ -4,7 +4,7 @@ Insights J10 récoltés : `insight-00` à `insight-17` + audit externe + triage 
 évalués au §10 du backlog. Ce fichier = **ce qui reste à faire**, classé par **complexité /
 faisabilité / ordre d'exécution** (demandé par l'opérateur le 2026-12-11 après merge #128).
 
-## 🔴 Ordre 1 — J10 se termine : US-J10-22 (prochaine US)
+## ✅ Ordre 1 — TERMINÉ : US-J10-22 livrée #130 (`a40c497`) — J10 clôturé côté code
 
 | Item | Source | Complexité | Faisabilité | Notes |
 |---|---|---|---|---|
@@ -21,7 +21,7 @@ faisabilité / ordre d'exécution** (demandé par l'opérateur le 2026-12-11 apr
 | Onglet Security : dismisser les 3 faux positifs CodeQL (US-J10-04) + alertes Dependabot withdrawn (API 403 pour le token Vibe → action manuelle) | §10/§12 | faible | dès que possible |
 | Checklist prod : MongoDB ≥ 7.0 (driver 7.9.1), `J10_WORKER_MODE=dedicated` + process `worker:j10` déployé, healthcheck = fraîcheur snapshot métriques < 15 min | runbook INFRA-MONGOOSE-9 + #125 | opérationnelle | avant rollout prod |
 
-## 🟡 Ordre 3 — J11-MEDIAS (prochain jalon)
+## 🟡 Ordre 3 — J11-MEDIAS (prochain jalon) — **tête de file : `armed` par trigger** (proposition Vibe `insight/insight-vibe-01-proposition-armed-triggers.md` : contrat déploiement + arm/disarm audité + scheduler + toggle Supervision, avec URL de test webhook §C2)
 
 | Item | Source | Complexité | Faisabilité | Ordre |
 |---|---|---|---|---|
