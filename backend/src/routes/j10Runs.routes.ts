@@ -338,13 +338,19 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
       // AVANT le check de statut : une décision déjà persistée pour ce toolCallId
       // est rejouée telle quelle même si le run a déjà repris (requête rejouée).
       if (input.toolCallId !== undefined) {
-        const existing = await WorkflowRunEvent.findOne({
+        // Requête sur clés sûres uniquement (runId + type) ; la valeur user
+        // `toolCallId` (déjà validée 24-hex|UUID par le schéma) est comparée en
+        // JS — jamais injectée dans l'objet de requête Mongo (alerte CodeQL).
+        const candidates = await WorkflowRunEvent.find({
           runId: new mongoose.Types.ObjectId(runId),
           type: 'run:human_input',
-          'payload.toolCallId': input.toolCallId,
         })
           .sort({ seq: -1 })
           .lean();
+        const existing = candidates.find((event) => {
+          const payload = (event.payload ?? {}) as Record<string, unknown>;
+          return payload.toolCallId === input.toolCallId;
+        });
         if (existing) {
           return res.status(200).json({ runId, status: run.status, seq: existing.seq, replayed: true });
         }

@@ -240,10 +240,13 @@ describe('US-J10-10 — POST /api/j10/runs/:runId/human-input (QA HTTP)', () => 
     const events = await WorkflowRunEvent.find({
       runId: new mongoose.Types.ObjectId(RUN_ID),
       type: 'run:human_input',
-      'payload.toolCallId': TOOL_CALL_ID,
     }).lean();
-    expect(events).toHaveLength(1);
-    expect(events[0].payload).toMatchObject({ decision: 'approve' });
+    const matching = events.filter((event) => {
+      const payload = (event.payload ?? {}) as Record<string, unknown>;
+      return payload.toolCallId === TOOL_CALL_ID;
+    });
+    expect(matching).toHaveLength(1);
+    expect(matching[0].payload).toMatchObject({ decision: 'approve' });
   });
 
   it('toolCallId UUID accepté (contrat 24-hex OU uuid)', async () => {
