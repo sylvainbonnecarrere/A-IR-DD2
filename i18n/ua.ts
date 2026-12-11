@@ -149,6 +149,23 @@ export default {
 
   // Workflow Editor
   workflow: {
+    viewMode: {
+      label: 'Режим',
+      atelier: 'Ательє',
+      live: 'Наживо',
+      history: 'Історія',
+    },
+    j10: {
+      tester: 'Тестувати',
+      testing: 'Тестування…',
+      testerTitle: 'Новий тестовий запуск із обраними даними (Ательє)',
+      cancel: 'Скасувати',
+      cancelTitle: 'Скасувати активний запуск',
+      resumeFromFailure: 'Відновити з помилки',
+      resumeFromFailureTitle: 'Відновити запуск із точки помилки (ті самі вхідні дані)',
+      replayIdentical: 'Повторити ідентично',
+      replayIdenticalTitle: 'Повторити ідентично: той самий знімок + ті самі вхідні дані (новий runId)',
+    },
     current: 'Поточний Workflow',
     noWorkflow: 'Workflow не вибраний',
     execute: 'Виконати',

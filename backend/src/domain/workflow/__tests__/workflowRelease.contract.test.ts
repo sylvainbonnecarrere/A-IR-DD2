@@ -272,3 +272,60 @@ describe('workflowRelease.contract — correctifs US-J10-14', () => {
     expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, edges: [], nodes: [withVaultRef] } })).not.toThrow();
   });
 });
+
+describe('workflowRelease.contract — US-J10-22 C1 (champs optionnels, hash stable)', () => {
+  const NODE_ID = '64b2f0c1a2b3c4d5e6f70801';
+
+  it('hash inchangé pour un snapshot existant SANS les nouveaux champs (règle hash stable)', () => {
+    const release = buildGoldenRelease();
+    expect(release.snapshot.startNodeId).toBeUndefined();
+    expect(release.snapshot.inputs).toBeUndefined();
+    expect(release.snapshot.inputSource).toBeUndefined();
+    expect(release.snapshot.nodes.every((node) => node.enabled === undefined)).toBe(true);
+    expect(release.contentHash).toBe(computeReleaseContentHash(GOLDEN_SNAPSHOT));
+    // round-trip JSON : reparse identique, hash identique
+    const reparsed = WorkflowReleaseSchema.parse(JSON.parse(JSON.stringify(release)));
+    expect(reparsed.contentHash).toBe(release.contentHash);
+    expect(reparsed).toEqual(release);
+  });
+
+  it('accepte startNodeId / inputs / inputSource / enabled quand ils sont valides', () => {
+    const snapshot: ReleaseSnapshot = {
+      ...GOLDEN_SNAPSHOT,
+      edges: [],
+      startNodeId: NODE_ID,
+      inputSource: 'pinned',
+      inputs: [
+        {
+          relativePath: 'inputs/test/data.json',
+          sha256: 'c'.repeat(64),
+          contentType: 'application/json',
+          sizeBytes: 12,
+        },
+      ],
+      nodes: [{ ...GOLDEN_SNAPSHOT.nodes[0], nodeId: NODE_ID, enabled: false }],
+    };
+    const release = buildGoldenRelease({ snapshot });
+    expect(release.snapshot.startNodeId).toBe(NODE_ID);
+    expect(release.snapshot.inputSource).toBe('pinned');
+    expect(release.snapshot.inputs?.[0].relativePath).toBe('inputs/test/data.json');
+    expect(release.snapshot.nodes[0].enabled).toBe(false);
+    expect(release.contentHash).toBe(computeReleaseContentHash(snapshot));
+  });
+
+  it('rejette un startNodeId qui ne référence aucun nœud du snapshot', () => {
+    const snapshot = { ...GOLDEN_SNAPSHOT, startNodeId: '64b2f0c1a2b3c4d5e6f70999' };
+    expect(() => buildGoldenRelease({ snapshot })).toThrow(/startNodeId/);
+  });
+
+  it('rejette un startNodeId mal formé (pas un ObjectId) et un inputSource inconnu', () => {
+    expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, startNodeId: 'node-1' } })).toThrow();
+    expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, inputSource: 'livee' as never } })).toThrow();
+    expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, inputs: [{ relativePath: '../escape', sha256: 'c'.repeat(64), contentType: 'application/json', sizeBytes: 1 }] } })).toThrow(/relative/);
+  });
+
+  it('rejette enabled non booléen sur un nœud', () => {
+    const node = { ...GOLDEN_SNAPSHOT.nodes[0], enabled: 'oui' as never };
+    expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, nodes: [node] } })).toThrow();
+  });
+});

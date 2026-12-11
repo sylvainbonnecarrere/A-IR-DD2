@@ -150,6 +150,23 @@ export default {
 
   // Workflow Editor
   workflow: {
+    viewMode: {
+      label: 'Mode',
+      atelier: 'Workshop',
+      live: 'Live',
+      history: 'History',
+    },
+    j10: {
+      tester: 'Test',
+      testing: 'Testing…',
+      testerTitle: 'New test run with the chosen data (Workshop)',
+      cancel: 'Cancel',
+      cancelTitle: 'Cancel the active run',
+      resumeFromFailure: 'Resume from failure',
+      resumeFromFailureTitle: 'Resume the run from its failure point (same inputs)',
+      replayIdentical: 'Replay identically',
+      replayIdenticalTitle: 'Replay identically: same pinned snapshot + same inputs (new runId)',
+    },
     current: 'Current Workflow',
     noWorkflow: 'No workflow selected',
     execute: 'Execute',

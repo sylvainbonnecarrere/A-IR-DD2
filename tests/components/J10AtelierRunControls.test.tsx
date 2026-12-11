@@ -28,6 +28,13 @@ jest.mock('../../services/j10RuntimeService', () => ({
   },
 }));
 
+// US-J10-22 (B3) : vocabulaire i18n — le composant passe par useLocalization.
+jest.mock('../../hooks/useLocalization', () => ({
+  useLocalization: () => ({
+    t: (key: string, fallback?: string | Record<string, string | number>) => (typeof fallback === 'string' ? fallback : key),
+  }),
+}));
+
 const mockDesignState = {
   currentWorkflowId: 'wf-1' as string | null,
 };

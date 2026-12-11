@@ -59,6 +59,28 @@ export const ReleaseSnapshotToolSchema = z
   })
   .strict();
 
+/* ------------------------------------------------------------------------ */
+/* US-J10-22 C1 — `ArtifactRef` (défini ici, avant le snapshot, car les champs  */
+/* optionnels `inputs` du snapshot le référencent). Référence d'artefact      */
+/* RELATIVE au RunWorkspace d'un run (jamais de chemin absolu).               */
+/* ------------------------------------------------------------------------ */
+
+export const ArtifactRefSchema = z
+  .object({
+    relativePath: z
+      .string()
+      .trim()
+      .min(1)
+      .max(1024)
+      .refine((value) => !value.includes('\\0') && !value.split('/').includes('..'), 'relativePath must be relative and escape-free'),
+    sha256: ReleaseContentHashSchema,
+    contentType: z.string().trim().min(1).max(160),
+    sizeBytes: z.number().int().min(0),
+  })
+  .strict();
+
+export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
+
 export const RELEASE_SNAPSHOT_NODE_KIND_VALUES = ['agent', 'trigger', 'event', 'action'] as const;
 
 export const ReleaseSnapshotNodeKindSchema = z.enum(RELEASE_SNAPSHOT_NODE_KIND_VALUES);
@@ -142,6 +164,12 @@ export const ReleaseSnapshotNodeSchema = z
     // US-J10-16 (additif, optionnel sans défaut) : stratégie d'échec par nœud.
     onFailure: ReleaseNodeFailureStrategySchema.optional(),
     maxRetries: z.number().int().min(0).max(MAX_NODE_MAX_RETRIES).optional(),
+    // US-J10-22 C1 (additif, optionnel sans défaut) : `enabled: false` = nœud
+    // désactivé en CONCEPTION (présent dans la release) → passe-plat à
+    // l'exécution. Ne pas confondre avec `armed` (exécution, par
+    // déploiement/trigger — US-J10-08) ni `breakpoint` (réservé Atelier, exclu
+    // de la release et du hash).
+    enabled: z.boolean().optional(),
   })
   .strict()
   .superRefine((node, ctx) => {
@@ -272,6 +300,13 @@ export const ReleaseSnapshotSchema = z
     // References de secrets (vault), JAMAIS les secrets eux-memes.
     secretRefs: z.array(z.string().trim().min(1).max(200)).default([]),
     isolatedNodesPolicy: ReleaseSnapshotIsolatedNodesPolicySchema.optional(),
+    // US-J10-22 C1 (additif, optionnel SANS défaut zod — hash stable) : champs
+    // de test d'un run. `startNodeId` = « exécuter ce nœud » seul (sous-graphe
+    // d'un seul nœud). `inputs` + `inputSource` = données de test ('live' =
+    // dernière sortie réelle, 'pinned' = épinglée, 'injected' = fournie au run).
+    startNodeId: ReleaseObjectIdSchema.optional(),
+    inputs: z.array(ArtifactRefSchema).optional(),
+    inputSource: z.enum(['live', 'pinned', 'injected']).optional(),
   })
   .strict()
   .superRefine((snapshot, ctx) => {
@@ -283,6 +318,14 @@ export const ReleaseSnapshotSchema = z
       for (const nodeId of graph.isolatedNodeIds) {
         ctx.addIssue({ code: 'custom', path: ['nodes'], message: `node '${nodeId}' is isolated and isolatedNodesPolicy is 'strict'` });
       }
+    }
+    // US-J10-22 C1 : `startNodeId` doit référencer un nœud existant du snapshot.
+    if (snapshot.startNodeId !== undefined && !snapshot.nodes.some((node) => node.nodeId === snapshot.startNodeId)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['startNodeId'],
+        message: `startNodeId '${snapshot.startNodeId}' does not exist in snapshot nodes`,
+      });
     }
   });
 
@@ -374,22 +417,8 @@ export function assertReleaseImmutable(previous: WorkflowRelease, next: Workflow
 /* US-J10-16 — Chaînage typé entre nœuds + sémantique de parcours (pur).       */
 /* ------------------------------------------------------------------------ */
 
-/** Référence d'artefact RELATIVE au RunWorkspace d'un run (jamais de chemin absolu). */
-export const ArtifactRefSchema = z
-  .object({
-    relativePath: z
-      .string()
-      .trim()
-      .min(1)
-      .max(1024)
-      .refine((value) => !value.includes('\\0') && !value.split('/').includes('..'), 'relativePath must be relative and escape-free'),
-    sha256: ReleaseContentHashSchema,
-    contentType: z.string().trim().min(1).max(160),
-    sizeBytes: z.number().int().min(0),
-  })
-  .strict();
-
-export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
+// `ArtifactRefSchema` / `ArtifactRef` sont définis plus haut (section US-J10-22 C1),
+// avant `ReleaseSnapshotSchema` qui les référence via le champ optionnel `inputs`.
 
 export const RELEASE_NODE_OUTPUT_STATUS_VALUES = ['completed', 'failed', 'skipped'] as const;
 
