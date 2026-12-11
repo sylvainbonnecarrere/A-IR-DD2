@@ -193,6 +193,8 @@ TODO.md
 NOTES.md
 *.todo.md
 Guides/TODO/
+# ... sauf les TODO liés à une feature (demandé par l'opérateur 2026-12-11, J10) :
+!Guides/TODO/J10-*.md
 
 # Artefacts de provisioning Python generes en local (ne pas versionner)
 backend/python/.provisioned/
