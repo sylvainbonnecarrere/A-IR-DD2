@@ -11,7 +11,7 @@
 
 import { useEffect } from 'react';
 
-import { j10RuntimeService } from '../services/j10RuntimeService';
+import { isValidJ10WorkflowId, j10RuntimeService } from '../services/j10RuntimeService';
 import { isBackendDown, subscribeBackendReachability } from '../utils/backendReachability';
 import { useCanvasViewStore, type DeploymentStatus } from '../stores/useCanvasViewStore';
 import { readStoredAuthDataForSession } from '../utils/authSessionService';
@@ -21,8 +21,10 @@ export function useCanvasViewResolution(workflowId: string | undefined, nodes: r
     const hasTriggers = nodes.some((node) => typeof node === 'object' && node !== null && (node as { type?: unknown }).type === 'trigger');
 
     const resolve = async () => {
-      // Mode invité ou backend down : aucune route j10 — Atelier par défaut (#16/#17).
-      if (!workflowId || isBackendDown() || !readStoredAuthDataForSession()?.accessToken) {
+      // Mode invité, backend down OU workflowId sentinelle ('default-workflow' avant chargement
+      // d'un vrai workflow) : aucune route j10 — Atelier par défaut (#16/#17 + QA 2026-12-11,
+      // j10-run-wf-errors.md : le 400 INVALID_PARAMS sur /deployments venait de là).
+      if (!isValidJ10WorkflowId(workflowId) || isBackendDown() || !readStoredAuthDataForSession()?.accessToken) {
         useCanvasViewStore.getState().openForWorkflow({ hasTriggers, deploymentStatus: null }, null);
         return;
       }

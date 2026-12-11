@@ -24,7 +24,7 @@ import { AgentTurnTrace } from '../models/AgentTurnTrace.model';
 
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 
-import { buildReleaseSnapshotFromGraph } from '../services/j10/releaseSnapshotBuilder';
+import { buildReleaseSnapshotFromGraph, computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilder';
 
 import { computeReleaseContentHash } from '../domain/workflow/releaseHash';
 
@@ -218,20 +218,15 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         });
       }
 
-      // Un run interactif exige soit un draftRevision, soit un releaseId.
-      if (!body.draftRevision && !body.releaseId) {
-        return res.status(422).json({
-          error: "Un run interactif exige 'draftRevision' ou 'releaseId'",
-          code: 'INVALID_RUN_MODE',
-        });
-      }
-      // Le contrat run exige un draftRevision non nul en mode interactif : sans
-      // draftRevision ni au body ni sur le workflow, refuser proprement (pas de 500).
-      if (!body.draftRevision && !workflow.draftRevision) {
-        return res.status(422).json({
-          error: 'Aucun draftRevision disponible (ni body ni workflow) pour un run interactif',
-          code: 'INVALID_RUN_MODE',
-        });
+      // Un run interactif s'appuie sur le brouillon courant (figé en snapshot, C4) ou sur
+      // une release. La révision est DÉRIVÉE côté serveur si absente du body ET du workflow :
+      // les vieux workflows pré-US-J10-15 n'ont pas de `draftRevision` persisté — refuser en
+      // 422 INVALID_RUN_MODE cassait le bouton « Lancer » pour eux (QA 2026-12-11,
+      // j10-run-wf-errors.md). La dérivation produit le même hash sha256 stable que
+      // `PUT /draft` (computeDraftGraphRevision).
+      let draftRevision = body.draftRevision ?? workflow.draftRevision ?? null;
+      if (!body.releaseId && !draftRevision) {
+        draftRevision = await computeDraftGraphRevision(workflowId);
       }
 
       const idempotencyKey = body.idempotencyKey ?? `interactive:${workflowId}:${randomUUID()}`;
@@ -245,6 +240,16 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       let draftSnapshotHash: string | undefined;
       if (!body.releaseId) {
         const built = await buildReleaseSnapshotFromGraph(workflowId);
+        // Parité avec la publication (US-J10-16) : une boucle → 422 GRAPH_CYCLE explicite
+        // au lieu d'un run qui partirait en échec opaque côté orchestrateur.
+        const cycleIssues = built.issues.filter((issue) => issue.startsWith('GRAPH_CYCLE'));
+        if (cycleIssues.length > 0) {
+          return res.status(422).json({
+            error: 'Graphe invalide : boucle détectée',
+            code: 'GRAPH_CYCLE',
+            details: cycleIssues,
+          });
+        }
         draftSnapshot = built.snapshot;
         draftSnapshotHash = computeReleaseContentHash(built.snapshot);
       }
@@ -260,7 +265,7 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
           idempotencyKey,
           budget,
           releaseId: body.releaseId ?? null,
-          draftRevision: body.draftRevision ?? workflow.draftRevision ?? null,
+          draftRevision,
           ...(draftSnapshot !== undefined ? { draftSnapshot } : {}),
           ...(draftSnapshotHash !== undefined ? { draftSnapshotHash } : {}),
         },

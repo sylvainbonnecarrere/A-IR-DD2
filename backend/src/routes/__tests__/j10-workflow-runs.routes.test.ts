@@ -164,13 +164,26 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
       expect([400, 422]).toContain(res.status);
     });
 
-    it('422 si ni draftRevision ni releaseId fourni', async () => {
-      await seedWorkflow();
-      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
-        idempotencyKey: 'test-mode-1',
+    it('201 avec draftRevision DÉRIVÉ côté serveur (vieux workflow pré-US-J10-15 sans draftRevision — QA j10-run-wf-errors 2026-12-11)', async () => {
+      // Workflow sans champ draftRevision (comme les workflows créés avant US-J10-15).
+      await Workflow.create({
+        _id: new mongoose.Types.ObjectId(WORKFLOW_ID),
+        userId: new mongoose.Types.ObjectId(ownerId),
+        name: 'Vieux workflow sans draftRevision',
+        isActive: true,
+        isDefault: false,
+        canvasState: { zoom: 1, panX: 0, panY: 0 },
+        isDirty: false,
       });
-      expect(res.status).toBe(422);
-      expect(res.body.code).toBe('INVALID_RUN_MODE');
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
+        idempotencyKey: 'test-derive-1',
+      });
+      expect(res.status).toBe(201);
+      expect(res.body.runId).toMatch(/^[a-f\d]{24}$/i);
+      // La révision dérivée est le hash sha256 stable du graphe (64 hex) et est persistée sur le run.
+      const run = await WorkflowRun.findOne({ runId: res.body.runId }).lean();
+      expect(run?.draftRevision).toMatch(/^[a-f0-9]{64}$/);
+      expect(run?.draftSnapshotHash).toMatch(/^[a-f0-9]{64}$/);
     });
 
     it('400 si workflowId invalide (pas un ObjectId 24 hex)', async () => {
