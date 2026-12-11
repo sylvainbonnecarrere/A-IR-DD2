@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { AgentHumanInput } from '../agentTurn/agentTurnStateMachine';
+
 import { ReleaseBudgetSchema, ReleaseObjectIdSchema, type ReleaseBudget } from './workflowRelease.contract';
 
 /**
@@ -272,6 +274,7 @@ export const WORKFLOW_RUN_EVENT_TYPE_VALUES = [
   'run:progressed',
   'run:waiting_human',
   'run:blocked',
+  'run:human_input',
   'run:completed',
   'run:failed',
   'run:cancelled',
@@ -366,6 +369,50 @@ const RunLifecycleEventPayloadSchema = z
   })
   .strict();
 
+/**
+ * US-J10-10 : schéma Zod du contrat domaine `AgentHumanInput` (US-J10-13,
+ * `domain/agentTurn/agentTurnStateMachine.ts`) — la route human-input valide
+ * UNIQUEMENT via ce schéma (contrat unique, additif). `toolCallId` : ObjectId
+ * 24-hex OU UUID v4-like. `input` (texte libre humain) borné à 4000 caractères.
+ */
+export const AGENT_HUMAN_TOOL_CALL_ID_RE = /^([a-f\d]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+
+export const AgentHumanInputSchema = z
+  .object({
+    decision: z.enum(['approve', 'reject']),
+    toolCallId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(AGENT_HUMAN_TOOL_CALL_ID_RE, 'toolCallId doit être un ObjectId 24-hex ou un UUID')
+      .optional(),
+    input: z.string().max(4000, 'input trop long (max 4000 caractères)').optional(),
+  })
+  .strict();
+
+export type AgentHumanInputParsed = z.infer<typeof AgentHumanInputSchema>;
+
+/** Valide un `AgentHumanInput` du domaine ; lève sinon (contrat unique US-J10-10). */
+export function parseAgentHumanInput(value: unknown): AgentHumanInput {
+  return AgentHumanInputSchema.parse(value) as AgentHumanInput;
+}
+
+/**
+ * US-J10-10 : payload whitelisté de l'event `run:human_input` — JAMAIS le
+ * texte libre `input` (peut contenir un secret ; le scan sensitive-data
+ * s'applique de toute façon, fail-closed). Seuls `decision` + `toolCallId`
+ * sont persistés ; le texte libre part uniquement dans le payload du job
+ * re-dispatché au worker (serveur uniquement, jamais exposé au front).
+ */
+const HumanInputEventPayloadSchema = z
+  .object({
+    decision: z.enum(['approve', 'reject']),
+    toolCallId: z.string().trim().min(1).max(64).optional(),
+    message: runEventMessageField,
+  })
+  .strict();
+
 const StepEventPayloadSchema = z
   .object({
     message: runEventMessageField,
@@ -419,6 +466,7 @@ const RUN_EVENT_VARIANTS = [
   buildRunEventVariant('run:progressed', RunLifecycleEventPayloadSchema),
   buildRunEventVariant('run:waiting_human', RunLifecycleEventPayloadSchema),
   buildRunEventVariant('run:blocked', RunLifecycleEventPayloadSchema),
+  buildRunEventVariant('run:human_input', HumanInputEventPayloadSchema),
   buildRunEventVariant('run:completed', RunLifecycleEventPayloadSchema),
   buildRunEventVariant('run:failed', RunLifecycleEventPayloadSchema),
   buildRunEventVariant('run:cancelled', RunLifecycleEventPayloadSchema),

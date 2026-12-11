@@ -72,6 +72,22 @@ export function useJ10RuntimeEvents(): void {
       unsubscribeReachability();
     };
   }, []);
+
+  // US-J10-10 : fallback REST — si le socket est down (mais le backend joignable),
+  // poller `GET /api/j10/runs/:runId` pour le run actif et hydrater le store par
+  // `seq` (dé-dup fail-closed côté store). Gated `isBackendDown()` : zéro requête
+  // tant que le backend est down.
+  useEffect(() => {
+    const POLL_MS = 5_000;
+    const timer = setInterval(() => {
+      if (isBackendDown()) return;
+      if (webSocketService.getConnectionState().isConnected) return;
+      const runId = useJ10RunOverlayStore.getState().activeRunId;
+      if (!runId) return;
+      void reconstituteRun(runId);
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
 }
 
 export default useJ10RuntimeEvents;

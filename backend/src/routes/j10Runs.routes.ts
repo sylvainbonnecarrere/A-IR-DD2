@@ -8,8 +8,10 @@ import { j10RunsRateLimiter } from '../middleware/rateLimiter';
 import { IUser } from '../models/User.model';
 import { toRunContract, WorkflowRun } from '../models/WorkflowRun.model';
 import { WorkflowQueueJob } from '../models/WorkflowQueueJob.model';
+import { WorkflowRunEvent } from '../models/WorkflowRunEvent.model';
 import type { AgentTurnEffect } from '../domain/agentTurn/agentTurnStateMachine';
 import {
+  AgentHumanInputSchema,
   isWorkflowRunTerminalStatus,
   planReplayFromTrace,
   runEffectIdempotencyKey,
@@ -301,6 +303,108 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
     } catch (error) {
       logger.error('[J10RunsRoute] POST /:runId/replay error', { error: error instanceof Error ? error.message : String(error) });
       return res.status(500).json({ error: 'Erreur lors du replay du run', code: 'RUN_REPLAY_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/runs/:runId/human-input (US-J10-10)
+   * Décision humaine d'un run en `waiting_human`, typée par `toolCallId`
+   * (contrat `AgentHumanInput` US-J10-13, validé par `AgentHumanInputSchema`).
+   * - body strict `{ decision: 'approve'|'reject', toolCallId?, input? }` → 422 si invalide
+   * - 200 `{ runId, status: 'running', seq, replayed: false }` : event `run:human_input`
+   *   persisté (payload whitelisté : decision + toolCallId, JAMAIS le texte libre),
+   *   transition `waiting_human→running`, job de reprise re-dispatché au worker ;
+   * - 200 `{ replayed: true, seq }` (idempotent) si une décision existe déjà pour ce `toolCallId` ;
+   * - 409 `RUN_NOT_WAITING_HUMAN` si le run n'est pas en `waiting_human` ;
+   * - 400 INVALID_PARAMS / 401 sans token / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND.
+   */
+  router.post('/:runId/human-input', requireAuth, rateLimiter, async (req, res) => {
+    try {
+      const loaded = await loadOwnedRun(req, res);
+      if (!loaded) return;
+      const { runId, run } = loaded;
+
+      const bodyResult = AgentHumanInputSchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(422).json({
+          error: 'Corps de requête invalide',
+          code: 'INVALID_BODY',
+          details: bodyResult.error.issues,
+        });
+      }
+      const input = bodyResult.data;
+
+      // Idempotence par toolCallId (US-J10-13 : un résultat par tool call) —
+      // AVANT le check de statut : une décision déjà persistée pour ce toolCallId
+      // est rejouée telle quelle même si le run a déjà repris (requête rejouée).
+      if (input.toolCallId !== undefined) {
+        // Requête sur clés sûres uniquement (runId + type) ; la valeur user
+        // `toolCallId` (déjà validée 24-hex|UUID par le schéma) est comparée en
+        // JS — jamais injectée dans l'objet de requête Mongo (alerte CodeQL).
+        const candidates = await WorkflowRunEvent.find({
+          runId: new mongoose.Types.ObjectId(runId),
+          type: 'run:human_input',
+        })
+          .sort({ seq: -1 })
+          .lean();
+        const existing = candidates.find((event) => {
+          const payload = (event.payload ?? {}) as Record<string, unknown>;
+          return payload.toolCallId === input.toolCallId;
+        });
+        if (existing) {
+          return res.status(200).json({ runId, status: run.status, seq: existing.seq, replayed: true });
+        }
+      }
+
+      const currentStatus = run.status as WorkflowRunStatus;
+      if (currentStatus !== 'waiting_human') {
+        return res
+          .status(409)
+          .json({ error: `Le run n'est pas en attente humaine (statut actuel: ${currentStatus})`, code: 'RUN_NOT_WAITING_HUMAN' });
+      }
+
+      const now = new Date();
+      // Event persisté avec payload whitelisté (decision + toolCallId) — le texte
+      // libre `input` ne part QUE dans le payload du job re-dispatché (serveur).
+      const event = await store.appendRunEvent(
+        { runId, workflowId: run.workflowId.toHexString(), seq: run.seq },
+        {
+          type: 'run:human_input',
+          payload: {
+            decision: input.decision,
+            ...(input.toolCallId !== undefined ? { toolCallId: input.toolCallId } : {}),
+            message: `décision humaine reçue: ${input.decision}`,
+          },
+        },
+      );
+
+      // Unblock : waiting_human → running (transition autorisée par le contrat),
+      // puis re-dispatch au worker via un job de reprise (clés uniques distinctes).
+      try {
+        await store.transitionRun(runId, 'waiting_human', 'running', undefined, now);
+      } catch (error) {
+        // Course avec le worker : si le run n'est plus en waiting_human, 409.
+        const reloaded = await store.findRun(runId);
+        if (reloaded && reloaded.status !== 'waiting_human') {
+          return res.status(409).json({
+            error: `Le run n'est plus en attente humaine (statut actuel: ${reloaded.status})`,
+            code: 'RUN_NOT_WAITING_HUMAN',
+          });
+        }
+        throw error;
+      }
+      await store.enqueueRunFollowUpJob(runId, run.workflowId.toHexString(), `human-input-${event.seq}`, {
+        humanInput: {
+          decision: input.decision,
+          ...(input.toolCallId !== undefined ? { toolCallId: input.toolCallId } : {}),
+          ...(input.input !== undefined ? { input: input.input } : {}),
+        },
+      });
+
+      return res.status(200).json({ runId, status: 'running', seq: event.seq, replayed: false });
+    } catch (error) {
+      logger.error('[J10RunsRoute] POST /:runId/human-input error', { error: error instanceof Error ? error.message : String(error) });
+      return res.status(500).json({ error: "Erreur lors de l'enregistrement de la décision humaine", code: 'HUMAN_INPUT_FAILED' });
     }
   });
 

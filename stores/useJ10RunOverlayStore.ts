@@ -22,6 +22,10 @@ export type J10NodeRuntimeStatus =
 export interface J10NodeOverlayState {
   status: J10NodeRuntimeStatus | null;
   stage: string | null;
+  /** Code d'erreur whitelisté (payload `errorCode`) — badge `failed` (US-J10-10). */
+  errorCode: string | null;
+  /** Message whitelisté (payload `message`) — tooltip lisible (US-J10-10). */
+  message: string | null;
   lastSeq: number;
 }
 
@@ -104,12 +108,16 @@ function applyEventToState(state: J10RunOverlayStoreState, event: RuntimeEventEn
   const nodeId = readPayloadString(event.payload, 'nodeId');
   const status = readPayloadString(event.payload, 'status');
   const stage = readPayloadString(event.payload, 'stage');
+  const errorCode = readPayloadString(event.payload, 'errorCode');
+  const message = readPayloadString(event.payload, 'message');
 
   const nextNodes = { ...run.nodes };
   if (nodeId) {
     nextNodes[nodeId] = {
       status: status ?? nextNodes[nodeId]?.status ?? null,
       stage: stage ?? nextNodes[nodeId]?.stage ?? null,
+      errorCode: errorCode ?? nextNodes[nodeId]?.errorCode ?? null,
+      message: message ?? nextNodes[nodeId]?.message ?? null,
       lastSeq: seq,
     };
   }
