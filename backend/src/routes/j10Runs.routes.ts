@@ -193,21 +193,43 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
         return res.status(409).json({ error: `Run déjà terminal (${currentStatus})`, code: 'RUN_ALREADY_TERMINAL' });
       }
       const now = new Date();
+      // Fix course cancel/worker (QA E2E 2026-12-11 : 500 RUN_CANCEL_FAILED sur appendRunEvent
+      // au même seq) : la TRANSITION atomique d'abord (findOneAndUpdate conditionnel sur le
+      // statut — la transition est l'acte faisant autorité), l'event run:cancelled ensuite,
+      // best-effort avec un retry sur le seq rechargé.
+      let transitioned: Awaited<ReturnType<typeof store.transitionRun>>;
       try {
-        await store.appendRunEvent(
-          { runId, workflowId: run.workflowId.toHexString(), seq: run.seq },
-          { type: 'run:cancelled', payload: { message: 'annulation demandée par le propriétaire du run' } },
-        );
-        await store.transitionRun(runId, currentStatus, 'cancelled', { finishedAt: now }, now);
+        transitioned = await store.transitionRun(runId, currentStatus, 'cancelled', { finishedAt: now }, now);
       } catch (error) {
-        // Course avec le worker : si le run est déjà passé à cancelled, c'est un succès.
+        // Course avec le worker : si le run est déjà passé à cancelled, c'est un succès ;
+        // si un autre statut terminal a gagné la course, 409 propre.
         const reloaded = await store.findRun(runId);
         if (reloaded && reloaded.status === 'cancelled') {
           return res.status(200).json({ runId, status: 'cancelled', cancelledAt: (reloaded.finishedAt ?? now).toISOString() });
         }
+        if (reloaded && isWorkflowRunTerminalStatus(reloaded.status as WorkflowRunStatus)) {
+          return res.status(409).json({ error: `Run déjà terminal (${reloaded.status})`, code: 'RUN_ALREADY_TERMINAL' });
+        }
         throw error;
       }
-      return res.status(200).json({ runId, status: 'cancelled', cancelledAt: now.toISOString() });
+      let eventAppended = false;
+      for (let attempt = 0; attempt < 2 && !eventAppended; attempt += 1) {
+        const current = attempt === 0 ? transitioned : await store.findRun(runId);
+        if (!current) break;
+        try {
+          await store.appendRunEvent(
+            { runId, workflowId: run.workflowId.toHexString(), seq: current.seq },
+            { type: 'run:cancelled', payload: { message: 'annulation demandée par le propriétaire du run' } },
+          );
+          eventAppended = true;
+        } catch {
+          // Le seq a encore avancé entre-temps (event worker concurrent) → on retente avec le seq rechargé.
+        }
+      }
+      if (!eventAppended) {
+        logger.warn('[J10RunsRoute] event run:cancelled non persisté (course seq) — le run est bien cancelled', { runId });
+      }
+      return res.status(200).json({ runId, status: 'cancelled', cancelledAt: (transitioned.finishedAt ?? now).toISOString() });
     } catch (error) {
       logger.error('[J10RunsRoute] POST /:runId/cancel error', { error: error instanceof Error ? error.message : String(error) });
       return res.status(500).json({ error: "Erreur lors de l'annulation du run", code: 'RUN_CANCEL_FAILED' });
