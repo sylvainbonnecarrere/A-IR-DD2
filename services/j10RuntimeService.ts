@@ -140,6 +140,26 @@ function gate(): J10Result<never> | null {
   return null;
 }
 
+/** ObjectId MongoDB 24 hex — les routes j10 rejettent sinon en 400 INVALID_PARAMS. */
+const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
+
+/** Vrai si `workflowId` est un ObjectId utilisable côté routes j10 (sinon sentinelle ex. 'default-workflow'). */
+export function isValidJ10WorkflowId(workflowId: string | undefined | null): workflowId is string {
+  return typeof workflowId === 'string' && OBJECT_ID_RE.test(workflowId);
+}
+
+/**
+ * Garde-fou workflowId : sentinelle ('default-workflow', 'new-workflow', …) → AUCUNE requête
+ * (évite le 400 INVALID_PARAMS en console au chargement du canvas — QA 2026-12-11,
+ * j10-run-wf-errors.md). Résultat synthétique non-OK, comme backend-down/guest.
+ */
+function workflowIdGate(workflowId: string | undefined | null): J10Result<never> | null {
+  if (!isValidJ10WorkflowId(workflowId)) {
+    return { ok: false, kind: 'error', message: 'workflowId invalide (sentinelle) — aucune requête j10 émise' };
+  }
+  return null;
+}
+
 async function get<T>(url: string, params?: Record<string, string | number | undefined>): Promise<J10Result<T>> {
   const gateResult = gate();
   if (gateResult) return gateResult;
@@ -165,6 +185,8 @@ async function post<T>(url: string, body?: unknown): Promise<J10Result<T>> {
 export const j10RuntimeService = {
   /** GET /api/j10/workflows/:workflowId/runs?status=&limit=&cursor= (US-J10-09 — historique). */
   listWorkflowRuns(workflowId: string, params: ListRunsParams = {}): Promise<J10Result<J10RunListResponse>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
     return get<J10RunListResponse>(`/api/j10/workflows/${workflowId}/runs`, {
       status: params.status,
       limit: params.limit,
@@ -192,11 +214,15 @@ export const j10RuntimeService = {
 
   /** GET /api/j10/workflows/:workflowId/releases — liste des releases (snapshot immuable). */
   listReleases(workflowId: string): Promise<J10Result<{ releases: J10ReleaseSummary[] }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
     return get<{ releases: J10ReleaseSummary[] }>(`/api/j10/workflows/${workflowId}/releases`);
   },
 
   /** GET /api/j10/workflows/:workflowId/deployments — état + acceptsNewTriggers (badge « Automatisation active »). */
   getDeployment(workflowId: string): Promise<J10Result<J10DeploymentState>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
     return get<J10DeploymentState>(`/api/j10/workflows/${workflowId}/deployments`);
   },
 
@@ -205,6 +231,8 @@ export const j10RuntimeService = {
     workflowId: string,
     body: { idempotencyKey?: string; draftRevision?: string; releaseId?: string },
   ): Promise<J10Result<{ runId: string; status: string; replayed?: boolean }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
     return post<{ runId: string; status: string; replayed?: boolean }>(`/api/j10/workflows/${workflowId}/runs`, body);
   },
 

@@ -10,6 +10,8 @@ jest.mock('../../services/j10RuntimeService', () => ({
   __esModule: true,
   j10RuntimeService: { getDeployment: jest.fn() },
   default: { getDeployment: jest.fn() },
+  // implémentation réelle du garde-fou (sinon undefined dans le mock et le hook crashe)
+  isValidJ10WorkflowId: (id: unknown) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id),
 }));
 
 const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
@@ -34,6 +36,15 @@ describe('useCanvasViewResolution — aiguillage ouverture (US-J10-09 #16/#17/#1
   it("workflow sans trigger → Atelier, aucun déploiement n'est même interrogé en mode invité", async () => {
     (authSessionService.readStoredAuthDataForSession as jest.Mock).mockReturnValue(null);
     renderHook(() => useCanvasViewResolution(WORKFLOW_ID, [{ type: 'agent' } as never]));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(useCanvasViewStore.getState().viewMode).toBe('atelier');
+    expect(mockedGetDeployment).not.toHaveBeenCalled();
+  });
+
+  it("workflowId sentinelle ('default-workflow') → Atelier et ZÉRO appel getDeployment (QA 2026-12-11 : plus de 400 INVALID_PARAMS en console)", async () => {
+    renderHook(() => useCanvasViewResolution('default-workflow', [{ type: 'agent' } as never]));
     await act(async () => {
       await Promise.resolve();
     });
