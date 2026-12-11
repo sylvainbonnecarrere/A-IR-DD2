@@ -102,3 +102,48 @@ est conçue pour : le lease atomique garantit qu'un job n'est claimé que par UN
 - **Métriques** : `GET /api/j10/admin/metrics` (rôle `admin`) expose les compteurs en
   mémoire du process (jobs claims/heartbeats/completes/fails, runs running/queued,
   events relayés/ignorés — totaux + par minute).
+
+### 7.1 US-J10-11 — worker dédié PROD : topologie, healthcheck, métriques multi-process, alertes
+
+**Topologie prod** (`J10_WORKER_MODE=dedicated`, défaut en production) :
+- le process API sert Express + le relais socket (`RunEventTailer`) mais **ne démarre
+  pas** le worker embedded (`server.ts`) ;
+- un **process worker dédié** tourne à part : `npm run worker:j10` (backend,
+  `src/scripts/j10WorkerMain.ts`) — un seul process worker par déploiement
+  (règle d'exploitation §7) ;
+- **transfert d'epoch explicite** : l'API n'arrête jamais brutalement l'embedded ;
+  au passage en `dedicated`, les jobs `locked` encore valides restent chez leur
+  détenteur jusqu'à expiration, puis sont re-claimés par le dédié (lease expiré) ;
+- déploiement : voir le commentaire US-J10-11 dans `.github/workflows/deploy.yml`
+  (section `deploy`) — le bundle déployé contient le backend, le process dédié est
+  lancé à côté du process API avec le même fichier d'env.
+
+**Healthcheck du worker dédié** : le worker persiste toutes les **10 s** un snapshot
+de ses métriques en mémoire dans Mongo (`j10_worker_metrics_snapshots`, un document
+par `workerId`, **TTL 15 min** — un worker mort disparaît de l'agrégation).
+Healthcheck = fraîcheur du snapshot (`recordedAt` < 15 min), lisible via
+`GET /api/j10/admin/metrics` → `workers[]` (rôle `admin`).
+
+**Métriques agrégées multi-process** (`GET /api/j10/admin/metrics`, admin) :
+- `metrics` : compteurs en mémoire du **process API** ;
+- `workers[]` : derniers snapshots persistés par chaque **worker dédié** ;
+- `queue` : métriques de la queue Mongo — jobs `pending/locked/failed/completed`,
+  `staleLocked` (lease expiré non re-claimé), `oldestPendingAgeMs` (**latence de
+  queue**), runs `queued/running` ;
+- `alerts.thresholds` : seuils en vigueur.
+
+**Alertes à seuils** (évaluées toutes les 30 s par le worker dédié,
+`j10Alerts.service.ts` ; log structuré `alert:*`) :
+- `queue_backlog` (critical) : job `pending` depuis > **10 min** ;
+- `run_failure_rate` (critical) : taux d'échec des runs terminés > **20 %** sur une
+  fenêtre glissante de **5 min** (échantillon minimal : 5 runs terminés) ;
+- `lease_expired_unreclaimed` (warning) : job `locked` dont le lease est expiré depuis
+  > **60 s** sans re-claim (worker perdu soupçonné).
+Les alertes queue sont globales (non liées à un déploiement) → log `alert:*` ; les
+alertes liées à un déploiement passent par l'audit append-only
+`WorkflowDeploymentAudit` (ex. `circuit_breaker_open`).
+
+**Tests de charge** : `j10-11-load.test.ts` — N=20 runs en rafale sur un déploiement
+`maxConcurrentRuns: 2` → ≤ 2 `running` à tout instant, 0 `seq` dupliqué, 20 runs
+terminaux, latence de queue mesurée. Job CI dédié `j10-worker-dedicated`
+(`.github/workflows/runtime.yml`) + smoke du process `worker:j10`.

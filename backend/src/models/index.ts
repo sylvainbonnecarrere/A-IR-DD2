@@ -162,6 +162,9 @@ export { AgentTurnTrace } from './AgentTurnTrace.model';
 export type { IAgentTurnTrace } from './AgentTurnTrace.model';
 export { RunArtifact } from './RunArtifact.model';
 export type { IRunArtifact, RunArtifactContract } from './RunArtifact.model';
+// US-J10-11 (Phase 7) : snapshot métriques worker dédié (agrégation multi-process)
+export { WorkflowWorkerMetricsSnapshot, WORKER_METRICS_SNAPSHOT_TTL_SECONDS } from './WorkflowWorkerMetricsSnapshot.model';
+export type { IWorkflowWorkerMetricsSnapshot } from './WorkflowWorkerMetricsSnapshot.model';
 
 // ============================================
 // MODÈLES MEDIA STORAGE

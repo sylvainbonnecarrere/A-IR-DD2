@@ -186,3 +186,58 @@ jobs:
           AIRDD2_TEST_MONGO_REPLICA: '1'
           AIRDD2_TEST_DOCKER_RESERVATION: '1'
         run: npm --prefix backend test -- --runInBand src/__tests__/mongo-docker-journal-replica.integration.test.ts
+
+  j10-worker-dedicated:
+    # US-J10-11 (Phase 7) : worker J10 DÉDIÉ prod — tests backend dédiés (alertes à
+    # seuils, métriques multi-process, test de charge N=20 / maxConcurrentRuns=2,
+    # route admin metrics agrégée) + smoke du process `worker:j10` (démarrage,
+    # persistance du snapshot de métriques, arrêt gracieux SIGTERM → exit 0).
+    name: J10 dedicated worker + load (US-J10-11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval \"db.runCommand({ ping: 1 }).ok\""
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27018/irdd-test
+      JWT_SECRET: ci-jwt-secret-not-for-production
+      ENCRYPTION_KEY: ci-master-encryption-key-32-chars-minimum-length-required
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Run US-J10-11 backend tests (alerts, metrics multi-process, load, admin)
+        run: npm --prefix backend test -- --runInBand --forceExit src/services/j10/__tests__/j10-11-alerts.test.ts src/services/j10/__tests__/j10-11-metrics.test.ts src/services/j10/__tests__/j10-11-load.test.ts src/routes/__tests__/j10-11-admin-metrics.routes.test.ts
+
+      - name: Smoke dedicated worker process (worker:j10, arrêt gracieux)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd backend
+          J10_WORKER_MODE=dedicated J10_WORKER_ID=ci-smoke-worker \
+            npx tsx src/scripts/j10WorkerMain.ts > /tmp/j10-worker-smoke.log 2>&1 &
+          worker_pid=$!
+          sleep 8
+          kill -TERM "$worker_pid"
+          wait "$worker_pid"
+          grep -q "arrêt demandé" /tmp/j10-worker-smoke.log
+          grep -q "snapshot persisté" /tmp/j10-worker-smoke.log

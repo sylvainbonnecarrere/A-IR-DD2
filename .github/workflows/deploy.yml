@@ -384,6 +384,15 @@ jobs:
       name: ${{ inputs.environment }}
       url: ${{ vars.DEPLOY_URL }}
     env:
+      # US-J10-11 (Phase 7) — topologie prod : le worker J10 tourne dans un PROCESS
+      # DÉDIÉ (`J10_WORKER_MODE=dedicated`, `npm run worker:j10` depuis backend/) en
+      # plus du process API. Transfert d'epoch explicite (runbook-j10-03 §7) : l'API
+      # n'arrête JAMAIS brutalement le worker embedded — en mode dedicated elle ne le
+      # démarre pas, et les leases expirés des jobs `locked` sont re-claimés par le
+      # process dédié (un seul process worker par déploiement). Healthcheck worker :
+      # fraîcheur (< 15 min) du snapshot de métriques persisté dans Mongo
+      # (`j10_worker_metrics_snapshots`, TTL) et agrégé par
+      # `GET /api/j10/admin/metrics` (rôle admin).
       DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
       DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
       DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}

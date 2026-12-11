@@ -29,6 +29,8 @@ import { useRunCommandModals } from '../../hooks/useRunCommandModals';
 
 import { RunControls } from './RunControls';
 
+import { J10AtelierRunControls } from './J10AtelierRunControls';
+
 import { FUNCTION_RUN_ACTIVE_STATUSES, FUNCTION_RUN_TERMINAL_STATUSES, type FunctionRunStatus } from '../../types/function.types';
 
 interface WorkflowToolbarProps {
@@ -226,7 +228,7 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
 
   return (
     <div
-      className={`bg-gray-900 border-b border-gray-700 ${className}`}
+      className={`relative bg-gray-900 border-b border-gray-700 ${className}`}
       data-testid="workflow-toolbar"
       data-workflow-id={workflowId ?? undefined}
     >
@@ -288,6 +290,9 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
 
         {/* Center Section - Commandes V2 */}
         <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+          {/* US-J10-11 : contrôles de run J10 — visibles UNIQUEMENT en Atelier (le composant
+              rend null en Supervision read-only via useCanvasViewStore + isCanvasReadOnly). */}
+          <J10AtelierRunControls />
           {runtimeActionPolicy.canCancel && activeRunId ? (
             <button
               type="button"
