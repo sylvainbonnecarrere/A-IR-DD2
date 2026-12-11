@@ -175,6 +175,9 @@ describe('US-J10-04 — RunWorkspace isolé par runId + chemins artefacts sûrs'
       workspace,
       pollIntervalMs: 10,
       heartbeatIntervalMs: 10_000,
+      // run de production du fixture : une fabrique réelle/stub doit être injectée
+      // (garde-fou fail-closed : stub par défaut interdit en production)
+      effectHandlersFactory: () => createStubAgentTurnEffectHandlers(),
       now: () => new Date(),
     });
     const claimed = await queue.claim(worker.id, { now: new Date() });

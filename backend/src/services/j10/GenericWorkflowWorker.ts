@@ -146,6 +146,8 @@ export class GenericWorkflowWorker {
    * une chaîne de promesses par runId évite la course sur le `seq` monotone.
    */
   private readonly runEventChains = new Map<string, Promise<unknown>>();
+  /** Garde-fou : true si aucune fabrique réelle d'handlers n'est injectée (stub par défaut). */
+  private readonly usesDefaultStubHandlers: boolean;
 
   constructor(options: GenericWorkflowWorkerOptions = {}) {
     this.workerId = options.workerId ?? `j10-worker-${randomUUID()}`;
@@ -157,6 +159,12 @@ export class GenericWorkflowWorker {
     this.workspace = options.workspace ?? createRunWorkspace();
     this.effectHandlersFactory =
       options.effectHandlersFactory ?? ((runId, workspace) => createStubAgentTurnEffectHandlers({ runId, workspace }));
+    this.usesDefaultStubHandlers = options.effectHandlersFactory === undefined;
+    if (this.usesDefaultStubHandlers) {
+      logger.warn('[J10 worker] aucun effectHandlersFactory injecté — handlers STUB (interdits pour les runs de production, fail-closed)', {
+        workerId: this.workerId,
+      });
+    }
     this.onRunSettled = options.onRunSettled;
     this.metrics = options.metrics ?? j10WorkerMetrics;
     this.now = options.now ?? (() => new Date());
@@ -247,6 +255,25 @@ export class GenericWorkflowWorker {
       if (isWorkflowRunTerminalStatus(status)) {
         await this.queue.complete(job.jobId, this.workerId, { now: this.now() });
         this.metrics.jobCompleted();
+        return;
+      }
+
+      // Garde-fou fail-closed : handlers d'effets STUB (aucune fabrique injectée) =
+      // INTERDITS pour un run de production (mode 'production' = origins autonomes
+      // cron/webhook). Le run échoue proprement (event run:failed errorClass 'config',
+      // transition -> failed, job fail) au lieu d'exécuter silencieusement des effets
+      // bouchonnés. Le câblage des vrais handlers (contexte par nœud) est suivi en §12.
+      if (this.usesDefaultStubHandlers && run.mode === 'production' && (status === 'queued' || status === 'running')) {
+        const message = "handlers d'effets stub interdits en production (aucun effectHandlersFactory injecté)";
+        logger.error('[J10 worker] ' + message, { workerId: this.workerId, runId });
+        await this.store.appendRunEvent(
+          { runId, workflowId: run.workflowId.toHexString(), seq: run.seq },
+          { type: 'run:failed', payload: { errorClass: 'security', message } },
+        );
+        await this.store.transitionRun(runId, status, 'failed', { finishedAt: this.now() }, this.now());
+        await this.queue.fail(job.jobId, this.workerId, 'security', message, { now: this.now() });
+        this.metrics.jobFailed();
+        await this.onRunSettled?.(runId, 'failed');
         return;
       }
 

@@ -174,3 +174,59 @@ describe('US-J10-03 — worker générique (claim → exécute → trace seq →
     expect(job?.status).toBe('completed');
   });
 });
+
+describe('garde-fou fail-closed — handlers STUB interdits en production (aucun effectHandlersFactory injecté)', () => {
+  let queue: MongoWorkflowQueue;
+  let store: WorkflowRuntimeStore;
+
+  beforeAll(async () => {
+    await Promise.all([WorkflowRun.syncIndexes(), WorkflowQueueJob.syncIndexes(), AgentTurnTrace.syncIndexes()]);
+  });
+
+  beforeEach(() => {
+    queue = new MongoWorkflowQueue({ leaseDurationMs: 60_000 });
+    store = new WorkflowRuntimeStore(queue);
+  });
+
+  it('run production sans fabrique injectée → run failed (errorClass security) + job failed, aucun effet exécuté', async () => {
+    await createRun(store, 'idem-stub-prod');
+    // PAS de effectHandlersFactory : le worker retombe sur le stub par défaut.
+    const worker = new GenericWorkflowWorker({ workerId: 'worker-stub-prod', queue, store, now: () => new Date() });
+    const claimed = await queue.claim(worker.id);
+    expect(claimed).not.toBeNull();
+    await worker.processJob(claimed!);
+
+    const run = await WorkflowRun.findOne({ runId: new mongoose.Types.ObjectId(RUN_ID) }).lean();
+    expect(run?.status).toBe('failed');
+    const job = await WorkflowQueueJob.findOne({ idempotencyKey: 'idem-stub-prod' }).lean();
+    expect(job?.status).toBe('failed');
+    expect(job?.errorClass).toBe('security');
+    const events = await store.listRunEvents(RUN_ID);
+    const failed = events.find((event) => event.type === 'run:failed');
+    expect(failed?.payload).toMatchObject({ errorClass: 'security' });
+    // aucun effet exécuté : aucune trace persistée pour ce run
+    expect(await AgentTurnTrace.countDocuments({ runId: new mongoose.Types.ObjectId(RUN_ID) })).toBe(0);
+  });
+
+  it("run interactif (dev) sans fabrique injectée → le stub s'exécute normalement (pas de blocage)", async () => {
+    await store.createRunAtomically({
+      runId: RUN_ID,
+      workflowId: WORKFLOW_ID,
+      ownerUserId: '64b2f0c1a2b3c4d5e6f70700',
+      origin: 'manual',
+      mode: 'interactive',
+      executionLocus: 'server',
+      idempotencyKey: 'idem-stub-interactive',
+      releaseId: null,
+      draftRevision: 'draft-1',
+      budget: BUDGET,
+      now: '2026-12-08T10:00:00.000Z',
+    });
+    const worker = new GenericWorkflowWorker({ workerId: 'worker-stub-dev', queue, store, now: () => new Date() });
+    const claimed = await queue.claim(worker.id);
+    expect(claimed).not.toBeNull();
+    await worker.processJob(claimed!);
+    const run = await WorkflowRun.findOne({ runId: new mongoose.Types.ObjectId(RUN_ID) }).lean();
+    expect(run?.status).toBe('completed');
+  });
+});
