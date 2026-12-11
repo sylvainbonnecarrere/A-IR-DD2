@@ -116,6 +116,7 @@
     "cross-spawn": "^7.1.0",
     "dompurify": "^3.5.0",
     "follow-redirects": "1.16.2",
+    "glob": "14.0.9",
     "handlebars": "4.7.10",
     "minimatch": "^11.0.1",
     "minimatch@3.1.5": {
@@ -125,9 +126,10 @@
       "brace-expansion": "2.1.4"
     },
     "picomatch@2.3.1": "2.3.2",
-    "picomatch@4.0.3": "4.0.4",
+    "picomatch@4.0.3": "4.0.7",
     "postcss-selector-parser": "6.1.5",
     "socket.io-parser": "^4.2.7",
+    "test-exclude": "^8.0.0",
     "ws": "8.23.1"
   }
 }
