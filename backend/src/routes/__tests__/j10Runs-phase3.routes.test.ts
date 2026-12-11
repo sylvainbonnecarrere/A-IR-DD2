@@ -194,6 +194,40 @@ describe('US-J10-06 — Routes phase 3 (trace / cancel / replay — QA HTTP)', (
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('RUN_ALREADY_TERMINAL');
     });
+    it('200 (jamais 500) si le worker append un event PENDANT le cancel (course sur le seq — vu en E2E 2026-12-11)', async () => {
+      // Store « racy » : à chaque appendRunEvent de la route, on fait d'abord avancer le seq
+      // (comme le ferait le worker entre le chargement du run et l'append du cancel).
+      // Ancien code : append au seq périmé → doublon (runId, seq) → 500 RUN_CANCEL_FAILED.
+      let injected = false;
+      const racyStore = new Proxy(store, {
+        get(target, prop, receiver) {
+          if (prop === 'appendRunEvent') {
+            return async (run: { runId: string; workflowId: string; seq: number }, input: never) => {
+              if (!injected) {
+                // Le worker append UN event concurrent (fait avancer le seq) au milieu du cancel.
+                injected = true;
+                await target.appendRunEvent(run, { type: 'run:progressed', payload: { stage: 'worker' } } as never);
+              }
+              return target.appendRunEvent(run, input);
+            };
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      const racyApp = buildApp(racyStore, workspace);
+      const res = await request(racyApp).post(`/api/j10/runs/${RUN_ID}/cancel`).set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('cancelled');
+      const run = await WorkflowRun.findOne({ runId: new mongoose.Types.ObjectId(RUN_ID) }).lean();
+      expect(run?.status).toBe('cancelled');
+      const events = await WorkflowRunEvent.find({ runId: new mongoose.Types.ObjectId(RUN_ID) })
+        .sort({ seq: 1 })
+        .lean();
+      expect(events.map((e) => e.type)).toContain('run:cancelled');
+      const seqs = events.map((e) => e.seq);
+      expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+      expect(new Set(seqs).size).toBe(seqs.length); // pas de doublon de seq
+    });
   });
 
   describe('POST /api/j10/runs/:runId/replay', () => {
