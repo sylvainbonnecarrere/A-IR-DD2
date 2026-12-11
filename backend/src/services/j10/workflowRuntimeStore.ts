@@ -204,6 +204,34 @@ export class WorkflowRuntimeStore {
   }
 
   /**
+   * US-J10-10 : enqueue d'un job de REPRISE pour un run dont le job initial est
+   * déjà acquitté (ex. unblock d'un run `waiting_human` après décision humaine) —
+   * `jobId` et `idempotencyKey` sont distincts du job initial (index unique :
+   * jamais de second job avec la même clé). Le payload porte la décision humaine
+   * complète (texte libre inclus) : serveur uniquement, jamais exposé au front.
+   */
+  async enqueueRunFollowUpJob(
+    runId: string,
+    workflowId: string,
+    followUpKey: string,
+    jobPayload: Record<string, unknown> = {},
+  ): Promise<boolean> {
+    try {
+      const result = await this.queue.enqueue({
+        jobId: `job-${runId}-${followUpKey}`,
+        runId,
+        workflowId,
+        idempotencyKey: `followup:${runId}:${followUpKey}`,
+        payload: jobPayload,
+      });
+      return result.kind === 'enqueued';
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      return false;
+    }
+  }
+
+  /**
    * Append d'un event de run avec `seq` strictement monotone : l'event est
    * construit par le contrat (`buildWorkflowRunEvent`), persisté (index unique
    * `(runId, seq)`), puis le `seq` du run est avancé CONDITIONNELLEMENT

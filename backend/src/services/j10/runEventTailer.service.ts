@@ -48,6 +48,7 @@ const J10_TO_RUNTIME_TYPE: Record<string, RuntimeEventType> = {
   'run:progressed': 'run:progressed',
   'run:waiting_human': 'run:progressed',
   'run:blocked': 'run:progressed',
+  'run:human_input': 'run:progressed',
   'run:completed': 'run:completed',
   'run:failed': 'run:failed',
   'run:timed_out': 'run:failed',
@@ -91,7 +92,9 @@ export function mapRunEventToRuntimeEvent(event: IWorkflowRunEvent | LeanRunEven
         seq: event.seq,
         ...(event.nodeId !== undefined && event.nodeId !== null ? { nodeId: event.nodeId } : {}),
         stage: event.type,
-        ...(isLifecycle ? { status: event.type.slice('run:'.length) } : {}),
+        // US-J10-10 : `run:human_input` débloque le run (waiting_human→running) —
+        // le statut exposé est `running`, pas le type brut de l'event.
+        ...(isLifecycle ? { status: event.type === 'run:human_input' ? 'running' : event.type.slice('run:'.length) } : {}),
         ...(message !== undefined ? { message } : {}),
         ...(errorClass !== undefined ? { errorCode: errorClass } : {}),
       }).filter(([, value]) => value !== undefined),

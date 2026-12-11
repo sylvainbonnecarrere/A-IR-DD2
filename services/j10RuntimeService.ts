@@ -199,6 +199,19 @@ export const j10RuntimeService = {
   replayRun(runId: string): Promise<J10Result<{ runId: string; status: string }>> {
     return post<{ runId: string; status: string }>(`/api/j10/runs/${runId}/replay`);
   },
+
+  /**
+   * POST /api/j10/runs/:runId/human-input (US-J10-10) — décision humaine d'un
+   * run `waiting_human`, typée par `toolCallId` (contrat `AgentHumanInput`).
+   * 200 `{ runId, status, seq, replayed? }` ; 409 `RUN_NOT_WAITING_HUMAN` ;
+   * 422 body invalide — mappés via `kind: 'conflict'` / `error`.
+   */
+  submitHumanInput(
+    runId: string,
+    body: { decision: 'approve' | 'reject'; toolCallId?: string; input?: string },
+  ): Promise<J10Result<{ runId: string; status: string; seq: number; replayed?: boolean }>> {
+    return post<{ runId: string; status: string; seq: number; replayed?: boolean }>(`/api/j10/runs/${runId}/human-input`, body);
+  },
 };
 
 export default j10RuntimeService;

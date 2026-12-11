@@ -100,4 +100,33 @@ describe('j10RuntimeService (US-J10-09)', () => {
     expect(result.ok).toBe(true);
     expect(getSpy).toHaveBeenCalledWith(`/api/j10/workflows/${WORKFLOW_ID}/deployments`, { params: undefined });
   });
+
+  it('US-J10-10 — submitHumanInput POST /api/j10/runs/:runId/human-input (200 + 409 mappé)', async () => {
+    postSpy.mockResolvedValueOnce(okResponse({ runId: RUN_ID, status: 'running', seq: 9, replayed: false }));
+    const ok = await j10RuntimeService.submitHumanInput(RUN_ID, {
+      decision: 'approve',
+      toolCallId: '64b2f0c1a2b3c4d5e6f70999',
+      input: 'ok',
+    });
+    expect(ok.ok).toBe(true);
+    expect(postSpy).toHaveBeenCalledWith(`/api/j10/runs/${RUN_ID}/human-input`, {
+      decision: 'approve',
+      toolCallId: '64b2f0c1a2b3c4d5e6f70999',
+      input: 'ok',
+    });
+
+    postSpy.mockRejectedValueOnce(axiosError(409, 'RUN_NOT_WAITING_HUMAN'));
+    const conflict = await j10RuntimeService.submitHumanInput(RUN_ID, { decision: 'reject' });
+    expect(conflict.ok).toBe(false);
+    const conflictFailure = conflict as Extract<typeof conflict, { ok: false }>;
+    expect(conflictFailure.kind).toBe('conflict');
+    expect(conflictFailure.code).toBe('RUN_NOT_WAITING_HUMAN');
+
+    postSpy.mockRejectedValueOnce(axiosError(422, 'INVALID_BODY'));
+    const invalid = await j10RuntimeService.submitHumanInput(RUN_ID, { decision: 'approve' });
+    expect(invalid.ok).toBe(false);
+    const invalidFailure = invalid as Extract<typeof invalid, { ok: false }>;
+    expect(invalidFailure.status).toBe(422);
+    expect(invalidFailure.code).toBe('INVALID_BODY');
+  });
 });

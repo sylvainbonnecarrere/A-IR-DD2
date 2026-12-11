@@ -29,7 +29,13 @@ describe('useJ10RunOverlayStore (US-J10-09 — overlay keyed runId+nodeId, dé-d
       .getState()
       .applyEvent(runEvent('run-1', 1, { nodeId: 'node-a', status: 'running', stage: 'llm-turn' }));
     expect(applied).toBe(true);
-    expect(getNodeOverlayState('run-1', 'node-a')).toEqual({ status: 'running', stage: 'llm-turn', lastSeq: 1 });
+    expect(getNodeOverlayState('run-1', 'node-a')).toEqual({
+      status: 'running',
+      stage: 'llm-turn',
+      errorCode: null,
+      message: null,
+      lastSeq: 1,
+    });
   });
 
   it('dé-dup par seq : un event avec seq <= lastSeq est ignoré (rejeu socket)', () => {
@@ -56,13 +62,32 @@ describe('useJ10RunOverlayStore (US-J10-09 — overlay keyed runId+nodeId, dé-d
     ];
     const applied = useJ10RunOverlayStore.getState().hydrateRun('run-9', events);
     expect(applied).toBe(3);
-    expect(getNodeOverlayState('run-9', 'node-a')).toEqual({ status: 'running', stage: 'tool', lastSeq: 2 });
+    expect(getNodeOverlayState('run-9', 'node-a')).toEqual({
+      status: 'running',
+      stage: 'tool',
+      errorCode: null,
+      message: null,
+      lastSeq: 2,
+    });
     // Re-hydratation (2e reconnexion) : aucun event réappliqué.
     const reapplied = useJ10RunOverlayStore.getState().hydrateRun('run-9', events);
     expect(reapplied).toBe(0);
     // Un event socket arrivé entre-temps avec seq 4 est accepté, seq 2 ignoré.
     expect(useJ10RunOverlayStore.getState().applyEvent(runEvent('run-9', 4, { status: 'failed' }))).toBe(true);
     expect(useJ10RunOverlayStore.getState().applyEvent(runEvent('run-9', 2, { status: 'running' }))).toBe(false);
+  });
+
+  it('US-J10-10 : expose errorCode + message whitelistés du payload (badge failed / tooltip)', () => {
+    useJ10RunOverlayStore
+      .getState()
+      .applyEvent(runEvent('run-1', 7, { nodeId: 'node-a', status: 'failed', errorCode: 'tool', message: 'échec outil send_email' }));
+    expect(getNodeOverlayState('run-1', 'node-a')).toEqual({
+      status: 'failed',
+      stage: null,
+      errorCode: 'tool',
+      message: 'échec outil send_email',
+      lastSeq: 7,
+    });
   });
 
   it('setActiveRunId et clearRun', () => {

@@ -4,12 +4,14 @@ import {
   dispatchAgentTurn as dispatchTurn,
   executeAgentTurnEffects as executeEffects,
   isAgentTurnTerminal,
+  type AgentHumanInput,
   type AgentTurnEffect,
   type AgentTurnEvent,
   type AgentTurnMachine,
   type AgentTurnTraceEntry,
 } from '../../domain/agentTurn/agentTurnStateMachine';
 import {
+  AgentHumanInputSchema,
   isWorkflowRunTerminalStatus,
   planReplayFromTrace,
   runEffectIdempotencyKey,
@@ -50,6 +52,8 @@ import type { WorkflowQueueJobErrorClass } from '../../models/WorkflowQueueJob.m
 export interface RunEffectContext {
   allowedHosts?: readonly string[];
   replayOf?: string;
+  /** US-J10-10 : décision humaine re-dispatchée par la route human-input (job de reprise d'un run `waiting_human`). */
+  humanInput?: AgentHumanInput;
 }
 
 /**
@@ -260,7 +264,23 @@ export class GenericWorkflowWorker {
         runConfigAllowlist,
         run.releaseId !== null,
       );
-      const effectContext: RunEffectContext = { allowedHosts, ...(replayOf !== undefined ? { replayOf } : {}) };
+      // US-J10-10 : job de reprise d'un run `waiting_human` — la décision humaine
+      // est lue depuis le payload du job (validée par le schéma du contrat domaine,
+      // jamais de confiance dans le brut) et injectée dans le contexte d'effets.
+      let humanInput: AgentHumanInput | undefined;
+      if (payload.humanInput !== undefined) {
+        const parsedHumanInput = AgentHumanInputSchema.safeParse(payload.humanInput);
+        if (parsedHumanInput.success) {
+          humanInput = parsedHumanInput.data;
+        } else {
+          logger.warn('[J10 worker] payload humanInput invalide ignoré', { workerId: this.workerId, runId });
+        }
+      }
+      const effectContext: RunEffectContext = {
+        allowedHosts,
+        ...(replayOf !== undefined ? { replayOf } : {}),
+        ...(humanInput !== undefined ? { humanInput } : {}),
+      };
 
       // US-J10-04 : le worker recoit le RunWorkspace a la creation du run et
       // garantit le repertoire isole avant toute execution d'effets.
@@ -408,6 +428,13 @@ export class GenericWorkflowWorker {
       pending.push(
         ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, persistedEffectKeys)),
       );
+    }
+
+    // US-J10-10 : reprise d'un run `waiting_human` — la décision humaine portée
+    // par le job de re-dispatch est consommée comme événement `human_input`
+    // (state machine US-J10-13 : unblock → reprise du run).
+    if (machine.state === 'waiting_human' && ctx.humanInput !== undefined) {
+      pending.push({ type: 'human_input', input: ctx.humanInput });
     }
 
     return this.driveTurnLoop(runId, machine, pending, seqCounter, persistedKeys, bundle, persistedEffectKeys);
@@ -599,6 +626,11 @@ export class GenericWorkflowWorker {
       pending.push(
         ...(await this.executeAndPersist(runId, dispatched.entry, machine, seqCounter, persistedKeys, bundle, undefined, node.nodeId)),
       );
+    }
+    // US-J10-10 : reprise d'un nœud `waiting_human` (run multi-nœuds) — même
+    // injection de la décision humaine que la tranche verticale.
+    if (machine.state === 'waiting_human' && ctx.humanInput !== undefined) {
+      pending.push({ type: 'human_input', input: ctx.humanInput });
     }
     return this.driveTurnLoop(runId, machine, pending, seqCounter, persistedKeys, bundle, undefined, node.nodeId);
   }
