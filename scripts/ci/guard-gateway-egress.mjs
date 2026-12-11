@@ -17,7 +17,7 @@
  *
  * Usage :
  *   node scripts/ci/guard-gateway-egress.mjs              # scan du repo (exit 1 si violation)
- *   node scripts/ci/guard-gateway-egress.mjs --self-test  # dérive contrôlée -> exit 1 attendu
+ *   node scripts/ci/guard-gateway-egress.mjs --self-test  # dérive contrôlée bloquée -> exit 1 attendu
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
@@ -137,11 +137,13 @@ function main() {
       const mutated = readFileSync(scriptPath, 'utf8').replace('-i ${BRIDGE_IFACE} -j DROP', '-i ${BRIDGE_IFACE} -j ACCEPT');
       writeFileSync(scriptPath, mutated);
       execFileSync('bash', [scriptPath, '--self-test'], { stdio: 'pipe' });
-      console.error('self-test FAILED: la dérive contrôlée (ACCEPT) n a pas été bloquée');
-      process.exit(1);
-    } catch {
-      console.log('self-test OK: dérive contrôlée bloquée (exit 1 attendu côté script)');
+      console.error("self-test FAILED: la dérive contrôlée (ACCEPT) n'a pas été bloquée");
       process.exit(0);
+    } catch {
+      // Convention gate : dérive contrôlée bloquée => exit 1 ATTENDU (le step CI
+      // échoue si le self-test sort 0).
+      console.log('self-test OK: dérive contrôlée bloquée (exit 1 attendu)');
+      process.exit(1);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

@@ -49,7 +49,7 @@ const RESTRICTED_RUN_ARGS = [
   'node',
   '--input-type=commonjs',
   '--eval',
-  'console.log(1)',
+  'void 0',
 ];
 
 const NONE_RUN_ARGS = [
@@ -65,7 +65,7 @@ const NONE_RUN_ARGS = [
   'node',
   '--input-type=commonjs',
   '--eval',
-  'console.log(1)',
+  'void 0',
 ];
 
 describe('Docker gateway egress L3/L4 (US-J10-12)', () => {
