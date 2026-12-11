@@ -1,0 +1,320 @@
+/**
+ * @file components/workflow/J10AtelierRunControls.tsx
+ * @description Contrôles de run J10 de l'ATELIER uniquement (US-J10-11 — ARC-1) :
+ *   - bouton « Lancer » → `j10RuntimeService.createRun(workflowId, { idempotencyKey })`
+ *     (201 à la création, 200 + même runId en rejeu idempotent — la clé est réutilisée
+ *     tant que le lancement n'a pas abouti, ce qui rend le double-clic/retry sûr) ;
+ *     à succès, l'overlay bascule sur le run actif (`useJ10RunOverlayStore.setActiveRunId`)
+ *     et suit les badges live (socket `runtime:event` + fallback REST de useJ10RuntimeEvents),
+ *     y compris `waiting_human` décidable via le panneau US-J10-10 ;
+ *   - actions sur le run actif : « Annuler » → POST cancel (200 / 409 RUN_ALREADY_TERMINAL /
+ *     403 / 404 affichés), « Rejouer » → POST replay (201 nouveau runId / 409 RUN_NOT_TERMINAL) ;
+ *   - historique cliquable : GET /api/j10/workflows/:id/runs → clic → vue Supervision de CE
+ *     run (release portée par le run, #26) + badges du run + artefacts (chemins relatifs) en
+ *     lecture seule.
+ *
+ * Règles :
+ * - visible UNIQUEMENT en Atelier (`useCanvasViewStore` + `isCanvasReadOnly`) — jamais
+ *   en Supervision read-only ;
+ * - tout payload affiché passe par le wrapper DOMPurify `sanitizeHtml` (texte sans balise) ;
+ * - gating backend-down / invité hérité du client j10 (`gate()` : zéro requête, résultat
+ *   discriminé) — jamais de throw, erreurs mappées lisiblement.
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+
+import { PlayIcon, StopIcon, RefreshCwIcon, HistoryIcon } from '../Icons';
+
+import { useCanvasViewStore, isCanvasReadOnly } from '../../stores/useCanvasViewStore';
+import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
+import { useDesignStore } from '../../stores/useDesignStore';
+import { j10RuntimeService, type J10RunSummary, type J10ErrorKind } from '../../services/j10RuntimeService';
+import { sanitizeHtml } from '../../utils/sanitizeHtml';
+
+const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'timed_out', 'quarantined']);
+const ACTIVE_STATUSES = new Set(['queued', 'running', 'waiting_human', 'blocked']);
+
+const STATUS_LABELS: Record<string, string> = {
+  queued: 'En file',
+  running: 'En cours',
+  waiting_human: 'Attente humaine',
+  blocked: 'Bloqué',
+  completed: 'Terminé',
+  failed: 'Échoué',
+  cancelled: 'Annulé',
+  timed_out: 'Délai dépassé',
+  quarantined: 'Quarantaine',
+};
+
+const STATUS_TONE: Record<string, string> = {
+  queued: 'text-slate-300',
+  running: 'text-cyan-300',
+  waiting_human: 'text-amber-300',
+  blocked: 'text-orange-300',
+  completed: 'text-emerald-300',
+  failed: 'text-red-300',
+  cancelled: 'text-slate-400',
+  timed_out: 'text-red-300',
+  quarantined: 'text-fuchsia-300',
+};
+
+/** Tout payload affiché passe par le wrapper DOMPurify (texte sans balise). */
+function cleanText(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const cleaned = sanitizeHtml(value).trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function formatError(kind: J10ErrorKind, code?: string, message?: string): string {
+  return cleanText(`${kind}${code ? ` (${code})` : ''}${message ? `: ${message}` : ''}`) ?? 'Erreur';
+}
+
+function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `j10-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+interface J10AtelierRunControlsProps {
+  className?: string;
+}
+
+export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ className = '' }) => {
+  const viewMode = useCanvasViewStore((state) => state.viewMode);
+  const workflowId = useDesignStore((state) => state.currentWorkflowId);
+  const activeRunId = useJ10RunOverlayStore((state) => state.activeRunId);
+  const runStatus = useJ10RunOverlayStore((state) => (state.activeRunId ? (state.runs[state.activeRunId]?.runStatus ?? null) : null));
+
+  const [launching, setLaunching] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [runs, setRuns] = useState<J10RunSummary[]>([]);
+  const [runsError, setRunsError] = useState<string | null>(null);
+  const [runsLoading, setRunsLoading] = useState(false);
+  const [selectedArtifacts, setSelectedArtifacts] = useState<string[] | null>(null);
+
+  // Clé d'idempotence conservée tant que le lancement n'a pas abouti : un retry
+  // (double-clic, réseau) réutilise la même clé → 200 + même runId côté serveur.
+  const launchKeyRef = useRef<string | null>(null);
+
+  const refreshRunOverlay = useCallback(async (runId: string) => {
+    const refreshed = await j10RuntimeService.getRun(runId);
+    if (refreshed.ok && Array.isArray(refreshed.data.events)) {
+      useJ10RunOverlayStore.getState().hydrateRun(runId, refreshed.data.events);
+    }
+  }, []);
+
+  const loadRuns = useCallback(async () => {
+    if (!workflowId) return;
+    setRunsLoading(true);
+    setRunsError(null);
+    const result = await j10RuntimeService.listWorkflowRuns(workflowId, { limit: 20 });
+    if (result.ok) {
+      setRuns(result.data.runs);
+    } else {
+      setRuns([]);
+      const failure = result as Extract<typeof result, { ok: false }>;
+      setRunsError(formatError(failure.kind, failure.code, failure.message));
+    }
+    setRunsLoading(false);
+  }, [workflowId]);
+
+  useEffect(() => {
+    if (historyOpen) {
+      void loadRuns();
+    }
+  }, [historyOpen, loadRuns]);
+
+  const handleLaunch = useCallback(async () => {
+    if (!workflowId || launching) return;
+    setLaunching(true);
+    setActionError(null);
+    const idempotencyKey = launchKeyRef.current ?? newIdempotencyKey();
+    launchKeyRef.current = idempotencyKey;
+    const result = await j10RuntimeService.createRun(workflowId, { idempotencyKey });
+    if (result.ok) {
+      launchKeyRef.current = null; // lancement abouti : prochaine clé neuve
+      useJ10RunOverlayStore.getState().setActiveRunId(result.data.runId);
+      await refreshRunOverlay(result.data.runId);
+      await loadRuns();
+    } else {
+      const failure = result as Extract<typeof result, { ok: false }>;
+      setActionError(formatError(failure.kind, failure.code, failure.message));
+    }
+    setLaunching(false);
+  }, [workflowId, launching, refreshRunOverlay, loadRuns]);
+
+  const handleCancel = useCallback(async () => {
+    if (!activeRunId) return;
+    setActionError(null);
+    const result = await j10RuntimeService.cancelRun(activeRunId);
+    if (result.ok) {
+      await refreshRunOverlay(activeRunId);
+      await loadRuns();
+    } else {
+      // 409 RUN_ALREADY_TERMINAL / 403 / 404 — affichés tels quels (whitelistés serveur).
+      const failure = result as Extract<typeof result, { ok: false }>;
+      setActionError(formatError(failure.kind, failure.code, failure.message));
+    }
+  }, [activeRunId, refreshRunOverlay, loadRuns]);
+
+  const handleReplay = useCallback(async () => {
+    if (!activeRunId) return;
+    setActionError(null);
+    const result = await j10RuntimeService.replayRun(activeRunId);
+    if (result.ok) {
+      useJ10RunOverlayStore.getState().setActiveRunId(result.data.runId);
+      await refreshRunOverlay(result.data.runId);
+      await loadRuns();
+    } else {
+      // 409 RUN_NOT_TERMINAL / 403 / 404 — affichés tels quels.
+      const failure = result as Extract<typeof result, { ok: false }>;
+      setActionError(formatError(failure.kind, failure.code, failure.message));
+    }
+  }, [activeRunId, refreshRunOverlay, loadRuns]);
+
+  const handleSelectRun = useCallback(
+    async (run: J10RunSummary) => {
+      // Clic historique → vue Supervision de CE run (release portée par le run, #26)
+      // + badges du run en lecture seule.
+      useJ10RunOverlayStore.getState().setActiveRunId(run.runId);
+      useCanvasViewStore.getState().openForWorkflow({ hasTriggers: true, deploymentStatus: 'active' }, run.releaseId);
+      await refreshRunOverlay(run.runId);
+      const artifacts = await j10RuntimeService.listRunArtifacts(run.runId);
+      setSelectedArtifacts(artifacts.ok ? artifacts.data.artifacts.map((artifact) => artifact.relativePath) : []);
+    },
+    [refreshRunOverlay],
+  );
+
+  // Supervision read-only (#20) : JAMAIS de bouton Lancer/Annuler/Rejouer —
+  // seul l'historique (lecture seule) reste disponible.
+  const readOnly = isCanvasReadOnly(viewMode);
+
+  const isActive = activeRunId !== null && runStatus !== null && ACTIVE_STATUSES.has(runStatus);
+  const isTerminal = activeRunId !== null && runStatus !== null && TERMINAL_STATUSES.has(runStatus);
+
+  return (
+    <div className={`flex items-center gap-2 flex-shrink-0 ${className}`} data-testid="j10-atelier-run-controls">
+      {!readOnly && (
+        <button
+          type="button"
+          data-testid="j10-launch-button"
+          onClick={() => void handleLaunch()}
+          disabled={!workflowId || launching}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
+          title="Lancer un run interactif (Atelier)"
+        >
+          <PlayIcon className="w-4 h-4" />
+          {launching ? 'Lancement…' : 'Lancer'}
+        </button>
+      )}
+
+      {!readOnly && isActive && (
+        <button
+          type="button"
+          data-testid="j10-cancel-button"
+          onClick={() => void handleCancel()}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-200"
+          title="Annuler le run actif"
+        >
+          <StopIcon className="w-4 h-4" />
+          Annuler
+        </button>
+      )}
+
+      {!readOnly && isTerminal && (
+        <button
+          type="button"
+          data-testid="j10-replay-button"
+          onClick={() => void handleReplay()}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
+          title="Rejouer le run (nouveau runId)"
+        >
+          <RefreshCwIcon className="w-4 h-4" />
+          Rejouer
+        </button>
+      )}
+
+      {activeRunId && runStatus && (
+        <span
+          data-testid="j10-active-run-status"
+          data-status={runStatus}
+          className={`text-xs font-medium ${STATUS_TONE[runStatus] ?? 'text-gray-400'}`}
+        >
+          {STATUS_LABELS[runStatus] ?? runStatus}
+        </span>
+      )}
+
+      <button
+        type="button"
+        data-testid="j10-runs-history-toggle"
+        onClick={() => setHistoryOpen((open) => !open)}
+        disabled={!workflowId}
+        className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-gray-300 hover:bg-gray-800 transition-colors duration-200 disabled:cursor-not-allowed disabled:text-gray-600"
+        title="Historique des runs (clic → vue Supervision du run)"
+        aria-label="Historique des runs"
+      >
+        <HistoryIcon className="w-4 h-4" />
+      </button>
+
+      {actionError && (
+        <span data-testid="j10-run-action-error" className="text-xs text-red-300 max-w-64 truncate" title={actionError}>
+          {actionError}
+        </span>
+      )}
+
+      {historyOpen && (
+        <div
+          data-testid="j10-runs-history-panel"
+          className="absolute right-4 top-12 z-30 w-96 max-h-96 overflow-auto rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+        >
+          <p className="mb-1 px-1 text-[10px] font-semibold text-cyan-200">Historique des runs (lecture seule)</p>
+          {runsLoading && <p className="px-1 text-xs text-slate-400">Chargement…</p>}
+          {runsError && (
+            <p data-testid="j10-runs-history-error" className="px-1 text-xs text-red-300">
+              {runsError}
+            </p>
+          )}
+          {!runsLoading && !runsError && runs.length === 0 && <p className="px-1 text-xs text-slate-400">Aucun run.</p>}
+          <ul>
+            {runs.map((run) => (
+              <li key={run.runId}>
+                <button
+                  type="button"
+                  data-testid={`j10-run-history-item-${run.runId}`}
+                  onClick={() => void handleSelectRun(run)}
+                  className={`w-full rounded px-2 py-1 text-left text-xs hover:bg-slate-800 ${run.runId === activeRunId ? 'bg-slate-800' : ''}`}
+                >
+                  <span className={`font-medium ${STATUS_TONE[run.status] ?? 'text-gray-300'}`}>
+                    {STATUS_LABELS[run.status] ?? run.status}
+                  </span>
+                  <span className="ml-2 text-slate-400">{cleanText(run.origin) ?? run.origin}</span>
+                  <span className="ml-2 text-slate-500">{cleanText(run.createdAt) ?? ''}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {selectedArtifacts && selectedArtifacts.length > 0 && (
+            <div data-testid="j10-run-artifacts" className="mt-1 border-t border-slate-800 px-1 pt-1">
+              <p className="text-[10px] font-semibold text-slate-300">Artefacts (chemins relatifs)</p>
+              <ul>
+                {selectedArtifacts.map((relativePath) => (
+                  <li
+                    key={relativePath}
+                    className="truncate font-mono text-[10px] text-slate-400"
+                    title={cleanText(relativePath) ?? undefined}
+                  >
+                    {cleanText(relativePath)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default J10AtelierRunControls;

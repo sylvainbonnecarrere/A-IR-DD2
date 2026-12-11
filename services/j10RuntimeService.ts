@@ -58,6 +58,14 @@ export interface J10RunEvent {
   payload: Record<string, unknown>;
 }
 
+/** Artefact d'un run — contrat `RunArtifactContract` : chemin relatif + hash, jamais de chemin absolu. */
+export interface J10RunArtifact {
+  relativePath: string;
+  sha256: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
 export interface J10RunDetail {
   runId: string;
   status: string;
@@ -170,6 +178,14 @@ export const j10RuntimeService = {
   /** GET /api/j10/runs/:runId/trace */
   getRunTrace(runId: string): Promise<J10Result<unknown>> {
     return get<unknown>(`/api/j10/runs/${runId}/trace`);
+  },
+
+  /**
+   * GET /api/j10/runs/:runId/artifacts (US-J10-11 — historique cliquable, lecture seule) :
+   * liste des artefacts du run — chemins RELATIFS uniquement (jamais de chemin absolu serveur).
+   */
+  listRunArtifacts(runId: string): Promise<J10Result<{ runId: string; artifacts: J10RunArtifact[] }>> {
+    return get<{ runId: string; artifacts: J10RunArtifact[] }>(`/api/j10/runs/${runId}/artifacts`);
   },
 
   /** GET /api/j10/workflows/:workflowId/releases — liste des releases (snapshot immuable). */
