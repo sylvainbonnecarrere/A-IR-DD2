@@ -330,6 +330,26 @@ selon politique existante, payloads webhook effacés après traitement, médias 
   ⏭️ **prompt prêt : `backlog/prompts-vibe/us-j10-12.prompt.md`** (branche `feat/j10-12`, lancer
   après US-J10-11 ; lead `@02-securite` + `@04-cicd-installation`).
 
+- **État d'avancement** : 🚧 **en cours** — branche `feat/j10-12`. Option A retenue (iptables/ip6tables
+  `DOCKER-USER` scopé `docker0` + ipset `airdd2-egress-allowed` par run, résolu/fail-closed côté
+  gateway au lancement, retiré au kill/fin avec refcount). Fichiers : `gatewayEgressFirewall.ts`
+  (pur) + `gatewayEgressFirewallHost.ts` (hôte) + câblage `DockerGatewayServer.ts` /
+  `dockerGatewayMain.ts` (rétrogradation fail-closed en `none` si provision échoue) +
+  `backend/docker/gateway-egress-setup.sh` (install idempotent `--check/--remove/--self-test`) +
+  tests 26/26 + garde `scripts/ci/guard-gateway-egress.mjs` + job CI `j10-egress-sandbox-it` +
+  runbook `runbook-j10-12-egress.md` + `insight-16-egress-l3l4-gateway-us-j10-12.md`.
+- **Handoff US-J10-12** : installer UNE FOIS sur l'hôte gateway de staging
+  (`sudo backend/docker/gateway-egress-setup.sh`, puis `--check`), redémarrer le gateway (sweep
+  orphelins), rejouer les QA §8 ci-dessous sur l'hôte staging, puis rollout prod (runbook §4).
+  Rollback idempotent : `--remove`. Sans barrière installée, tout run `restricted` est fail-closed
+  en `none` (log `gateway egress L3 fail-closed`).
+- **QA manuels (DoD §8)** : (1) conteneur `none` + `curl https://example.com` → échec noyau ;
+  (2) `restricted` allowlist `bing.com` (outil natif) → OK ; (3) même conteneur, domaine hors
+  allowlist → bloqué L3 (log kernel `airdd2-egress-drop`) ; (4) IP privée littérale
+  (`169.254.169.254`) → bloqué ; (5) conteneur détruit → `iptables -S DOCKER-USER` sans résidu +
+  ipset vidé des IPs du run + fichier d'état supprimé ; (6) allowlist illisible au lancement →
+  conteneur en `none` fail-closed + log explicite.
+
 ## US-J10-19 — Phase 3 : batterie E2E Playwright (QA complète post-US-J10-06)
 
 - **Agents** : `@04-cicd-installation` + `@06-frontend`. Parallèle US-J10-08 (fichiers
