@@ -321,7 +321,14 @@ describe('workflowRelease.contract — US-J10-22 C1 (champs optionnels, hash sta
   it('rejette un startNodeId mal formé (pas un ObjectId) et un inputSource inconnu', () => {
     expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, startNodeId: 'node-1' } })).toThrow();
     expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, inputSource: 'livee' as never } })).toThrow();
-    expect(() => buildGoldenRelease({ snapshot: { ...GOLDEN_SNAPSHOT, inputs: [{ relativePath: '../escape', sha256: 'c'.repeat(64), contentType: 'application/json', sizeBytes: 1 }] } })).toThrow(/relative/);
+    expect(() =>
+      buildGoldenRelease({
+        snapshot: {
+          ...GOLDEN_SNAPSHOT,
+          inputs: [{ relativePath: '../escape', sha256: 'c'.repeat(64), contentType: 'application/json', sizeBytes: 1 }],
+        },
+      }),
+    ).toThrow(/relative/);
   });
 
   it('rejette enabled non booléen sur un nœud', () => {

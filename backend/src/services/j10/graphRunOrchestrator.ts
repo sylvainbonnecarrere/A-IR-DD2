@@ -118,9 +118,7 @@ function toEdgeDef(edge: ReleaseSnapshotEdge): GraphEdgeDef {
   };
 }
 
-export function graphDefFromSnapshot(
-  snapshot: Pick<ReleaseSnapshot, 'nodes' | 'edges' | 'startNodeId'>,
-): GraphDef {
+export function graphDefFromSnapshot(snapshot: Pick<ReleaseSnapshot, 'nodes' | 'edges' | 'startNodeId'>): GraphDef {
   return {
     nodes: snapshot.nodes.map(toNodeDef),
     edges: snapshot.edges.map(toEdgeDef),

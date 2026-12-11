@@ -1,11 +1,6 @@
 import React, { useMemo } from 'react';
 
-import {
-  DownloadIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  CogIcon,
-} from '../Icons';
+import { DownloadIcon, CheckCircleIcon, ExclamationTriangleIcon, CogIcon } from '../Icons';
 
 import { useWorkflowStore } from '../../stores/useWorkflowStore';
 

@@ -34,8 +34,7 @@ const T_MAP: Record<string, string> = {
 
 jest.mock('../../hooks/useLocalization', () => ({
   useLocalization: () => ({
-    t: (key: string, fallback?: string | Record<string, string | number>) =>
-      T_MAP[key] ?? (typeof fallback === 'string' ? fallback : key),
+    t: (key: string, fallback?: string | Record<string, string | number>) => T_MAP[key] ?? (typeof fallback === 'string' ? fallback : key),
   }),
 }));
 

@@ -203,9 +203,7 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   // « Rejouer à l'identique » (même snapshot figé + mêmes entrées, garanti #128 C4).
   const isFailureTerminal = runStatus === 'failed' || runStatus === 'timed_out';
   const replayLabel = isFailureTerminal ? t('workflow.j10.resumeFromFailure') : t('workflow.j10.replayIdentical');
-  const replayTitle = isFailureTerminal
-    ? t('workflow.j10.resumeFromFailureTitle')
-    : t('workflow.j10.replayIdenticalTitle');
+  const replayTitle = isFailureTerminal ? t('workflow.j10.resumeFromFailureTitle') : t('workflow.j10.replayIdenticalTitle');
 
   return (
     <div className={`flex items-center gap-2 flex-shrink-0 ${className}`} data-testid="j10-atelier-run-controls">
