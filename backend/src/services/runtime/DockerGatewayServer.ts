@@ -3,6 +3,8 @@ import { createConnection, type AddressInfo } from 'net';
 import { chmod, lstat, unlink } from 'fs/promises';
 import { randomUUID } from 'crypto';
 import path from 'path';
+import { logger } from '../logger';
+import { downgradeRunToNetworkNone, extractRunNetworkIntent, type GatewayEgressFirewallPort } from './gatewayEgressFirewall';
 import type {
   DockerGatewayAdmissionPort,
   DockerGatewayEpoch,
@@ -36,6 +38,12 @@ export interface DockerGatewayServerOptions {
   admission: DockerGatewayAdmissionPort;
   commandRunner: DockerGatewayCommandRunner;
   inertImage?: string;
+  /**
+   * US-J10-12 : barrière egress L3/L4 côté hôte (Option A, iptables/ipset via
+   * DOCKER-USER). Absente => tout run `restricted` est fail-closed rétrogradé
+   * en `none` (aucune barrière noyau = aucun egress autorisé).
+   */
+  egressFirewall?: GatewayEgressFirewallPort;
 }
 
 export class DockerGatewayServer implements DockerGatewayServerPort {
@@ -85,6 +93,21 @@ export class DockerGatewayServer implements DockerGatewayServerPort {
       }
       await this.removeBoundSocket();
       throw error;
+    }
+
+    // US-J10-12 : sweep best-effort des entrées egress L3 des conteneurs morts
+    // (redémarrage gateway, conteneurs orphelins) — jamais bloquant.
+    if (this.options.egressFirewall) {
+      try {
+        await this.options.egressFirewall.sweepStaleRunEgress(async (containerName) => {
+          const result = await this.options.commandRunner.run(['inspect', containerName], { timeoutMs: 5_000 });
+          return !result.timedOut && !result.errorMessage && result.exitCode === 0;
+        });
+      } catch (error) {
+        logger.warn('gateway egress L3 sweep failed (best-effort)', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
     }
   }
 
@@ -173,6 +196,61 @@ export class DockerGatewayServer implements DockerGatewayServerPort {
       }
     }
 
+    // US-J10-12 : provisionnement L3 fail-closed AVANT l'exécution (Option A :
+    // ipset alimenté par run). Hors contrat `restricted`, rien ne change.
+    let egressContainerName: string | undefined;
+    if (command === 'run') {
+      const intent = extractRunNetworkIntent(parsed.args);
+      if (intent && intent.mode === 'restricted') {
+        let provision: { ok: true; ips: string[] } | { ok: false; reason: string };
+        try {
+          provision = this.options.egressFirewall
+            ? await this.options.egressFirewall.provisionRunEgress(intent.containerName, intent.allowlist)
+            : { ok: false, reason: 'no egress firewall configured on the gateway host' };
+        } catch (error) {
+          provision = { ok: false, reason: error instanceof Error ? error.message : String(error) };
+        }
+        if (provision.ok) {
+          egressContainerName = intent.containerName;
+        } else {
+          // Fail-closed : pas de barrière L3 fiable => le conteneur part en `none`.
+          logger.warn('gateway egress L3 fail-closed: restricted run downgraded to network none', {
+            containerName: intent.containerName,
+            reason: provision.reason,
+          });
+          parsed.args = downgradeRunToNetworkNone(parsed.args);
+          if (!this.isAllowedCommand(parsed.args)) {
+            try {
+              await this.options.admission.reconcileInFlight(operation, this.operationReconciler);
+            } catch {
+              // L'opération reste en état unknown, journalisée.
+            }
+            this.send(response, 403, { error: 'Docker gateway command is not allowed' });
+            return;
+          }
+        }
+      }
+    }
+
+    try {
+      await this.executeAdmittedCommand(parsed, operation, response);
+    } finally {
+      // US-J10-12 : retrait idempotent des règles L3 à la fin du run / au kill.
+      if (egressContainerName) {
+        await this.options.egressFirewall?.releaseRunEgress(egressContainerName).catch(() => undefined);
+      }
+      if (command === 'kill' && parsed.args.length === 2 && CONTAINER_NAME_PATTERN.test(parsed.args[1])) {
+        await this.options.egressFirewall?.releaseRunEgress(parsed.args[1]).catch(() => undefined);
+      }
+    }
+  }
+
+  private async executeAdmittedCommand(
+    parsed: DockerGatewayCommandRequest,
+    operation: DockerGatewayOperation,
+    response: ServerResponse,
+  ): Promise<void> {
+    const command = parsed.args[0];
     const controller = new AbortController();
     let responseClosed = false;
 

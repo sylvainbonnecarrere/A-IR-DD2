@@ -9,6 +9,8 @@ import type { DockerGatewayCommandRunner } from './DockerGatewayProtocol';
 
 import { MongoDockerGatewayAdmission } from './MongoDockerGatewayAdmission';
 
+import { HostGatewayEgressFirewall } from './gatewayEgressFirewallHost';
+
 import { DockerGatewayOperationReconciler } from './DockerGatewayOperationReconciler';
 
 import { SpawnDockerProcessRunner, type DockerProcessRunner } from './DockerSandboxRunner';
@@ -104,7 +106,11 @@ async function runDockerGateway(): Promise<void> {
 
   const reconciler = new DockerGatewayOperationReconciler(commandRunner, 'restart', { inertImage });
 
-  const server = new DockerGatewayServer({ socketPath, admission, commandRunner, inertImage });
+  // US-J10-12 : barrière egress L3/L4 côté hôte (Option A). Toujours câblée :
+  // un run `restricted` sans barrière fiable est fail-closed rétrogradé en `none`.
+  const egressFirewall = new HostGatewayEgressFirewall();
+
+  const server = new DockerGatewayServer({ socketPath, admission, commandRunner, inertImage, egressFirewall });
   const daemon = new DockerGatewayDaemon({
     admission,
     server,

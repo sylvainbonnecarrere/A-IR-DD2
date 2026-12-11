@@ -477,6 +477,48 @@ jobs:
         working-directory: backend
         run: npx --yes npm@11 ci --dry-run
 
+  j10-egress-sandbox-it:
+    # US-J10-12 : barrière egress L3/L4 côté hôte gateway. Le runner GitHub
+    # n'est PAS privileged (pas d'iptables réel) : ce job valide les tests
+    # unitaires (aucune dépendance docker), le garde-fou du script hôte
+    # idempotent, et la config compose. Les scénarios L3 réels sont des QA
+    # manuels déclarés (runbook-j10-12-egress.md §QA) exécutés sur l'hôte
+    # gateway de staging.
+    name: J10 egress sandbox L3/L4 (US-J10-12, unit + guards)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Tests unitaires egress L3/L4 (sans docker)
+        working-directory: backend
+        run: npx jest --config '{"preset":"ts-jest","testEnvironment":"node","roots":["<rootDir>/src"],"testMatch":["**/__tests__/gateway-egress-firewall.test.ts","**/__tests__/docker-gateway-egress.test.ts","**/__tests__/sandbox-network-policy.test.ts"],"transform":{"^.+\\.ts$":["ts-jest",{"tsconfig":"tsconfig.json"}]}}'
+
+      - name: Garde-fou — script hôte idempotent + parité + câblage
+        run: node scripts/ci/guard-gateway-egress.mjs
+
+      - name: Self-test du garde (dérive contrôlée -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-gateway-egress.mjs --self-test; then
+            echo "self-test FAILED: la dérive contrôlée n'a pas été bloquée" >&2
+            exit 1
+          fi
+
+      - name: Validation docker compose (sans daemon requis)
+        run: docker compose -f backend/docker/docker-compose.yml config --quiet
+
   report:
     name: CI Run Report
     needs:
@@ -488,6 +530,7 @@ jobs:
       - backend-tests-mongo
       - semi-e2e-playwright
       - j10-e2e-playwright
+      - j10-egress-sandbox-it
       - hygiene-gate
       - j10-terminology-gate
       - j10-agent-turn-gate
