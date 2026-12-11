@@ -595,6 +595,23 @@ export default {
   com_api_workflow_modal_title: 'Zum Workflow hinzufügen',
 
   workflow: {
+    viewMode: {
+      label: 'Modus',
+      atelier: 'Atelier',
+      live: 'Live',
+      history: 'Verlauf',
+    },
+    j10: {
+      tester: 'Testen',
+      testing: 'Test läuft…',
+      testerTitle: 'Neuer Testlauf mit den gewählten Daten (Atelier)',
+      cancel: 'Abbrechen',
+      cancelTitle: 'Aktiven Lauf abbrechen',
+      resumeFromFailure: 'Ab Fehler fortsetzen',
+      resumeFromFailureTitle: 'Lauf ab Fehlerstelle fortsetzen (gleiche Eingaben)',
+      replayIdentical: 'Identisch wiederholen',
+      replayIdenticalTitle: 'Identisch wiederholen: gleicher Snapshot + gleiche Eingaben (neue runId)',
+    },
     current: 'Aktueller Workflow',
     noWorkflow: 'Kein Workflow ausgewählt',
     execute: 'Ausführen',

@@ -7,6 +7,7 @@ import {
   type ArtifactRef,
   type ReleaseEdgeCondition,
   type ReleaseNodeOutput,
+  type ReleaseSnapshot,
   type ReleaseSnapshotEdge,
   type ReleaseSnapshotNode,
   type ReleaseSnapshotNodeKind,
@@ -38,6 +39,8 @@ export interface GraphNodeDef {
   kind?: string;
   onFailure?: 'fail-fast' | 'continue' | 'retry';
   maxRetries?: number;
+  /** US-J10-22 C1 : `enabled: false` = nœud désactivé en conception → passe-plat. */
+  enabled?: boolean;
 }
 
 export interface GraphEdgeDef {
@@ -50,6 +53,8 @@ export interface GraphEdgeDef {
 export interface GraphDef {
   nodes: readonly GraphNodeDef[];
   edges: readonly GraphEdgeDef[];
+  /** US-J10-22 C1 : « exécuter ce nœud » seul — tronque le plan au sous-graphe d'un seul nœud. */
+  startNodeId?: string;
 }
 
 /** Résultat brut de l'exécution d'un tour de nœud (fourni par le worker). */
@@ -95,7 +100,13 @@ export interface OrchestrateGraphRunOptions {
 const EXECUTABLE_KINDS = new Set(['agent', 'action']);
 
 function toNodeDef(node: ReleaseSnapshotNode): GraphNodeDef {
-  return { nodeId: node.nodeId, kind: node.kind ?? 'agent', onFailure: node.onFailure, maxRetries: node.maxRetries };
+  return {
+    nodeId: node.nodeId,
+    kind: node.kind ?? 'agent',
+    onFailure: node.onFailure,
+    maxRetries: node.maxRetries,
+    ...(node.enabled !== undefined ? { enabled: node.enabled } : {}),
+  };
 }
 
 function toEdgeDef(edge: ReleaseSnapshotEdge): GraphEdgeDef {
@@ -107,8 +118,25 @@ function toEdgeDef(edge: ReleaseSnapshotEdge): GraphEdgeDef {
   };
 }
 
-export function graphDefFromSnapshot(snapshot: { nodes: readonly ReleaseSnapshotNode[]; edges: readonly ReleaseSnapshotEdge[] }): GraphDef {
-  return { nodes: snapshot.nodes.map(toNodeDef), edges: snapshot.edges.map(toEdgeDef) };
+export function graphDefFromSnapshot(snapshot: Pick<ReleaseSnapshot, 'nodes' | 'edges' | 'startNodeId'>): GraphDef {
+  return {
+    nodes: snapshot.nodes.map(toNodeDef),
+    edges: snapshot.edges.map(toEdgeDef),
+    ...(snapshot.startNodeId !== undefined ? { startNodeId: snapshot.startNodeId } : {}),
+  };
+}
+
+/**
+ * US-J10-22 C1 : tronque le graphe au sous-graphe d'un seul nœud quand
+ * `startNodeId` est renseigné (« exécuter ce nœud »). Retourne `kind: 'missing'`
+ * si le nœud n'existe pas dans le graphe (rejet protocol, jamais de throw).
+ */
+export function truncateGraphToStartNode(graph: GraphDef): { kind: 'ok'; graph: GraphDef } | { kind: 'missing'; startNodeId: string } {
+  const startNodeId = graph.startNodeId;
+  if (startNodeId === undefined) return { kind: 'ok', graph };
+  const node = graph.nodes.find((candidate) => candidate.nodeId === startNodeId);
+  if (!node) return { kind: 'missing', startNodeId };
+  return { kind: 'ok', graph: { nodes: [node], edges: [], startNodeId } };
 }
 
 interface NodeState {
@@ -129,9 +157,20 @@ interface NodeState {
  */
 export async function orchestrateGraphRun(graph: GraphDef, options: OrchestrateGraphRunOptions): Promise<GraphRunOutcome> {
   const maxConcurrent = Math.max(1, options.maxConcurrentRuns ?? 1);
+  // US-J10-22 C1 : `startNodeId` tronque le plan au sous-graphe d'un seul nœud.
+  const truncated = truncateGraphToStartNode(graph);
+  if (truncated.kind === 'missing') {
+    return {
+      status: 'failed',
+      errorClass: 'protocol',
+      message: `START_NODE_NOT_FOUND: '${truncated.startNodeId}' n'existe pas dans le graphe du snapshot`,
+      nodeResults: [],
+    };
+  }
+  const effectiveGraph = truncated.graph;
   const planResult = planGraphExecution({
-    nodes: graph.nodes.map((node) => ({ nodeId: node.nodeId, kind: node.kind as never })),
-    edges: graph.edges.map((edge) => ({ sourceNodeId: edge.sourceNodeId, targetNodeId: edge.targetNodeId })),
+    nodes: effectiveGraph.nodes.map((node) => ({ nodeId: node.nodeId, kind: node.kind as never })),
+    edges: effectiveGraph.edges.map((edge) => ({ sourceNodeId: edge.sourceNodeId, targetNodeId: edge.targetNodeId })),
   });
   if (planResult.kind === 'cycle') {
     return {
@@ -144,12 +183,12 @@ export async function orchestrateGraphRun(graph: GraphDef, options: OrchestrateG
   const plan = planResult.plan;
 
   const states = new Map<string, NodeState>();
-  for (const node of graph.nodes) {
+  for (const node of effectiveGraph.nodes) {
     states.set(node.nodeId, { def: node, status: 'pending', attempts: 0 });
   }
   const incoming = new Map<string, GraphEdgeDef[]>();
-  for (const node of graph.nodes) incoming.set(node.nodeId, []);
-  for (const edge of graph.edges) {
+  for (const node of effectiveGraph.nodes) incoming.set(node.nodeId, []);
+  for (const edge of effectiveGraph.edges) {
     if (incoming.has(edge.targetNodeId)) incoming.get(edge.targetNodeId)!.push(edge);
   }
   const rootIds = new Set(plan.roots);
@@ -224,6 +263,14 @@ export async function orchestrateGraphRun(graph: GraphDef, options: OrchestrateG
     const state = states.get(rootId);
     if (state && state.def.kind && !EXECUTABLE_KINDS.has(state.def.kind)) {
       skipNode(state, "nœud d'entrée (trigger/event) — non exécuté");
+    }
+  }
+
+  // US-J10-22 C1 : nœuds désactivés en conception (`enabled: false`) → passe-plat,
+  // jamais exécutés ; les branches aval non activées par ailleurs seront skipped.
+  for (const state of states.values()) {
+    if (state.status === 'pending' && state.def.enabled === false) {
+      skipNode(state, 'nœud désactivé (enabled=false) — passe-plat');
     }
   }
 

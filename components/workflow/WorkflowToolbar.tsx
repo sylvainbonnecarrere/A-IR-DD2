@@ -1,15 +1,6 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 
-import {
-  StopIcon,
-  DownloadIcon,
-  CheckCircleIcon,
-  ExclamationTriangleIcon,
-  CogIcon,
-  ShieldAlertIcon,
-  RefreshCwIcon,
-  HistoryIcon,
-} from '../Icons';
+import { DownloadIcon, CheckCircleIcon, ExclamationTriangleIcon, CogIcon } from '../Icons';
 
 import { useWorkflowStore } from '../../stores/useWorkflowStore';
 
@@ -17,21 +8,13 @@ import { useDesignStore } from '../../stores/useDesignStore';
 
 import { useLocalization } from '../../hooks/useLocalization';
 
-import { useNotificationsOptional } from '../../contexts/NotificationContext';
-
-import WorkflowRunService from '../../services/workflowRunService';
-
-import { resolveRuntimeActionPolicy } from '../../services/runtimeActionPolicy';
-
 import { useWorkflowRunStatus, useWorkflowRunSync } from '../../hooks/useWorkflowRuntimeState';
-
-import { useRunCommandModals } from '../../hooks/useRunCommandModals';
-
-import { RunControls } from './RunControls';
 
 import { J10AtelierRunControls } from './J10AtelierRunControls';
 
-import { FUNCTION_RUN_ACTIVE_STATUSES, FUNCTION_RUN_TERMINAL_STATUSES, type FunctionRunStatus } from '../../types/function.types';
+import { CanvasModeSelector } from './CanvasModeSelector';
+
+import type { FunctionRunStatus } from '../../types/function.types';
 
 interface WorkflowToolbarProps {
   className?: string;
@@ -47,30 +30,34 @@ const CONNECTION_LED_CLASSES: Record<string, string> = {
   offline: 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]',
 };
 
-// QA 2026-12-08 (wave 6) : masquer Play/Pause/Stop sur la carte workflow (design à revoir).
-const SHOW_RUN_CONTROLS = false;
-
 const STATUS_ICON: Partial<Record<string, React.ReactNode>> = {
   completed: <CheckCircleIcon className="w-4 h-4" />,
   failed: <ExclamationTriangleIcon className="w-4 h-4" />,
-  worker_lost: <ShieldAlertIcon className="w-4 h-4" />,
-  quarantined: <ShieldAlertIcon className="w-4 h-4" />,
+  worker_lost: <ExclamationTriangleIcon className="w-4 h-4" />,
+  quarantined: <ExclamationTriangleIcon className="w-4 h-4" />,
 };
 
 /**
- * ⭐ US-J7-13 — Barre de commandes V2 de la carte workflow.
+ * ⭐ US-J7-13 + US-J10-22 — Barre de commandes de la carte workflow.
  * - montée uniquement sur les pages carte (bosDashboard / bosSupervision), en flux layout ;
  * - graphe lu dans `useDesignStore` (source unique), état run dans `useRuntimeStore`
  *   (REST autoritaire + événements temps réel filtrés par workflowId) ;
- * - commandes : Lancer / Annuler (confirmation) / Relancer (nouveau run via retry) /
- *   Reset & Relance (fence-and-retry, quarantaine) — jamais de Pause/Reprendre ;
+ * - US-J10-22 (B1) : UN SEUL jeu de commandes — `J10AtelierRunControls` (Tester /
+ *   Annuler / Reprendre depuis l'échec / Rejouer à l'identique + historique J10).
+ *   Les commandes V1 de cette barre (RunControls Play/Pause/Stop, « Annuler » cancel,
+ *   « Relancer » retry, « Reset & Relancer » fence-and-retry, historique V1) sont
+ *   RETIRÉES : elles coexistaient avec J10 (deux « Annuler », « Relancer » vs
+ *   « Rejouer »). Les routes V1 (executeWorkflow / /retry) restent en place ailleurs ;
+ *   seule l'UI de cette barre est nettoyée ;
+ * - US-J10-22 (B2) : sélecteur de mode visible (Atelier / En direct / Historique) avec
+ *   couleur + bandeau par mode (`CanvasModeSelector`) ;
  * - diode de connexion (vert/rouge/ambre) + bulle au survol, placée avant le nom du workflow ;
- * - résultats de commandes en toast flottant haut-droite (style page Connexions API), jamais de bandeau inline ;
- * - commandes désactivées hors ligne/partiel.
+ * - les commandes J10 restent visibles UNIQUEMENT en Atelier (le composant rend null
+ *   en Supervision read-only via `useCanvasViewStore` + `isCanvasReadOnly`).
  */
 export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = '' }) => {
   const { t } = useLocalization();
-  const { currentWorkflow, execution, executeWorkflow, toggleConfigPanel, isConfigPanelOpen } = useWorkflowStore();
+  const { currentWorkflow, execution, toggleConfigPanel, isConfigPanelOpen } = useWorkflowStore();
   const nodesRaw = useDesignStore((state) => state.nodes);
   const edgesRaw = useDesignStore((state) => state.edges);
   const nodes = useMemo(() => (Array.isArray(nodesRaw) ? nodesRaw : []), [nodesRaw]);
@@ -88,96 +75,15 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
     return currentWorkflow?.name ?? null;
   }, [currentWorkflow?.name, workflowId, workflowsList]);
 
-  const { refresh } = useWorkflowRunSync(workflowId);
-  const { runId: latestRunId, status: runtimeStatus, lockHeld, syncState, connectionState } = useWorkflowRunStatus(workflowId);
-  const commandModals = useRunCommandModals(workflowId, refresh);
-
-  // ⭐ Retour graphique 2026-11-19 : les avertissements de validation passent en toast éphémère
-  // haut-droite (warning), plus de panneau inline qui prend de la place sous le header.
-  const notifications = useNotificationsOptional();
-  const [isLaunching, setIsLaunching] = useState(false);
+  // Le hook de sync pilote le polling du statut (monté pour la durée de vie de la barre) ;
+  // aucune commande V1 ne l'utilise plus depuis US-J10-22 (B1).
+  useWorkflowRunSync(workflowId);
+  const { status: runtimeStatus, lockHeld, syncState, connectionState } = useWorkflowRunStatus(workflowId);
 
   // Le statut REST/temps réel est autoritaire ; `execution` (store workflow) sert de repli local.
   // ('paused' legacy est ramené à 'stopped' : aucune sémantique de pause côté contrat V2.)
   const executionStatus = execution?.status === 'paused' ? ('stopped' as const) : (execution?.status as FunctionRunStatus | undefined);
   const effectiveRunStatus: FunctionRunStatus | null = (runtimeStatus as FunctionRunStatus | null) ?? executionStatus ?? null;
-
-  const isOffline = connectionState === 'offline';
-  const isPartial = connectionState === 'degraded' || connectionState === 'reconnecting';
-  const isLoading = syncState === 'loading';
-  const isError = syncState === 'error';
-
-  const runtimeActionPolicy = resolveRuntimeActionPolicy({
-    status: effectiveRunStatus,
-    hasWorkflow: Boolean(workflowId),
-    hasNodes: nodes.length > 0,
-    isLoading,
-    isOffline,
-    isPartial,
-    isError,
-    lockHeld,
-  });
-
-  // Validate workflow before execution
-  const validateWorkflow = useCallback((): string[] => {
-    const warnings: string[] = [];
-
-    if (!workflowId) {
-      warnings.push(t('workflow.validation.noWorkflow'));
-      return warnings;
-    }
-
-    if (nodes.length === 0) {
-      warnings.push(t('workflow.validation.noNodes'));
-    }
-
-    const connectedNodes = new Set<string>();
-    edges.forEach((edge) => {
-      connectedNodes.add(edge.source);
-      connectedNodes.add(edge.target);
-    });
-
-    const disconnectedNodes = nodes.filter((node) => !connectedNodes.has(node.id) && nodes.length > 1);
-    if (disconnectedNodes.length > 0) {
-      warnings.push(t('workflow.validation.disconnectedNodes', { count: disconnectedNodes.length }));
-    }
-
-    const hasStartNode = nodes.some((node) => !edges.some((edge) => edge.target === node.id));
-    if (!hasStartNode && nodes.length > 0) {
-      warnings.push(t('workflow.validation.noStartNode'));
-    }
-
-    return warnings;
-  }, [edges, nodes, t, workflowId]);
-
-  const handleExecute = useCallback(async () => {
-    const warnings = validateWorkflow();
-    if (warnings.length > 0) {
-      // toast éphémère haut-droite (même style que la page Connexions API), la carte n'est pas déplacée
-      notifications?.addNotification({
-        type: 'warning',
-        title: t('workflow.validation.warnings'),
-        message: warnings.join('\n'),
-        duration: 8000,
-      });
-      return;
-    }
-
-    setIsLaunching(true);
-    try {
-      if (currentWorkflow) {
-        await executeWorkflow();
-      } else if (workflowId) {
-        await WorkflowRunService.launchRun({ workflowId });
-      }
-      refresh();
-    } catch (error) {
-      console.warn('[WorkflowToolbar] Unable to launch workflow run:', error);
-      refresh();
-    } finally {
-      setIsLaunching(false);
-    }
-  }, [currentWorkflow, executeWorkflow, refresh, validateWorkflow, workflowId, notifications, t]);
 
   const exportWorkflow = () => {
     if (!workflowId || !workflowName) return;
@@ -216,16 +122,6 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
   const connectionLabel = t(`workflow.connection.${connectionState}`, connectionState);
   const connectionLedLabel = `${t('workflow.connectionLed.label')}: ${connectionLabel}`;
 
-  const activeRunId = latestRunId;
-
-  // ⬡ US-J9-22 : le bouton « Relancer » reste visible (désactivé, title explicatif) dès qu'un
-  // run existe et est actif ou terminal non-quarantaine — /retry n'accepte que failed/timed_out.
-  const showRelaunchButton =
-    Boolean(activeRunId) &&
-    (runtimeActionPolicy.canRelaunch ||
-      (effectiveRunStatus !== null &&
-        (FUNCTION_RUN_ACTIVE_STATUSES.includes(effectiveRunStatus) || FUNCTION_RUN_TERMINAL_STATUSES.includes(effectiveRunStatus))));
-
   return (
     <div
       className={`relative bg-gray-900 border-b border-gray-700 ${className}`}
@@ -233,7 +129,7 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
       data-workflow-id={workflowId ?? undefined}
     >
       <div className="flex items-center h-12 px-4 gap-4">
-        {/* Left Section - Info workflow + statut run + contrôles play/pause/stop (bloc fixe) */}
+        {/* Left Section - Info workflow + statut run (bloc fixe) */}
         <div className="flex items-center gap-3 min-w-0">
           {/* Diode de connexion temps réel + bulle explicative au survol (pas le serveur API) */}
           <span
@@ -260,12 +156,7 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
               {workflowName || t('workflow.noWorkflow')}
             </span>
           </div>
-          {/* ⭐ 2026-11-20 : bloc de 3 boutons permute AVANT le texte de statut (chargement / X run) */}
-          {/* QA 2026-12-08 (wave 6) : boutons Play/Pause/Stop non affichés pour le moment
-              (peu utiles, design à améliorer) — SHOW_RUN_CONTROLS = false, réversible. */}
-          {SHOW_RUN_CONTROLS ? (
-            <RunControls onRun={handleExecute} canRun={runtimeActionPolicy.canLaunch} isLaunching={isLaunching} className="ml-1" />
-          ) : null}
+          {/* ⭐ 2026-11-20 : bloc de statut AVANT les commandes — chargement / X run */}
           <div
             className="flex items-center gap-2 w-32 shrink-0"
             role="status"
@@ -285,68 +176,20 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
               <span className="text-sm text-gray-500">{statusLabel}</span>
             )}
           </div>
-          {/* Succès/erreur de commande : toasts flottants (voir useRunCommandModals), aucun bandeau inline qui déplacerait la carte. */}
+          {/* US-J10-22 (B2) : le mode du canvas est nommé — Atelier / En direct / Historique,
+              couleur + bandeau par mode. */}
+          <CanvasModeSelector className="ml-1" />
         </div>
 
-        {/* Center Section - Commandes V2 */}
+        {/* Center Section - UN SEUL jeu de commandes : contrôles J10 (US-J10-22 B1) */}
         <div className="flex items-center gap-2 ml-auto flex-shrink-0">
           {/* US-J10-11 : contrôles de run J10 — visibles UNIQUEMENT en Atelier (le composant
               rend null en Supervision read-only via useCanvasViewStore + isCanvasReadOnly). */}
           <J10AtelierRunControls />
-          {runtimeActionPolicy.canCancel && activeRunId ? (
-            <button
-              type="button"
-              onClick={() => commandModals.requestCancel(activeRunId)}
-              disabled={commandModals.isSubmitting}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
-              title={t('workflow.cancel')}
-            >
-              <StopIcon className="w-4 h-4" />
-              {t('workflow.cancel')}
-            </button>
-          ) : null}
-
-          {showRelaunchButton ? (
-            <button
-              type="button"
-              onClick={() => void commandModals.relaunch(activeRunId!)}
-              disabled={!runtimeActionPolicy.canRelaunch || commandModals.isSubmitting}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
-              title={runtimeActionPolicy.canRelaunch ? t('workflow.relaunch') : t('workflow.relaunchDisabled')}
-              data-testid="relaunch-button"
-            >
-              <RefreshCwIcon className="w-4 h-4" />
-              {t('workflow.relaunch')}
-            </button>
-          ) : null}
-
-          {runtimeActionPolicy.canResetAndRelaunch && activeRunId ? (
-            <button
-              type="button"
-              onClick={() => commandModals.requestResetAndRelaunch(activeRunId)}
-              disabled={commandModals.isSubmitting}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-orange-600 hover:bg-orange-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
-              title={t('workflow.resetAndRelaunch.title')}
-              data-testid="reset-and-relaunch-button"
-            >
-              <ShieldAlertIcon className="w-4 h-4" />
-              {t('workflow.resetAndRelaunch.title')}
-            </button>
-          ) : null}
         </div>
 
-        {/* Right Section - Historique + opérations fichier */}
+        {/* Right Section - opérations fichier (non-runtime) */}
         <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={commandModals.openRunHistory}
-            disabled={!workflowId}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-gray-300 hover:bg-gray-800 transition-colors duration-200 disabled:cursor-not-allowed disabled:text-gray-600"
-            title={t('workflow.runs.open')}
-            aria-label={t('workflow.runs.open')}
-          >
-            <HistoryIcon className="w-4 h-4" />
-          </button>
           <button
             type="button"
             onClick={exportWorkflow}
@@ -369,8 +212,6 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           </button>
         </div>
       </div>
-
-      {commandModals.modals}
     </div>
   );
 };

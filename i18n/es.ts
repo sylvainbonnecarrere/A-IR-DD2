@@ -594,6 +594,23 @@ export default {
   com_api_workflow_modal_title: 'Añadir al Flujo de Trabajo',
 
   workflow: {
+    viewMode: {
+      label: 'Modo',
+      atelier: 'Taller',
+      live: 'En vivo',
+      history: 'Historial',
+    },
+    j10: {
+      tester: 'Probar',
+      testing: 'Probando…',
+      testerTitle: 'Nueva prueba con los datos elegidos (Taller)',
+      cancel: 'Cancelar',
+      cancelTitle: 'Cancelar la ejecución activa',
+      resumeFromFailure: 'Reanudar desde el fallo',
+      resumeFromFailureTitle: 'Reanudar la ejecución desde su fallo (mismas entradas)',
+      replayIdentical: 'Repetir idéntico',
+      replayIdenticalTitle: 'Repetir idéntico: mismo snapshot + mismas entradas (nuevo runId)',
+    },
     current: 'Flujo de trabajo actual',
     noWorkflow: 'Ningún flujo seleccionado',
     execute: 'Ejecutar',

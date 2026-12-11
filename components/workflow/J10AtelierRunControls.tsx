@@ -1,14 +1,16 @@
 /**
  * @file components/workflow/J10AtelierRunControls.tsx
  * @description Contrôles de run J10 de l'ATELIER uniquement (US-J10-11 — ARC-1) :
- *   - bouton « Lancer » → `j10RuntimeService.createRun(workflowId, { idempotencyKey })`
+ *   - bouton « Tester » (US-J10-22 B3, ex-« Lancer ») → `j10RuntimeService.createRun(workflowId, { idempotencyKey })`
  *     (201 à la création, 200 + même runId en rejeu idempotent — la clé est réutilisée
  *     tant que le lancement n'a pas abouti, ce qui rend le double-clic/retry sûr) ;
  *     à succès, l'overlay bascule sur le run actif (`useJ10RunOverlayStore.setActiveRunId`)
  *     et suit les badges live (socket `runtime:event` + fallback REST de useJ10RuntimeEvents),
  *     y compris `waiting_human` décidable via le panneau US-J10-10 ;
  *   - actions sur le run actif : « Annuler » → POST cancel (200 / 409 RUN_ALREADY_TERMINAL /
- *     403 / 404 affichés), « Rejouer » → POST replay (201 nouveau runId / 409 RUN_NOT_TERMINAL) ;
+ *     403 / 404 affichés), « Reprendre depuis l'échec » / « Rejouer à l'identique » → POST
+ *     replay (201 nouveau runId / 409 RUN_NOT_TERMINAL) — même snapshot figé + mêmes
+ *     entrées, garanti par #128 C4 ;
  *   - historique cliquable : GET /api/j10/workflows/:id/runs → clic → vue Supervision de CE
  *     run (release portée par le run, #26) + badges du run + artefacts (chemins relatifs) en
  *     lecture seule.
@@ -30,6 +32,7 @@ import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
 import { useDesignStore } from '../../stores/useDesignStore';
 import { j10RuntimeService, type J10RunSummary, type J10ErrorKind } from '../../services/j10RuntimeService';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
+import { useLocalization } from '../../hooks/useLocalization';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'timed_out', 'quarantined']);
 const ACTIVE_STATUSES = new Set(['queued', 'running', 'waiting_human', 'blocked']);
@@ -81,6 +84,7 @@ interface J10AtelierRunControlsProps {
 }
 
 export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ className = '' }) => {
+  const { t } = useLocalization();
   const viewMode = useCanvasViewStore((state) => state.viewMode);
   const workflowId = useDesignStore((state) => state.currentWorkflowId);
   const activeRunId = useJ10RunOverlayStore((state) => state.activeRunId);
@@ -194,6 +198,13 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   const isActive = activeRunId !== null && runStatus !== null && ACTIVE_STATUSES.has(runStatus);
   const isTerminal = activeRunId !== null && runStatus !== null && TERMINAL_STATUSES.has(runStatus);
 
+  // US-J10-22 (B3) : vocabulaire unique — « Tester » (nouveau run avec données
+  // choisies), « Reprendre depuis l'échec » (run failed/timed_out) et
+  // « Rejouer à l'identique » (même snapshot figé + mêmes entrées, garanti #128 C4).
+  const isFailureTerminal = runStatus === 'failed' || runStatus === 'timed_out';
+  const replayLabel = isFailureTerminal ? t('workflow.j10.resumeFromFailure') : t('workflow.j10.replayIdentical');
+  const replayTitle = isFailureTerminal ? t('workflow.j10.resumeFromFailureTitle') : t('workflow.j10.replayIdenticalTitle');
+
   return (
     <div className={`flex items-center gap-2 flex-shrink-0 ${className}`} data-testid="j10-atelier-run-controls">
       {!readOnly && (
@@ -203,10 +214,10 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
           onClick={() => void handleLaunch()}
           disabled={!workflowId || launching}
           className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
-          title="Lancer un run interactif (Atelier)"
+          title={t('workflow.j10.testerTitle')}
         >
           <PlayIcon className="w-4 h-4" />
-          {launching ? 'Lancement…' : 'Lancer'}
+          {launching ? t('workflow.j10.testing') : t('workflow.j10.tester')}
         </button>
       )}
 
@@ -216,10 +227,10 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
           data-testid="j10-cancel-button"
           onClick={() => void handleCancel()}
           className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-200"
-          title="Annuler le run actif"
+          title={t('workflow.j10.cancelTitle')}
         >
           <StopIcon className="w-4 h-4" />
-          Annuler
+          {t('workflow.j10.cancel')}
         </button>
       )}
 
@@ -229,10 +240,10 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
           data-testid="j10-replay-button"
           onClick={() => void handleReplay()}
           className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
-          title="Rejouer le run (nouveau runId)"
+          title={replayTitle}
         >
           <RefreshCwIcon className="w-4 h-4" />
-          Rejouer
+          {replayLabel}
         </button>
       )}
 

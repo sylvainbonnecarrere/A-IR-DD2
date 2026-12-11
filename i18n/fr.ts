@@ -151,6 +151,23 @@ export default {
 
   // Workflow Editor
   workflow: {
+    viewMode: {
+      label: 'Mode',
+      atelier: 'Atelier',
+      live: 'En direct',
+      history: 'Historique',
+    },
+    j10: {
+      tester: 'Tester',
+      testing: 'Test en cours…',
+      testerTitle: 'Nouveau run de test avec les données choisies (Atelier)',
+      cancel: 'Annuler',
+      cancelTitle: 'Annuler le run actif',
+      resumeFromFailure: "Reprendre depuis l'échec",
+      resumeFromFailureTitle: "Reprendre le run depuis son point d'échec (mêmes entrées)",
+      replayIdentical: "Rejouer à l'identique",
+      replayIdenticalTitle: "Rejouer à l'identique : même snapshot figé + mêmes entrées (nouveau runId)",
+    },
     current: 'Workflow Actuel',
     noWorkflow: 'Aucun workflow sélectionné',
     execute: 'Exécuter',
