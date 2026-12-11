@@ -144,8 +144,19 @@ describe('US-J10-03 — worker générique (claim → exécute → trace seq →
     machine = dispatched.machine;
     const seq = 1;
     const keys = dispatched.entry.effects.map((effect) => runEffectIdempotencyKey(runId, seq, effectKeyOf(effect)));
+    // US-J10-21 (C3) : intention persistée AVANT exécution, puis résultat persisté
+    // ('done' + effectResults) — worker-A meurt APRÈS la persistance du résultat
+    // mais AVANT de re-dispatcher l'événement : worker-B devra le re-lire.
+    await store.appendTraceEntry(runId, { ...dispatched.entry, seq, machineSnapshot: machine }, keys, undefined, 'intended', []);
     await executeAgentTurnEffects(dispatched.entry.effects, stubA.handlers);
-    await store.appendTraceEntry(runId, { ...dispatched.entry, seq, machineSnapshot: machine }, keys);
+    await store.finalizeTraceEntry(
+      runId,
+      seq,
+      dispatched.entry.effects.map((effect, index) => ({
+        effectKey: effectKeyOf(effect),
+        event: stubA.events[index],
+      })),
+    );
     // worker-A meurt ici : pas d'ack, le lease va expirer.
 
     // --- Reprise par le worker B après expiration du lease.

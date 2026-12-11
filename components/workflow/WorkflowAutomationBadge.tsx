@@ -18,9 +18,12 @@ interface WorkflowAutomationBadgeProps {
   workflowId: string;
 }
 
-type BadgeKind = 'active' | 'kill-switch' | 'paused' | null;
+type BadgeKind = 'active' | 'kill-switch' | 'paused' | 'not-wired' | null;
 
 function badgeKindFor(state: J10DeploymentState | null): BadgeKind {
+  // US-J10-21 (C1) : bandeau clair quand le runtime n'est PAS câblé — l'activation
+  // est refusée côté serveur (422 RUNTIME_NOT_WIRED) et le scheduler ne tire pas.
+  if (state && state.runtimeWired === false) return 'not-wired';
   const deployment = state?.deployment;
   if (!deployment) return null;
   if (deployment.status === 'paused_error') return 'paused';
@@ -46,6 +49,11 @@ const BADGE_STYLES: Record<Exclude<BadgeKind, null>, { label: string; className:
     label: 'Automatisation en pause (erreur)',
     className: 'border-amber-400/50 bg-amber-950/70 text-amber-300 shadow-[0_0_10px_rgba(251,191,36,0.35)]',
     testId: 'automation-badge-paused',
+  },
+  'not-wired': {
+    label: 'Runtime non câblé — activation refusée (J10_EFFECT_HANDLERS)',
+    className: 'border-orange-400/60 bg-orange-950/70 text-orange-300 shadow-[0_0_10px_rgba(251,146,60,0.35)]',
+    testId: 'automation-badge-not-wired',
   },
 };
 

@@ -77,6 +77,24 @@ export interface RealEffectHandlersOptions {
   allowedHosts?: readonly string[];
   /** Port fetch borné injectable (défaut : `createDefaultWebFetcher(allowedHosts)`). */
   fetcher?: WebFetchPort;
+  /** US-J10-21 (C2) : `agentInstanceId` du nœud — porté dans la requête BFF (plafonds d'usage), jamais un secret. */
+  agentInstanceId?: string;
+}
+
+/** US-J10-21 (C2) : aperçu textuel borné du contenu web_fetch renvoyé au modèle comme résultat d'outil. */
+export const WEB_FETCH_CONTENT_PREVIEW_MAX_CHARS = 8_000;
+
+export function webFetchContentPreview(data: Buffer, contentType: string): string {
+  if (
+    !contentType.startsWith('text/') &&
+    contentType !== 'application/json' &&
+    !contentType.endsWith('+json') &&
+    !contentType.endsWith('+xml')
+  ) {
+    return '';
+  }
+  const text = data.toString('utf-8');
+  return text.length > WEB_FETCH_CONTENT_PREVIEW_MAX_CHARS ? `${text.slice(0, WEB_FETCH_CONTENT_PREVIEW_MAX_CHARS)}…[tronqué]` : text;
 }
 
 /** Convertit un transcript J9 `AgentTranscriptMessage[]` en `UnifiedChatMessage[]`. */
@@ -127,6 +145,7 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
         messages,
         stream: false,
         runId: options.runId,
+        ...(options.agentInstanceId !== undefined ? { agentInstanceId: options.agentInstanceId } : {}),
       };
       try {
         const response = await options.llmCaller.complete(options.ownerUserId, req, options.abortSignal ?? new AbortController().signal);
@@ -287,6 +306,10 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
             contentType: fetched.contentType,
             sizeBytes: fetched.data.length,
             truncated: fetched.truncated,
+            // US-J10-21 (C2) : le CONTENU borné est renvoyé au modèle comme
+            // résultat d'outil (la state machine le place dans le transcript) —
+            // jamais de chemin absolu serveur.
+            content: webFetchContentPreview(fetched.data, fetched.contentType),
             ...(artifactRef !== undefined ? { artifact: artifactRef } : {}),
             ...(bodyArtifactRef !== undefined ? { bodyArtifact: bodyArtifactRef } : {}),
           },

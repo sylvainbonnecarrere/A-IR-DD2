@@ -86,7 +86,7 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
   beforeEach(async () => {
     await WorkflowTrigger.syncIndexes();
     store = new WorkflowRuntimeStore(new MongoWorkflowQueue());
-    scheduler = new TriggerScheduler({ store, now: () => NOW });
+    scheduler = new TriggerScheduler({ store, now: () => NOW, isRuntimeWired: () => true });
   });
 
   it('syncAllTriggers : upsert idempotent des triggers CRON depuis le snapshot de la release active (UTC)', async () => {
@@ -171,7 +171,11 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
     await makeCronDue(fireTime);
 
     // "crash" : nouveau scheduler (nouvelle instance), même base Mongo.
-    const scheduler2 = new TriggerScheduler({ store: new WorkflowRuntimeStore(new MongoWorkflowQueue()), now: () => NOW });
+    const scheduler2 = new TriggerScheduler({
+      store: new WorkflowRuntimeStore(new MongoWorkflowQueue()),
+      now: () => NOW,
+      isRuntimeWired: () => true,
+    });
     await scheduler2.tick({ now: NOW });
     const runs = await WorkflowRun.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID), origin: 'cron' });
     expect(runs).toBe(1);
@@ -241,7 +245,7 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
     await seedActiveDeployment();
     await scheduler.syncAllTriggers(NOW);
     const threshold = 3;
-    const breaker = new TriggerScheduler({ store, circuitBreakerThreshold: threshold, now: () => NOW });
+    const breaker = new TriggerScheduler({ store, circuitBreakerThreshold: threshold, now: () => NOW, isRuntimeWired: () => true });
 
     for (let i = 0; i < threshold; i += 1) {
       const run = buildWorkflowRun({

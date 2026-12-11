@@ -235,6 +235,49 @@ jobs:
       - name: Run semi-e2e specs (incl. anti-leak navigateur)
         run: npx playwright test tests/fonctionnels/*.semi-e2e.spec.ts
 
+  j10-e2e-real-llm:
+    # US-J10-21 (C6) : E2E avec FAUX fournisseur LLM HTTP — les 4 scénarios
+    # (cron, webhook, approbation humaine, crash mid-run) tournent contre les
+    # VRAIS handlers câblés (`createRealEffectHandlersFactory`), glob dédié
+    # `*.e2e.spec.ts` (jamais `*.semi-e2e.spec.ts`), Mongo 8.0.
+    name: J10 E2E Real LLM (faux provider HTTP, Mongo 8.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval \"db.runCommand({ ping: 1 }).ok\""
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27018/irdd-j10-e2e-real-llm
+      JWT_SECRET: ci-jwt-secret-not-for-production
+      REFRESH_TOKEN_SECRET: ci-refresh-secret-not-for-production
+      ENCRYPTION_KEY: ci-master-encryption-key-32-chars-minimum-length-required
+      J10_STORAGE_ROOT: /tmp/j10-e2e-real-llm-storage
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Run J10 E2E real-LLM battery (US-J10-21 C6)
+        run: npm --prefix backend run test:j10:e2e-real-llm
+
   j10-e2e-playwright:
     # US-J10-19 : batterie E2E phase 3 contre le backend RÉEL buildé +
     # service Mongo 8.0 + worker J10 embedded (playwright.j10e2e.config.ts
@@ -530,6 +573,7 @@ jobs:
       - backend-tests-mongo
       - semi-e2e-playwright
       - j10-e2e-playwright
+      - j10-e2e-real-llm
       - j10-egress-sandbox-it
       - hygiene-gate
       - j10-terminology-gate

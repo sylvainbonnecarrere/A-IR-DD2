@@ -24,6 +24,10 @@ import { AgentTurnTrace } from '../models/AgentTurnTrace.model';
 
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 
+import { buildReleaseSnapshotFromGraph } from '../services/j10/releaseSnapshotBuilder';
+
+import { computeReleaseContentHash } from '../domain/workflow/releaseHash';
+
 import { getDefaultRunWorkspace } from '../services/j10/runWorkspace';
 
 import { checkRunBudget, WORKFLOW_RUN_STATUS_VALUES, type RunBudget } from '../domain/workflow/workflowRun.contract';
@@ -233,6 +237,18 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       const idempotencyKey = body.idempotencyKey ?? `interactive:${workflowId}:${randomUUID()}`;
       const runId = new mongoose.Types.ObjectId().toHexString();
 
+      // US-J10-21 (C4) : snapshot de brouillon FIGÉ à la création du run —
+      // même constructeur (`buildReleaseSnapshotFromGraph`) et même hash sha256
+      // (`computeReleaseContentHash`) que les releases. Le run s'exécute
+      // UNIQUEMENT depuis ce snapshot (`run.draftSnapshot` + `draftSnapshotHash`).
+      let draftSnapshot: unknown;
+      let draftSnapshotHash: string | undefined;
+      if (!body.releaseId) {
+        const built = await buildReleaseSnapshotFromGraph(workflowId);
+        draftSnapshot = built.snapshot;
+        draftSnapshotHash = computeReleaseContentHash(built.snapshot);
+      }
+
       const resolution = await store.createRunAtomically(
         {
           runId,
@@ -245,6 +261,8 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
           budget,
           releaseId: body.releaseId ?? null,
           draftRevision: body.draftRevision ?? workflow.draftRevision ?? null,
+          ...(draftSnapshot !== undefined ? { draftSnapshot } : {}),
+          ...(draftSnapshotHash !== undefined ? { draftSnapshotHash } : {}),
         },
         // US-J10-06 : config run portée par le job — allowlist web_fetch du run.
         { jobPayload: { allowedHosts: body.webFetchAllowedHosts ?? [] } },
@@ -255,12 +273,14 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
           runId: resolution.run.runId,
           status: resolution.run.status,
           replayed: true,
+          ...(resolution.run.draftSnapshotHash !== undefined ? { draftSnapshotHash: resolution.run.draftSnapshotHash } : {}),
         });
       }
       return res.status(201).json({
         runId: resolution.run.runId,
         status: resolution.run.status,
         replayed: false,
+        ...(resolution.run.draftSnapshotHash !== undefined ? { draftSnapshotHash: resolution.run.draftSnapshotHash } : {}),
       });
     } catch (error) {
       logger.error('[J10WorkflowRunsRoute] POST /workflows/:workflowId/runs error', {
@@ -369,6 +389,7 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         workflowId: run.workflowId.toHexString(),
         releaseId: run.releaseId ? run.releaseId.toHexString() : null,
         draftRevision: run.draftRevision ?? null,
+        ...(run.draftSnapshotHash !== undefined ? { draftSnapshotHash: run.draftSnapshotHash } : {}),
         origin: run.origin,
         triggerKey: run.triggerKey ?? null,
         mode: run.mode,
@@ -444,6 +465,7 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         workflowId: run.workflowId.toHexString(),
         // US-J10-09 (#26) : la release portée par le run fait autorité pour l'historique.
         releaseId: run.releaseId ? run.releaseId.toHexString() : null,
+        ...(run.draftSnapshotHash !== undefined ? { draftSnapshotHash: run.draftSnapshotHash } : {}),
         status: run.status,
         mode: run.mode,
         origin: run.origin,

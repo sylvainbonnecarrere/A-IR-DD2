@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream';
+
 import {
   checkWebFetchUrl,
   createDefaultWebFetcher,
@@ -97,83 +99,83 @@ describe('US-J10-06 — webFetchGuard : content-type + fetch borné (mock global
     expect(isAllowedWebFetchContentType('application/octet-stream')).toBe(false);
   });
 
-  function mockFetchOnce(impl: (url: string) => { status: number; headers: Record<string, string>; body?: string }) {
-    return jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      const url = String(input);
+  // US-J10-21 (C5) : le fetcher réel épingle l'IP (DNS résolu + validé) et
+  // connecte via node:https — les tests injectent les ports `resolveAddress`
+  // (faux DNS épinglé) et `httpGet` (faux transport HTTP).
+  const fakeResolve = async (hostname: string) => ({ address: `93.184.216.34`, family: 4, hostname });
+
+  function httpGetQueue(impl: (url: string) => { status: number; headers: Record<string, string>; body?: string }) {
+    const calls: string[] = [];
+    const httpGet: import('../webFetchGuard').HttpGetPort = async (url) => {
+      calls.push(url);
       const r = impl(url);
       const body = r.body ?? '';
-      return {
-        status: r.status,
-        ok: r.status >= 200 && r.status < 300,
-        headers: { get: (name: string) => r.headers[name.toLowerCase()] ?? null },
-        body: new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(new TextEncoder().encode(body));
-            controller.close();
-          },
-        }),
-      } as unknown as Response;
-    });
+      const stream = Readable.from([Buffer.from(body)]);
+      return { status: r.status, headers: r.headers, body: stream };
+    };
+    return { httpGet, calls };
   }
 
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
   it('fetch borné : octets plafonnés (truncated=true) et content-type refusé', async () => {
-    const fetcher = createDefaultWebFetcher(['example.com'], { maxBytes: 8, timeoutMs: 1_000 });
-    mockFetchOnce(() => ({ status: 200, headers: { 'content-type': 'text/plain' }, body: 'A'.repeat(100) }));
+    const { httpGet } = httpGetQueue(() => ({ status: 200, headers: { 'content-type': 'text/plain' }, body: 'A'.repeat(100) }));
+    const fetcher = createDefaultWebFetcher(['example.com'], { maxBytes: 8, timeoutMs: 1_000, resolveAddress: fakeResolve, httpGet });
     const res = await fetcher('https://example.com/big', new AbortController().signal);
     expect(res.data.length).toBe(8);
     expect(res.truncated).toBe(true);
 
-    mockFetchOnce(() => ({ status: 200, headers: { 'content-type': 'image/png' }, body: 'x' }));
-    await expect(fetcher('https://example.com/img', new AbortController().signal)).rejects.toMatchObject({
+    const bad = httpGetQueue(() => ({ status: 200, headers: { 'content-type': 'image/png' }, body: 'x' }));
+    const fetcher2 = createDefaultWebFetcher(['example.com'], { timeoutMs: 1_000, resolveAddress: fakeResolve, httpGet: bad.httpGet });
+    await expect(fetcher2('https://example.com/img', new AbortController().signal)).rejects.toMatchObject({
       code: WEB_FETCH_URL_BLOCKED,
     });
   });
 
+  it("DNS épinglé : la résolution est faite AVANT la connexion et l'IP épinglée est passée au transport", async () => {
+    const { httpGet, calls } = httpGetQueue(() => ({ status: 200, headers: { 'content-type': 'text/plain' }, body: 'ok' }));
+    let pinnedSeen: { address: string; family: number } | null = null;
+    const fetcher = createDefaultWebFetcher(['example.com'], {
+      timeoutMs: 1_000,
+      resolveAddress: async (hostname) => {
+        const pinned = await fakeResolve(hostname);
+        return pinned;
+      },
+      httpGet: async (url, pinned, signal, timeoutMs) => {
+        pinnedSeen = pinned;
+        return httpGet(url, pinned, signal, timeoutMs);
+      },
+    });
+    const res = await fetcher('https://example.com/x', new AbortController().signal);
+    expect(res.data.toString()).toBe('ok');
+    expect(calls).toEqual(['https://example.com/x']);
+    expect(pinnedSeen).toMatchObject({ address: '93.184.216.34', family: 4 });
+  });
+
   it('redirection re-validée : saut vers un hôte hors allowlist ou une IP privée/loopback refusé', async () => {
-    const fetcher = createDefaultWebFetcher(['example.com'], { timeoutMs: 1_000 });
-    mockFetchOnce(() => ({ status: 302, headers: { location: 'https://evil.example.com/x' } }));
+    const evil = httpGetQueue(() => ({ status: 302, headers: { location: 'https://evil.example.com/x' } }));
+    const fetcher = createDefaultWebFetcher(['example.com'], { timeoutMs: 1_000, resolveAddress: fakeResolve, httpGet: evil.httpGet });
     await expect(fetcher('https://example.com', new AbortController().signal)).rejects.toMatchObject({
       code: WEB_FETCH_NOT_ALLOWED,
     });
     expect(isWebFetchGuardError).toBeDefined();
 
-    mockFetchOnce(() => ({ status: 302, headers: { location: 'http://169.254.169.254/latest' } }));
-    await expect(fetcher('https://example.com', new AbortController().signal)).rejects.toMatchObject({
+    const meta = httpGetQueue(() => ({ status: 302, headers: { location: 'http://169.254.169.254/latest' } }));
+    const fetcher2 = createDefaultWebFetcher(['example.com'], { timeoutMs: 1_000, resolveAddress: fakeResolve, httpGet: meta.httpGet });
+    await expect(fetcher2('https://example.com', new AbortController().signal)).rejects.toMatchObject({
       code: WEB_FETCH_URL_BLOCKED,
     });
   });
 
   it('redirection vers un hôte allowlisté suivie, résultat renvoyé', async () => {
-    const fetcher = createDefaultWebFetcher(['example.com', 'cdn.example.com'], { timeoutMs: 1_000 });
-    const spy = jest.spyOn(globalThis, 'fetch');
-    spy.mockImplementationOnce(
-      async () =>
-        ({
-          status: 302,
-          headers: { get: () => 'https://cdn.example.com/final' },
-          body: null,
-        }) as unknown as Response,
+    const { httpGet, calls } = httpGetQueue((url): { status: number; headers: Record<string, string>; body?: string } =>
+      url === 'https://example.com/start'
+        ? { status: 302, headers: { location: 'https://cdn.example.com/final' } }
+        : { status: 200, headers: { 'content-type': 'application/json' }, body: '{"ok":true}' },
     );
-    spy.mockImplementationOnce(
-      async () =>
-        ({
-          status: 200,
-          headers: { get: (name: string) => (name === 'content-type' ? 'application/json' : null) },
-          body: new ReadableStream<Uint8Array>({
-            start(controller) {
-              controller.enqueue(new TextEncoder().encode('{"ok":true}'));
-              controller.close();
-            },
-          }),
-        }) as unknown as Response,
-    );
+    const fetcher = createDefaultWebFetcher(['example.com', 'cdn.example.com'], { timeoutMs: 1_000, resolveAddress: fakeResolve, httpGet });
     const res = await fetcher('https://example.com/start', new AbortController().signal);
     expect(res.status).toBe(200);
     expect(res.finalUrl).toBe('https://cdn.example.com/final');
     expect(res.data.toString('utf-8')).toBe('{"ok":true}');
+    expect(calls).toEqual(['https://example.com/start', 'https://cdn.example.com/final']);
   });
 });

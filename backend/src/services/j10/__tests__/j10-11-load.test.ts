@@ -179,7 +179,7 @@ describe('US-J10-11 — test de charge : N=20 runs en rafale, maxConcurrentRuns=
     expect(await WorkflowRun.countDocuments({ status: 'queued' })).toBe(N_RUNS);
     expect(await WorkflowQueueJob.countDocuments({ status: 'pending' })).toBe(0);
 
-    const scheduler = new TriggerScheduler({ store, queue });
+    const scheduler = new TriggerScheduler({ store, queue, isRuntimeWired: () => true });
     const metrics = new J10WorkerMetrics();
     let gateResolve!: () => void;
     let gate = new Promise<void>((resolve) => {

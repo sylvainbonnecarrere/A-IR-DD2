@@ -1,4 +1,6 @@
-import { isIpAddress, isPrivateOrLoopbackIPv4, isPrivateOrLoopbackIPv6, validateUrl } from '../urlValidator';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
+import { isBlockedIpAddress, isIpAddress, isPrivateOrLoopbackIPv4, isPrivateOrLoopbackIPv6, validateUrl } from '../urlValidator';
 
 /**
  * Garde-fous web_fetch AU NIVEAU RUN (US-J10-06, Phase 3 — ARC-1 #8/#11 + audit) :
@@ -169,77 +171,164 @@ export interface BoundedWebFetchResult {
   truncated: boolean;
 }
 
+/**
+ * US-J10-21 (C5) : résolution DNS du hostname (toutes les IP) + validation de
+ * chaque IP (jamais privée/loopback/link-local — `isBlockedIpAddress`, fail
+ * closed) → IP épinglée. Anti DNS-rebinding : la connexion réseau part vers
+ * l'IP épinglée validée, jamais vers une re-résolution au moment du connect.
+ */
+export async function resolvePinnedAddress(hostname: string): Promise<{ address: string; family: number }> {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const isLiteralIp = isIpAddress(host) || host.includes(':');
+  if (isLiteralIp && (isPrivateOrLoopbackIPv4(host) || isPrivateOrLoopbackIPv6(`[${host}]`) || isBlockedIpAddress(host))) {
+    throw new WebFetchGuardError(WEB_FETCH_URL_BLOCKED, `IP littérale bloquée: ${host}`);
+  }
+  let records: { address: string; family: number }[];
+  try {
+    records = await dnsLookup(host, { all: true, verbatim: true });
+  } catch (error) {
+    throw new WebFetchGuardError(
+      WEB_FETCH_URL_BLOCKED,
+      `résolution DNS échouée pour "${host}": ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const allowed = records.filter((record) => !isBlockedIpAddress(record.address));
+  if (allowed.length === 0) {
+    throw new WebFetchGuardError(WEB_FETCH_URL_BLOCKED, `toutes les IP résolues pour "${host}" sont bloquées (privée/loopback/link-local)`);
+  }
+  return allowed[0];
+}
+
+/** Lookup custom node:https : connecte vers l'IP épinglée (SNI/Host d'origine conservés). */
+function pinnedLookup(pinned: { address: string; family: number }) {
+  return (
+    _hostname: string,
+    _options: unknown,
+    callback: (err: Error | null, address: string | { address: string; family: number }[], family?: number) => void,
+  ) => {
+    callback(null, [{ address: pinned.address, family: pinned.family }]);
+  };
+}
+
 /** Port fetch borné, injectable en test (compteur d'appels réseau). */
 export type WebFetchPort = (url: string, signal: AbortSignal) => Promise<BoundedWebFetchResult>;
 
-async function readBoundedBody(body: ReadableStream<Uint8Array> | null, maxBytes: number): Promise<{ data: Buffer; truncated: boolean }> {
-  if (!body) return { data: Buffer.alloc(0), truncated: false };
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
+/** Port de résolution DNS + épinglage IP (défaut : `resolvePinnedAddress`). */
+export type ResolveAddressPort = (hostname: string) => Promise<{ address: string; family: number }>;
+
+/** Port HTTP brut (un saut) — default : `httpsGetPinned` (IP épinglée, SNI/Host d'origine). */
+export type HttpGetPort = (
+  url: string,
+  pinned: { address: string; family: number },
+  signal: AbortSignal,
+  timeoutMs: number,
+) => Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: import('node:stream').Readable }>;
+
+/**
+ * US-J10-21 (C5) : un saut HTTP via node:https avec DNS RÉSOLU + IP ÉPINGLÉE —
+ * `resolvePinnedAddress` (dns.lookup all + validation `isBlockedIpAddress`) puis
+ * connexion vers l'IP épinglée via un `lookup` custom (SNI `servername` et
+ * en-tête `Host` d'origine conservés, anti DNS-rebinding).
+ */
+function httpsGetPinned(
+  url: string,
+  pinned: { address: string; family: number },
+  signal: AbortSignal,
+  timeoutMs: number,
+): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: import('node:stream').Readable }> {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^\[|\]$/g, '');
+    const req = httpsRequest(
+      {
+        protocol: parsed.protocol,
+        hostname: pinned.address,
+        port: parsed.port || 443,
+        path: `${parsed.pathname}${parsed.search}`,
+        method: 'GET',
+        servername: host,
+        headers: { Host: parsed.host, Accept: 'text/*, application/json, application/xml, application/xhtml+xml' },
+        lookup: pinnedLookup(pinned),
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const headers: Record<string, string | string[] | undefined> = {};
+        for (const [key, value] of Object.entries(res.headers)) headers[key] = value;
+        resolve({ status: res.statusCode ?? 0, headers, body: res });
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error(`timeout après ${timeoutMs} ms`)));
+    req.on('error', reject);
+    const onAbort = () => req.destroy(new Error('abort'));
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+    req.end();
+  });
+}
+
+async function readBoundedStream(body: import('node:stream').Readable, maxBytes: number): Promise<{ data: Buffer; truncated: boolean }> {
+  const chunks: Buffer[] = [];
   let received = 0;
   let truncated = false;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (value) {
-        received += value.byteLength;
-        if (received > maxBytes) {
-          truncated = true;
-          chunks.push(value.subarray(0, Math.max(0, maxBytes - (received - value.byteLength))));
-          await reader.cancel().catch(() => undefined);
-          break;
-        }
-        chunks.push(value);
-      }
+  for await (const chunk of body) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    received += buf.length;
+    if (received > maxBytes) {
+      truncated = true;
+      chunks.push(buf.subarray(0, Math.max(0, maxBytes - (received - buf.length))));
+      break;
     }
-  } finally {
-    reader.releaseLock();
+    chunks.push(buf);
   }
-  return { data: Buffer.concat(chunks.map((c) => Buffer.from(c))), truncated };
+  return { data: Buffer.concat(chunks), truncated };
 }
 
 /**
  * Fetch réel borné par défaut : redirections suivies MANUELLEMENT, chaque saut
- * re-validé contre l'allowlist (jamais de redirect vers un hôte hors allowlist
- * ou une IP privée/loopback), content-type allowlisté, octets plafonnés à
- * `maxBytes` (truncated=true au-delà), timeout `timeoutMs`.
+ * re-validé contre l'allowlist ET re-résolu/re-épinglé (jamais de redirect vers
+ * un hôte hors allowlist ou une IP privée/loopback), content-type allowlisté,
+ * octets plafonnés à `maxBytes` (truncated=true au-delà), timeout `timeoutMs`.
  */
 export function createDefaultWebFetcher(
   allowedHosts: readonly string[],
-  options?: { maxBytes?: number; timeoutMs?: number; maxRedirects?: number },
+  options?: {
+    maxBytes?: number;
+    timeoutMs?: number;
+    maxRedirects?: number;
+    /** Ports injectables en test (défaut : DNS réel épinglé + node:https). */
+    resolveAddress?: ResolveAddressPort;
+    httpGet?: HttpGetPort;
+  },
 ): WebFetchPort {
   const maxBytes = options?.maxBytes ?? MAX_WEB_FETCH_BYTES;
   const timeoutMs = options?.timeoutMs ?? WEB_FETCH_TIMEOUT_MS;
   const maxRedirects = options?.maxRedirects ?? WEB_FETCH_MAX_REDIRECTS;
+  const resolveAddress = options?.resolveAddress ?? resolvePinnedAddress;
+  const httpGet = options?.httpGet ?? httpsGetPinned;
   return async (initialUrl: string, signal: AbortSignal): Promise<BoundedWebFetchResult> => {
     let current = initialUrl;
     for (let hop = 0; hop <= maxRedirects; hop++) {
       const check = checkWebFetchUrl(current, allowedHosts);
       if (!check.ok) throw new WebFetchGuardError(check.code, check.reason);
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), timeoutMs);
-      const onAbort = () => ac.abort();
-      if (signal.aborted) ac.abort();
-      else signal.addEventListener('abort', onAbort, { once: true });
-      try {
-        const res = await globalThis.fetch(current, { method: 'GET', redirect: 'manual', signal: ac.signal });
-        if (res.status >= 300 && res.status < 400) {
-          const location = res.headers.get('location');
-          if (!location) throw new WebFetchGuardError(WEB_FETCH_URL_BLOCKED, 'Redirection sans en-tête Location');
-          current = new URL(location, current).toString();
-          continue;
-        }
-        const contentType = (res.headers.get('content-type') ?? 'application/octet-stream').split(';')[0].trim().toLowerCase();
-        if (!isAllowedWebFetchContentType(contentType)) {
-          throw new WebFetchGuardError(WEB_FETCH_URL_BLOCKED, `Content-type non autorisé: "${contentType}"`);
-        }
-        const { data, truncated } = await readBoundedBody(res.body, maxBytes);
-        return { status: res.status, finalUrl: current, contentType, data, truncated };
-      } finally {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', onAbort);
+      // US-J10-21 (C5) : DNS résolu + IP épinglée AVANT la connexion (anti rebinding).
+      const pinned = await resolveAddress(new URL(current).hostname);
+      const res = await httpGet(current, pinned, signal, timeoutMs);
+      const header = (name: string): string | undefined => {
+        const value = res.headers[name.toLowerCase()];
+        return Array.isArray(value) ? value[0] : value;
+      };
+      if (res.status >= 300 && res.status < 400) {
+        const location = header('location');
+        if (!location) throw new WebFetchGuardError(WEB_FETCH_URL_BLOCKED, 'Redirection sans en-tête Location');
+        current = new URL(location, current).toString();
+        continue;
       }
+      const contentType = (header('content-type') ?? 'application/octet-stream').split(';')[0].trim().toLowerCase();
+      if (!isAllowedWebFetchContentType(contentType)) {
+        throw new WebFetchGuardError(WEB_FETCH_URL_BLOCKED, `Content-type non autorisé: "${contentType}"`);
+      }
+      const { data, truncated } = await readBoundedStream(res.body, maxBytes);
+      return { status: res.status, finalUrl: current, contentType, data, truncated };
     }
     throw new WebFetchGuardError(WEB_FETCH_URL_BLOCKED, `Trop de redirections (> ${maxRedirects})`);
   };

@@ -4,6 +4,7 @@ import { WorkflowNodeV2, type IWorkflowNodeV2 } from '../../models/WorkflowNodeV
 import { WorkflowEdge } from '../../models/WorkflowEdge.model';
 import { AgentInstance } from '../../models/AgentInstance.model';
 import { UserTool } from '../../models/UserTool.model';
+import { sha256Hex, stableStringify } from '../../domain/workflow/releaseHash';
 import {
   detectGraphCycles,
   ReleaseEdgeConditionSchema,
@@ -169,6 +170,44 @@ function buildSimpleNode(
     if (webhookSecretRef) snapshotNode.webhookSecretRef = webhookSecretRef;
   }
   return snapshotNode;
+}
+
+/**
+ * US-J10-21 (C4) : révision du brouillon calculée CÔTÉ SERVEUR — hash sha256
+ * (déterministe, clés triées) du graphe V2 courant (nœuds + arêtes canoniques).
+ * Utilisée pour le contrôle de concurrence optimistic (`expectedRevision` →
+ * 409 REVISION_CONFLICT) et comme base de comparaison avec le snapshot figé.
+ */
+export async function computeDraftGraphRevision(workflowId: string): Promise<string> {
+  const workflowObjectId = new mongoose.Types.ObjectId(workflowId);
+  const [nodes, edges] = await Promise.all([
+    WorkflowNodeV2.find({ workflowId: workflowObjectId }).sort({ createdAt: 1 }).lean(),
+    WorkflowEdge.find({
+      workflowId: workflowObjectId,
+      sourceNodeId: { $type: 'objectId' },
+      targetNodeId: { $type: 'objectId' },
+    })
+      .sort({ createdAt: 1 })
+      .lean(),
+  ]);
+  const plain = {
+    nodes: nodes.map((node) => ({
+      nodeId: node._id.toHexString(),
+      nodeType: node.nodeType,
+      position: node.position ?? null,
+      instanceId: node.instanceId ? String(node.instanceId) : null,
+      nodeData: node.nodeData ?? null,
+    })),
+    edges: edges.map((edge) => ({
+      edgeId: edge._id.toHexString(),
+      sourceNodeId: String(edge.sourceNodeId),
+      targetNodeId: String(edge.targetNodeId),
+      edgeType: edge.edgeType ?? 'default',
+      label: edge.label ?? null,
+      condition: edge.condition ?? null,
+    })),
+  };
+  return sha256Hex(stableStringify(plain));
 }
 
 /**

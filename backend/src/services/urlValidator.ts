@@ -155,6 +155,46 @@ export function validateLocalEndpointUrl(input: string): LocalEndpointValidation
   return { valid: true };
 }
 
+/**
+ * US-J10-21 (C5) : toute IP littérale bloquée pour un fetch réseau — loopback,
+ * privée, link-local, CGNAT, non spécifiée, multicast, broadcast, et les IPv6
+ * équivalents (::1, ::, fc00::/7, fe80::/10, ff00::/8) + IPv4-mappées (::ffff:x).
+ * Fail closed : forme illisible = bloquée.
+ */
+export function isBlockedIpAddress(ip: string): boolean {
+  const value = ip.startsWith('[') && ip.endsWith(']') ? ip.slice(1, -1) : ip;
+  if (value.includes(':')) {
+    const lower = value.toLowerCase();
+    // IPv4-mappée ::ffff:a.b.c.d ou ::ffff:hex
+    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lower);
+    if (mapped) return isBlockedIpAddress(mapped[1]);
+    const mappedHex = /^::ffff:([0-9a-f]{1,4}:[0-9a-f]{1,4})$/.exec(lower);
+    if (mappedHex) {
+      const groups = mappedHex[1].split(':').map((g) => parseInt(g, 16));
+      return isBlockedIpAddress(`${(groups[0] >> 8) & 0xff}.${groups[0] & 0xff}.${(groups[1] >> 8) & 0xff}.${groups[1] & 0xff}`);
+    }
+    const groups = parseStrictCompressedIPv6(lower);
+    if (!groups) return true;
+    if (groups.every((g) => g === 0)) return true; // ::
+    if (groups.every((g, i) => (i === 7 ? g === 1 : g === 0))) return true; // ::1
+    const firstByte = groups[0] >> 8;
+    const secondByte = groups[0] & 0xff;
+    if (firstByte === 0xfc || firstByte === 0xfd) return true; // fc00::/7 ULA
+    if (firstByte === 0xfe && secondByte >= 0x80 && secondByte <= 0xbf) return true; // fe80::/10
+    if (firstByte === 0xff) return true; // ff00::/8 multicast
+    return false;
+  }
+  if (!isStrictDottedQuadIPv4(value)) return true;
+  const [a, b] = value.split('.').map(Number);
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 CGNAT
+  if (a >= 224) return true; // multicast 224/4 + broadcast 255.255.255.255
+  return false;
+}
+
 export function validateUrl(inputUrl: string) {
   try {
     const u = new URL(inputUrl);

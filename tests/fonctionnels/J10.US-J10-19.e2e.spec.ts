@@ -353,7 +353,7 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
     expect(replayed.status).toBe('completed');
   });
 
-  test('5. Releases : publication 201+hash, activation 200, 409 déjà actif, 422 modèle local, swap 200 journalisé, kill switch ON bloque les triggers, clear tracé', async ({
+  test('5. Releases : publication 201+hash, activation 422 RUNTIME_NOT_WIRED (env non câblé, US-J10-21 C1), 422 modèle local, swap sans activation 422, kill switch, clear tracé', async ({
     request,
   }: {
     request: APIRequestContext;
@@ -407,28 +407,25 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
     expect(release1.contentHash).toMatch(SHA256_RE);
     expect(release1.version).toBe(1);
 
+    // US-J10-21 (C1) : cet env E2E n'est PAS câblé (J10_EFFECT_HANDLERS non
+    // 'wired') → activation REFUSÉE 422 RUNTIME_NOT_WIRED (garde d'activation).
     const activate = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/activate`, {
       token: session.token,
       body: { releaseId: release1.releaseId },
     });
-    expect(activate.status).toBe(200);
-    expect((activate.body as { deployment: { activeReleaseId: string } }).deployment.activeReleaseId).toBe(release1.releaseId);
+    expect(activate.status).toBe(422);
+    expect((activate.body as { code: string }).code).toBe('RUNTIME_NOT_WIRED');
 
+    // L'état déployé expose runtimeWired=false (bandeau Atelier/Supervision).
     const stateAfterActivate = await api(request, 'GET', `/api/j10/workflows/${workflowId}/deployments`, { token: session.token });
     expect(stateAfterActivate.status).toBe(200);
-    const state1 = stateAfterActivate.body as { acceptsNewTriggers: boolean; audit: Array<{ action: string }> };
-    expect(state1.acceptsNewTriggers).toBe(true);
-    expect(state1.audit.some((entry) => entry.action === 'activate')).toBe(true);
+    const state1 = stateAfterActivate.body as { acceptsNewTriggers: boolean; runtimeWired: boolean; audit: Array<{ action: string }> };
+    expect(state1.acceptsNewTriggers).toBe(false);
+    expect(state1.runtimeWired).toBe(false);
+    // Aucune activation persistée (garde avant persistance).
+    expect(state1.audit.some((entry) => entry.action === 'activate')).toBe(false);
 
-    // Déjà actif → 409 DEPLOYMENT_ALREADY_ACTIVE.
-    const activateAgain = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/activate`, {
-      token: session.token,
-      body: { releaseId: release1.releaseId },
-    });
-    expect(activateAgain.status).toBe(409);
-    expect((activateAgain.body as { code: string }).code).toBe('DEPLOYMENT_ALREADY_ACTIVE');
-
-    // Seconde release + swap active→active 200 journalisé.
+    // Seconde release publiée (201, version 2) ; swap sans activation → 422.
     const pub2 = await api(request, 'POST', `/api/j10/workflows/${workflowId}/releases`, { token: session.token, body: {} });
     expect(pub2.status).toBe(201);
     const release2 = (pub2.body as { release: { releaseId: string; version: number } }).release;
@@ -438,26 +435,8 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
       token: session.token,
       body: { releaseId: release2.releaseId },
     });
-    expect(swap.status).toBe(200);
-    const journal = (swap.body as { journal: { fromReleaseId: string; toReleaseId: string } }).journal;
-    expect(journal.fromReleaseId).toBe(release1.releaseId);
-    expect(journal.toReleaseId).toBe(release2.releaseId);
-
-    const stateAfterSwap = await api(request, 'GET', `/api/j10/workflows/${workflowId}/deployments`, { token: session.token });
-    const audit = (stateAfterSwap.body as { audit: Array<{ action: string; fromReleaseId: string | null; toReleaseId: string | null }> })
-      .audit;
-    const swapEntry = audit.find((entry) => entry.action === 'swap');
-    expect(swapEntry).toBeDefined();
-    expect(swapEntry!.fromReleaseId).toBe(release1.releaseId);
-    expect(swapEntry!.toReleaseId).toBe(release2.releaseId);
-
-    // Swap vers la release déjà active → 409.
-    const swapSame = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/swap`, {
-      token: session.token,
-      body: { releaseId: release2.releaseId },
-    });
-    expect(swapSame.status).toBe(409);
-    expect((swapSame.body as { code: string }).code).toBe('RELEASE_ALREADY_ACTIVE');
+    expect(swap.status).toBe(422);
+    expect((swap.body as { code: string }).code).toBe('DEPLOYMENT_NOT_ACTIVE');
 
     // Kill switch ON → triggers bloqués ; clear sans raison → 422 ; clear
     // avec raison → 200 tracé ; clear à nouveau → 409.
@@ -495,7 +474,8 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
       acceptsNewTriggers: boolean;
       audit: Array<{ action: string; reason?: string }>;
     };
-    expect(afterClearBody.acceptsNewTriggers).toBe(true);
+    // Env non câblé : aucune activation possible → acceptsNewTriggers reste false.
+    expect(afterClearBody.acceptsNewTriggers).toBe(false);
     const clearEntry = afterClearBody.audit.find((entry) => entry.action === 'kill_switch_clear');
     expect(clearEntry?.reason).toBe('levée incident QA e2e US-J10-19');
 

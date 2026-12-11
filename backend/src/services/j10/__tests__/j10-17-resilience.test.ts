@@ -426,7 +426,7 @@ describe('US-J10-17 — concurrence bornée (admission des runs queued sans job)
       await store.transitionRun(id, 'queued', 'running', { startedAt: new Date() }, new Date());
     }
 
-    const scheduler = new TriggerScheduler({ store, queue });
+    const scheduler = new TriggerScheduler({ store, queue, isRuntimeWired: () => true });
     await scheduler.admitAllWaitingRuns();
     expect(await WorkflowQueueJob.countDocuments({ status: 'pending' })).toBe(0);
 

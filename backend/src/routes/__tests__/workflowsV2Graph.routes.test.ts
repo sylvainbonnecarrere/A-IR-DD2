@@ -18,6 +18,7 @@ import { WorkflowEdge } from '../../models/WorkflowEdge.model';
 import { WorkflowNodeV2 } from '../../models/WorkflowNodeV2.model';
 import { generateAccessToken } from '../../utils/jwt';
 import { runWorkflowV2EdgesMigration, validateExistingWorkflowEdges } from '../../migrations/011_workflow_v2_edges_draft';
+import { computeDraftGraphRevision } from '../../services/j10/releaseSnapshotBuilder';
 
 const app = express();
 app.use(express.json());
@@ -326,6 +327,30 @@ describe('US-J10-15 — routes V2 de mutation du graphe + brouillon', () => {
         .set({ Authorization: `Bearer ${accessToken}` })
         .send({ draftRevision: '' })
         .expect(400);
+    });
+
+    it('US-J10-21 (C4) : expectedRevision faux → 409 REVISION_CONFLICT ; correct → 200 + revision serveur', async () => {
+      const { user, accessToken } = await createUserFixture('draftrev');
+      const workflow = await createWorkflowFixture(user.id);
+      const auth = { Authorization: `Bearer ${accessToken}` };
+      await createNodeFixture(workflow.id, user.id);
+      const revision = await computeDraftGraphRevision(workflow.id);
+      expect(revision).toMatch(/^[a-f0-9]{64}$/);
+
+      const conflict = await request(app)
+        .put(`/api/workflows/${workflow.id}/draft`)
+        .set(auth)
+        .send({ draftRevision: 'x', expectedRevision: 'a'.repeat(64) })
+        .expect(409);
+      expect(conflict.body.code).toBe('REVISION_CONFLICT');
+      expect(conflict.body.currentRevision).toBe(revision);
+
+      const ok = await request(app)
+        .put(`/api/workflows/${workflow.id}/draft`)
+        .set(auth)
+        .send({ draftRevision: 'x', expectedRevision: revision })
+        .expect(200);
+      expect(ok.body.revision).toBe(revision);
     });
   });
 

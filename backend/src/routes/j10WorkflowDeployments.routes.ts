@@ -40,6 +40,8 @@ import {
   type WorkflowDeployment as WorkflowDeploymentContract,
 } from '../domain/workflow/workflowDeployment.contract';
 
+import { isJ10EffectHandlersWired } from '../services/j10/effectHandlersWiring';
+
 import { logger } from '../services/logger';
 
 /**
@@ -170,12 +172,15 @@ function deploymentErrorResponse(error: Error, res: Response): Response {
 export interface J10WorkflowDeploymentsRouterDeps {
   store?: WorkflowRuntimeStore;
   rateLimiter?: RequestHandler;
+  /** US-J10-21 (C1) : garde d'activation — vrai quand le process a câblé les vrais handlers (défaut : flag global au boot). */
+  isRuntimeWired?: () => boolean;
 }
 
 export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsRouterDeps = {}): Router {
   const router = Router();
   const store = deps.store ?? new WorkflowRuntimeStore();
   const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+  const isRuntimeWired = deps.isRuntimeWired ?? isJ10EffectHandlersWired;
 
   /**
    * POST /api/j10/workflows/:workflowId/releases
@@ -346,6 +351,19 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         return deploymentErrorResponse(err as Error, res);
       }
 
+      // US-J10-21 (C1) : garde d'activation — APRÈS validation du contrat
+      // (LOCAL_MODEL_NOT_ALLOWED etc. priment), AVANT persistance : tant que le
+      // process courant n'a pas de fabrique de vrais handlers injectée,
+      // l'activation est REFUSÉE (422 RUNTIME_NOT_WIRED).
+      if (!isRuntimeWired()) {
+        logger.warn('[J10DeploymentsRoute] activation refusée — runtime non câblé', { workflowId });
+        return res.status(422).json({
+          error:
+            "Activation refusée : aucun runtime réel câblé dans ce process (J10_EFFECT_HANDLERS non 'wired') — aucun déploiement ne peut tourner sans vrais handlers d'effets",
+          code: 'RUNTIME_NOT_WIRED',
+        });
+      }
+
       const audit = await withJ10Transaction(async (session) => {
         if (intermediate) {
           await store.saveDeployment(intermediate, session);
@@ -428,6 +446,15 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         result = buildDeploymentReleaseSwap(current, release, { authorUserId: String(user.id) });
       } catch (err) {
         return deploymentErrorResponse(err as Error, res);
+      }
+
+      // US-J10-21 (C1) : même garde d'activation sur le swap (après validation).
+      if (!isRuntimeWired()) {
+        logger.warn('[J10DeploymentsRoute] swap refusé — runtime non câblé', { workflowId });
+        return res.status(422).json({
+          error: "Swap refusé : aucun runtime réel câblé dans ce process (J10_EFFECT_HANDLERS non 'wired')",
+          code: 'RUNTIME_NOT_WIRED',
+        });
       }
 
       const audit = await withJ10Transaction(async (session) => {
@@ -602,14 +629,16 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
       const deploymentDoc = await store.findDeployment(workflowId);
+      // US-J10-21 (C1) : exposé au front pour le bandeau Atelier/Supervision.
       if (!deploymentDoc) {
-        return res.status(200).json({ deployment: null, acceptsNewTriggers: false, audit: [] });
+        return res.status(200).json({ deployment: null, acceptsNewTriggers: false, runtimeWired: isRuntimeWired(), audit: [] });
       }
       const deployment = toDeploymentContract(deploymentDoc);
       const audit = await store.listDeploymentAudit(workflowId);
       return res.status(200).json({
         deployment: serializeDeployment(deployment),
         acceptsNewTriggers: deploymentAcceptsNewTriggers(deployment),
+        runtimeWired: isRuntimeWired(),
         audit: audit.map((entry) => ({
           auditId: entry.auditId.toHexString(),
           action: entry.action,
