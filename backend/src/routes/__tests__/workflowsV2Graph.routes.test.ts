@@ -224,20 +224,37 @@ describe('US-J10-15 — routes V2 de mutation du graphe + brouillon', () => {
       const first = await request(app)
         .post(`/api/workflows/${workflow.id}/v2/edges`)
         .set(auth)
-        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: 'uuid-client-1' })
+        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: '123e4567-e89b-42d3-a456-426614174000' })
         .expect(201);
 
       const replay = await request(app)
         .post(`/api/workflows/${workflow.id}/v2/edges`)
         .set(auth)
-        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: 'uuid-client-1' })
+        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: '123e4567-e89b-42d3-a456-426614174000' })
         .expect(409);
 
       expect(replay.body.code).toBe('EDGE_ALREADY_EXISTS');
       expect(replay.body.edge.id).toBe(first.body.edge.id);
 
-      const count = await WorkflowEdge.countDocuments({ workflowId: workflow.id, clientEdgeId: 'uuid-client-1' });
+      const count = await WorkflowEdge.countDocuments({ workflowId: workflow.id, clientEdgeId: '123e4567-e89b-42d3-a456-426614174000' });
       expect(count).toBe(1);
+    });
+
+    it('clientEdgeId non-uuid → 400 (validation zod stricte)', async () => {
+      const { user, accessToken } = await createUserFixture('idem400');
+      const workflow = await createWorkflowFixture(user.id);
+      const auth = { Authorization: `Bearer ${accessToken}` };
+      const nodeA = await createNodeFixture(workflow.id, user.id);
+      const nodeB = await createNodeFixture(workflow.id, user.id);
+
+      await request(app)
+        .post(`/api/workflows/${workflow.id}/v2/edges`)
+        .set(auth)
+        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: 'pas-un-uuid' })
+        .expect(400);
+
+      const count = await WorkflowEdge.countDocuments({ workflowId: workflow.id });
+      expect(count).toBe(0);
     });
 
     it('handles persistés et relus via GET /v2/graph ; clientEdgeId absent → hash de révision stable', async () => {

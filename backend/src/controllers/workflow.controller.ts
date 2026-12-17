@@ -116,7 +116,8 @@ const CreateEdgeBodySchema = z.object({
   // US-J10-16 : arête conditionnelle (prédicat sur l'output du nœud source).
   condition: ReleaseEdgeConditionSchema.optional(),
   // US-EZIM-G1-01 : idempotence client (optionnel, sans défaut — hash de révision stable).
-  clientEdgeId: z.string().trim().min(1).max(120).optional(),
+  // Le client envoie un uuid (crypto.randomUUID) : format uuid strict, pas un objet de requête.
+  clientEdgeId: z.string().trim().min(1).max(120).uuid().optional(),
 });
 
 const UpdateEdgeBodySchema = z.object({
@@ -891,6 +892,9 @@ export class WorkflowController {
       // US-EZIM-G1-01 : idempotence par clientEdgeId — si cette clé a déjà été
       // persistée pour ce workflow, on renvoie l'arête existante (pas de doublon).
       if (body.clientEdgeId) {
+        // codeql[js/sql-injection]: `clientEdgeId` est validé uuid strict par le schéma Zod
+        // ci-dessus (valeur scalaire string, jamais un objet) + `workflowId`/`userId` issus du
+        // middleware ownership — conforme au pattern des autres routes V2.
         const existingByClientId = await WorkflowEdge.findOne({ workflowId, userId: user.id, clientEdgeId: body.clientEdgeId }).lean();
         if (existingByClientId) {
           res.status(409).json({
