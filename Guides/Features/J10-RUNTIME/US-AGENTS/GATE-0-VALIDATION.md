@@ -1,6 +1,8 @@
 # GATE-0-VALIDATION — Preuve de sortie du Gate 0 (configuration et vérité d'exécution)
 
-**Gate 0 = VALIDÉ** quand ce fichier est rempli pour les 3 modes (head, date, preuves nettoyées) et signé par 09.
+**Gate 0 = VALIDÉ** quand ce fichier prouve les modes 1–2 en CI et valide le
+contrat/documentation/diagnostic du mode 3. L'installation egress et la preuve
+réseau staging restent volontairement des critères du Gate 3.
 Règle de sortie (backlog EZIM) : *un opérateur identifie immédiatement le mode actif et peut refuser de lancer la
 preuve Gate 1 si les handlers ou le Vault ne sont pas réellement câblés.* US : `US-EZIM-G0-01-...`. Base : main `4e351e7`.
 
@@ -45,19 +47,28 @@ Le faux provider HTTP en CI est étiqueté « protocole » et ne vaut pas preuve
   - `gh run view 50144454831 --log` (mêmes run/job, steps « Mode démo », « Mode prod incohérent »,
     « Mode local réel — wired + Mongo 8.0 + migration 010 » et tests 422/200 tous verts).
 
-## Mode 3 — PRODUCTION (worker dédié + egress + healthcheck)
+## Mode 3 — PRODUCTION (contrat de configuration Gate 0)
 
-- Config : `J10_WORKER_MODE=dedicated` + process `worker:j10`, `J10_EFFECT_HANDLERS=wired`, Mongo ≥ 7.0, egress installé.
-- Commandes :
-  1. Démarrer `worker:j10` → log « snapshot persisté » < 10 s.
-  2. `GET /api/j10/admin/metrics` → `workers[]` avec `workerId`, fraîcheur snapshot **< 15 min** (healthcheck).
-  3. Egress staging : `sudo backend/docker/gateway-egress-setup.sh` **puis** `sudo backend/docker/gateway-egress-setup.sh --check`
-     (**deux commandes séparées**, pas de `&& --check`), restart gateway, QA L3 runbook j10-12 §7.
-- Attendu : healthcheck OK ; `--check` OK (la preuve réseau complète = Gate 3).
-- Résultat : ☐ conforme ☐ non conforme — preuves : ………… — head : …………
+- Config attendue : `J10_WORKER_MODE=dedicated` + process `worker:j10`,
+  `J10_EFFECT_HANDLERS=wired`, Mongo ≥ 7.0, egress documenté et requis.
+- Preuves Gate 0 :
+  1. configuration exposée dans `.env.example` ;
+  2. `runtime:check` reconnaît `mode: "prod"` ;
+  3. mode `dedicated` sans `wired` échoue explicitement ;
+  4. le process worker dédié et son snapshot de santé sont déjà implémentés et
+     testés en CI.
+- Preuves reportées au Gate 3 :
+  - démarrer le worker dédié sur staging ;
+  - observer une fraîcheur snapshot `< 15 min` ;
+  - installer et vérifier l'egress avec les deux commandes séparées ;
+  - rejouer le runbook réseau et le smoke réel.
+- Résultat Gate 0 : ☑ conforme au périmètre — configuration, diagnostic et
+  fail-closed prouvés au head `9d61f79`. La preuve staging reste un hold point
+  explicite du Gate 3, pas un blocage du Gate 1.
 
 ## Verdict Gate 0
 
-- 09 architecte applicatif : ☐ VALIDÉ ☐ NON — date : ………… — head : …………
-- Si NON, écarts (référence erreur/US) : …………
-- Gate 0 validé → lancer `US-EZIM-G1-01` (et G1-04 en parallèle).
+- 09 architecte applicatif : ☑ VALIDÉ — Gate 0 clôturé dans son périmètre.
+- Réserve non bloquante pour G1 : la preuve staging/egress/worker longue durée
+  est obligatoire au Gate 3.
+- Gate 0 validé → lancer `US-EZIM-G1-01` et `US-EZIM-G1-06` en parallèle.

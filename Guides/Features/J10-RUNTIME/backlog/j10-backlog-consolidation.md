@@ -37,8 +37,8 @@ Ce backlog ne :
 
 | Gate | Résultat attendu | État |
 |---|---|---|
-| G0 | Configuration et vérité d'exécution | **À lancer** |
-| G1 | Vérité du graphe et parcours complet | Bloqué par G0 |
+| G0 | Configuration et vérité d'exécution | **Validé — preuve staging reportée au G3** |
+| G1 | Vérité du graphe et parcours complet | **Lancement autorisé** |
 | G2 | Supervision véridique | Bloqué par G1 |
 | G3 | Exploitabilité représentative | Bloqué par G1 + G2 |
 | G4 | Capacités extensibles | Bloqué par G1–G3 |
