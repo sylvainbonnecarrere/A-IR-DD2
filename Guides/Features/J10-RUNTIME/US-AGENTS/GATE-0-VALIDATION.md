@@ -20,7 +20,7 @@ Le faux provider HTTP en CI est étiqueté « protocole » et ne vaut pas preuve
     `runtime:check --json` → `app.mode:"demo"`, `app.effectHandlers:"stub"`, `app.coherent:true`, exit 0 ;
   - test `j10-gate0-activate-guard.test.ts` (même job) : `POST .../deployments/activate` → **422 `RUNTIME_NOT_WIRED`** ;
   - job `j10-env-example-gate` : parité `J10_*` ↔ `.env.example` + zéro secret, PASS ;
-  - `gh run view <id> --log` : ………… (à compléter au premier run CI de la branche) — head : …………
+  - `gh run view 50144454831 --log` (run CI vert au head `9d61f79`, job `J10 Gate 0 Validation`) — head : `9d61f79`
   - capture bandeau `automation-badge-not-wired` : ⏳ à remplir par l'opérateur.
 
 ## Mode 2 — LOCAL RÉEL (handlers wired + Credential Vault résolu)
@@ -42,7 +42,8 @@ Le faux provider HTTP en CI est étiqueté « protocole » et ne vaut pas preuve
   - test `j10-gate0-activate-guard.test.ts` : activation **200** `status:"active"` quand `wired` ;
   - run `completed` sans `[j10-stub]` avec vrais handlers câblés : job `j10-e2e-real-llm`
     (faux provider HTTP **étiqueté protocole**, `j10-21-real-llm.e2e.spec.ts`) ;
-  - `gh run view <id> --log` : ………… (à compléter au premier run CI de la branche).
+  - `gh run view 50144454831 --log` (mêmes run/job, steps « Mode démo », « Mode prod incohérent »,
+    « Mode local réel — wired + Mongo 8.0 + migration 010 » et tests 422/200 tous verts).
 
 ## Mode 3 — PRODUCTION (worker dédié + egress + healthcheck)
 
