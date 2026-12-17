@@ -79,24 +79,28 @@ export type FunctionStoreTestState = ExtraState & {
   resetStore: jest.Mock;
 };
 
-export function createRuntimeStoreTestState(
-  overrides: Partial<RuntimeStoreTestState> = {},
-): RuntimeStoreTestState {
+export function createRuntimeStoreTestState(overrides: Partial<RuntimeStoreTestState> = {}): RuntimeStoreTestState {
   const state = {
     llmConfigs: overrides.llmConfigs ?? [],
     localLLMProfiles: overrides.localLLMProfiles ?? [],
     nodeMessages: overrides.nodeMessages ?? {},
-    updateLLMConfigs: overrides.updateLLMConfigs ?? jest.fn((configs: LLMConfig[]) => {
-      state.llmConfigs = configs;
-    }),
-    updateLocalLLMProfiles: overrides.updateLocalLLMProfiles ?? jest.fn((profiles: unknown[]) => {
-      state.localLLMProfiles = profiles;
-    }),
+    updateLLMConfigs:
+      overrides.updateLLMConfigs ??
+      jest.fn((configs: LLMConfig[]) => {
+        state.llmConfigs = configs;
+      }),
+    updateLocalLLMProfiles:
+      overrides.updateLocalLLMProfiles ??
+      jest.fn((profiles: unknown[]) => {
+        state.localLLMProfiles = profiles;
+      }),
     setNavigationHandler: overrides.setNavigationHandler ?? jest.fn(),
     addNodeMessage: overrides.addNodeMessage ?? jest.fn(),
-    setNodeMessages: overrides.setNodeMessages ?? jest.fn((nodeId: string, messages: ChatMessage[]) => {
-      state.nodeMessages[nodeId] = messages;
-    }),
+    setNodeMessages:
+      overrides.setNodeMessages ??
+      jest.fn((nodeId: string, messages: ChatMessage[]) => {
+        state.nodeMessages[nodeId] = messages;
+      }),
     getNodeMessages: overrides.getNodeMessages ?? jest.fn((nodeId: string) => state.nodeMessages[nodeId] || []),
     resetForWorkflowSwitch: overrides.resetForWorkflowSwitch ?? jest.fn(),
     resetAll: overrides.resetAll ?? jest.fn(),
@@ -120,9 +124,7 @@ export function createRuntimeStoreTestState(
   return state;
 }
 
-export function createDesignStoreTestState(
-  overrides: Partial<DesignStoreTestState> = {},
-): DesignStoreTestState {
+export function createDesignStoreTestState(overrides: Partial<DesignStoreTestState> = {}): DesignStoreTestState {
   const state = {
     agents: overrides.agents ?? [],
     validateWorkflowIntegrity: overrides.validateWorkflowIntegrity ?? jest.fn(() => ({ fixedCount: 0 })),
@@ -167,19 +169,21 @@ export function createDesignStoreTestState(
     state.viewportFitHistory = next;
   };
 
-  state.markWorkflowViewportFit = overrides.markWorkflowViewportFit ?? jest.fn((workflowId: string, signature: string) => {
-    mutateFitHistory(workflowId, signature);
-  });
-  state.clearWorkflowViewportFit = overrides.clearWorkflowViewportFit ?? jest.fn((workflowId: string) => {
-    clearFitHistory(workflowId);
-  });
+  state.markWorkflowViewportFit =
+    overrides.markWorkflowViewportFit ??
+    jest.fn((workflowId: string, signature: string) => {
+      mutateFitHistory(workflowId, signature);
+    });
+  state.clearWorkflowViewportFit =
+    overrides.clearWorkflowViewportFit ??
+    jest.fn((workflowId: string) => {
+      clearFitHistory(workflowId);
+    });
 
   return state as DesignStoreTestState;
 }
 
-export function createWorkflowStoreTestState(
-  overrides: Partial<WorkflowStoreTestState> = {},
-): WorkflowStoreTestState {
+export function createWorkflowStoreTestState(overrides: Partial<WorkflowStoreTestState> = {}): WorkflowStoreTestState {
   return {
     hydrateWorkflowFromServer: overrides.hydrateWorkflowFromServer ?? jest.fn(),
     getCurrentWorkflowId: overrides.getCurrentWorkflowId ?? jest.fn(() => 'workflow-1'),
@@ -188,9 +192,7 @@ export function createWorkflowStoreTestState(
   } satisfies WorkflowStoreTestState;
 }
 
-export function createFunctionStoreTestState(
-  overrides: Partial<FunctionStoreTestState> = {},
-): FunctionStoreTestState {
+export function createFunctionStoreTestState(overrides: Partial<FunctionStoreTestState> = {}): FunctionStoreTestState {
   return {
     functions: overrides.functions ?? [],
     loadFunctions: overrides.loadFunctions ?? jest.fn().mockResolvedValue(undefined),

@@ -72,11 +72,13 @@ export interface WorkflowApiError extends Error {
 
 /** Extrait le code métier (`code`) d'une erreur levée par `_fetchFromAPI`. */
 export const getWorkflowApiErrorCode = (error: unknown): string | undefined =>
-  typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: unknown }).code as string | undefined : undefined;
+  typeof error === 'object' && error !== null && 'code' in error ? ((error as { code?: unknown }).code as string | undefined) : undefined;
 
 /** Extrait le statut HTTP d'une erreur levée par `_fetchFromAPI`. */
 export const getWorkflowApiErrorStatus = (error: unknown): number | undefined =>
-  typeof error === 'object' && error !== null && 'status' in error ? (error as { status?: unknown }).status as number | undefined : undefined;
+  typeof error === 'object' && error !== null && 'status' in error
+    ? ((error as { status?: unknown }).status as number | undefined)
+    : undefined;
 
 /** Convertit le payload graphe V2 (serveur) en V2WorkflowNode (React Flow). */
 const toV2Node = (raw: V2GraphNodePayload): V2WorkflowNode => ({
