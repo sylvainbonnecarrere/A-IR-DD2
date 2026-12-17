@@ -139,19 +139,18 @@ describe('workflowDeployment.contract (US-J10-01)', () => {
     expect(inactive.activeReleaseId).toBe('64b2f0c1a2b3c4d5e6f70810');
   });
 
-  it('US-EZIM-G1-02 : deactivate autorise active→inactive (et paused_error→inactive = fix), interdit depuis inactive/not_configured', () => {
+  it('US-EZIM-G1-02 : deactivate autorise active→inactive (et paused_error→inactive = fix), interdit depuis inactive', () => {
     const active = buildDeploymentActivation(goldenDeployment(), goldenRelease());
     expect(buildDeploymentDeactivation(active).status).toBe('inactive');
     expect(() => buildDeploymentDeactivation(goldenDeployment({ status: 'inactive' }))).toThrow(/Invalid WorkflowDeployment transition/);
-    expect(() => buildDeploymentDeactivation(goldenDeployment({ status: 'not_configured' }))).toThrow(
-      /Invalid WorkflowDeployment transition/,
-    );
     // paused_error → inactive est un fix autorisé (tableau des transitions §4.2).
     expect(buildDeploymentDeactivation(goldenDeployment({ status: 'paused_error' })).status).toBe('inactive');
+    // not_configured → inactive est l'étape intermédiaire autorisée (activation en deux temps) ;
+    // la route deactivate, elle, n'accepte que depuis 'active' (409 DEPLOYMENT_NOT_ACTIVE sinon).
+    expect(canTransitionDeployment('not_configured', 'inactive')).toBe(true);
     expect(canTransitionDeployment('active', 'inactive')).toBe(true);
     expect(canTransitionDeployment('paused_error', 'inactive')).toBe(true);
     expect(canTransitionDeployment('inactive', 'inactive')).toBe(false);
-    expect(canTransitionDeployment('not_configured', 'inactive')).toBe(false);
   });
 });
 
