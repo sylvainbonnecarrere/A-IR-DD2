@@ -10,6 +10,10 @@ export default {
   edit_image: "Modifier l'image",
   minimize: 'Réduire',
   restore_size: 'Taille normale',
+  // US-EZIM-G1-01 : états de synchro des arêtes
+  edge_saved: 'Lien enregistré',
+  edge_conflict: 'Lien modifié ailleurs — rechargez depuis le serveur',
+  edge_offline: 'Lien non sauvegardé (hors ligne)',
 
   // Header
   header_settings: 'Paramètres',

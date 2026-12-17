@@ -3,14 +3,13 @@ import ReactFlow, {
   Controls,
   MiniMap,
   useNodesState,
-  useEdgesState,
-  addEdge,
   Connection,
   ConnectionMode,
   Node,
   NodeTypes,
   Viewport,
   NodeChange,
+  Edge,
   EdgeChange,
   OnConnectStartParams,
   useReactFlow,
@@ -39,6 +38,7 @@ import {
 } from '../types';
 import { useDesignStore } from '../stores/useDesignStore';
 import { useAuth } from '../contexts/AuthContext';
+import { useEdgePersistenceActions } from '../hooks/useEdgePersistenceActions';
 import { isValidWorkflowConnection } from './workflow/connectionContracts';
 import { registerReactFlowWarningProbe } from '../utils/reactFlowWarningDiagnostics';
 import { findCollisionFreeWorkflowNodePosition, type WorkflowNodeCollisionRect } from '../utils/workflowNodePlacement';
@@ -149,7 +149,7 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
     onSaveComplete,
   } = props;
 
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, accessToken } = useAuth();
   const workflowCanvasMountIdRef = useRef(0);
   const canvasReadySignatureRef = useRef<string | null>(null);
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
@@ -176,6 +176,14 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   const [mountViewport] = useState<Viewport>(() => lastViewportByWorkflow.get(workflowId) ?? DEFAULT_VIEWPORT);
   const workflowIdRef = useRef(workflowId);
   workflowIdRef.current = workflowId;
+
+  // US-EZIM-G1-01 : persistance V2 des arêtes (store = source unique, persistance ici).
+  // Lecture cross-store via getState() dans le resolver pour éviter toute closure périmée.
+  const resolveCurrentWorkflowId = useCallback(
+    () => useDesignStore.getState().currentWorkflowId || (workflowIdRef.current !== 'default-workflow' ? workflowIdRef.current : null),
+    [],
+  );
+  const { handleConnect, handleDeleteEdge } = useEdgePersistenceActions({ isAuthenticated, accessToken, resolveCurrentWorkflowId });
 
   // Hook de thème jour/nuit
   const theme = useDayNightTheme();
@@ -457,7 +465,23 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
 
   // Hooks React Flow - avec gestion d'erreur pour éviter les crashes
   const [reactFlowNodes, setReactFlowNodes, onNodesChangeInternal] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+
+  // US-EZIM-G1-01 : source unique du graphe = useDesignStore ; React Flow n'est qu'une
+  // projection contrôlée du store (plus d'état d'edges local dans le canvas).
+  const storeEdges = useDesignStore((state) => state.edges);
+  const edges = useMemo<Edge[]>(
+    () =>
+      storeEdges.map((edge) => ({
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        sourceHandle: edge.sourceHandle,
+        targetHandle: edge.targetHandle,
+        type: edge.type,
+        data: edge.data,
+      })),
+    [storeEdges],
+  );
 
   // US-J10-09 — vues Atelier / Supervision (ARC-1 #16–#20) : aiguillage à l'ouverture
   // (déploiement `active` → Supervision read-only) + abonnement `runtime:event` (ARC-1 #8).
@@ -1182,9 +1206,10 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
         return;
       }
 
-      setEdges((eds) => addEdge(connection, eds));
+      // US-EZIM-G1-01 : onConnect redirigé vers le store (source unique) + persistance V2.
+      handleConnect(connection);
     },
-    [setEdges, readOnly],
+    [handleConnect, readOnly],
   );
 
   // ⭐ Sélection d'un edge au clic + suppression via Delete/Suppr :
@@ -1199,13 +1224,18 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   const handleEdgesChange = useCallback(
     (changes: EdgeChange[]) => {
       // US-J10-09 (#20) : Supervision read-only — aucune suppression/ajout d'arête.
+      // US-EZIM-G1-01 : les suppressions passent par le store + persistance V2.
       const effectiveChanges = readOnly ? changes.filter((c: EdgeChange) => c?.type !== 'remove' && c?.type !== 'add') : changes;
-      onEdgesChange(effectiveChanges);
+      for (const change of effectiveChanges) {
+        if (change?.type === 'remove' && change.id) {
+          void handleDeleteEdge(change.id);
+        }
+      }
       if (selectedEdgeId && effectiveChanges.some((c: EdgeChange) => c?.type === 'remove' && c?.id === selectedEdgeId)) {
         setSelectedEdgeId(null);
       }
     },
-    [onEdgesChange, selectedEdgeId, readOnly],
+    [handleDeleteEdge, selectedEdgeId, readOnly],
   );
 
   const edgesWithSelection = useMemo(

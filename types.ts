@@ -789,6 +789,13 @@ export interface V2WorkflowEdge {
   source: string;
   target: string;
   type?: 'default' | 'step' | 'smoothstep' | 'straight';
+  // US-EZIM-G1-01 : handles React Flow persistés (optionnels, additif — n'altèrent
+  // pas le hash de révision serveur qui ne lit pas ces champs).
+  sourceHandle?: string;
+  targetHandle?: string;
+  // US-EZIM-G1-01 : clé d'idempotence client (uuid) envoyée à POST /v2/edges ;
+  // optionnelle, sans défaut — le hash de révision reste stable si absente.
+  clientEdgeId?: string;
   data?: {
     label?: string;
     conditions?: string[];

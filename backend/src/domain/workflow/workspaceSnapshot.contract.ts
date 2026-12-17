@@ -43,6 +43,8 @@ export interface SnapshotEdgeDoc {
   edgeType?: string;
   type?: string;
   label?: string;
+  sourceHandle?: string;
+  targetHandle?: string;
 }
 
 export interface SnapshotAgentPrototypeDoc {

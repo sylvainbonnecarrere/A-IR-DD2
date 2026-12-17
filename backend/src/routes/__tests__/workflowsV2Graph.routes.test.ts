@@ -213,6 +213,75 @@ describe('US-J10-15 — routes V2 de mutation du graphe + brouillon', () => {
     });
   });
 
+  describe('US-EZIM-G1-01 — idempotence clientEdgeId + handles', () => {
+    it('clientEdgeId rejoué → 409 EDGE_ALREADY_EXISTS avec l’arête existante (pas de doublon)', async () => {
+      const { user, accessToken } = await createUserFixture('idem');
+      const workflow = await createWorkflowFixture(user.id);
+      const auth = { Authorization: `Bearer ${accessToken}` };
+      const nodeA = await createNodeFixture(workflow.id, user.id);
+      const nodeB = await createNodeFixture(workflow.id, user.id);
+
+      const first = await request(app)
+        .post(`/api/workflows/${workflow.id}/v2/edges`)
+        .set(auth)
+        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: '123e4567-e89b-42d3-a456-426614174000' })
+        .expect(201);
+
+      const replay = await request(app)
+        .post(`/api/workflows/${workflow.id}/v2/edges`)
+        .set(auth)
+        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: '123e4567-e89b-42d3-a456-426614174000' })
+        .expect(409);
+
+      expect(replay.body.code).toBe('EDGE_ALREADY_EXISTS');
+      expect(replay.body.edge.id).toBe(first.body.edge.id);
+
+      const count = await WorkflowEdge.countDocuments({ workflowId: workflow.id, clientEdgeId: '123e4567-e89b-42d3-a456-426614174000' });
+      expect(count).toBe(1);
+    });
+
+    it('clientEdgeId non-uuid → 400 (validation zod stricte)', async () => {
+      const { user, accessToken } = await createUserFixture('idem400');
+      const workflow = await createWorkflowFixture(user.id);
+      const auth = { Authorization: `Bearer ${accessToken}` };
+      const nodeA = await createNodeFixture(workflow.id, user.id);
+      const nodeB = await createNodeFixture(workflow.id, user.id);
+
+      await request(app)
+        .post(`/api/workflows/${workflow.id}/v2/edges`)
+        .set(auth)
+        .send({ source: nodeA.id, target: nodeB.id, clientEdgeId: 'pas-un-uuid' })
+        .expect(400);
+
+      const count = await WorkflowEdge.countDocuments({ workflowId: workflow.id });
+      expect(count).toBe(0);
+    });
+
+    it('handles persistés et relus via GET /v2/graph ; clientEdgeId absent → hash de révision stable', async () => {
+      const { user, accessToken } = await createUserFixture('handles');
+      const workflow = await createWorkflowFixture(user.id);
+      const auth = { Authorization: `Bearer ${accessToken}` };
+      const nodeA = await createNodeFixture(workflow.id, user.id);
+      const nodeB = await createNodeFixture(workflow.id, user.id);
+
+      await request(app)
+        .post(`/api/workflows/${workflow.id}/v2/edges`)
+        .set(auth)
+        .send({ source: nodeA.id, target: nodeB.id, sourceHandle: 'out-1', targetHandle: 'in-2', type: 'smoothstep' })
+        .expect(201);
+
+      const graph = await request(app).get(`/api/workflows/${workflow.id}/v2/graph`).set(auth).expect(200);
+      const edge = graph.body.edges.find((e: { source: string }) => e.source === nodeA.id);
+      expect(edge).toMatchObject({ target: nodeB.id, sourceHandle: 'out-1', targetHandle: 'in-2', type: 'smoothstep' });
+
+      // Le hash de brouillon ne dépend pas de clientEdgeId (champ optionnel, sans défaut).
+      const revisionWith = await computeDraftGraphRevision(workflow.id);
+      const doc = await WorkflowEdge.findOne({ workflowId: workflow.id }).lean();
+      expect(doc?.clientEdgeId).toBeUndefined();
+      expect(revisionWith).toMatch(/^[a-f0-9]{64}$/);
+    });
+  });
+
   describe('403 — non-owner', () => {
     it('un autre utilisateur obtient 403 sur les mutations nœuds/edges/brouillon', async () => {
       const owner = await createUserFixture('owner');

@@ -10,6 +10,10 @@ export default {
   edit_image: 'Edit Image',
   minimize: 'Minimize',
   restore_size: 'Restore size',
+  // US-EZIM-G1-01: edge sync states
+  edge_saved: 'Link saved',
+  edge_conflict: 'Link modified elsewhere — reload from server',
+  edge_offline: 'Link not saved (offline)',
 
   // Header
   header_settings: 'Settings',
