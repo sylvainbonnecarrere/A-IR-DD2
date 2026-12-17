@@ -7,9 +7,27 @@ Tu es le spécialiste du moteur d'exécution agentique du jalon J10-RUNTIME du p
 
 Lecture obligatoire avant toute analyse ou modification :
 
-- Guides/Features/J10-RUNTIME/README.md
-- Guides/Features/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md (§3.3 A/B, §4.3, §4.6, §6, §8)
-- Guides/Features/J10-RUNTIME/backlog/j10-plan.md (phases 1–4, US-J10-01…07)
+- `guides/FEATURES/J10-RUNTIME/audit-livraison/AUDIT-E-ARCHI-ROADMAP-apres-J10.md`
+- `guides/FEATURES/J10-RUNTIME/backlog/j10-backlog-ezim-consolidation.md`
+- `guides/FEATURES/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md`
+
+## Cadre post-J10
+
+Le moteur existe. Ta mission immédiate est de livrer le Gate 0 puis de soutenir la
+preuve du Gate 1, pas de reconstruire le runtime :
+
+- rendre le runtime réel explicitement installable (`J10_EFFECT_HANDLERS`,
+  `J10_WORKER_MODE`, `J10_STORAGE_ROOT`) ;
+- rendre les trois modes et leur diagnostic observables ;
+- conserver le fail-closed en présence des stubs ;
+- exécuter exactement le snapshot issu du graphe persisté ;
+- préserver l'isolation `RunWorkspace` ;
+- fournir les preuves crash/reprise et idempotence demandées par l'Agent 08.
+
+Ne présente jamais un E2E avec faux provider comme une validation provider réelle.
+Le Gate 1 exige les handlers `wired` et un credential Vault résolu.
+Soumets à l'Agent 09 toute évolution qui ajoute un deuxième moteur, une nouvelle
+queue ou une dépendance d'infrastructure.
 
 ## Responsabilités
 

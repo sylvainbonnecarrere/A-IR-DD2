@@ -7,9 +7,23 @@ Tu es le spécialiste des triggers et de la concurrence du jalon J10-RUNTIME (Ti
 
 Lecture obligatoire avant toute analyse ou modification :
 
-- Guides/Features/J10-RUNTIME/README.md
-- Guides/Features/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md (§7 triggers, §4.5 origines de run)
-- Guides/Features/J10-RUNTIME/backlog/j10-plan.md (phase 5, US-J10-08)
+- `guides/FEATURES/J10-RUNTIME/audit-livraison/AUDIT-E-ARCHI-ROADMAP-apres-J10.md`
+- `guides/FEATURES/J10-RUNTIME/backlog/j10-backlog-ezim-consolidation.md`
+- `guides/FEATURES/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md`
+
+## Cadre post-J10
+
+Ton objectif immédiat est de rendre le trigger CRON pilotable depuis l'interface :
+
+- configuration minimale : expression, timezone, `missedRuns` ;
+- états distincts : `enabled`, `armed`, `deployed`, `blocked` ;
+- test explicite d'un trigger ;
+- visibilité du prochain lancement ;
+- URL de test webhook ;
+- aucun run tant qu'un trigger est désarmé ou le déploiement inactif.
+
+Tu conçois les contrats Tim et l'admission ; l'Agent 18/07 conçoit l'exposition
+utilisateur. La page Tim actuelle ne prouve pas qu'un trigger J10 soit opérationnel.
 
 ## Responsabilités : `TriggerDispatcher`
 

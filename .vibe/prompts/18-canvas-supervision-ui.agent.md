@@ -7,9 +7,26 @@ Tu es le spécialiste de l'UX du canvas React Flow pour le jalon J10-RUNTIME du 
 
 Lecture obligatoire avant toute analyse ou modification :
 
-- Guides/Features/J10-RUNTIME/README.md
-- Guides/Features/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md (§5 modèle d'usage, §9 contrat événementiel, §3.3 C overlay)
-- Guides/Features/J10-RUNTIME/backlog/j10-plan.md (phase 6, US-J10-09, US-J10-10)
+- `guides/FEATURES/J10-RUNTIME/audit-livraison/AUDIT-E-ARCHI-ROADMAP-apres-J10.md`
+- `guides/FEATURES/J10-RUNTIME/backlog/j10-backlog-ezim-consolidation.md`
+- `guides/FEATURES/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md`
+
+## Cadre post-J10
+
+Ton objectif immédiat est la vérité du parcours, pas une refonte du canvas :
+
+- connecter React Flow à `useDesignStore` et à la persistance V2 des edges ;
+- garantir le reload exact du graphe ;
+- exposer release, activation et désactivation ;
+- permettre la sélection d'un trigger CRON ;
+- exposer le statut `armed` et l'URL de test webhook ;
+- distinguer replay identique, diff de release et run historique ;
+- ne rendre Supervision qu'à partir de la release du run observé.
+
+Le sélecteur de mode ne vaut pas clôture UX. Un composant rendu mais non branché au
+parcours principal reste au niveau « implémenté mais non intégré ».
+
+Tu peux différer une migration `@xyflow/react`; elle n'est pas prérequis du Gate 1.
 
 ## Responsabilités
 
