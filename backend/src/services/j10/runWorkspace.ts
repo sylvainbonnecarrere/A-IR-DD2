@@ -189,10 +189,16 @@ export class RunWorkspace {
     if (buffer.length > this.maxArtifactBytes) {
       throw new ArtifactTooLargeError(normalizedPath, buffer.length, this.maxArtifactBytes);
     }
+    const runDir = this.runDir(runId);
     let absolutePath = await this.resolveRunArtifactPath(runId, normalizedPath);
+    if (!absolutePath.startsWith(runDir + path.sep)) {
+      throw new RunWorkspacePathEscapeError(runId, normalizedPath, 'resolved path escapes the run prefix');
+    }
     await fs.mkdir(path.dirname(absolutePath), { recursive: true });
     absolutePath = await this.resolveRunArtifactPath(runId, normalizedPath);
-    this.resolveContained(this.runDir(runId), absolutePath, runId, normalizedPath);
+    if (!absolutePath.startsWith(runDir + path.sep)) {
+      throw new RunWorkspacePathEscapeError(runId, normalizedPath, 'resolved path escapes the run prefix');
+    }
     const sha256 = createHash('sha256').update(buffer).digest('hex');
     const temporaryPath = path.join(path.dirname(absolutePath), `.${path.basename(absolutePath)}.${randomUUID()}.tmp`);
     try {
@@ -207,9 +213,11 @@ export class RunWorkspace {
 
   async readArtifact(runId: string, relativePath: string): Promise<ReadArtifact> {
     const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
+    const runDir = this.runDir(runId);
     const absolutePath = await this.resolveRunArtifactPath(runId, normalizedPath);
-    this.resolveContained(this.runDir(runId), absolutePath, runId, normalizedPath);
-    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
+    if (!absolutePath.startsWith(runDir + path.sep)) {
+      throw new RunWorkspacePathEscapeError(runId, normalizedPath, 'resolved path escapes the run prefix');
+    }
     const stat = await fs.lstat(absolutePath).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
       throw error;
@@ -223,7 +231,6 @@ export class RunWorkspace {
     if (stat.size > this.maxArtifactBytes) {
       throw new ArtifactTooLargeError(normalizedPath, stat.size, this.maxArtifactBytes);
     }
-    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     const data = await fs.readFile(absolutePath);
     const metadata = await this.findArtifact(runId, normalizedPath);
     if (!metadata) {
