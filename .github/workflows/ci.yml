@@ -674,7 +674,7 @@ jobs:
 
       - name: Garde d'activation — 422 RUNTIME_NOT_WIRED (stub) vs 200 (wired)
         working-directory: backend
-        run: npx jest --config '{"preset":"ts-jest","testEnvironment":"node","roots":["<rootDir>/src"],"testMatch":["**/__tests__/j10-gate0-activate-guard.test.ts","**/__tests__/runtime-check-report.test.ts"],"transform":{"^.+\\.ts$":["ts-jest",{"tsconfig":"tsconfig.json"}]}}' --runInBand --forceExit
+        run: npx jest --config '{"preset":"ts-jest","testEnvironment":"node","roots":["<rootDir>/src"],"testMatch":["**/__tests__/j10-gate0-activate-guard.test.ts","**/__tests__/runtime-check-report.test.ts"],"setupFilesAfterEnv":["<rootDir>/src/__tests__/setup.ts"],"transform":{"^.+\\.ts$":["ts-jest",{"tsconfig":"tsconfig.json"}]}}' --runInBand --forceExit
 
   report:
     name: CI Run Report

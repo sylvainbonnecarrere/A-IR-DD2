@@ -81,7 +81,9 @@ describe('US-EZIM-G0-01 — garde 422 RUNTIME_NOT_WIRED vs activation wired', ()
   });
 
   afterAll(async () => {
-    await User.deleteMany({ _id: user._id });
+    if (user) {
+      await User.deleteMany({ _id: user._id });
+    }
   });
 
   it('mode stub (handlers non câblés) : activation refusée 422 RUNTIME_NOT_WIRED', async () => {

@@ -72,6 +72,12 @@ mais imbriqué sous `mongoose/node_modules`. Correction : résolution via
 `createRequire(require.resolve('mongoose/package.json'))`. Vérifié localement
 (mongodb-memory-server 8.3.16 → `mongo.status:"ok"`).
 
+**Cinquième échec (run 50143410674, step Jest du job)** : la config jest inline du
+job omettait `setupFilesAfterEnv` (`src/__tests__/setup.ts`) → pas de connexion
+mongoose, timeout de hook à 5 s. Correction : `setupFilesAfterEnv` ajouté à la
+config inline + `afterAll` défensif dans le test. Les 3 steps `runtime:check`
+(démo / prod incohérent / wired+Mongo) passaient déjà à ce stade.
+
 **Propositions d'amélioration** (à arbitrer par @09) :
 1. Distinguer explicitement dans le payload JSON deux verdicts : `app.coherent`
    (config Gate 0) et `images.ready` (exécution sandbox), avec un flag CLI
