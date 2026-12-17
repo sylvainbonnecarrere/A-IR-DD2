@@ -61,7 +61,22 @@ interface V2GraphEdgePayload {
   label?: string;
   sourceHandle?: string;
   targetHandle?: string;
+  clientEdgeId?: string;
 }
+
+/** Erreur HTTP structurée (statut + code métier) levée par `_fetchFromAPI`. */
+export interface WorkflowApiError extends Error {
+  status?: number;
+  code?: string;
+}
+
+/** Extrait le code métier (`code`) d'une erreur levée par `_fetchFromAPI`. */
+export const getWorkflowApiErrorCode = (error: unknown): string | undefined =>
+  typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: unknown }).code as string | undefined : undefined;
+
+/** Extrait le statut HTTP d'une erreur levée par `_fetchFromAPI`. */
+export const getWorkflowApiErrorStatus = (error: unknown): number | undefined =>
+  typeof error === 'object' && error !== null && 'status' in error ? (error as { status?: unknown }).status as number | undefined : undefined;
 
 /** Convertit le payload graphe V2 (serveur) en V2WorkflowNode (React Flow). */
 const toV2Node = (raw: V2GraphNodePayload): V2WorkflowNode => ({
@@ -81,6 +96,9 @@ const toV2Edge = (raw: V2GraphEdgePayload): V2WorkflowEdge => ({
   source: String(raw.source),
   target: String(raw.target),
   type: raw.type,
+  sourceHandle: raw.sourceHandle,
+  targetHandle: raw.targetHandle,
+  clientEdgeId: raw.clientEdgeId,
   data: raw.label ? { label: raw.label } : undefined,
 });
 
@@ -234,8 +252,13 @@ export const WorkflowService = {
     });
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || `API request failed: ${response.status}`);
+      const errorBody = await response.json().catch(() => ({ error: 'Request failed' }));
+      // US-EZIM-G1-01 : propage statut + code métier (409 EDGE_ALREADY_EXISTS /
+      // DUPLICATE_GRAPH_EDGE, 422 INVALID_GRAPH_EDGE...) pour la réconciliation client.
+      const error = new Error(errorBody.error || `API request failed: ${response.status}`) as WorkflowApiError;
+      error.status = response.status;
+      error.code = typeof errorBody.code === 'string' ? errorBody.code : undefined;
+      throw error;
     }
 
     // Certains endpoints retournent vide (DELETE)
@@ -400,7 +423,7 @@ export const WorkflowEdgeService = {
       return Array.isArray(response?.edges) ? response.edges.map(toV2Edge) : [];
     } else {
       const edges = WorkflowService._loadFromStorage<StoredWorkflowEdge[]>(GUEST_EDGES_KEY, []);
-      return edges.filter((e: StoredWorkflowEdge) => e.workflowId === workflowId);
+      return edges.filter((e: StoredWorkflowEdge) => !e.workflowId || e.workflowId === workflowId);
     }
   },
 
@@ -418,20 +441,29 @@ export const WorkflowEdgeService = {
           body: JSON.stringify({
             source: edge.source,
             target: edge.target,
+            sourceHandle: edge.sourceHandle,
+            targetHandle: edge.targetHandle,
             type: edge.type,
             label: edge.data?.label,
+            // US-EZIM-G1-01 : idempotence — le serveur répond 409 EDGE_ALREADY_EXISTS
+            // avec l'arête existante si cette clé a déjà été persistée.
+            clientEdgeId: edge.clientEdgeId,
           }),
         },
       );
       return toV2Edge(response.edge);
     }
 
-    const edges = WorkflowService._loadFromStorage<StoredWorkflowEdge[]>(GUEST_EDGES_KEY, []) as V2WorkflowEdge[];
-    const newEdge: V2WorkflowEdge = {
-      id: `edge-${Date.now()}`,
+    const edges = WorkflowService._loadFromStorage<StoredWorkflowEdge[]>(GUEST_EDGES_KEY, []) as StoredWorkflowEdge[];
+    const newEdge: StoredWorkflowEdge = {
+      id: edge.id || `edge-${Date.now()}`,
+      workflowId: workflowId,
       source: edge.source || '',
       target: edge.target || '',
       type: edge.type || 'default',
+      sourceHandle: edge.sourceHandle,
+      targetHandle: edge.targetHandle,
+      clientEdgeId: edge.clientEdgeId,
       data: edge.data,
     };
     edges.push(newEdge);
@@ -452,7 +484,7 @@ export const WorkflowEdgeService = {
     }
 
     const edges = WorkflowService._loadFromStorage<StoredWorkflowEdge[]>(GUEST_EDGES_KEY, []);
-    const filtered = edges.filter((e: StoredWorkflowEdge) => e._id !== edgeId);
+    const filtered = edges.filter((e: StoredWorkflowEdge) => e._id !== edgeId && e.id !== edgeId);
     WorkflowService._saveToStorage(GUEST_EDGES_KEY, filtered);
   },
 };

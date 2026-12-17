@@ -10,6 +10,10 @@ export default {
   edit_image: 'Bild bearbeiten',
   minimize: 'Minimieren',
   restore_size: 'Normalgröße',
+  // US-EZIM-G1-01: Kanten-Synchronisationsstatus
+  edge_saved: 'Verbindung gespeichert',
+  edge_conflict: 'Verbindung wurde anderweitig geändert — vom Server neu laden',
+  edge_offline: 'Verbindung nicht gespeichert (offline)',
 
   // Header
   header_settings: 'Einstellungen',

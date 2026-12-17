@@ -10,6 +10,10 @@ export default {
   edit_image: 'Editar imagem',
   minimize: 'Minimizar',
   restore_size: 'Tamanho normal',
+  // US-EZIM-G1-01: estados de sincronização das arestas
+  edge_saved: 'Ligação guardada',
+  edge_conflict: 'Ligação modificada noutro lugar — recarregar do servidor',
+  edge_offline: 'Ligação não guardada (offline)',
 
   // Header
   header_settings: 'Configurações',

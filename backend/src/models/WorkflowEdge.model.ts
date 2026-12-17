@@ -18,6 +18,9 @@ export interface IWorkflowEdge extends Document {
   // US-J10-16 : prédicat d'arête conditionnelle (évalué sur l'output du nœud
   // source à l'exécution) — optionnel, validé par `ReleaseEdgeConditionSchema`.
   condition?: Record<string, unknown>;
+  // US-EZIM-G1-01 : clé d'idempotence client (uuid) — optionnelle, sans défaut ;
+  // non incluse dans `computeDraftGraphRevision` (hash de révision stable).
+  clientEdgeId?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -71,6 +74,11 @@ const WorkflowEdgeSchema = new Schema<IWorkflowEdge>(
       type: Schema.Types.Mixed,
       default: undefined,
     },
+    // US-EZIM-G1-01 : idempotence client (optionnel, sans défaut).
+    clientEdgeId: {
+      type: String,
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -86,6 +94,9 @@ WorkflowEdgeSchema.index({ targetInstanceId: 1 });
 // pour rendre la création idempotente (les arêtes legacy sans nœuds sont exclues).
 WorkflowEdgeSchema.index({ workflowId: 1, sourceNodeId: 1 });
 WorkflowEdgeSchema.index({ workflowId: 1, targetNodeId: 1 });
+// US-EZIM-G1-01 : lookup idempotence par clé client (non unique : une clé peut être
+// rejouée après suppression de l'arête).
+WorkflowEdgeSchema.index({ workflowId: 1, clientEdgeId: 1 });
 WorkflowEdgeSchema.index(
   { workflowId: 1, sourceNodeId: 1, targetNodeId: 1, sourceHandle: 1, targetHandle: 1 },
   {

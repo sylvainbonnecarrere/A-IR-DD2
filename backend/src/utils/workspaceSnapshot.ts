@@ -207,6 +207,8 @@ function transformWorkflowEdgeForFrontend(edge: SnapshotEdgeDoc) {
     source: sourceInstanceId.startsWith('node-') ? sourceInstanceId : `node-${sourceInstanceId}`,
     target: targetInstanceId.startsWith('node-') ? targetInstanceId : `node-${targetInstanceId}`,
     type: (edge.edgeType || edge.type || 'default') as 'default' | 'step' | 'smoothstep' | 'straight',
+    sourceHandle: edge.sourceHandle,
+    targetHandle: edge.targetHandle,
     data: edge.label ? { label: edge.label } : undefined,
   };
 }

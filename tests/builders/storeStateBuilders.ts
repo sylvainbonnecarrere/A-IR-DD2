@@ -49,6 +49,15 @@ export type DesignStoreTestState = ExtraState & {
   updateNode: jest.Mock;
   agentInstances: AgentInstance[];
   nodes: Array<V2WorkflowNode | Record<string, unknown>>;
+  // US-EZIM-G1-01 : le canvas projette les edges du store (source unique).
+  edges: Array<Record<string, unknown>>;
+  edgeSyncStatus: Record<string, string>;
+  addEdge: jest.Mock;
+  deleteEdge: jest.Mock;
+  updateEdge: jest.Mock;
+  reconcileEdgeId: jest.Mock;
+  setEdgeSyncStatus: jest.Mock;
+  setEdges: jest.Mock;
   workflows: Array<Record<string, unknown>>;
   currentWorkflowId: string;
   viewportFitHistory: Record<string, string>;
@@ -130,6 +139,14 @@ export function createDesignStoreTestState(
     updateNode: overrides.updateNode ?? jest.fn(),
     agentInstances: overrides.agentInstances ?? [],
     nodes: overrides.nodes ?? [],
+    edges: overrides.edges ?? [],
+    edgeSyncStatus: overrides.edgeSyncStatus ?? {},
+    addEdge: overrides.addEdge ?? jest.fn(),
+    deleteEdge: overrides.deleteEdge ?? jest.fn(),
+    updateEdge: overrides.updateEdge ?? jest.fn(),
+    reconcileEdgeId: overrides.reconcileEdgeId ?? jest.fn(),
+    setEdgeSyncStatus: overrides.setEdgeSyncStatus ?? jest.fn(),
+    setEdges: overrides.setEdges ?? jest.fn(),
     workflows: overrides.workflows ?? [],
     currentWorkflowId: overrides.currentWorkflowId ?? 'workflow-1',
     viewportFitHistory: overrides.viewportFitHistory ?? {},

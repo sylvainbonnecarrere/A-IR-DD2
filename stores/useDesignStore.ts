@@ -5,6 +5,9 @@ import { GovernanceService } from '../services/governanceService';
 import { hasSelectedToolNamed, resolveAgentSelectedToolIds, resolveAgentToolScope } from '../services/toolSelectionResolver';
 import apiClient from '../utils/apiClient';
 
+/** US-EZIM-G1-01 : état de synchro par entité (edge) — jamais "saved" avant acquittement serveur. */
+export type EdgeSyncStatus = 'saving' | 'saved' | 'error' | 'conflict';
+
 /**
  * Workflow Interface for Multiple Workflows Feature (Phase 2)
  */
@@ -53,6 +56,8 @@ interface DesignStore {
   // V2 Workflow Design
   nodes: V2WorkflowNode[];
   edges: V2WorkflowEdge[];
+  // US-EZIM-G1-01 : synchro par edge (source unique = ce store ; RF n'est qu'une projection)
+  edgeSyncStatus: Record<string, EdgeSyncStatus>;
 
   // ⭐ PHASE 2: Multiple Workflows
   workflows: Workflow[];
@@ -107,8 +112,13 @@ interface DesignStore {
   addNode: (node: Omit<V2WorkflowNode, 'id'>) => void;
   updateNode: (id: string, updates: Partial<V2WorkflowNode>) => void;
   deleteNode: (id: string) => void;
-  addEdge: (edge: Omit<V2WorkflowEdge, 'id'>) => void;
+  // US-EZIM-G1-01 : addEdge retourne l'id (temporaire ou fourni) pour la réconciliation serveur.
+  addEdge: (edge: Omit<V2WorkflowEdge, 'id'> & { id?: string }) => string;
   deleteEdge: (id: string) => void;
+  updateEdge: (id: string, updates: Partial<V2WorkflowEdge>) => void;
+  // US-EZIM-G1-01 : réconcilie l'id temporaire client avec l'id serveur à l'acquittement.
+  reconcileEdgeId: (tempId: string, serverEdge: V2WorkflowEdge) => void;
+  setEdgeSyncStatus: (id: string, status: EdgeSyncStatus) => void;
 
   // Utility
   getAgentsByRobot: (robotId: RobotId) => Agent[];
@@ -203,6 +213,22 @@ export function selectResolvedAgentHasToolNamed(
   return resolvedAgent ? hasSelectedToolNamed(resolvedAgent, agentInstance, availableFunctions, toolName) : false;
 }
 
+/** US-EZIM-G1-01 : ids des edges connectés à un ensemble de nœuds. */
+const collectEdgeIdsForNodes = (edges: V2WorkflowEdge[], nodeIds: string[]): string[] =>
+  edges.filter((edge) => nodeIds.includes(edge.source) || nodeIds.includes(edge.target)).map((edge) => edge.id);
+
+/** US-EZIM-G1-01 : retire les statuts de synchro des edges supprimées. */
+const omitEdgeSyncStatus = (status: Record<string, EdgeSyncStatus>, removedIds: string[]): Record<string, EdgeSyncStatus> => {
+  const removed = new Set(removedIds);
+  const next: Record<string, EdgeSyncStatus> = {};
+  for (const [key, value] of Object.entries(status)) {
+    if (!removed.has(key)) {
+      next[key] = value;
+    }
+  }
+  return next;
+};
+
 export const useDesignStore = create<DesignStore>((set, get) => ({
   // Initial state with governance
   currentRobotId: RobotId.Archi, // Default to Archi for agent creation
@@ -211,6 +237,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
   agentInstances: [],
   nodes: [],
   edges: [],
+  edgeSyncStatus: {},
 
   // ⭐ PHASE 2: Multiple Workflows - Initial state
   workflows: [],
@@ -364,6 +391,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
         nodes: state.nodes.filter((node) => !nodesToDelete.includes(node.id)),
         // Remove related edges (edges connected to deleted nodes)
         edges: state.edges.filter((edge) => !nodesToDelete.includes(edge.source) && !nodesToDelete.includes(edge.target)),
+        edgeSyncStatus: omitEdgeSyncStatus(state.edgeSyncStatus, collectEdgeIdsForNodes(state.edges, nodesToDelete)),
       }));
     } else {
       // Suppression du prototype uniquement : les instances deviennent orphelines
@@ -498,6 +526,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
         nodes: state.nodes.filter((node) => node.data.agentInstance?.id !== id),
         // Also delete edges connected to these nodes
         edges: state.edges.filter((edge) => !nodesToDelete.includes(edge.source) && !nodesToDelete.includes(edge.target)),
+        edgeSyncStatus: omitEdgeSyncStatus(state.edgeSyncStatus, collectEdgeIdsForNodes(state.edges, nodesToDelete)),
       };
     }),
 
@@ -558,6 +587,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
       set((state) => ({
         nodes: state.nodes.filter((node) => !orphanedNodeIds.includes(node.id)),
         edges: state.edges.filter((edge) => !orphanedNodeIds.includes(edge.source) && !orphanedNodeIds.includes(edge.target)),
+        edgeSyncStatus: omitEdgeSyncStatus(state.edgeSyncStatus, collectEdgeIdsForNodes(state.edges, orphanedNodeIds)),
       }));
 
       console.debug(`🔧 Fixed ${orphanedNodes.length} orphaned workflow nodes:`, orphanedNodeIds);
@@ -622,22 +652,61 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
       const nodeToDelete = state.nodes.find((node) => node.id === id);
       const instanceId = nodeToDelete?.data.agentInstance?.id;
 
+      const removedEdgeIds = collectEdgeIdsForNodes(state.edges, [id]);
       return {
         nodes: state.nodes.filter((node) => node.id !== id),
         edges: state.edges.filter((edge) => edge.source !== id && edge.target !== id),
+        edgeSyncStatus: omitEdgeSyncStatus(state.edgeSyncStatus, removedEdgeIds),
         // CRITICAL: Also delete the associated agentInstance to maintain consistency
         agentInstances: instanceId ? state.agentInstances.filter((instance) => instance.id !== instanceId) : state.agentInstances,
       };
     }),
 
-  addEdge: (edgeData) =>
+  // US-EZIM-G1-01 : le store est la source unique — addEdge génère un id client (uuid) et
+  // marque l'edge "saving" ; la persistance V2 réconcilie ensuite via reconcileEdgeId.
+  addEdge: (edgeData) => {
+    const id =
+      edgeData.id ||
+      (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `edge-${crypto.randomUUID()}`
+        : `edge-${Date.now()}-${Math.random().toString(36).slice(2)}`);
     set((state) => ({
-      edges: [...state.edges, { ...edgeData, id: `edge-${Date.now()}` }],
-    })),
+      edges: [...state.edges, { ...edgeData, id }],
+      edgeSyncStatus: { ...state.edgeSyncStatus, [id]: 'saving' },
+    }));
+    return id;
+  },
 
   deleteEdge: (id) =>
     set((state) => ({
       edges: state.edges.filter((edge) => edge.id !== id),
+      edgeSyncStatus: omitEdgeSyncStatus(state.edgeSyncStatus, [id]),
+    })),
+
+  updateEdge: (id, updates) =>
+    set((state) => ({
+      edges: state.edges.map((edge) => (edge.id === id ? { ...edge, ...updates, id } : edge)),
+    })),
+
+  reconcileEdgeId: (tempId, serverEdge) =>
+    set((state) => {
+      const tempStatus = state.edgeSyncStatus[tempId];
+      const edgeSyncStatus: Record<string, EdgeSyncStatus> = { ...state.edgeSyncStatus };
+      delete edgeSyncStatus[tempId];
+      if (tempStatus && tempStatus !== 'saved') {
+        edgeSyncStatus[serverEdge.id] = tempStatus;
+      }
+      return {
+        edges: state.edges.map((edge) =>
+          edge.id === tempId ? { ...edge, id: serverEdge.id, source: serverEdge.source, target: serverEdge.target } : edge,
+        ),
+        edgeSyncStatus,
+      };
+    }),
+
+  setEdgeSyncStatus: (id, status) =>
+    set((state) => ({
+      edgeSyncStatus: { ...state.edgeSyncStatus, [id]: status },
     })),
 
   // Utility functions
@@ -651,6 +720,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
     set({
       nodes: [],
       edges: [],
+      edgeSyncStatus: {},
     }),
 
   // ⭐ PHASE 2: Multiple Workflows Actions
@@ -867,6 +937,7 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
       agentInstances: [],
       nodes: [],
       edges: [],
+      edgeSyncStatus: {},
       workflows: [],
       currentWorkflowId: null,
       viewportFitHistory: {},
@@ -884,6 +955,8 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
       agentInstances: data.agentInstances || [],
       nodes: data.nodes || [],
       edges: data.edges || [],
+      // US-EZIM-G1-01 : edges hydratées depuis le serveur = acquittées.
+      edgeSyncStatus: Object.fromEntries((data.edges || []).map((edge) => [edge.id, 'saved' as EdgeSyncStatus])),
     }),
 
   /**
@@ -892,7 +965,11 @@ export const useDesignStore = create<DesignStore>((set, get) => ({
   setAgents: (agents) => set({ agents }),
   setAgentInstances: (instances) => set({ agentInstances: instances }),
   setNodes: (nodes) => set({ nodes }),
-  setEdges: (edges) => set({ edges }),
+  setEdges: (edges) =>
+    set({
+      edges,
+      edgeSyncStatus: Object.fromEntries(edges.map((edge) => [edge.id, 'saved' as EdgeSyncStatus])),
+    }),
 }));
 
 // PHASE 1B: Development debugging exposure

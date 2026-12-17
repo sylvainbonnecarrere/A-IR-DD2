@@ -115,6 +115,8 @@ const CreateEdgeBodySchema = z.object({
   label: z.string().max(300).optional(),
   // US-J10-16 : arête conditionnelle (prédicat sur l'output du nœud source).
   condition: ReleaseEdgeConditionSchema.optional(),
+  // US-EZIM-G1-01 : idempotence client (optionnel, sans défaut — hash de révision stable).
+  clientEdgeId: z.string().trim().min(1).max(120).optional(),
 });
 
 const UpdateEdgeBodySchema = z.object({
@@ -283,6 +285,7 @@ function toReactFlowEdge(edge: {
   edgeType: string;
   animated?: boolean;
   label?: string;
+  clientEdgeId?: string;
 }) {
   return {
     id: edge._id.toString(),
@@ -293,6 +296,7 @@ function toReactFlowEdge(edge: {
     type: edge.edgeType,
     animated: edge.animated ?? false,
     label: edge.label,
+    clientEdgeId: edge.clientEdgeId,
   };
 }
 
@@ -884,6 +888,20 @@ export class WorkflowController {
         return;
       }
 
+      // US-EZIM-G1-01 : idempotence par clientEdgeId — si cette clé a déjà été
+      // persistée pour ce workflow, on renvoie l'arête existante (pas de doublon).
+      if (body.clientEdgeId) {
+        const existingByClientId = await WorkflowEdge.findOne({ workflowId, userId: user.id, clientEdgeId: body.clientEdgeId }).lean();
+        if (existingByClientId) {
+          res.status(409).json({
+            error: 'Edge déjà existante',
+            code: 'EDGE_ALREADY_EXISTS',
+            edge: toReactFlowEdge(existingByClientId as unknown as Parameters<typeof toReactFlowEdge>[0]),
+          });
+          return;
+        }
+      }
+
       const edge = await withGraphTransaction(async (session) => {
         await assertEdgeReferencesExistingNodes(
           workflowId,
@@ -906,6 +924,8 @@ export class WorkflowController {
               label: body.label,
               // US-J10-16 : arête conditionnelle (optionnelle).
               ...(body.condition !== undefined ? { condition: body.condition } : {}),
+              // US-EZIM-G1-01 : clé d'idempotence client (optionnelle).
+              clientEdgeId: body.clientEdgeId,
             },
           ],
           createOptions,
