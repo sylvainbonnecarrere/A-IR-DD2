@@ -17,7 +17,7 @@ constatée au head (`gh pr checks <N>`) avant merge local main, jamais de push d
 
 | Ordre | Fichier US | Gate | Owner (backlog EZIM) | Avec | Statut |
 |---:|---|---|---|---|---|
-| 1 | `US-EZIM-G0-01-standardiser-trois-modes.md` | 0 | 16 | 04, 10, 08 | En cours (`feat/ezim-g0-01`) |
+| 1 | `US-EZIM-G0-01-standardiser-trois-modes.md` | 0 | 16 | 04, 10, 08 | ✅ livré #134 (`2e13c72`) — Gate 0 modes 1–2 prouvés CI ; mode 3 opérateur ⏳ avant signature 09 |
 | 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | Bloquée par G0 |
 | 3 | `US-EZIM-G1-02-cycle-release-activation-desactivation.md` | 1 | 15 | 18, 03, 06, 07 | Bloquée par G1-01 |
 | 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | Bloquée par G1-02 |
