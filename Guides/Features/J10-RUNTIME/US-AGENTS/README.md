@@ -18,11 +18,11 @@ constatée au head (`gh pr checks <N>`) avant merge local main, jamais de push d
 | Ordre | Fichier US | Gate | Owner (backlog EZIM) | Avec | Statut |
 |---:|---|---|---|---|---|
 | 1 | `US-EZIM-G0-01-standardiser-trois-modes.md` | 0 | 16 | 04, 10, 08 | ✅ livré #134 (`2e13c72`) — Gate 0 validé ; mode 3 opérationnel réservé au Gate 3 |
-| 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | Bloquée par G0 |
+| 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | ▶️ autorisée (Gate 0 validé) — branche `feat/ezim-g1-01` |
 | 3 | `US-EZIM-G1-02-cycle-release-activation-desactivation.md` | 1 | 15 | 18, 03, 06, 07 | Bloquée par G1-01 |
 | 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | Bloquée par G1-02 |
 | 5 | `US-EZIM-G1-04-runtime-reel-installable.md` | 1 | 16 | 04, 10, 08 | Bloquée par G0 |
-| 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | Parallèle, avant Gate 2 |
+| 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | ▶️ autorisée en parallèle — branche `feat/ezim-g1-06` |
 | 7 | `US-EZIM-G1-05-parcours-e2e-verite-ci.md` | 1 | 08 | 18, 17, 16 | Bloquée par G1-01…G1-04 |
 
 **Gate 0 VALIDÉ** : modes 1–2 exécutés ; mode 3 défini, diagnostiqué et fail-closed.

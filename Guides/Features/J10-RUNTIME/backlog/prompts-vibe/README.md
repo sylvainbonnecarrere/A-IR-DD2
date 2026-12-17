@@ -40,3 +40,15 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
 - `us-ezim-g0-01.prompt.md` — Gate 0 : standardiser les 3 modes runtime (`.env.example` J10_*, `runtime:check`
   3 modes + `--json`, guard `guard-env-example.mjs`, job `j10-gate0-validation`, docs, GATE-0-VALIDATION.md) —
   branche `feat/ezim-g0-01`. ▶️ **à lancer en premier** (lead `@16` + `@04` + `@10` + `@08`).
+- `us-ezim-g0-01.prompt.md` ✅ livré #134 (`2e13c72`) — **Gate 0 VALIDÉ dans son périmètre** (décision 09,
+  2026-12-17, commit `5287ab8`) : modes 1–2 exécutés en CI, mode 3 documenté/diagnostiqué/fail-closed ;
+  preuves staging/egress/worker reportées au Gate 3. **Gate 1 autorisé.**
+- `us-ezim-g1-01.prompt.md` — Gate 1 : unifier graphe canvas ↔ persistance V2 (edges persistées, `useDesignStore`
+  source unique, reload, 409/EDGE_ALREADY_EXISTS, E2E reload) — branche `feat/ezim-g1-01`. ▶️ **à lancer maintenant**
+  (lead `@18` + `@06` + `@15` + `@08`).
+- `us-ezim-g1-06.prompt.md` — Gate 1 (parallèle) : contrat `ArtifactRef` commun partagé front/back, résolveur
+  unique, 0 chemin absolu, hash vérifié — branche `feat/ezim-g1-06`. ▶️ **à lancer en parallèle**
+  (lead `@15` + `@16` + `@11`, ADR obligatoire).
+- À écrire ensuite (ordre autorisé) : `us-ezim-g1-02` (cycle release→activation→désactivation, @15, après G1-01),
+  `us-ezim-g1-04` (statut runtime réel UI, @16, après G1-01), `us-ezim-g1-03` (triggers CRON/armed/webhook, @17,
+  après G1-02), `us-ezim-g1-05` (parcours E2E Gate 1 CI, @08, après G1-01…G1-04).
