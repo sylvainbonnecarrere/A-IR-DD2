@@ -18,6 +18,9 @@ import {
   type WorkflowRunStatus,
 } from '../domain/workflow/workflowRun.contract';
 import { getDefaultRunWorkspace, isRunWorkspacePathEscapeError, type RunWorkspace } from '../services/j10/runWorkspace';
+import { ArtifactResolver } from '../services/artifacts/artifactResolver';
+import { ARTIFACT_ERROR_STATUS, isArtifactError } from '../services/artifacts/artifactErrors';
+import { toCompatibleArtifactRef } from '../domain/workflow/artifactRef.contract';
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 import { effectKeyOf } from '../services/j10/stubAgentTurnEffectHandlers';
 import { resolveRunAllowedHosts } from '../services/j10/webFetchGuard';
@@ -47,27 +50,50 @@ import { logger } from '../services/logger';
 const runIdParamSchema = z.string().regex(/^[a-f\d]{24}$/i, 'runId doit être un ObjectId MongoDB valide');
 const artifactQuerySchema = z.object({
   path: z.string().min(1, "Le chemin d'artefact est requis"),
+  sha256: z
+    .string()
+    .regex(/^[a-f\d]{64}$/i)
+    .optional(),
+});
+
+const artifactPublishBodySchema = z.object({
+  path: z.string().min(1, "Le chemin d'artefact est requis"),
+  sha256: z
+    .string()
+    .regex(/^[a-f\d]{64}$/i)
+    .optional(),
 });
 
 export interface J10RunsRouterDeps {
   workspace: RunWorkspace;
+  artifacts?: ArtifactResolver;
   /** Store runtime (défaut : nouveau store adossé à la queue par défaut) — injectable en test. */
   store?: WorkflowRuntimeStore;
   /** Rate limiter (défaut : j10RunsRateLimiter, 60 req/min/user) — injectable en test. */
   rateLimiter?: RequestHandler;
 }
 
-function sendPathEscape(res: Response, error: unknown): Response {
+function sendArtifactError(res: Response, error: unknown, operation: string): Response {
   if (isRunWorkspacePathEscapeError(error)) {
-    return res.status(400).json({ error: "Chemin d'artefact hors du run refusé", code: error.code });
+    return res.status(400).json({ error: "Chemin d'artefact invalide", code: error.code });
   }
-  logger.error('[J10RunsRoute] erreur lecture artefact', { error: error instanceof Error ? error.message : String(error) });
+  if (isArtifactError(error)) {
+    if (error.code === 'ARTIFACT_HASH_MISMATCH') {
+      logger.error('[J10RunsRoute] artifact integrity failure', { operation, code: error.code });
+    }
+    return res.status(ARTIFACT_ERROR_STATUS[error.code]).json({ error: "La lecture de l'artefact a échoué", code: error.code });
+  }
+  logger.error('[J10RunsRoute] unexpected artifact failure', {
+    operation,
+    errorName: error instanceof Error ? error.name : 'UnknownError',
+  });
   return res.status(500).json({ error: "Erreur lors de la lecture de l'artefact", code: 'ARTIFACT_READ_FAILED' });
 }
 
 export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
   const router = Router();
   const { workspace } = deps;
+  const artifacts = deps.artifacts ?? new ArtifactResolver(workspace);
   const store = deps.store ?? new WorkflowRuntimeStore(undefined, workspace);
   const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
 
@@ -94,11 +120,10 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
     try {
       const loaded = await loadOwnedRun(req, res);
       if (!loaded) return;
-      const artifacts = await workspace.listArtifacts(loaded.runId);
-      return res.status(200).json({ runId: loaded.runId, artifacts });
+      const refs = await artifacts.listArtifacts({ destination: 'run', runId: loaded.runId });
+      return res.status(200).json({ runId: loaded.runId, artifacts: refs.map((ref) => toCompatibleArtifactRef(ref)) });
     } catch (error) {
-      logger.error('[J10RunsRoute] GET /:runId/artifacts error', { error: error instanceof Error ? error.message : String(error) });
-      return res.status(500).json({ error: 'Erreur lors du listing des artefacts', code: 'ARTIFACT_LIST_FAILED' });
+      return sendArtifactError(res, error, 'listRunArtifacts');
     }
   });
 
@@ -112,25 +137,45 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
           .status(400)
           .json({ error: "Paramètres d'artefact invalides", code: 'INVALID_PARAMS', details: queryResult.error.issues });
       }
-      const relativePath = queryResult.data.path;
-      // Résolution AVANT toute lecture : un chemin qui s'échappe du run est
-      // refusé 400 PATH_ESCAPE même s'il ne correspond à aucun artefact connu.
-      await workspace.resolveRunArtifactPath(loaded.runId, relativePath);
-      const metadata = await workspace.findArtifact(loaded.runId, relativePath);
-      if (!metadata) {
-        return res.status(404).json({ error: 'Artefact introuvable', code: 'ARTIFACT_NOT_FOUND' });
-      }
-      const artifact = await workspace.readArtifact(loaded.runId, relativePath);
-      res.setHeader('Content-Type', artifact.metadata.contentType);
-      res.setHeader('Content-Disposition', `attachment; filename="${path.basename(artifact.metadata.relativePath)}"`);
-      res.setHeader('X-Artifact-Sha256', artifact.metadata.sha256);
+      const artifact = await artifacts.resolveArtifactRef({
+        destination: 'run',
+        runId: loaded.runId,
+        path: queryResult.data.path,
+        ...(queryResult.data.sha256 !== undefined ? { sha256: queryResult.data.sha256 } : {}),
+      });
+      res.setHeader('Content-Type', artifact.ref.mimeType ?? 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${path.basename(artifact.ref.path)}"`);
+      res.setHeader('X-Artifact-Sha256', artifact.ref.sha256);
+      res.setHeader('X-Artifact-Destination', artifact.ref.destination ?? 'run');
       return res.status(200).send(artifact.data);
     } catch (error) {
-      if (isRunWorkspacePathEscapeError(error)) {
-        return sendPathEscape(res, error);
+      return sendArtifactError(res, error, 'downloadRunArtifact');
+    }
+  });
+
+  router.post('/:runId/artifacts/publish', requireAuth, rateLimiter, async (req, res) => {
+    try {
+      const loaded = await loadOwnedRun(req, res);
+      if (!loaded) return;
+      const bodyResult = artifactPublishBodySchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(400).json({ error: "Paramètres d'artefact invalides", code: 'INVALID_PARAMS', details: bodyResult.error.issues });
       }
-      logger.error('[J10RunsRoute] GET /:runId/artifacts/content error', { error: error instanceof Error ? error.message : String(error) });
-      return res.status(500).json({ error: "Erreur lors de la lecture de l'artefact", code: 'ARTIFACT_READ_FAILED' });
+      const result = await artifacts.publishRunArtifact({
+        runId: loaded.runId,
+        ownerUserId: String((req.user as IUser).id),
+        workflowId: loaded.run.workflowId.toHexString(),
+        path: bodyResult.data.path,
+        ...(bodyResult.data.sha256 !== undefined ? { sha256: bodyResult.data.sha256 } : {}),
+      });
+      return res.status(result.replayed ? 200 : 201).json({
+        artifact: toCompatibleArtifactRef(result.artifact),
+        workspace: toCompatibleArtifactRef(result.workspace),
+        catalog: toCompatibleArtifactRef(result.catalog),
+        replayed: result.replayed,
+      });
+    } catch (error) {
+      return sendArtifactError(res, error, 'publishRunArtifact');
     }
   });
 

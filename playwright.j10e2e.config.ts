@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Différence avec `playwright.config.ts` (semi-E2E, front seul avec mocks) :
  * ici le backend RÉEL est buildé (`npm --prefix backend run build`), la
- * migration 010 (index J10) est appliquée, puis le serveur démarre contre
+ * migrations 010 et 013 (index J10 + artefacts) sont appliquées, puis le serveur démarre contre
  * un Mongo réel (service CI `mongo:8.0`, `MONGODB_URI` env). Le worker J10
  * embedded tourne dans le process API (stub d'effets borné, aucun Docker).
  *
@@ -38,11 +38,11 @@ export default defineConfig({
   },
   webServer: [
     {
-      // Backend buildé + migration 010 + serveur. Le build tsc peut
+      // Backend buildé + migrations 010/013 + serveur. Le build tsc peut
       // prendre ~1 min : timeout large. `reuseExistingServer: false` :
       // on ne veut JAMAIS hériter d'un serveur local à la mauvaise env.
       command:
-        'npm --prefix backend run build && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/server.js',
+        'npm --prefix backend run build && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/server.js',
       url: `${backendUrl}/api/health`,
       reuseExistingServer: false,
       timeout: 300_000,
@@ -63,6 +63,7 @@ export default defineConfig({
       url: frontendUrl,
       reuseExistingServer: true,
       timeout: 120_000,
+      env: { ...process.env, VITE_API_URL: backendUrl },
     },
   ],
   projects: [

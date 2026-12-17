@@ -17,6 +17,7 @@ import { AxiosError } from 'axios';
 import { apiClient } from '../utils/apiClient';
 import { isBackendDown } from '../utils/backendReachability';
 import { readStoredAuthDataForSession } from '../utils/authSessionService';
+import { CompatibleArtifactRefSchema, getArtifactPath, type CompatibleArtifactRef } from '../types/workflow/artifactRef.contract';
 
 export type J10ErrorKind = 'backend-down' | 'guest' | 'unauthorized' | 'forbidden' | 'not-found' | 'conflict' | 'error';
 
@@ -58,13 +59,8 @@ export interface J10RunEvent {
   payload: Record<string, unknown>;
 }
 
-/** Artefact d'un run — contrat `RunArtifactContract` : chemin relatif + hash, jamais de chemin absolu. */
-export interface J10RunArtifact {
-  relativePath: string;
-  sha256: string;
-  contentType: string;
-  sizeBytes: number;
-}
+export type J10RunArtifact = CompatibleArtifactRef;
+export type J10ArtifactDestination = 'run' | 'workspace' | 'catalog';
 
 export interface J10RunDetail {
   runId: string;
@@ -182,6 +178,43 @@ async function post<T>(url: string, body?: unknown): Promise<J10Result<T>> {
   }
 }
 
+function parseArtifact(value: unknown): CompatibleArtifactRef | null {
+  const parsed = CompatibleArtifactRefSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+function parseArtifacts(value: unknown): CompatibleArtifactRef[] | null {
+  const parsed = CompatibleArtifactRefSchema.array().safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+async function digestSha256(blob: Blob): Promise<string> {
+  if (!globalThis.crypto?.subtle) throw new Error('Web Crypto SHA-256 unavailable');
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function downloadVerified(url: string, params: Record<string, string>, expectedSha256: string): Promise<J10Result<Blob>> {
+  const gateResult = gate();
+  if (gateResult) return gateResult;
+  try {
+    const response = await apiClient.get<Blob>(url, { params, responseType: 'blob' });
+    const headerHash = response.headers['x-artifact-sha256'];
+    if (headerHash !== expectedSha256) {
+      return { ok: false, kind: 'conflict', status: 409, code: 'ARTIFACT_HASH_MISMATCH' };
+    }
+    const actualHash = await digestSha256(response.data);
+    if (actualHash !== expectedSha256) {
+      return { ok: false, kind: 'conflict', status: 409, code: 'ARTIFACT_HASH_MISMATCH' };
+    }
+    return { ok: true, data: response.data };
+  } catch (error) {
+    return toErrorResult(error);
+  }
+}
+
 export const j10RuntimeService = {
   /** GET /api/j10/workflows/:workflowId/runs?status=&limit=&cursor= (US-J10-09 — historique). */
   listWorkflowRuns(workflowId: string, params: ListRunsParams = {}): Promise<J10Result<J10RunListResponse>> {
@@ -208,8 +241,74 @@ export const j10RuntimeService = {
    * GET /api/j10/runs/:runId/artifacts (US-J10-11 — historique cliquable, lecture seule) :
    * liste des artefacts du run — chemins RELATIFS uniquement (jamais de chemin absolu serveur).
    */
-  listRunArtifacts(runId: string): Promise<J10Result<{ runId: string; artifacts: J10RunArtifact[] }>> {
-    return get<{ runId: string; artifacts: J10RunArtifact[] }>(`/api/j10/runs/${runId}/artifacts`);
+  async listRunArtifacts(runId: string): Promise<J10Result<{ runId: string; artifacts: J10RunArtifact[] }>> {
+    const result = await get<{ runId: string; artifacts: unknown }>(`/api/j10/runs/${runId}/artifacts`);
+    if (!result.ok) {
+      const failure = result as Extract<typeof result, { ok: false }>;
+      return { ok: false, kind: failure.kind, status: failure.status, code: failure.code, message: failure.message };
+    }
+    const artifacts = parseArtifacts(result.data.artifacts);
+    if (!artifacts) return { ok: false, kind: 'error', code: 'INVALID_ARTIFACT_CONTRACT' };
+    return { ok: true, data: { runId: result.data.runId, artifacts } };
+  },
+
+  async listWorkspaceArtifacts(
+    workflowId: string,
+    destination: Exclude<J10ArtifactDestination, 'run'> = 'workspace',
+  ): Promise<J10Result<{ workflowId: string; destination: string; artifacts: J10RunArtifact[] }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return idGate;
+    const result = await get<{ workflowId: string; destination: string; artifacts: unknown }>(
+      `/api/j10/workspaces/${workflowId}/artifacts`,
+      { destination },
+    );
+    if (!result.ok) {
+      const failure = result as Extract<typeof result, { ok: false }>;
+      return { ok: false, kind: failure.kind, status: failure.status, code: failure.code, message: failure.message };
+    }
+    const artifacts = parseArtifacts(result.data.artifacts);
+    if (!artifacts) return { ok: false, kind: 'error', code: 'INVALID_ARTIFACT_CONTRACT' };
+    return { ok: true, data: { ...result.data, artifacts } };
+  },
+
+  async publishRunArtifact(
+    runId: string,
+    body: { path: string; sha256?: string },
+  ): Promise<J10Result<{ artifact: J10RunArtifact; workspace: J10RunArtifact; catalog: J10RunArtifact; replayed: boolean }>> {
+    const result = await post<{ artifact: unknown; workspace: unknown; catalog: unknown; replayed: unknown }>(
+      `/api/j10/runs/${runId}/artifacts/publish`,
+      body,
+    );
+    if (!result.ok) {
+      const failure = result as Extract<typeof result, { ok: false }>;
+      return { ok: false, kind: failure.kind, status: failure.status, code: failure.code, message: failure.message };
+    }
+    const artifact = parseArtifact(result.data.artifact);
+    const workspace = parseArtifact(result.data.workspace);
+    const catalog = parseArtifact(result.data.catalog);
+    if (!artifact || !workspace || !catalog || typeof result.data.replayed !== 'boolean') {
+      return { ok: false, kind: 'error', code: 'INVALID_ARTIFACT_CONTRACT' };
+    }
+    return { ok: true, data: { artifact, workspace, catalog, replayed: result.data.replayed } };
+  },
+
+  downloadRunArtifact(runId: string, artifact: J10RunArtifact): Promise<J10Result<Blob>> {
+    return downloadVerified(
+      `/api/j10/runs/${runId}/artifacts/content`,
+      { path: getArtifactPath(artifact), sha256: artifact.sha256 },
+      artifact.sha256,
+    );
+  },
+
+  async downloadWorkspaceArtifact(workflowId: string, artifact: J10RunArtifact): Promise<J10Result<Blob>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return idGate;
+    const destination = artifact.destination === 'catalog' ? 'catalog' : 'workspace';
+    return downloadVerified(
+      `/api/j10/workspaces/${workflowId}/artifacts/content`,
+      { destination, path: getArtifactPath(artifact), sha256: artifact.sha256 },
+      artifact.sha256,
+    );
   },
 
   /** GET /api/j10/workflows/:workflowId/releases — liste des releases (snapshot immuable). */

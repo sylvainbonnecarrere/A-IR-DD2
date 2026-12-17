@@ -1,4 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { createHash } from 'crypto';
+import { readFile } from 'fs/promises';
 
 /**
  * US-J10-19 — Batterie E2E Playwright phase 3 (QA complète post-US-J10-06).
@@ -26,6 +28,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  */
 
 const BACKEND = process.env.J10_E2E_BACKEND_URL ?? 'http://127.0.0.1:3001';
+const E2E_NAMESPACE = `${Date.now()}-${process.pid}`;
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 const SHA256_RE = /^[a-f0-9]{64}$/;
@@ -62,6 +65,7 @@ async function api(
 
 interface Session {
   token: string;
+  refreshToken: string;
   userId: string;
   email: string;
 }
@@ -75,8 +79,8 @@ async function registerUser(request: APIRequestContext): Promise<Session> {
     body: { email, password: 'Test1234' },
   });
   expect(res.status).toBe(201);
-  const body = res.body as { accessToken: string; user: { id: string } };
-  return { token: body.accessToken, userId: body.user.id, email };
+  const body = res.body as { accessToken: string; refreshToken: string; user: { id: string } };
+  return { token: body.accessToken, refreshToken: body.refreshToken, userId: body.user.id, email };
 }
 
 async function createWorkflow(request: APIRequestContext, session: Session, name: string): Promise<string> {
@@ -88,13 +92,58 @@ async function createWorkflow(request: APIRequestContext, session: Session, name
   return id;
 }
 
+async function getActiveWorkflow(request: APIRequestContext, session: Session): Promise<string> {
+  const res = await api(request, 'GET', '/api/workflows', { token: session.token });
+  expect(res.status).toBe(200);
+  const body = res.body as
+    | Array<{ _id?: string; id?: string; isActive?: boolean; isDefault?: boolean }>
+    | { workflows?: Array<{ _id?: string; id?: string; isActive?: boolean; isDefault?: boolean }> };
+  const workflows = Array.isArray(body) ? body : (body.workflows ?? []);
+  const workflow = workflows.find((candidate) => candidate.isActive) ?? workflows.find((candidate) => candidate.isDefault) ?? workflows[0];
+  const id = String(workflow?._id ?? workflow?.id);
+  expect(id).toMatch(OBJECT_ID_RE);
+  return id;
+}
+
+async function createAgentNode(
+  request: APIRequestContext,
+  session: Session,
+  workflowId: string,
+  prototypeBody: Record<string, unknown>,
+): Promise<string> {
+  const proto = await api(request, 'POST', '/api/agent-prototypes', { token: session.token, body: prototypeBody });
+  expect(proto.status).toBe(201);
+  const prototypeId = String((proto.body as { _id?: string; id?: string })._id ?? (proto.body as { id?: string }).id);
+  expect(prototypeId).toMatch(OBJECT_ID_RE);
+
+  const instance = await api(request, 'POST', `/api/workflows/${workflowId}/instances/from-prototype`, {
+    token: session.token,
+    body: {
+      prototypeId,
+      position: { x: 0, y: 0 },
+      name: 'Agent E2E',
+      configuration_json: {
+        llmProvider: prototypeBody.llmProvider,
+        model: prototypeBody.llmModel,
+        ...(typeof prototypeBody.localLLMProfileId === 'string' ? { localLLMProfileId: prototypeBody.localLLMProfileId } : {}),
+      },
+    },
+  });
+  expect(instance.status).toBe(201);
+  return (instance.body as { node: { id: string } }).node.id;
+}
+
 async function createRun(
   request: APIRequestContext,
   session: Session,
   workflowId: string,
   body: Record<string, unknown>,
 ): Promise<ApiResult> {
-  return api(request, 'POST', `/api/j10/workflows/${workflowId}/runs`, { token: session.token, body });
+  const idempotencyKey = typeof body.idempotencyKey === 'string' ? `${body.idempotencyKey}-${E2E_NAMESPACE}` : undefined;
+  return api(request, 'POST', `/api/j10/workflows/${workflowId}/runs`, {
+    token: session.token,
+    body: { ...body, ...(idempotencyKey !== undefined ? { idempotencyKey } : {}) },
+  });
 }
 
 async function waitForRunStatus(
@@ -113,7 +162,7 @@ async function waitForRunStatus(
     if (Date.now() > deadline) {
       throw new Error(`run ${runId} toujours '${run.status}' après ${timeoutMs} ms (attendu: ${wanted.join('|')})`);
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 1_100));
   }
 }
 
@@ -157,7 +206,13 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
     page: Page;
   }) => {
     const session = await registerUser(request);
-    const workflowId = await createWorkflow(request, session, 'WF E2E run manuel');
+    const workflowId = await getActiveWorkflow(request, session);
+    await createAgentNode(request, session, workflowId, {
+      name: 'Proto artefact E2E',
+      llmProvider: 'openai',
+      llmModel: 'gpt-5',
+      robotId: 'AR_001',
+    });
 
     const first = await createRun(request, session, workflowId, {
       idempotencyKey: 'e2e-run-manuel-1',
@@ -199,15 +254,91 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
     expectNoAbsolutePathLeak(run);
     expectNoAbsolutePathLeak(trace);
     expectNoAbsolutePathLeak(artifacts.body);
-    const artifactList = (artifacts.body as { artifacts: Array<{ relativePath: string }> }).artifacts;
+    const artifactList = (
+      artifacts.body as { artifacts: Array<{ path?: string; relativePath?: string; sha256: string; destination?: string }> }
+    ).artifacts;
+    expect(artifactList.length).toBeGreaterThan(0);
     for (const artifact of artifactList) {
-      expect(artifact.relativePath.startsWith('/')).toBe(false);
-      expect(artifact.relativePath).not.toContain('..');
+      const artifactPath = artifact.path ?? artifact.relativePath;
+      expect(artifactPath).toBeDefined();
+      expect(artifactPath!.startsWith('/')).toBe(false);
+      expect(artifactPath).not.toContain('..');
+      expect(artifact.sha256).toMatch(SHA256_RE);
+      expect(artifact.destination).toBe('run');
+    }
+    const firstArtifact = artifactList[0];
+    const firstPath = firstArtifact.path ?? firstArtifact.relativePath!;
+    const download = await request.fetch(
+      `${BACKEND}/api/j10/runs/${created.runId}/artifacts/content?path=${encodeURIComponent(firstPath)}&sha256=${firstArtifact.sha256}`,
+      { headers: { authorization: `Bearer ${session.token}` } },
+    );
+    expect(download.status()).toBe(200);
+    expect(download.headers()['x-artifact-sha256']).toBe(firstArtifact.sha256);
+    const downloadedBody = await download.body();
+    expect(createHash('sha256').update(downloadedBody).digest('hex')).toBe(firstArtifact.sha256);
+
+    const publishBody = { path: firstPath, sha256: firstArtifact.sha256 };
+    const published = await api(request, 'POST', `/api/j10/runs/${created.runId}/artifacts/publish`, {
+      token: session.token,
+      body: publishBody,
+    });
+    expect(published.status).toBe(201);
+    const publishedBody = published.body as {
+      workspace: { path: string; sha256: string; destination: string };
+      catalog: { path: string; sha256: string; destination: string };
+    };
+    expect(publishedBody.workspace.destination).toBe('workspace');
+    expect(publishedBody.catalog.destination).toBe('catalog');
+    expectNoAbsolutePathLeak(published.body);
+
+    const republished = await api(request, 'POST', `/api/j10/runs/${created.runId}/artifacts/publish`, {
+      token: session.token,
+      body: publishBody,
+    });
+    expect(republished.status).toBe(200);
+    expect(republished.body).toMatchObject({ replayed: true, workspace: publishedBody.workspace, catalog: publishedBody.catalog });
+
+    for (const destination of ['workspace', 'catalog'] as const) {
+      const list = await api(request, 'GET', `/api/j10/workspaces/${workflowId}/artifacts?destination=${destination}`, {
+        token: session.token,
+      });
+      expect(list.status).toBe(200);
+      expectNoAbsolutePathLeak(list.body);
+      expect(list.body).toMatchObject({ artifacts: expect.arrayContaining([publishedBody[destination]]) });
     }
 
     // E2E navigateur : le transcript est lisible DEPUIS le navigateur (CORS
     // dev autorise 127.0.0.1) — la page sert de contexte d'appel réel.
+    await page.addInitScript((auth) => localStorage.setItem('auth_data_v1', JSON.stringify(auth)), {
+      user: { id: session.userId, email: session.email },
+      accessToken: session.token,
+      refreshToken: session.refreshToken,
+    });
     await page.goto('/');
+    await page.getByTestId('j10-runs-history-toggle').waitFor({ state: 'visible' });
+    await page.getByTestId('j10-runs-history-toggle').click();
+    await page.getByTestId(`j10-run-history-item-${created.runId}`).click();
+
+    const artifactTestId = `j10-artifact-${firstArtifact.sha256.slice(0, 8)}`;
+    const uiArtifacts = page.locator(`[data-testid="${artifactTestId}"]`);
+    await expect(uiArtifacts).toHaveCount(3);
+    const runArtifact = page.locator(`[data-testid="${artifactTestId}"][data-destination="run"]`);
+    await expect(runArtifact).toBeVisible();
+    await expect(runArtifact).toContainText(firstPath);
+    await expect(runArtifact).toContainText(firstArtifact.sha256.slice(0, 8));
+    await expect(page.locator(`[data-testid="${artifactTestId}"][data-destination="workspace"]`)).toBeVisible();
+    await expect(page.locator(`[data-testid="${artifactTestId}"][data-destination="catalog"]`)).toBeVisible();
+    const artifactPanelText = await page.getByTestId('j10-run-artifacts').innerText();
+    for (const marker of ABSOLUTE_PATH_MARKERS) expect(artifactPanelText).not.toMatch(marker);
+
+    const browserDownloadEvent = page.waitForEvent('download', { timeout: 5_000 });
+    await runArtifact.locator('button').click();
+    const browserDownload = await browserDownloadEvent;
+    const browserDownloadPath = await browserDownload.path();
+    expect(browserDownloadPath).not.toBeNull();
+    const browserDownloadedBody = await readFile(browserDownloadPath!);
+    expect(createHash('sha256').update(browserDownloadedBody).digest('hex')).toBe(firstArtifact.sha256);
+
     const fromBrowser = await page.evaluate(
       async ([backend, runId, token]) => {
         const res = await fetch(`${backend}/api/j10/runs/${runId}`, {
@@ -361,26 +492,7 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
     const session = await registerUser(request);
 
     async function buildGraph(workflowId: string, prototypeBody: Record<string, unknown>): Promise<void> {
-      const proto = await api(request, 'POST', '/api/agent-prototypes', { token: session.token, body: prototypeBody });
-      expect(proto.status).toBe(201);
-      const prototypeId = String((proto.body as { _id?: string; id?: string })._id ?? (proto.body as { id?: string }).id);
-      expect(prototypeId).toMatch(OBJECT_ID_RE);
-
-      const instance = await api(request, 'POST', `/api/workflows/${workflowId}/instances/from-prototype`, {
-        token: session.token,
-        body: {
-          prototypeId,
-          position: { x: 0, y: 0 },
-          name: 'Agent E2E',
-          configuration_json: {
-            llmProvider: prototypeBody.llmProvider,
-            model: prototypeBody.llmModel,
-            ...(typeof prototypeBody.localLLMProfileId === 'string' ? { localLLMProfileId: prototypeBody.localLLMProfileId } : {}),
-          },
-        },
-      });
-      expect(instance.status).toBe(201);
-      const agentNodeId = (instance.body as { node: { id: string } }).node.id;
+      const agentNodeId = await createAgentNode(request, session, workflowId, prototypeBody);
 
       const trigger = await api(request, 'POST', `/api/workflows/${workflowId}/v2/nodes`, {
         token: session.token,

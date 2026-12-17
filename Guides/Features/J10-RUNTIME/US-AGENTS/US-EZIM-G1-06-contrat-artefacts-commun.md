@@ -1,7 +1,7 @@
 # US-EZIM-G1-06 — Stabiliser le contrat d'artefacts commun (`ArtifactRef`) (Gate 1)
 
 **Référence décision :** `../backlog/j10-backlog-consolidation.md` §GATE 1 (EZIM-G1-06, owner 15, P0 de fondation).
-Base code vérifiée : main `4e351e7`.
+Base code du cadrage : main `4e351e7`. Base réellement utilisée : main `bd34e3d` (head constaté dans le dépôt).
 
 ## 1. Décision et objectif
 
@@ -101,16 +101,23 @@ Aucun broad catch ; hash mismatch jamais servi silencieusement.
 
 ## 11. Définition de fini
 
-- [ ] Chemins relatifs, anti-traversal/symlink, SHA-256 vérifié à la lecture (tests).
-- [ ] Un seul résolveur pour listing/download/supervision/outils ; 0 chemin absolu exposé (assert).
-- [ ] Temporaire / publication / catalogue distincts ; idempotence par hash.
-- [ ] Aucune fonctionnalité UX média ajoutée dans ce lot.
-- [ ] CI verte au head PR ; DoD §8.
+- [x] Chemins relatifs, anti-traversal/symlink, SHA-256 vérifié à la lecture (tests).
+- [x] Un seul résolveur pour listing/download/supervision/outils ; 0 chemin absolu exposé (assert).
+- [x] Temporaire / publication / catalogue distincts ; idempotence par hash.
+- [x] Aucune fonctionnalité UX média ajoutée dans ce lot.
+- [x] CI verte au head PR ; DoD §8.
 
 ## 12. Preuve de livraison
 
-- Batch tests artefacts (mongo mémoire) + E2E artefact ; `gh pr checks <N>` au head.
-- Passage : G1-06 merge → Gate 1 complet (avec G1-01…G1-05) → validation Gate 1 par 09.
+- Implémentation locale : contrats et miroir, résolveur unique, routes run/workspace/catalogue, publication idempotente,
+  supervision et download navigateur avec double vérification SHA-256.
+- Tests backend/frontend ciblés et E2E Playwright réel verts sur MongoDB 8.0.12 loopback ; le détail et les limites sont
+  dans `../insight/insight-20-ezim-g1-06-contrat-artefacts-commun.md`.
+- ADR : `../ADR-001-artifactref-contrat-commun.md` ; migration 013 : `../runbook-j10-artifacts.md`.
+- `gh pr checks 137` au head code `4ad0f73` : **33 pass, 1 skip, 0 échec** (skip : `LLM Contract Live (nightly)`).
+  Runs CI `50165627881` et Security `50165627863` ; CodeQL `154699936547` / `154701729111` verts. Les six locales
+  réelles sont couvertes ; l’écart « 8 locales » du cadrage est documenté dans l’ADR et l’insight.
+- Passage : G1-06 merge → Gate 1 complet **uniquement avec G1-01…G1-05** → validation Gate 1 par 09.
 
 ## 13. Risques et rollback
 

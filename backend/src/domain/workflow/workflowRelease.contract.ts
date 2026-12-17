@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { computeReleaseContentHash, stableStringify } from './releaseHash';
+import { CompatibleArtifactRefSchema, type CompatibleArtifactRef } from './artifactRef.contract';
 
 /**
  * Contrat domaine pur (US-J10-01, Phase 1) : `WorkflowRelease` — snapshot
@@ -65,21 +66,8 @@ export const ReleaseSnapshotToolSchema = z
 /* RELATIVE au RunWorkspace d'un run (jamais de chemin absolu).               */
 /* ------------------------------------------------------------------------ */
 
-export const ArtifactRefSchema = z
-  .object({
-    relativePath: z
-      .string()
-      .trim()
-      .min(1)
-      .max(1024)
-      .refine((value) => !value.includes('\\0') && !value.split('/').includes('..'), 'relativePath must be relative and escape-free'),
-    sha256: ReleaseContentHashSchema,
-    contentType: z.string().trim().min(1).max(160),
-    sizeBytes: z.number().int().min(0),
-  })
-  .strict();
-
-export type ArtifactRef = z.infer<typeof ArtifactRefSchema>;
+export const ArtifactRefSchema = CompatibleArtifactRefSchema;
+export type ArtifactRef = CompatibleArtifactRef;
 
 export const RELEASE_SNAPSHOT_NODE_KIND_VALUES = ['agent', 'trigger', 'event', 'action'] as const;
 

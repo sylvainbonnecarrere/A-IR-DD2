@@ -9,8 +9,9 @@ Ce dossier détaille **uniquement les Gates 0 et 1** en US exécutables (un fich
 obligatoires). Les Gates 2–5 ne sont publiés que sous forme de **cadre contraint** (`GATES-2-5-CADRE.md`) :
 « aucun lot N+1 n'est détaillé en US tant que le gate N n'est pas prouvé » (règle 5 du backlog EZIM).
 
-Base code vérifiée : main `4e351e7`. Process inchangé : branche + PR ready dès le 1er push, CI verte
-constatée au head (`gh pr checks <N>`) avant merge local main, jamais de push direct de code sur main,
+Base code du cadrage : main `4e351e7` ; base réellement utilisée pour G1-06 : main `bd34e3d` (head constaté dans le dépôt).
+Process de livraison de cette session : branche + PR draft dès le 1er push, CI verte constatée au head
+(`gh pr checks <N>`) avant merge local main, jamais de push direct de code sur main,
 ≥1 insight évalué au §10 par US livrée, DoD §8 (0 erreur console navigateur).
 
 ## Index des US et ordre d'exécution
@@ -22,7 +23,7 @@ constatée au head (`gh pr checks <N>`) avant merge local main, jamais de push d
 | 3 | `US-EZIM-G1-02-cycle-release-activation-desactivation.md` | 1 | 15 | 18, 03, 06, 07 | Bloquée par G1-01 |
 | 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | Bloquée par G1-02 |
 | 5 | `US-EZIM-G1-04-runtime-reel-installable.md` | 1 | 16 | 04, 10, 08 | Bloquée par G0 |
-| 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | ▶️ autorisée en parallèle — branche `feat/ezim-g1-06` |
+| 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | 🚧 implémentée sur `vibe/ezim-g1-06-a8076f` — PR draft/CI à suivre ; ne valide pas le Gate 1 à elle seule |
 | 7 | `US-EZIM-G1-05-parcours-e2e-verite-ci.md` | 1 | 08 | 18, 17, 16 | Bloquée par G1-01…G1-04 |
 
 **Gate 0 VALIDÉ** : modes 1–2 exécutés ; mode 3 défini, diagnostiqué et fail-closed.
