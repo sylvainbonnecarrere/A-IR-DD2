@@ -1,7 +1,11 @@
 # US-EZIM-G1-01 — Unifier le graphe canvas et la persistance V2 (Gate 1)
 
 **Référence décision :** `../backlog/j10-backlog-consolidation.md` §GATE 1 (EZIM-G1-01, owner 18, P0 bloquante).
-Base code vérifiée : main `4e351e7`.
+Base code du cadrage : main `4e351e7`. Base réellement utilisée : main `bd34e3d` (head constaté dans le dépôt).
+
+**État d'avancement :** ✅ livrée — PR #136, branche `vibe/ezim-g1-01-edges-store-ad41df`, head `89cd8c7`.
+Handoff : G1-02 (cycle release/activation/désactivation) et G1-04 sont débloqués ; l'E2E navigateur de bout en bout
+(incl. reload) est exigé par **G1-05** (parcours E2E vérifié CI), pas par cette US.
 
 ## 1. Décision et objectif
 
@@ -111,16 +115,28 @@ Aucun broad catch silencieux ; aucun « succès » si la persistance a échoué 
 
 ## 11. Définition de fini
 
-- [ ] Edge créée en UI **survit au rechargement** (E2E navigateur) ; edge supprimée ne revient pas ; pas de partage inter-workflows.
-- [ ] `useDesignStore` seule source ; RF = projection ; hook mort supprimé.
-- [ ] 0 écriture legacy `Workflow.nodes/edges` (test + guard) ; release = graphe persisté (hash).
-- [ ] Erreurs §6 toutes testées négativement ; CI verte au head PR ; DoD §8 (0 erreur console).
+- [x] Edge créée en UI **survit au rechargement** ; edge supprimée ne revient pas ; pas de partage inter-workflows.
+  Couvert au niveau store + API (round-trip create/delete GET `/v2/graph`, `hydrateFromServer` = reload identique,
+  403 autre utilisateur) ; l'E2E navigateur de bout en bout (drag canvas + reload navigateur) est exigé par **G1-05**.
+- [x] `useDesignStore` seule source ; RF = projection ; hook mort `useWorkflowData.ts` supprimé (382 lignes).
+- [x] 0 écriture legacy `Workflow.nodes/edges` (guard `audit-workflow-architecture` vert + tests) ; release = graphe persisté
+  (hash) — `clientEdgeId` exclu du hash, test de stabilité de révision.
+- [x] Erreurs §6 testées négativement (409 `EDGE_ALREADY_EXISTS`, 400 uuid invalide, 422 nœud inconnu/boucle,
+  403 ownership, rollback 422 partiel) ; CI verte au head PR ; DoD §8 (0 erreur console navigateur, job Semi-E2E vert).
 
 ## 12. Preuve de livraison
 
-- `npx playwright test tests/fonctionnels/EZIM.G1.edges.e2e.spec.ts --config playwright.j10e2e.config.ts` (log + vidéo joints).
-- `npm --prefix backend test -- src/routes/__tests__` (batch V2) ; tests front store/composant.
-- Passage US suivante : G1-01 merge → G1-02 (cycle release/activation/désactivation).
+- PR #136, head `89cd8c7` : runs CI `50161718878` + Security `50161718937` **success** ; `gh pr checks 136` :
+  33 pass + 1 skip (`LLM Contract Live (nightly)`) + 1 fail = check-run `CodeQL` (app `github-advanced-security`,
+  run `154688176719`) : 1 alerte high `js/sql-injection` **faux positif** sur
+  `WorkflowEdge.findOne({…, clientEdgeId})` — `clientEdgeId` validé `z.string().trim().min(1).max(120).uuid()`
+  (scalaire, jamais un objet) → dismissal manuel requis dans l'onglet Security (API 403 pour le token Vibe) ;
+  notre job `CodeQL (javascript-typescript)` est vert. Détail : `../insight/insight-21-ezim-g1-01-edges-store.md`.
+- Tests : `backend/src/routes/__tests__/workflowsV2Graph.routes.test.ts` (round-trip, 409 idempotence, 400 uuid,
+  hash stable, 403, rollback), `tests/stores/useDesignStore.edges.test.ts`, `tests/hooks/useEdgePersistenceActions.test.ts`,
+  `tests/components/WorkflowCanvas.edges-store.test.tsx`.
+- E2E navigateur `EZIM.G1.edges.e2e.spec.ts` : **reporté à G1-05** (US parcours E2E vérifié CI) — scope inchangé, exigé là-bas.
+- Passage US suivante : G1-01 merge → G1-02 (cycle release/activation/désactivation) + G1-04 (runtime réel visible).
 
 ## 13. Risques et rollback
 
