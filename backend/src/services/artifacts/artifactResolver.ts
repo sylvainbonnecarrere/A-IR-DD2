@@ -139,7 +139,7 @@ export class ArtifactResolver {
     const normalizedPath = this.normalizePath(locator.path);
     const publicationFilter = this.publicationFilter(locator.ownerUserId, locator.workflowId);
     const workspace = await this.loadWorkspace(locator.ownerUserId, locator.workflowId);
-    const publication = await ArtifactPublication.findOne({ ...publicationFilter, path: normalizedPath });
+    const publication = await ArtifactPublication.findOne(mongoose.sanitizeFilter({ ...publicationFilter, path: normalizedPath }));
     if (locator.destination === 'catalog' && !publication) throw new ArtifactNotFoundError(normalizedPath);
     if (publication && publication.sha256 !== locator.sha256) {
       throw new ArtifactHashMismatchError(normalizedPath, locator.sha256, publication.sha256);

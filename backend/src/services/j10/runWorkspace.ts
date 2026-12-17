@@ -209,6 +209,7 @@ export class RunWorkspace {
     const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
     const absolutePath = await this.resolveRunArtifactPath(runId, normalizedPath);
     this.resolveContained(this.runDir(runId), absolutePath, runId, normalizedPath);
+    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     const stat = await fs.lstat(absolutePath).catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return null;
       throw error;
@@ -222,6 +223,7 @@ export class RunWorkspace {
     if (stat.size > this.maxArtifactBytes) {
       throw new ArtifactTooLargeError(normalizedPath, stat.size, this.maxArtifactBytes);
     }
+    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
     const data = await fs.readFile(absolutePath);
     const metadata = await this.findArtifact(runId, normalizedPath);
     if (!metadata) {
@@ -268,7 +270,9 @@ export class RunWorkspace {
 
   async findArtifact(runId: string, relativePath: string): Promise<RunArtifactContract | null> {
     const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
-    const doc = await RunArtifact.findOne({ runId: new mongoose.Types.ObjectId(runId), relativePath: normalizedPath });
+    const doc = await RunArtifact.findOne(
+      mongoose.sanitizeFilter({ runId: new mongoose.Types.ObjectId(runId), relativePath: normalizedPath }),
+    );
     return doc ? toArtifactContract(doc) : null;
   }
 
