@@ -71,6 +71,9 @@ export const config = {
 
   // J10-RUNTIME (US-J10-04) : racine de stockage filesystem des RunWorkspace
   // (`<storageRoot>/runs/<runId>/`). Ne JAMAIS exposer tel quel au navigateur.
+  // US-EZIM-G0-01 (Gate 0) : default inchangé — `backend/storage/j10` ; la variable
+  // `J10_STORAGE_ROOT` est documentée par mode dans `.env.example` et doit rester
+  // writable par le process (sonde `runtime:check`). Aucun changement de valeur ici.
   j10: {
     storageRoot: process.env.J10_STORAGE_ROOT?.trim() || path.resolve(__dirname, '../../storage/j10'),
   },

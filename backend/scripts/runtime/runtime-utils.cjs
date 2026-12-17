@@ -481,6 +481,126 @@ async function scanRuntimeImage(spec, options = {}) {
   };
 }
 
+function readEnvValue(name) {
+  const value = process.env[name];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function resolveEffectHandlers() {
+  return readEnvValue('J10_EFFECT_HANDLERS').toLowerCase() === 'wired' ? 'wired' : 'stub';
+}
+
+function resolveWorkerMode() {
+  const raw = readEnvValue('J10_WORKER_MODE').toLowerCase();
+  if (raw === 'embedded' || raw === 'dedicated') {
+    return raw;
+  }
+  return readEnvValue('NODE_ENV') === 'production' ? 'dedicated' : 'embedded';
+}
+
+function deduceRuntimeMode(effectHandlers, workerMode) {
+  if (workerMode === 'dedicated') {
+    return 'prod';
+  }
+  return effectHandlers === 'wired' ? 'local' : 'demo';
+}
+
+function probeStorageRoot(root) {
+  try {
+    fs.mkdirSync(root, { recursive: true });
+    const probeFile = path.join(root, `.runtime-check-${process.pid}`);
+    fs.writeFileSync(probeFile, 'ok');
+    fs.unlinkSync(probeFile);
+    return { writable: true };
+  } catch (error) {
+    return { writable: false, error: error.message };
+  }
+}
+
+function compareMongoVersion(version) {
+  const match = /^(\d+)\.(\d+)/.exec(String(version || ''));
+  if (!match) {
+    return null;
+  }
+  return { major: Number(match[1]), minor: Number(match[2]) };
+}
+
+async function inspectMongoState(uri) {
+  if (!uri) {
+    return { status: 'unknown', detail: 'MONGODB_URI absent' };
+  }
+
+  let MongoClient;
+  try {
+    ({ MongoClient } = require('mongodb'));
+  } catch {
+    return { status: 'unknown', detail: 'Driver mongodb indisponible — non bloquant hors mode prod' };
+  }
+
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
+  try {
+    await client.connect();
+    const admin = client.db().admin();
+    const buildInfo = await admin.command({ buildInfo: 1 });
+    const version = String(buildInfo.version || '');
+    const collections = await client.db().listCollections({}, { nameOnly: true }).toArray();
+    const names = new Set(collections.map((entry) => entry.name));
+    return {
+      status: 'ok',
+      version,
+      migration010: names.has('workflow_deployments'),
+    };
+  } catch (error) {
+    return { status: 'unreachable', detail: error.message };
+  } finally {
+    await client.close().catch(() => {});
+  }
+}
+
+async function inspectAppConfig() {
+  const effectHandlers = resolveEffectHandlers();
+  const workerMode = resolveWorkerMode();
+  const mode = deduceRuntimeMode(effectHandlers, workerMode);
+  const storageRoot = path.resolve(backendRoot, readEnvValue('J10_STORAGE_ROOT') || 'storage/j10');
+  const storage = probeStorageRoot(storageRoot);
+  const mongo = await inspectMongoState(readEnvValue('MONGODB_URI'));
+
+  const problems = [];
+  if (mode === 'prod' && effectHandlers !== 'wired') {
+    problems.push(
+      "Mode production déclaré (J10_WORKER_MODE=dedicated) mais J10_EFFECT_HANDLERS != 'wired' → activation bloquée (422 RUNTIME_NOT_WIRED)",
+    );
+  }
+  if (!storage.writable) {
+    problems.push(`J10_STORAGE_ROOT non writable : ${storageRoot} (${storage.error || 'erreur inconnue'})`);
+  }
+  if (mode === 'prod') {
+    if (mongo.status !== 'ok') {
+      problems.push(`MongoDB injoignable en mode prod (${mongo.detail || mongo.status})`);
+    } else {
+      const parsed = compareMongoVersion(mongo.version);
+      if (!parsed || parsed.major < 7) {
+        problems.push(`MongoDB ${mongo.version || 'inconnue'} < 7.0 requis en production`);
+      }
+      if (!mongo.migration010) {
+        problems.push('Migration 010 absente (collection workflow_deployments introuvable) — exécuter migrate:j10-runtime');
+      }
+    }
+  }
+
+  return {
+    mode,
+    effectHandlers,
+    workerMode,
+    workerIdConfigured: readEnvValue('J10_WORKER_ID') !== '',
+    storageRoot,
+    storageWritable: storage.writable,
+    mongo,
+    coherent: problems.length === 0,
+    problems,
+  };
+}
+
 module.exports = {
   backendRoot,
   runtimeArtifacts,
@@ -491,6 +611,7 @@ module.exports = {
   buildTextReport,
   runCommand,
   inspectDockerState,
+  inspectAppConfig,
   imageExists,
   buildRuntimeImage,
   verifyRuntimeImage,

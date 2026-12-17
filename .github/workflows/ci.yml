@@ -487,6 +487,34 @@ jobs:
             exit 1
           fi
 
+  j10-env-example-gate:
+    # US-EZIM-G0-01 (Gate 0 EZIM) : parité backend/.env.example <-> variables
+    # J10_* lues par le code + zéro valeur ressemblant à un secret.
+    # Aucune dépendance npm : le script est autonome. Self-test : des dérives
+    # contrôlées doivent échouer (exit 1 attendu).
+    name: J10 env.example Gate (US-EZIM-G0-01)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+
+      - name: Gate — parité J10_* + zéro secret dans .env.example
+        run: node scripts/ci/guard-env-example.mjs
+
+      - name: Self-test du gate (dérives contrôlées -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-env-example.mjs --self-test; then
+            echo "self-test FAILED: les dérives contrôlées n'ont pas été bloquées" >&2
+            exit 1
+          fi
+
   lockfile-dual-npm-ci:
     # Garde-fou régression 2026-12-08 (J10-RUNTIME/erreurs/erreurs-j10-02) : les lockfiles
     # (lockfileVersion 3) doivent rester acceptés par `npm ci` sous npm 10 (Node 22, ex.
@@ -562,6 +590,92 @@ jobs:
       - name: Validation docker compose (sans daemon requis)
         run: docker compose -f backend/docker/docker-compose.yml config --quiet
 
+  j10-gate0-validation:
+    # US-EZIM-G0-01 (Gate 0 EZIM) : preuve CI des modes runtime —
+    # `runtime:check` distingue démo/local/prod (exit 1 si config prod
+    # incohérente), activation refusée 422 RUNTIME_NOT_WIRED en stub,
+    # activation 200 en wired (test j10-gate0-activate-guard), migration 010.
+    name: J10 Gate 0 Validation (US-EZIM-G0-01)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval \"db.runCommand({ ping: 1 }).ok\""
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27018/irdd-j10-gate0
+      JWT_SECRET: ci-jwt-secret-not-for-production
+      REFRESH_TOKEN_SECRET: ci-refresh-secret-not-for-production
+      ENCRYPTION_KEY: ci-master-encryption-key-32-chars-minimum-length-required
+      J10_STORAGE_ROOT: /tmp/j10-gate0-storage
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Migration 010 (persistance J10-RUNTIME)
+        working-directory: backend
+        run: npx tsx src/migrations/010_j10_runtime_persistence.ts up
+
+      - name: Mode démo — runtime:check stub cohérent, exit 0
+        run: |
+          set -e
+          npm --prefix backend run runtime:check -- --json > /tmp/gate0-demo.json
+          node -e "
+            const p = require('/tmp/gate0-demo.json');
+            if (p.app.mode !== 'demo' || p.app.effectHandlers !== 'stub' || p.app.coherent !== true) {
+              console.error('mode démo inattendu', p.app); process.exit(1);
+            }
+            if (!['mode','effectHandlers','workerMode','storageRoot','mongo'].every((k) => k in p.app)) {
+              console.error('schéma app incomplet', Object.keys(p.app)); process.exit(1);
+            }
+          "
+
+      - name: Mode prod incohérent — dedicated sans wired, exit 1 attendu
+        run: |
+          if J10_WORKER_MODE=dedicated npm --prefix backend run runtime:check -- --json > /tmp/gate0-prod.json; then
+            echo "ECHEC: dedicated sans wired aurait dû sortir exit 1" >&2
+            exit 1
+          fi
+          node -e "
+            const p = require('/tmp/gate0-prod.json');
+            if (p.app.mode !== 'prod' || p.app.coherent !== false) { console.error('config prod attendue incohérente', p.app); process.exit(1); }
+            if (!p.app.problems.some((m) => m.includes('RUNTIME_NOT_WIRED'))) { console.error('problème RUNTIME_NOT_WIRED absent', p.app.problems); process.exit(1); }
+          "
+
+      - name: Mode local réel — wired + Mongo 8.0 + migration 010, exit 0
+        run: |
+          set -e
+          J10_EFFECT_HANDLERS=wired npm --prefix backend run runtime:check -- --json > /tmp/gate0-wired.json
+          node -e "
+            const p = require('/tmp/gate0-wired.json');
+            if (p.app.mode !== 'local' || p.app.effectHandlers !== 'wired' || p.app.coherent !== true) { console.error('mode local wired attendu', p.app); process.exit(1); }
+            if (p.app.mongo.status !== 'ok' || p.app.mongo.migration010 !== true) { console.error('mongo/migration010 attendus', p.app.mongo); process.exit(1); }
+            const v = p.app.mongo.version.split('.').map(Number);
+            if (v[0] < 7) { console.error('Mongo < 7.0', p.app.mongo.version); process.exit(1); }
+          "
+
+      - name: Garde d'activation — 422 RUNTIME_NOT_WIRED (stub) vs 200 (wired)
+        working-directory: backend
+        run: npx jest --config '{"preset":"ts-jest","testEnvironment":"node","roots":["<rootDir>/src"],"testMatch":["**/__tests__/j10-gate0-activate-guard.test.ts","**/__tests__/runtime-check-report.test.ts"],"transform":{"^.+\\.ts$":["ts-jest",{"tsconfig":"tsconfig.json"}]}}' --runInBand --forceExit
+
   report:
     name: CI Run Report
     needs:
@@ -575,6 +689,8 @@ jobs:
       - j10-e2e-playwright
       - j10-e2e-real-llm
       - j10-egress-sandbox-it
+      - j10-env-example-gate
+      - j10-gate0-validation
       - hygiene-gate
       - j10-terminology-gate
       - j10-agent-turn-gate

@@ -64,6 +64,22 @@ Node 24.22.1 épinglée et la slice d'exécution workspace/sandbox.
 Configuration : copier `.env.example` en `.env` puis `node scripts/generate-secrets.js`.
 Après chaque `git pull` touchant `package.json`/`package-lock.json`, relancer `npm ci`.
 
+### Trois modes runtime J10 (US-EZIM-G0-01, Gate 0)
+
+| Variable | Mode 1 démo (défaut) | Mode 2 local réel | Mode 3 production |
+|---|---|---|---|
+| `J10_EFFECT_HANDLERS` | absent/`stub` | `wired` | `wired` |
+| `J10_WORKER_MODE` | `embedded` | `embedded` | `dedicated` (`npm run worker:j10`) |
+| `J10_WORKER_ID` | — | optionnel | recommandé (métriques/leases) |
+| `J10_STORAGE_ROOT` | défaut `backend/storage/j10` | chemin absolu writable | chemin absolu writable |
+
+Commande de preuve : `npm run runtime:check -- --json` (exit 0 si la config est
+cohérente avec le mode déclaré, **exit 1 sinon** — ex. `dedicated` sans `wired` →
+l'activation sera refusée 422 `RUNTIME_NOT_WIRED`). Le mode démo est **fail-closed** :
+jamais de run simulé présenté comme preuve de production. `npm run runtime:scan` ne
+valide que les images sandbox, pas la configuration applicative. Détail :
+[Guides/Features/J10-RUNTIME/README.md](../Guides/Features/J10-RUNTIME/README.md).
+
 ## Documentation
 
 - [Architecture backend](documentation/architecture/ARCHITECTURE_BACKEND.md)
