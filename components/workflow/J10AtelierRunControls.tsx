@@ -30,7 +30,8 @@ import { PlayIcon, StopIcon, RefreshCwIcon, HistoryIcon } from '../Icons';
 import { useCanvasViewStore, isCanvasReadOnly } from '../../stores/useCanvasViewStore';
 import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
 import { useDesignStore } from '../../stores/useDesignStore';
-import { j10RuntimeService, type J10RunSummary, type J10ErrorKind } from '../../services/j10RuntimeService';
+import { j10RuntimeService, type J10RunSummary, type J10ErrorKind, type J10RunArtifact } from '../../services/j10RuntimeService';
+import { getArtifactMimeType, getArtifactPath, getArtifactSize } from '../../types/workflow/artifactRef.contract';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { useLocalization } from '../../hooks/useLocalization';
 
@@ -96,7 +97,8 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   const [runs, setRuns] = useState<J10RunSummary[]>([]);
   const [runsError, setRunsError] = useState<string | null>(null);
   const [runsLoading, setRunsLoading] = useState(false);
-  const [selectedArtifacts, setSelectedArtifacts] = useState<string[] | null>(null);
+  const [selectedArtifacts, setSelectedArtifacts] = useState<J10RunArtifact[] | null>(null);
+  const [selectedRun, setSelectedRun] = useState<{ runId: string; workflowId: string } | null>(null);
 
   // Clé d'idempotence conservée tant que le lancement n'a pas abouti : un retry
   // (double-clic, réseau) réutilise la même clé → 200 + même runId côté serveur.
@@ -185,10 +187,51 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       useJ10RunOverlayStore.getState().setActiveRunId(run.runId);
       useCanvasViewStore.getState().openForWorkflow({ hasTriggers: true, deploymentStatus: 'active' }, run.releaseId);
       await refreshRunOverlay(run.runId);
-      const artifacts = await j10RuntimeService.listRunArtifacts(run.runId);
-      setSelectedArtifacts(artifacts.ok ? artifacts.data.artifacts.map((artifact) => artifact.relativePath) : []);
+      setSelectedRun({ runId: run.runId, workflowId: run.workflowId });
+      const [runArtifacts, workspaceArtifacts, catalogArtifacts] = await Promise.all([
+        j10RuntimeService.listRunArtifacts(run.runId),
+        j10RuntimeService.listWorkspaceArtifacts(run.workflowId, 'workspace'),
+        j10RuntimeService.listWorkspaceArtifacts(run.workflowId, 'catalog'),
+      ]);
+      setSelectedArtifacts([
+        ...(runArtifacts.ok ? runArtifacts.data.artifacts : []),
+        ...(workspaceArtifacts.ok ? workspaceArtifacts.data.artifacts : []),
+        ...(catalogArtifacts.ok ? catalogArtifacts.data.artifacts : []),
+      ]);
+      for (const result of [runArtifacts, workspaceArtifacts, catalogArtifacts]) {
+        if (!result.ok) {
+          const failure = result as Extract<typeof result, { ok: false }>;
+          setActionError(formatError(failure.kind, failure.code, failure.message));
+          break;
+        }
+      }
     },
     [refreshRunOverlay],
+  );
+
+  const handleDownloadArtifact = useCallback(
+    async (artifact: J10RunArtifact) => {
+      if (!selectedRun) return;
+      setActionError(null);
+      const result =
+        artifact.destination === 'workspace' || artifact.destination === 'catalog'
+          ? await j10RuntimeService.downloadWorkspaceArtifact(selectedRun.workflowId, artifact)
+          : await j10RuntimeService.downloadRunArtifact(selectedRun.runId, artifact);
+      if (!result.ok) {
+        const failure = result as Extract<typeof result, { ok: false }>;
+        setActionError(formatError(failure.kind, failure.code, failure.message));
+        return;
+      }
+      const objectUrl = URL.createObjectURL(result.data);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = getArtifactPath(artifact).split('/').pop() ?? 'artifact';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    },
+    [selectedRun],
   );
 
   // Supervision read-only (#20) : JAMAIS de bouton Lancer/Annuler/Rejouer —
@@ -308,17 +351,43 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
           </ul>
           {selectedArtifacts && selectedArtifacts.length > 0 && (
             <div data-testid="j10-run-artifacts" className="mt-1 border-t border-slate-800 px-1 pt-1">
-              <p className="text-[10px] font-semibold text-slate-300">Artefacts (chemins relatifs)</p>
+              <p className="text-[10px] font-semibold text-slate-300">
+                {t('workflow.j10.artifactsTitle', 'Artefacts (chemins relatifs uniquement)')}
+              </p>
               <ul>
-                {selectedArtifacts.map((relativePath) => (
-                  <li
-                    key={relativePath}
-                    className="truncate font-mono text-[10px] text-slate-400"
-                    title={cleanText(relativePath) ?? undefined}
-                  >
-                    {cleanText(relativePath)}
-                  </li>
-                ))}
+                {selectedArtifacts.map((artifact) => {
+                  const artifactPath = getArtifactPath(artifact);
+                  const destination = artifact.destination ?? 'run';
+                  const destinationLabelKey = `workflow.j10.artifactDestination${destination.charAt(0).toUpperCase()}${destination.slice(1)}`;
+                  const size = getArtifactSize(artifact);
+                  return (
+                    <li
+                      key={`${destination}:${artifact.sha256}:${artifactPath}`}
+                      data-testid={`j10-artifact-${artifact.sha256.slice(0, 8)}`}
+                      data-destination={destination}
+                      className="py-1 font-mono text-[10px] text-slate-400"
+                      title={t('workflow.j10.artifactsRelativeOnly', 'Chemin relatif uniquement')}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate">{cleanText(artifactPath)}</span>
+                        <button
+                          type="button"
+                          className="shrink-0 text-cyan-300 hover:text-cyan-200"
+                          onClick={() => void handleDownloadArtifact(artifact)}
+                          aria-label={t('workflow.j10.downloadArtifact', 'Télécharger l’artefact')}
+                        >
+                          ↓
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-slate-500">
+                        <span>{t(destinationLabelKey, destination)}</span>
+                        <span>{getArtifactMimeType(artifact) ?? artifact.kind ?? 'file'}</span>
+                        <span>{size !== undefined ? `${size} B` : '—'}</span>
+                        <span>{artifact.sha256.slice(0, 8)}</span>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

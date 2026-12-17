@@ -32,6 +32,7 @@ import workspaceRunsRoutes from './routes/workspaceRuns.routes';
 import toolsRoutes from './routes/tools.routes';
 import runsRoutes from './routes/runs.routes';
 import j10RunsRoutes from './routes/j10Runs.routes';
+import j10ArtifactsRoutes from './routes/j10Artifacts.routes';
 import j10WorkflowRunsRoutes from './routes/j10WorkflowRuns.routes';
 import j10WorkflowDeploymentsRoutes from './routes/j10WorkflowDeployments.routes';
 import j10WebhooksRoutes from './routes/j10Webhooks.routes';
@@ -195,6 +196,7 @@ app.use(
   cors({
     origin: corsOrigin,
     credentials: true,
+    exposedHeaders: ['X-Artifact-Sha256', 'X-Artifact-Destination', 'Content-Disposition'],
   }),
 );
 
@@ -300,6 +302,7 @@ app.use('/api/runs', runsRoutes);
 app.use('/api/j10/admin', j10AdminRoutes);
 // J10-RUNTIME (US-J10-04) : artefacts de run — références relatives uniquement
 app.use('/api/j10/runs', j10RunsRoutes);
+app.use('/api/j10/workspaces', j10ArtifactsRoutes);
 // J10-RUNTIME (US-J10-05) : déclenchement manuel + lecture run interactif
 app.use('/api/j10', j10WorkflowRunsRoutes);
 // J10-RUNTIME (US-J10-07) : releases immuables + activation transactionnelle + kill switch

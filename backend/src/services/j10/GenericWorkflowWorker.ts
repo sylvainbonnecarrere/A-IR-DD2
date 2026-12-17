@@ -25,6 +25,8 @@ import {
   type ReleaseNodeOutput,
   type ReleaseSnapshot,
 } from '../../domain/workflow/workflowRelease.contract';
+import { getArtifactPath, toCompatibleArtifactRef } from '../../domain/workflow/artifactRef.contract';
+import { ArtifactResolver } from '../artifacts/artifactResolver';
 import { graphDefFromSnapshot, orchestrateGraphRun, type GraphNodeDef } from './graphRunOrchestrator';
 import { MongoWorkflowQueue, type ClaimedJob } from './MongoWorkflowQueue.service';
 import { WorkflowRuntimeStore } from './workflowRuntimeStore';
@@ -144,6 +146,7 @@ export class GenericWorkflowWorker {
   private readonly heartbeatIntervalMs: number;
   private readonly maxTurns: number;
   private readonly workspace: RunWorkspace;
+  private readonly artifacts: ArtifactResolver;
   private readonly effectHandlersFactory: (
     runId: string,
     workspace: RunWorkspace,
@@ -172,6 +175,7 @@ export class GenericWorkflowWorker {
     this.heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
     this.maxTurns = options.maxTurns ?? 8;
     this.workspace = options.workspace ?? createRunWorkspace();
+    this.artifacts = new ArtifactResolver(this.workspace);
     this.effectHandlersFactory =
       options.effectHandlersFactory ?? ((runId, workspace) => createStubAgentTurnEffectHandlers({ runId, workspace }));
     this.usesDefaultStubHandlers = options.effectHandlersFactory === undefined;
@@ -581,12 +585,7 @@ export class GenericWorkflowWorker {
 
     const writeNodeOutput = async (output: ReleaseNodeOutput): Promise<ArtifactRef> => {
       const written = await this.workspace.writeArtifact(runId, outputPath(output.nodeId), JSON.stringify(output), 'application/json');
-      return {
-        relativePath: written.metadata.relativePath,
-        sha256: written.metadata.sha256,
-        contentType: written.metadata.contentType,
-        sizeBytes: written.metadata.sizeBytes,
-      };
+      return toCompatibleArtifactRef(written.ref);
     };
 
     const appendStepEvent = async (
@@ -934,16 +933,21 @@ export class GenericWorkflowWorker {
     const parts: string[] = [];
     for (const input of inputs) {
       try {
-        const { data, metadata } = await this.workspace.readArtifact(runId, input.relativePath);
+        const inputPath = getArtifactPath(input);
+        const { data, ref } = await this.artifacts.resolveArtifactRef({
+          destination: 'run',
+          runId,
+          path: inputPath,
+          sha256: input.sha256,
+        });
         const content = data.toString('utf-8');
         const bounded = content.length > 8_000 ? `${content.slice(0, 8_000)}…[tronqué]` : content;
-        parts.push(`[artifact ${metadata.relativePath} sha256:${metadata.sha256}]\n${bounded}`);
+        parts.push(`[artifact ${getArtifactPath(ref)} sha256:${ref.sha256}]\n${bounded}`);
       } catch (error) {
         logger.warn('[J10 worker] lecture artefact amont en échec (ignoré)', {
           workerId: this.workerId,
           runId,
-          relativePath: input.relativePath,
-          error: error instanceof Error ? error.message : String(error),
+          errorCode: error instanceof Error ? error.name : 'UnknownError',
         });
       }
     }

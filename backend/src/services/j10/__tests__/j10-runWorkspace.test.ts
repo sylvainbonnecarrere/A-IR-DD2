@@ -80,6 +80,8 @@ describe('US-J10-04 — RunWorkspace isolé par runId + chemins artefacts sûrs'
   it.each([
     ['traversal ../../etc', '../../etc/passwd'],
     ['traversal ..%2f encodé', '..%2f..%2fetc%2fpasswd'],
+    ['double encodage', 'output/%252e%252e/secret.txt'],
+    ['double slash', 'output//secret.txt'],
     ['segment .. pur', 'output/../../secret.txt'],
     ['chemin absolu hors préfixe', '/etc/passwd'],
     ['octet NUL', 'output/\0evil.txt'],
@@ -117,6 +119,15 @@ describe('US-J10-04 — RunWorkspace isolé par runId + chemins artefacts sûrs'
     expect(written.metadata.sizeBytes).toBe(Buffer.byteLength(payload));
     expect(written.metadata.relativePath).toBe('output/result.json');
     expect(written.metadata.contentType).toBe('application/json');
+    expect(written.ref).toMatchObject({
+      path: 'output/result.json',
+      sha256: expectedHash,
+      mimeType: 'application/json',
+      kind: 'json',
+      size: Buffer.byteLength(payload),
+      runId: RUN_ID,
+      destination: 'run',
+    });
     expect(await fs.readFile(written.absolutePath, 'utf-8')).toBe(payload);
 
     const listed = await workspace.listArtifacts(RUN_ID);
@@ -130,11 +141,24 @@ describe('US-J10-04 — RunWorkspace isolé par runId + chemins artefacts sûrs'
     expect(await RunArtifact.countDocuments({ runId: new mongoose.Types.ObjectId(RUN_ID) })).toBe(1);
   });
 
-  it('intégrité : un fichier altéré après écriture est rejeté (sha256 mismatch, PATH_ESCAPE typé)', async () => {
+  it('intégrité : un fichier altéré après écriture est rejeté avec ARTIFACT_HASH_MISMATCH', async () => {
     await workspace.ensureRunDir(RUN_ID);
     const written = await workspace.writeArtifact(RUN_ID, 'output/result.json', 'original', 'application/json');
     await fs.writeFile(written.absolutePath, 'tampered', 'utf-8');
-    await expect(workspace.readArtifact(RUN_ID, 'output/result.json')).rejects.toMatchObject({ code: 'PATH_ESCAPE' });
+    await expect(workspace.readArtifact(RUN_ID, 'output/result.json')).rejects.toMatchObject({
+      code: 'ARTIFACT_HASH_MISMATCH',
+    });
+  });
+
+  it('taille maximale : refuse les écritures et lectures au-delà de la limite configurée', async () => {
+    const bounded = new RunWorkspace({ storageRoot, maxArtifactBytes: 4 });
+    await bounded.ensureRunDir(RUN_ID);
+    await expect(bounded.writeArtifact(RUN_ID, 'output/large.txt', '12345', 'text/plain')).rejects.toMatchObject({
+      code: 'ARTIFACT_TOO_LARGE',
+    });
+    const written = await bounded.writeArtifact(RUN_ID, 'output/large.txt', '1234', 'text/plain');
+    await fs.writeFile(written.absolutePath, '12345', 'utf8');
+    await expect(bounded.readArtifact(RUN_ID, 'output/large.txt')).rejects.toMatchObject({ code: 'ARTIFACT_TOO_LARGE' });
   });
 
   it('rétention : deleteRun supprime le répertoire du run ET ses métadonnées (artefacts supprimés avec le run)', async () => {

@@ -1,4 +1,5 @@
 import type { AxiosError, AxiosResponse } from 'axios';
+import { createHash, webcrypto } from 'crypto';
 
 import apiClient from '../../utils/apiClient';
 import { j10RuntimeService } from '../../services/j10RuntimeService';
@@ -28,6 +29,7 @@ const axiosError = (status: number, code?: string): AxiosError<{ code?: string; 
 
 const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
 const RUN_ID = '64b2f0c1a2b3c4d5e6f70801';
+const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
 
 describe('j10RuntimeService (US-J10-09)', () => {
   let getSpy: jest.SpyInstance;
@@ -36,6 +38,7 @@ describe('j10RuntimeService (US-J10-09)', () => {
   let authSpy: jest.SpyInstance;
 
   beforeEach(() => {
+    Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
     jest.restoreAllMocks();
     getSpy = jest.spyOn(apiClient, 'get');
     postSpy = jest.spyOn(apiClient, 'post');
@@ -44,6 +47,10 @@ describe('j10RuntimeService (US-J10-09)', () => {
       accessToken: 'token',
       refreshToken: 'refresh',
     } as never);
+  });
+
+  afterAll(() => {
+    if (originalCrypto) Object.defineProperty(globalThis, 'crypto', originalCrypto);
   });
 
   it('backend down = zéro requête, résultat backend-down', async () => {
@@ -128,5 +135,60 @@ describe('j10RuntimeService (US-J10-09)', () => {
     const invalidFailure = invalid as Extract<typeof invalid, { ok: false }>;
     expect(invalidFailure.status).toBe(422);
     expect(invalidFailure.code).toBe('INVALID_BODY');
+  });
+
+  it('refuse une réponse artefact contenant un chemin absolu', async () => {
+    getSpy.mockResolvedValue(
+      okResponse({
+        runId: RUN_ID,
+        artifacts: [{ path: '/tmp/absolute', sha256: 'a'.repeat(64), kind: 'file' }],
+      }),
+    );
+    const result = await j10RuntimeService.listRunArtifacts(RUN_ID);
+    expect(result).toMatchObject({ ok: false, code: 'INVALID_ARTIFACT_CONTRACT' });
+  });
+
+  it('valide les trois refs retournées par la publication et refuse un chemin absolu', async () => {
+    const artifact = { path: 'output/result.json', sha256: 'a'.repeat(64), kind: 'json', destination: 'run' };
+    postSpy.mockResolvedValueOnce(
+      okResponse({
+        artifact,
+        workspace: { ...artifact, path: `output/artifacts/${artifact.sha256}`, destination: 'workspace' },
+        catalog: { ...artifact, path: `output/artifacts/${artifact.sha256}`, destination: 'catalog' },
+        replayed: false,
+      }),
+    );
+    const published = await j10RuntimeService.publishRunArtifact(RUN_ID, { path: artifact.path, sha256: artifact.sha256 });
+    expect(published.ok).toBe(true);
+
+    postSpy.mockResolvedValueOnce(
+      okResponse({ artifact: { ...artifact, path: '/tmp/absolute' }, workspace: artifact, catalog: artifact, replayed: false }),
+    );
+    const invalid = await j10RuntimeService.publishRunArtifact(RUN_ID, { path: artifact.path });
+    expect(invalid).toMatchObject({ ok: false, code: 'INVALID_ARTIFACT_CONTRACT' });
+  });
+
+  it('vérifie le header et le digest SHA-256 avant de accepter un téléchargement', async () => {
+    const expectedHash = createHash('sha256').update('payload').digest('hex');
+    const blobFor = (content: string): Blob => ({ arrayBuffer: async () => Uint8Array.from(Buffer.from(content)).buffer }) as Blob;
+    const artifact = { path: 'output/result.json', sha256: expectedHash, kind: 'json' };
+
+    getSpy.mockResolvedValueOnce({
+      ...okResponse(blobFor('tampered')),
+      headers: { 'x-artifact-sha256': expectedHash },
+    });
+    const mismatch = await j10RuntimeService.downloadRunArtifact(RUN_ID, artifact);
+    expect(mismatch).toMatchObject({ ok: false, kind: 'conflict', code: 'ARTIFACT_HASH_MISMATCH' });
+
+    getSpy.mockResolvedValueOnce({
+      ...okResponse(blobFor('payload')),
+      headers: { 'x-artifact-sha256': expectedHash },
+    });
+    const verified = await j10RuntimeService.downloadRunArtifact(RUN_ID, artifact);
+    expect(verified.ok).toBe(true);
+    expect(getSpy).toHaveBeenLastCalledWith(`/api/j10/runs/${RUN_ID}/artifacts/content`, {
+      params: { path: 'output/result.json', sha256: expectedHash },
+      responseType: 'blob',
+    });
   });
 });

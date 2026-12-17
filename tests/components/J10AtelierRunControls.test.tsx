@@ -25,6 +25,9 @@ jest.mock('../../services/j10RuntimeService', () => ({
     listWorkflowRuns: jest.fn(),
     getRun: jest.fn(),
     listRunArtifacts: jest.fn(),
+    listWorkspaceArtifacts: jest.fn(),
+    downloadRunArtifact: jest.fn(),
+    downloadWorkspaceArtifact: jest.fn(),
   },
 }));
 
@@ -55,6 +58,9 @@ const mockedService = j10RuntimeService as unknown as {
   listWorkflowRuns: jest.Mock;
   getRun: jest.Mock;
   listRunArtifacts: jest.Mock;
+  listWorkspaceArtifacts: jest.Mock;
+  downloadRunArtifact: jest.Mock;
+  downloadWorkspaceArtifact: jest.Mock;
 };
 
 const runEvent = (runId: string, seq: number, payload: Record<string, unknown>): RuntimeEventEnvelope => ({
@@ -96,6 +102,10 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
     mockedService.getRun.mockResolvedValue({ ok: true, data: { events: [] } });
     mockedService.listWorkflowRuns.mockResolvedValue({ ok: true, data: { runs: [], limit: 20, nextCursor: null } });
     mockedService.listRunArtifacts.mockResolvedValue({ ok: true, data: { runId: RUN_ID, artifacts: [] } });
+    mockedService.listWorkspaceArtifacts.mockResolvedValue({
+      ok: true,
+      data: { workflowId: WORKFLOW_ID, destination: 'workspace', artifacts: [] },
+    });
   });
 
   it('bouton « Lancer » visible en Atelier, absent en Supervision read-only', () => {
@@ -241,6 +251,78 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
     await waitFor(() => expect(mockedService.listRunArtifacts).toHaveBeenCalledWith(RUN_ID));
     const artifacts = await screen.findByTestId('j10-run-artifacts');
     expect(artifacts.textContent).toContain('output/nodes/n-1/result.json');
+    expect(artifacts.textContent).toContain('application/json');
+    expect(artifacts.textContent).toContain('12 B');
+    expect(artifacts.textContent).toContain('abc');
+    expect(screen.getByTestId('j10-artifact-abc')).toBeTruthy();
+  });
+
+  it('historique : affiche les trois destinations et remonte un échec d’intégrité au téléchargement', async () => {
+    const hash = 'a'.repeat(64);
+    const runArtifact = {
+      path: 'output/result.json',
+      sha256: hash,
+      mimeType: 'application/json',
+      kind: 'json',
+      size: 12,
+      destination: 'run',
+    };
+    const workspaceArtifact = { ...runArtifact, path: `output/artifacts/${hash}`, destination: 'workspace' };
+    const catalogArtifact = { ...workspaceArtifact, destination: 'catalog' };
+    mockedService.listWorkflowRuns.mockResolvedValue({
+      ok: true,
+      data: { runs: [sampleRun()], limit: 20, nextCursor: null },
+    });
+    mockedService.listRunArtifacts.mockResolvedValue({ ok: true, data: { runId: RUN_ID, artifacts: [runArtifact] } });
+    mockedService.listWorkspaceArtifacts.mockImplementation((_workflowId: string, destination: string) =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          workflowId: WORKFLOW_ID,
+          destination,
+          artifacts: destination === 'workspace' ? [workspaceArtifact] : [catalogArtifact],
+        },
+      }),
+    );
+    mockedService.downloadWorkspaceArtifact.mockResolvedValue({
+      ok: false,
+      kind: 'conflict',
+      status: 409,
+      code: 'ARTIFACT_HASH_MISMATCH',
+    });
+    render(<J10AtelierRunControls />);
+
+    fireEvent.click(screen.getByTestId('j10-runs-history-toggle'));
+    fireEvent.click(await screen.findByTestId(`j10-run-history-item-${RUN_ID}`));
+    const artifacts = await screen.findByTestId('j10-run-artifacts');
+    expect(artifacts.textContent).toContain('run');
+    expect(artifacts.textContent).toContain('workspace');
+    expect(artifacts.textContent).toContain('catalog');
+    expect(screen.getAllByTestId(`j10-artifact-${hash.slice(0, 8)}`)).toHaveLength(3);
+
+    const downloadButtons = screen.getAllByRole('button', { name: 'Télécharger l’artefact' });
+    fireEvent.click(downloadButtons[1]);
+    await waitFor(() => expect(mockedService.downloadWorkspaceArtifact).toHaveBeenCalledWith(WORKFLOW_ID, workspaceArtifact));
+    await waitFor(() => expect(screen.getByTestId('j10-run-action-error').textContent).toContain('ARTIFACT_HASH_MISMATCH'));
+  });
+
+  it("historique : une erreur workspace ou catalogue n'est pas masquée par la liste du run", async () => {
+    mockedService.listWorkflowRuns.mockResolvedValue({
+      ok: true,
+      data: { runs: [sampleRun()], limit: 20, nextCursor: null },
+    });
+    mockedService.listWorkspaceArtifacts.mockResolvedValue({
+      ok: false,
+      kind: 'not-found',
+      status: 404,
+      code: 'WORKSPACE_NOT_FOUND',
+    });
+    render(<J10AtelierRunControls />);
+
+    fireEvent.click(screen.getByTestId('j10-runs-history-toggle'));
+    fireEvent.click(await screen.findByTestId(`j10-run-history-item-${RUN_ID}`));
+
+    await waitFor(() => expect(screen.getByTestId('j10-run-action-error').textContent).toContain('WORKSPACE_NOT_FOUND'));
   });
 
   it('historique : erreur API (401/403) affichée dans le panneau', async () => {

@@ -16,6 +16,7 @@ import { LLMProxyErrorCode, LlmProxyError } from '../../domain/llm/llmProxyError
 import { checkWebFetchUrl, createDefaultWebFetcher, isWebFetchGuardError, WEB_FETCH_HTTP_ERROR, type WebFetchPort } from './webFetchGuard';
 
 import { isRunWorkspacePathEscapeError, type RunWorkspace } from './runWorkspace';
+import type { ArtifactRef } from '../../domain/workflow/artifactRef.contract';
 
 import { logger } from '../logger';
 
@@ -263,6 +264,8 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
         const bodyPath = `output/web_fetch/${toolCall.toolCallId}.body`;
         let artifactRef: string | undefined;
         let bodyArtifactRef: string | undefined;
+        let artifactContract: ArtifactRef | undefined;
+        let bodyArtifactContract: ArtifactRef | undefined;
         if (options.workspace) {
           try {
             const writtenMeta = await options.workspace.writeArtifact(
@@ -280,8 +283,10 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
               'application/json',
             );
             artifactRef = writtenMeta.metadata.relativePath;
+            artifactContract = writtenMeta.ref;
             const writtenBody = await options.workspace.writeArtifact(options.runId, bodyPath, fetched.data, fetched.contentType);
             bodyArtifactRef = writtenBody.metadata.relativePath;
+            bodyArtifactContract = writtenBody.ref;
           } catch (error) {
             if (isRunWorkspacePathEscapeError(error)) {
               const result: AgentToolResult = {
@@ -312,6 +317,8 @@ export function createRealAgentTurnEffectHandlers(options: RealEffectHandlersOpt
             content: webFetchContentPreview(fetched.data, fetched.contentType),
             ...(artifactRef !== undefined ? { artifact: artifactRef } : {}),
             ...(bodyArtifactRef !== undefined ? { bodyArtifact: bodyArtifactRef } : {}),
+            ...(artifactContract !== undefined ? { artifactRef: artifactContract } : {}),
+            ...(bodyArtifactContract !== undefined ? { bodyArtifactRef: bodyArtifactContract } : {}),
           },
         };
         record(effectKeyOf(effect), { type: 'tool_result', result });

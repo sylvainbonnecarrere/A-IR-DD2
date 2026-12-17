@@ -8,6 +8,7 @@ import type {
   AgentTurnEvent,
 } from '../../domain/agentTurn/agentTurnStateMachine';
 import { isRunWorkspacePathEscapeError, type RunWorkspace } from './runWorkspace';
+import type { ArtifactRef } from '../../domain/workflow/artifactRef.contract';
 
 /**
  * STUB D'EFFETS — CLAIREMENT BORNÉ (US-J10-03, Phase 2).
@@ -60,6 +61,7 @@ export function createStubAgentTurnEffectHandlers(options?: {
       // US-J10-04 : le stub reste borne mais ecrit son artefact via le
       // resolveur unique du RunWorkspace (jamais de chemin absolu en dur).
       let artifactRef: string | undefined;
+      let artifactContract: ArtifactRef | undefined;
       if (workspace && runId) {
         const relativePath = `output/run_tool/${effect.toolCall.toolCallId}.json`;
         try {
@@ -70,6 +72,7 @@ export function createStubAgentTurnEffectHandlers(options?: {
             'application/json',
           );
           artifactRef = written.metadata.relativePath;
+          artifactContract = written.ref;
         } catch (error) {
           if (isRunWorkspacePathEscapeError(error)) {
             const result: AgentToolResult = {
@@ -86,7 +89,11 @@ export function createStubAgentTurnEffectHandlers(options?: {
       const result: AgentToolResult = {
         toolCallId: effect.toolCall.toolCallId,
         status: 'success',
-        output: { stub: true, ...(artifactRef !== undefined ? { artifact: artifactRef } : {}) },
+        output: {
+          stub: true,
+          ...(artifactRef !== undefined ? { artifact: artifactRef } : {}),
+          ...(artifactContract !== undefined ? { artifactRef: artifactContract } : {}),
+        },
       };
       record(effectKeyOf(effect), { type: 'tool_result', result });
       return result;

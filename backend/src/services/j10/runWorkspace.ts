@@ -5,6 +5,8 @@ import mongoose from 'mongoose';
 import { RunArtifact, toArtifactContract, type RunArtifactContract } from '../../models/RunArtifact.model';
 import config from '../../config/environment';
 import { logger } from '../logger';
+import { ArtifactPathSchema, toCanonicalArtifactRef, type ArtifactRef } from '../../domain/workflow/artifactRef.contract';
+import { ArtifactHashMismatchError, ArtifactNotFoundError, ArtifactTooLargeError } from '../artifacts/artifactErrors';
 
 /**
  * RunWorkspace (US-J10-04, Phase 2 — RAPPORT-ARC-1 #24/#25) : répertoire isolé
@@ -48,20 +50,33 @@ const RUN_ID_PATTERN = /^[a-f\d]{24}$/i;
 
 export const RUN_WORKSPACE_SUBDIRS = ['input', 'scratch', 'output', 'checkpoint'] as const;
 
+export const DEFAULT_MAX_ARTIFACT_SIZE_BYTES = 50 * 1024 * 1024;
+
 export interface RunWorkspaceOptions {
   storageRoot: string;
+  maxArtifactBytes?: number;
 }
 
 export interface WrittenArtifact {
   absolutePath: string;
   metadata: RunArtifactContract;
+  ref: ArtifactRef;
+}
+
+export interface ReadArtifact {
+  absolutePath: string;
+  data: Buffer;
+  metadata: RunArtifactContract;
+  ref: ArtifactRef;
 }
 
 export class RunWorkspace {
   private readonly storageRoot: string;
+  private readonly maxArtifactBytes: number;
 
   constructor(options: RunWorkspaceOptions) {
     this.storageRoot = path.resolve(options.storageRoot);
+    this.maxArtifactBytes = options.maxArtifactBytes ?? DEFAULT_MAX_ARTIFACT_SIZE_BYTES;
   }
 
   get root(): string {
@@ -86,36 +101,22 @@ export class RunWorkspace {
    * hors préfixe/encodage trompeur + rejet symlink (lstat par composant).
    */
   async resolveRunArtifactPath(runId: string, relativePath: string): Promise<string> {
-    if (typeof relativePath !== 'string' || relativePath.trim().length === 0) {
-      throw new RunWorkspacePathEscapeError(runId, String(relativePath), 'relativePath must be a non-empty string');
-    }
-    if (relativePath.includes('\0')) {
-      throw new RunWorkspacePathEscapeError(runId, relativePath, 'NUL byte rejected');
-    }
-    // Double forme à contrôler : brute ET décodée (..%2f, %2e%2e, etc.).
-    let decoded = relativePath;
-    try {
-      decoded = decodeURIComponent(relativePath);
-    } catch {
-      throw new RunWorkspacePathEscapeError(runId, relativePath, 'malformed percent-encoding rejected');
-    }
-    const candidates = [relativePath, decoded];
+    const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
     const runDir = this.runDir(runId);
-    let resolved = '';
-    for (const candidate of candidates) {
-      if (candidate.includes('\0')) {
-        throw new RunWorkspacePathEscapeError(runId, relativePath, 'NUL byte rejected');
-      }
-      const candidateResolved = this.resolveContained(runDir, candidate, runId, relativePath);
-      if (candidateResolved !== runDir) {
-        resolved = candidateResolved;
-      }
-    }
-    if (!resolved) {
-      throw new RunWorkspacePathEscapeError(runId, relativePath, 'relativePath must target a file under the run root');
+    const resolved = this.resolveContained(runDir, normalizedPath, runId, normalizedPath);
+    if (resolved === runDir) {
+      throw new RunWorkspacePathEscapeError(runId, normalizedPath, 'relativePath must target a file under the run root');
     }
     await this.assertNoSymlinkAlong(runDir, resolved);
     return resolved;
+  }
+
+  private normalizeArtifactPath(runId: string, relativePath: string): string {
+    try {
+      return ArtifactPathSchema.parse(relativePath);
+    } catch {
+      throw new RunWorkspacePathEscapeError(runId, String(relativePath), 'relativePath must be normalized, relative and encoding-free');
+    }
   }
 
   /**
@@ -183,38 +184,65 @@ export class RunWorkspace {
    * exposé hors du process).
    */
   async writeArtifact(runId: string, relativePath: string, data: Buffer | string, contentType: string): Promise<WrittenArtifact> {
-    const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
-    this.resolveContained(this.runDir(runId), absolutePath, runId, relativePath);
-    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
-    await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+    const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
     const buffer = Buffer.isBuffer(data) ? data : Buffer.from(data, 'utf-8');
+    if (buffer.length > this.maxArtifactBytes) {
+      throw new ArtifactTooLargeError(normalizedPath, buffer.length, this.maxArtifactBytes);
+    }
+    let absolutePath = await this.resolveRunArtifactPath(runId, normalizedPath);
+    await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+    absolutePath = await this.resolveRunArtifactPath(runId, normalizedPath);
+    this.resolveContained(this.runDir(runId), absolutePath, runId, normalizedPath);
     const sha256 = createHash('sha256').update(buffer).digest('hex');
-    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
-    await fs.writeFile(absolutePath, buffer, { flag: 'w' });
-    const metadata = await this.recordArtifact(runId, relativePath, buffer.length, sha256, contentType);
-    return { absolutePath, metadata };
+    const temporaryPath = path.join(path.dirname(absolutePath), `.${path.basename(absolutePath)}.${randomUUID()}.tmp`);
+    try {
+      await fs.writeFile(temporaryPath, buffer, { flag: 'wx' });
+      await fs.rename(temporaryPath, absolutePath);
+    } finally {
+      await fs.rm(temporaryPath, { force: true });
+    }
+    const metadata = await this.recordArtifact(runId, normalizedPath, buffer.length, sha256, contentType);
+    return { absolutePath, metadata, ref: this.toArtifactRef(metadata) };
   }
 
-  /** Lecture d'un artefact résolu (lstat : symlink rejeté, doit être un fichier). */
-  async readArtifact(runId: string, relativePath: string): Promise<{ absolutePath: string; data: Buffer; metadata: RunArtifactContract }> {
-    const absolutePath = await this.resolveRunArtifactPath(runId, relativePath);
-    this.resolveContained(this.runDir(runId), absolutePath, runId, relativePath);
-    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
-    const stat = await fs.lstat(absolutePath).catch(() => null);
-    if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
-      throw new RunWorkspacePathEscapeError(runId, relativePath, 'artifact is not a regular file');
+  async readArtifact(runId: string, relativePath: string): Promise<ReadArtifact> {
+    const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
+    const absolutePath = await this.resolveRunArtifactPath(runId, normalizedPath);
+    this.resolveContained(this.runDir(runId), absolutePath, runId, normalizedPath);
+    const stat = await fs.lstat(absolutePath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (stat?.isSymbolicLink()) {
+      throw new RunWorkspacePathEscapeError(runId, normalizedPath, 'symlink rejected');
     }
-    // codeql[js/path-injection] — chemin confiné (resolveRunArtifactPath + resolveContained : préfixe résolu + sep, runId ObjectId 24 hex, symlinks rejetés) ; couvert par les tests j10-runWorkspace
+    if (!stat || !stat.isFile()) {
+      throw new ArtifactNotFoundError(normalizedPath);
+    }
+    if (stat.size > this.maxArtifactBytes) {
+      throw new ArtifactTooLargeError(normalizedPath, stat.size, this.maxArtifactBytes);
+    }
     const data = await fs.readFile(absolutePath);
-    const metadata = await this.findArtifact(runId, relativePath);
+    const metadata = await this.findArtifact(runId, normalizedPath);
     if (!metadata) {
-      throw new RunWorkspacePathEscapeError(runId, relativePath, 'artifact metadata missing');
+      throw new ArtifactNotFoundError(normalizedPath);
     }
     const actualHash = createHash('sha256').update(data).digest('hex');
     if (actualHash !== metadata.sha256) {
-      throw new RunWorkspacePathEscapeError(runId, relativePath, 'sha256 mismatch (integrity check failed)');
+      throw new ArtifactHashMismatchError(normalizedPath, metadata.sha256, actualHash);
     }
-    return { absolutePath, data, metadata };
+    return { absolutePath, data, metadata, ref: this.toArtifactRef(metadata) };
+  }
+
+  private toArtifactRef(metadata: RunArtifactContract): ArtifactRef {
+    return toCanonicalArtifactRef({
+      path: metadata.relativePath,
+      sha256: metadata.sha256,
+      mimeType: metadata.contentType,
+      size: metadata.sizeBytes,
+      runId: metadata.runId,
+      destination: 'run',
+    });
   }
 
   async recordArtifact(
@@ -224,7 +252,7 @@ export class RunWorkspace {
     sha256: string,
     contentType: string,
   ): Promise<RunArtifactContract> {
-    const normalizedPath = relativePath.split(path.sep).join('/');
+    const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
     const now = new Date().toISOString();
     const artifactId = `art-${runId}-${randomUUID().slice(0, 8)}`;
     const doc = await RunArtifact.findOneAndUpdate(
@@ -239,7 +267,7 @@ export class RunWorkspace {
   }
 
   async findArtifact(runId: string, relativePath: string): Promise<RunArtifactContract | null> {
-    const normalizedPath = relativePath.split(path.sep).join('/');
+    const normalizedPath = this.normalizeArtifactPath(runId, relativePath);
     const doc = await RunArtifact.findOne({ runId: new mongoose.Types.ObjectId(runId), relativePath: normalizedPath });
     return doc ? toArtifactContract(doc) : null;
   }
@@ -248,6 +276,11 @@ export class RunWorkspace {
   async listArtifacts(runId: string): Promise<RunArtifactContract[]> {
     const docs = await RunArtifact.find({ runId: new mongoose.Types.ObjectId(runId) }).sort({ createdAt: -1 });
     return docs.map((doc) => toArtifactContract(doc));
+  }
+
+  async listArtifactRefs(runId: string): Promise<ArtifactRef[]> {
+    const artifacts = await this.listArtifacts(runId);
+    return artifacts.map((metadata) => this.toArtifactRef(metadata));
   }
 
   /**
