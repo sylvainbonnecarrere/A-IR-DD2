@@ -19,11 +19,11 @@ Process de livraison de cette session : branche + PR draft dès le 1er push, CI 
 | Ordre | Fichier US | Gate | Owner (backlog EZIM) | Avec | Statut |
 |---:|---|---|---|---|---|
 | 1 | `US-EZIM-G0-01-standardiser-trois-modes.md` | 0 | 16 | 04, 10, 08 | ✅ livré #134 (`2e13c72`) — Gate 0 validé ; mode 3 opérationnel réservé au Gate 3 |
-| 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | 🚧 implémentée sur `vibe/ezim-g1-01-edges-store-ad41df` — PR #136, head `89cd8c7`, CI verte sauf FP CodeQL advanced-security (dismissal manuel Security) ; insight-21 |
+| 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | ✅ **livrée — PR #136 mergée `187f040`** (head `6b190ff`, CI verte sauf FP CodeQL advanced-security en attente de dismissal manuel ; insight-21) — débloque G1-02 + G1-04 |
 | 3 | `US-EZIM-G1-02-cycle-release-activation-desactivation.md` | 1 | 15 | 18, 03, 06, 07 | Bloquée par G1-01 |
 | 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | Bloquée par G1-02 |
 | 5 | `US-EZIM-G1-04-runtime-reel-installable.md` | 1 | 16 | 04, 10, 08 | Bloquée par G0 |
-| 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | 🚧 implémentée sur `vibe/ezim-g1-06-a8076f` — PR draft/CI à suivre ; ne valide pas le Gate 1 à elle seule |
+| 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | ✅ **livrée — PR #137 mergée `d8aa2f1`** (head `b6ab055`, 34 pass/skipping 0 fail ; ADR-001 + insight-20) — ne valide pas le Gate 1 à elle seule |
 | 7 | `US-EZIM-G1-05-parcours-e2e-verite-ci.md` | 1 | 08 | 18, 17, 16 | Bloquée par G1-01…G1-04 |
 
 **Gate 0 VALIDÉ** : modes 1–2 exécutés ; mode 3 défini, diagnostiqué et fail-closed.
