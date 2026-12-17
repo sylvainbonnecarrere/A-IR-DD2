@@ -62,6 +62,10 @@ l'état des images sandbox. Aucun autre job CI n'utilisait `runtime:check`.
 fichier` capturait le banner npm (`> llm-agent-workflow-backend@…`) dans le JSON.
 Correction : le job CI appelle directement `node backend/scripts/runtime/check-runtime.cjs --json`.
 
+**Troisième échec (run 50140583130)** : le banner `◇ injected …` de dotenv v17
+(stdout) polluait encore la redirection JSON. Correction : `dotenv.config({ quiet: true })`
+dans `runtime-utils.cjs` — la sortie `--json` des scripts CLI est désormais pure.
+
 **Propositions d'amélioration** (à arbitrer par @09) :
 1. Distinguer explicitement dans le payload JSON deux verdicts : `app.coherent`
    (config Gate 0) et `images.ready` (exécution sandbox), avec un flag CLI

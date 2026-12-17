@@ -3,7 +3,9 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const dotenv = require('dotenv');
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+// quiet: true — dotenv v17 loggue « ◇ injected … » sur stdout, ce qui invalide
+// la sortie --json des scripts CLI (check-runtime.cjs) quand elle est redirigée.
+dotenv.config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
 
 const backendRoot = path.resolve(__dirname, '../..');
 
