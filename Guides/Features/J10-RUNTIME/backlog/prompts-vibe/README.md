@@ -43,12 +43,25 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
 - `us-ezim-g0-01.prompt.md` ✅ livré #134 (`2e13c72`) — **Gate 0 VALIDÉ dans son périmètre** (décision 09,
   2026-12-17, commit `5287ab8`) : modes 1–2 exécutés en CI, mode 3 documenté/diagnostiqué/fail-closed ;
   preuves staging/egress/worker reportées au Gate 3. **Gate 1 autorisé.**
-- `us-ezim-g1-01.prompt.md` — Gate 1 : unifier graphe canvas ↔ persistance V2 (edges persistées, `useDesignStore`
-  source unique, reload, 409/EDGE_ALREADY_EXISTS, E2E reload) — branche `feat/ezim-g1-01`. ▶️ **à lancer maintenant**
-  (lead `@18` + `@06` + `@15` + `@08`).
-- `us-ezim-g1-06.prompt.md` — Gate 1 (parallèle) : contrat `ArtifactRef` commun partagé front/back, résolveur
-  unique, 0 chemin absolu, hash vérifié — branche `feat/ezim-g1-06`. ▶️ **à lancer en parallèle**
-  (lead `@15` + `@16` + `@11`, ADR obligatoire).
-- À écrire ensuite (ordre autorisé) : `us-ezim-g1-02` (cycle release→activation→désactivation, @15, après G1-01),
-  `us-ezim-g1-04` (statut runtime réel UI, @16, après G1-01), `us-ezim-g1-03` (triggers CRON/armed/webhook, @17,
-  après G1-02), `us-ezim-g1-05` (parcours E2E Gate 1 CI, @08, après G1-01…G1-04).
+- `us-ezim-g1-01.prompt.md` — cadrage initial G1-01 (graphe canvas ↔ persistance V2). **Remplacé pour l’exécution par le
+  prompt de complétion ci-dessous**, qui part de la PR existante au lieu d’ouvrir un nouveau lot.
+- `us-ezim-g1-01-completion.prompt.md` — ▶️ **actionnable maintenant** : reprendre la PR draft **#136** en place
+  (`vibe/ezim-g1-01-edges-store-ad41df`), corriger la cause CodeQL NoSQL sans suppression, exécuter le vrai E2E
+  navigateur reload/suppression/isolation/offline/release et ajouter ADR + `insight-21`. Head analysé : `89cd8c7`, à
+  re-vérifier au lancement (lead `@18` + `@06` + `@15` + `@03` + `@08`).
+- `us-ezim-g1-06.prompt.md` — G1-06 : contrat `ArtifactRef` commun, résolveur unique, 0 chemin absolu, hash vérifié.
+  PR draft **#137**, CI verte au head documentaire `b6ab055` (33 pass, 1 skip nightly) ; **en attente de revue/merge**,
+  pas encore une dépendance satisfaite (lead `@15` + `@16` + `@11`).
+- `us-ezim-g1-02.prompt.md` — 📝 **prêt, lancement bloqué** : cycle release→activation→désactivation, six méthodes
+  client, UI et E2E wired + Vault. Lancer seulement après merge de **#136 et #137**, depuis le dernier `origin/main` ;
+  exécutable ensuite en parallèle de G1-04 (lead `@15` + `@03` + `@06` + `@18` + `@08`).
+- `us-ezim-g1-04.prompt.md` — 📝 **prêt, lancement bloqué** : endpoint de statut runtime sans secret, store/UI trois
+  états et préflight CI réutilisable. Mêmes conditions de merge/rebase que G1-02 ; exécutable en parallèle. Le prompt
+  impose l’arbitrage ADR `@09` : G1-04 fournit `j10-gate1-runtime-preflight`, sans casser les E2E stub ni prétendre
+  réaliser le job de parcours G1-05 (lead `@16` + `@03` + `@04` + `@06` + `@08`).
+- **Non préparés comme prompts actionnables** : G1-03 (triggers CRON/armed/webhook, après G1-02) et G1-05 (parcours E2E
+  Gate 1 CI, après G1-01…G1-04). Leurs dépendances ne sont pas satisfaites ; ne pas les lancer avec cette vague.
+- Règle commune aux trois prompts : re-vérifier le head réel, PR **draft** et branche `vibe/...-<suffix>` (exception :
+  #136 mise à jour en place), six locales existantes `fr/en/de/es/pt/ua` sans en inventer, preuves négatives/E2E/
+  concurrence/ownership, CodeQL sans masquage et CI verte au head. **Gate 1 reste en cours / non validé** jusqu’à G1-05
+  et la décision `@09`.
