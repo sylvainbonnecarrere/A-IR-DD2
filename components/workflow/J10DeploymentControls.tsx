@@ -60,8 +60,9 @@ export const J10DeploymentControls: React.FC = () => {
     ]);
     if (deploymentResult.ok) setState(deploymentResult.data);
     if (releasesResult.ok) {
-      setReleases(releasesResult.data.releases);
-      setSelectedReleaseId((current) => current || releasesResult.data.releases[0]?.releaseId || '');
+      const list = Array.isArray(releasesResult.data?.releases) ? releasesResult.data.releases : [];
+      setReleases(list);
+      setSelectedReleaseId((current) => current || list[0]?.releaseId || '');
     }
   }, [validId, workflowId]);
 

@@ -548,13 +548,14 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
   });
 
   describe('US-EZIM-G1-02 — deactivate (arrêt normal) + activate sans releaseId', () => {
-    async function seedRunningRun(workflowId: string, status: 'running' | 'queued' = 'running') {
+    async function seedRunningRun(workflowId: string, status: 'running' | 'queued' = 'running', releaseId: string | null = null) {
       const now = new Date();
       return WorkflowRun.create({
         runId: new mongoose.Types.ObjectId(),
         workflowId: new mongoose.Types.ObjectId(workflowId),
         ownerUserId: new mongoose.Types.ObjectId(ownerId),
-        releaseId: null,
+        // mode 'production' exige un releaseId (contrat run) — on réutilise la release active.
+        releaseId: releaseId ? new mongoose.Types.ObjectId(releaseId) : null,
         draftRevision: 'draft-v1',
         origin: 'cron',
         triggerKey: 'cron:daily-report',
@@ -585,8 +586,8 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
 
     it('deactivate 200 — active→inactive, runningRuns comptés, runs non annulés, audit tracé, activeReleaseId conservé', async () => {
       const release = await seedActiveDeployment();
-      await seedRunningRun(WORKFLOW_ID, 'running');
-      await seedRunningRun(WORKFLOW_ID, 'queued');
+      await seedRunningRun(WORKFLOW_ID, 'running', release.releaseId);
+      await seedRunningRun(WORKFLOW_ID, 'queued', release.releaseId);
 
       const res = await request(app)
         .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/deactivate`)

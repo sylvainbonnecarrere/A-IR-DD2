@@ -31,11 +31,12 @@ export const J10PublishReleaseControls: React.FC = () => {
     try {
       const result = await j10RuntimeService.createRelease(workflowId, {});
       if (result.ok) {
+        const release = result.data?.release;
         setMessage({
           kind: 'ok',
           text: t('j10_deploy_published_toast', {
-            version: String(result.data.release.version),
-            hash: result.data.release.contentHash.slice(0, 12),
+            version: String(release?.version ?? '?'),
+            hash: String(release?.contentHash ?? '').slice(0, 12),
           }),
         });
       } else {
