@@ -29,3 +29,14 @@ branche `feat/j10-XX` depuis main, PR ouverte dès le 1er push, CI verte constat
 - `us-j10-22.prompt.md` — nettoyage en-tête Atelier/Supervision (rapport §B : retirer commandes V1, sélecteur de mode visible, vocabulaire unique) + champs optionnels C1 (`startNodeId`/`inputs`/`inputSource`/`enabled`) — `feat/j10-22`. ✅ **mergé #130 (`a40c497`, 2026-12-11)** — revue finale Vibe : CI 31/31 au head `6fa38fd`, front 24/24 + back 36/36 locaux, insight-18 §10 (lead `@06-frontend` + `@18-canvas-supervision-ui` + `@01-architecte-applicatif`) (QA-testable : oui).
 - J11-MEDIAS (séparé) : voir `Guides/Features/J11-MEDIAS/backlog/j11-backlog.md` — prompts à écrire après J10 phases 2–3.
 - **Note environnement sandbox agent (2026-12-11)** : les sandboxes Vibe tournent en **Node v22.23.5** → le job `ci:node25:runtime` échoue localement (pin `v24.22.1`), **identique sur `main` non modifiée** → purement environnemental, la CI (Node 24.22.1) fait autorité. Ne PAS toucher au pin. En local sur Node 22 : `npx --yes npm@11 ci` (npm 10 wipe `node_modules` en cas d'échec), suites Mongo via mongodb-memory-server, batches ciblés (la suite complète OOM en local). Le workflow Runtime (Trivy) ne se déclenche que sur les chemins docker/backend — normal qu'il ne tourne pas sur un commit docs/code.
+
+## EZIM — consolidation post-audit (2026-12-17, GO conditionnel reçu)
+
+Ordre autorisé (backlog `j10-backlog-consolidation.md` + `US-AGENTS/README.md`) : **G0-01** d'abord, puis
+G1-01 + G1-06 en parallèle, puis G1-02 + G1-04, puis G1-03, puis G1-05. Validation Gate 0 consignée dans
+`US-AGENTS/GATE-0-VALIDATION.md` avant tout lancement G1. Aucun code G1 avant. Agents 15-18 sur leurs
+domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge routes/triggers/artefacts.
+
+- `us-ezim-g0-01.prompt.md` — Gate 0 : standardiser les 3 modes runtime (`.env.example` J10_*, `runtime:check`
+  3 modes + `--json`, guard `guard-env-example.mjs`, job `j10-gate0-validation`, docs, GATE-0-VALIDATION.md) —
+  branche `feat/ezim-g0-01`. ▶️ **à lancer en premier** (lead `@16` + `@04` + `@10` + `@08`).
