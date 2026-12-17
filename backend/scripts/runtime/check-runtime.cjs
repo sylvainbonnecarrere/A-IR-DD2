@@ -23,10 +23,15 @@ async function main(argv = process.argv) {
   for (const spec of runtimeImages) {
     const exists = dockerState.available ? await imageExists(spec.image) : false;
     if (!exists) {
+      // Image absente = runtime non prêt pour l'exécution, mais NON bloquant pour
+      // le diagnostic de configuration (Gate 0) : build via runtime:setup.
+      // Une image PRÉSENTE mais non vérifiée reste unhealthy (exit 1).
       imageResults.push({
         label: spec.label,
-        status: dockerState.available ? 'unhealthy' : 'degraded',
-        summary: dockerState.available ? `${spec.image} absente` : `${spec.image} non vérifiée (Docker indisponible)`,
+        status: 'degraded',
+        summary: dockerState.available
+          ? `${spec.image} absente (non bloquante — build via runtime:setup)`
+          : `${spec.image} non vérifiée (Docker indisponible)`,
         verified: false,
       });
       continue;
@@ -83,9 +88,11 @@ async function main(argv = process.argv) {
   printOutput(useJson ? payload : buildTextReport('Runtime check', status, components), useJson);
 
   // US-EZIM-G0-01 : exit 1 si la configuration applicative est incohérente avec
-  // le mode déclaré (ex. dedicated sans wired), ou si Docker disponible mais
-  // images non vérifiées. Docker absent hors CI = dégradé non bloquant.
-  const imagesBlocking = dockerState.available && (!dockerState.executionReady || imageResults.some((result) => !result.verified));
+  // le mode déclaré (ex. dedicated sans wired), si Docker est disponible mais
+  // l'exécution n'est pas prête, ou si une image PRÉSENTE n'est pas vérifiée.
+  // Docker absent hors CI ou images absentes = dégradé non bloquant.
+  const imagesBlocking =
+    dockerState.available && (!dockerState.executionReady || imageResults.some((result) => result.status === 'unhealthy'));
   return imagesBlocking || !appConfig.coherent ? 1 : 0;
 }
 

@@ -117,6 +117,25 @@ describe('runtime check report (US-EZIM-G0-01)', () => {
     expect(payload.images.every((image: { verified: boolean }) => image.verified === false)).toBe(true);
   });
 
+  it('Docker disponible mais images absentes (runner CI frais) + config cohérente -> exit 0 dégradé non bloquant', async () => {
+    utils.inspectDockerState.mockResolvedValue({
+      available: true,
+      version: '27.0.0',
+      rootless: false,
+      mode: 'rootful-linux',
+      securityLevel: 'dev-only',
+      executionReady: true,
+      warning: 'Daemon rootful',
+    });
+    utils.imageExists.mockResolvedValue(false);
+
+    expect(await main(['node', 'check', '--json'])).toBe(0);
+    const payload = utils.printOutput.mock.calls[0][0];
+    expect(payload.status).toBe('degraded');
+    expect(payload.images.every((image: { status: string }) => image.status === 'degraded')).toBe(true);
+    expect(payload.app.coherent).toBe(true);
+  });
+
   it('Docker disponible + images vérifiées + config cohérente -> exit 0 healthy', async () => {
     utils.inspectDockerState.mockResolvedValue({
       available: true,

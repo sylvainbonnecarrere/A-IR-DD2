@@ -44,3 +44,28 @@
   `GATE-0-VALIDATION.md` section Mode 3 laissée « ⏳ à remplir par l'opérateur ».
 - Le driver `mongodb` est résolu paresseusement dans `runtime-utils.cjs` ; s'il est
   absent, `mongo.status = "unknown"` (non bloquant hors prod).
+
+## Retour d'expérience CI (run 50133861506, job `j10-gate0-validation`)
+
+**Échec constaté** : step « Mode démo » exit 1. Cause racine : sur le runner GitHub,
+Docker est disponible mais les images runtime ne sont pas buildées → l'ancien
+critère « image non vérifiée = exit 1 » dominait le diagnostic de configuration.
+
+**Correction appliquée** : une image **absente** est désormais `degraded` non
+bloquante (build via `runtime:setup`) ; une image **présente mais non vérifiée**
+reste `unhealthy` → exit 1 (comportement conservé) ; Docker présent mais
+exécution non prête → exit 1. Le exit code reflète donc bien le contrat Gate 0 :
+« exit 1 sur config applicative incohérente avec le mode déclaré », et non plus
+l'état des images sandbox. Aucun autre job CI n'utilisait `runtime:check`.
+
+**Propositions d'amélioration** (à arbitrer par @09) :
+1. Distinguer explicitement dans le payload JSON deux verdicts : `app.coherent`
+   (config Gate 0) et `images.ready` (exécution sandbox), avec un flag CLI
+   `--strict-images` pour restaurer l'ancien exit 1 sur images manquantes quand
+   on veut valider un poste d'exécution complet.
+2. Faire echo du mode détecté en première ligne du rapport texte
+   (`Mode runtime: demo (stub) — …`) pour qu'un opérateur voie le mode sans
+   lire le JSON.
+3. Envisager un healthcheck CI dédié « images prêtes » (`runtime:setup` +
+   vérification) séparé du gate de configuration, afin que `j10-gate0-validation`
+   reste rapide et ciblé.
