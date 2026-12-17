@@ -12,3 +12,7 @@ interactif navigateur.
   `Guides/Features/J9-LLM/backlog/capabilities-specifiques.md`) ; Mongoose 9 → jalon infra séparé.
 - Contraintes héritées : zero-secret, contrat `domain/llm/` additif, 0 logique runtime dans
   `V2AgentNode`, DoD §8, règles de livraison (PR + CI verte constatée + insight/US).
+- **Post-audit (2026-12-17)** : audits A–E dans `audit-livraison/` (décision Option B dans AUDIT-E) ;
+  backlog de consolidation EZIM `backlog/j10-backlog-consolidation.md` + rapports ARC-1/ARC-2 ;
+  détail opérationnel des Gates 0–1 en US exécutables dans `US-AGENTS/` (cadre contraint Gates 2–5 dans
+  `US-AGENTS/GATES-2-5-CADRE.md`).

@@ -1,0 +1,48 @@
+# US-AGENTS — Détail opérationnel de la consolidation EZIM (Gates 0 et 1)
+
+**Décision de direction :** `../backlog/j10-backlog-consolidation.md` (backlog J10-EZIM, 2026-12-17, décideur 09),
+issue de `../audit-livraison/AUDIT-E-ARCHI-ROADMAP-apres-J10.md` (Option B) après revue des audits A–D.
+Cadrage : `../RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md` + `../RAPPORT-ARC-2-ARCHITECTURE-RUNTIME.md`,
+`Guides/TODO/J10-RUNTIME-reste-a-faire.md`, profils `.vibe/prompts/15-*`…`18-*`.
+
+Ce dossier détaille **uniquement les Gates 0 et 1** en US exécutables (un fichier par US, 13 sections
+obligatoires). Les Gates 2–5 ne sont publiés que sous forme de **cadre contraint** (`GATES-2-5-CADRE.md`) :
+« aucun lot N+1 n'est détaillé en US tant que le gate N n'est pas prouvé » (règle 5 du backlog EZIM).
+
+Base code vérifiée : main `4e351e7`. Process inchangé : branche + PR ready dès le 1er push, CI verte
+constatée au head (`gh pr checks <N>`) avant merge local main, jamais de push direct de code sur main,
+≥1 insight évalué au §10 par US livrée, DoD §8 (0 erreur console navigateur).
+
+## Index des US et ordre d'exécution
+
+| Ordre | Fichier US | Gate | Owner (backlog EZIM) | Avec | Statut |
+|---:|---|---|---|---|---|
+| 1 | `US-EZIM-G0-01-standardiser-trois-modes.md` | 0 | 16 | 04, 10, 08 | À lancer |
+| 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | Bloquée par G0 |
+| 3 | `US-EZIM-G1-02-cycle-release-activation-desactivation.md` | 1 | 15 | 18, 03, 06, 07 | Bloquée par G1-01 |
+| 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | Bloquée par G1-02 |
+| 5 | `US-EZIM-G1-04-runtime-reel-installable.md` | 1 | 16 | 04, 10, 08 | Bloquée par G0 |
+| 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | Parallèle, avant Gate 2 |
+| 7 | `US-EZIM-G1-05-parcours-e2e-verite-ci.md` | 1 | 08 | 18, 17, 16 | Bloquée par G1-01…G1-04 |
+
+**Gate 0 VALIDÉ** : `GATE-0-VALIDATION.md` rempli (3 modes prouvés, verdict 09).
+**Gate 1 VALIDÉ** : `GATE-1-PARCOURS-E2E.md` rempli (job CI `j10-e2e-gate1-parcours` vert, wired + Vault,
+preuve opérateur staging avec vrai provider, verdict 09) → alors seulement le détail des Gates 2–5.
+
+## Synthèses
+
+- `MATRICE-RESPONSABILITES.md` — domaine × agent × fichiers × preuve attendue.
+- `GATE-0-VALIDATION.md` — procédure + preuves des 3 modes runtime.
+- `GATE-1-PARCOURS-E2E.md` — scénario de preuve obligatoire du Gate 1 (UI uniquement).
+- `GATES-2-5-CADRE.md` — objectifs contraints, critères d'entrée/sortie, risques (pas d'US).
+
+## Non-négociables (rappel, contraignent chaque US)
+
+Pas de second moteur · MongoDB source de vérité · `useDesignStore` source unique du graphe en édition ·
+0 écriture des legacy `Workflow.nodes/edges` · run autonome = release/snapshot figé, jamais le brouillon ·
+Atelier = brouillon+tests, Supervision = release exacte du run · désactivation normale ≠ kill switch ·
+`Workflow.isActive` = sélection, `WorkflowDeployment.status` = automatisation · `RunWorkspace` isolé par
+runId, `ArtifactRef` contrat commun · Socket.IO signale, Mongo/REST autorité · 0 logique runtime dans
+`V2AgentNode` · `browser-loopback` interdit en autonome · Gate 1 prouvé avec handlers `wired` + Vault résolu
+(faux provider HTTP = tests de protocole uniquement) · pas de migration React Flow / Nango / MCP global /
+Firecracker / refonte V2AgentNode sans défaut mesuré.

@@ -1,0 +1,48 @@
+# GATE-0-VALIDATION — Preuve de sortie du Gate 0 (configuration et vérité d'exécution)
+
+**Gate 0 = VALIDÉ** quand ce fichier est rempli pour les 3 modes (head, date, preuves nettoyées) et signé par 09.
+Règle de sortie (backlog EZIM) : *un opérateur identifie immédiatement le mode actif et peut refuser de lancer la
+preuve Gate 1 si les handlers ou le Vault ne sont pas réellement câblés.* US : `US-EZIM-G0-01-...`. Base : main `4e351e7`.
+
+Aucun secret dans ce rapport (masquer `ENCRYPTION_KEY`, `JWT_SECRET`, credentials vault, payloads webhook).
+Le faux provider HTTP en CI est étiqueté « protocole » et ne vaut pas preuve de production.
+
+## Mode 1 — DÉMONSTRATION / SIMULATION (fail-closed)
+
+- Config : `J10_EFFECT_HANDLERS` absent ou `stub` ; worker embedded.
+- Commandes :
+  1. `npm --prefix backend run runtime:check -- --json` → `effectHandlers: "stub"`, exit 0 (cohérent démo).
+  2. Backend démarré + connecté : `GET /api/j10/runtime/status` (US G1-04) → `label: "Simulation"`.
+  3. Tenter `POST /api/j10/workflows/<id>/deployments/activate` → attendre **422 `RUNTIME_NOT_WIRED`**.
+- Attendu : activation refusée 422 ; run forcé sur stub → `failed` (classe `security`), jamais `completed`.
+- Résultat : ☐ conforme ☐ non conforme — preuve (log 422 + capture bandeau) : ………… — head : …………
+
+## Mode 2 — LOCAL RÉEL (handlers wired + Credential Vault résolu)
+
+- Config : `J10_EFFECT_HANDLERS=wired`, `J10_WORKER_MODE=embedded`, `J10_STORAGE_ROOT` writable, Mongo ≥ 7.0, migration 010.
+- Credential : vault de test (CI) ou **vrai provider** (poste opérateur) — référence vault uniquement dans les logs.
+- Commandes :
+  1. `runtime:check -- --json` → `effectHandlers: "wired"`, `mongo >= 7.0`, `migration010: true`.
+  2. `GET /api/j10/runtime/status` → `label: "Runtime prêt"`.
+  3. Publier (UI, G1-02) → 201 + `contentHash` 64 hex ; activer (UI) → 200 `status:"active"`, `runtimeWired:true`.
+  4. Tester (bouton Lancer) → run `completed`, trace **sans `[j10-stub]`**.
+- CI : job `j10-gate0-validation` (faux provider HTTP **étiqueté protocole**) — `gh run view <id> --log`.
+- Opérateur : rejouer avec vrai provider cloud + credential Vault réel.
+- Résultat : ☐ conforme (CI) ☐ conforme (opérateur, vrai provider) ☐ non conforme — preuves : …………
+
+## Mode 3 — PRODUCTION (worker dédié + egress + healthcheck)
+
+- Config : `J10_WORKER_MODE=dedicated` + process `worker:j10`, `J10_EFFECT_HANDLERS=wired`, Mongo ≥ 7.0, egress installé.
+- Commandes :
+  1. Démarrer `worker:j10` → log « snapshot persisté » < 10 s.
+  2. `GET /api/j10/admin/metrics` → `workers[]` avec `workerId`, fraîcheur snapshot **< 15 min** (healthcheck).
+  3. Egress staging : `sudo backend/docker/gateway-egress-setup.sh` **puis** `sudo backend/docker/gateway-egress-setup.sh --check`
+     (**deux commandes séparées**, pas de `&& --check`), restart gateway, QA L3 runbook j10-12 §7.
+- Attendu : healthcheck OK ; `--check` OK (la preuve réseau complète = Gate 3).
+- Résultat : ☐ conforme ☐ non conforme — preuves : ………… — head : …………
+
+## Verdict Gate 0
+
+- 09 architecte applicatif : ☐ VALIDÉ ☐ NON — date : ………… — head : …………
+- Si NON, écarts (référence erreur/US) : …………
+- Gate 0 validé → lancer `US-EZIM-G1-01` (et G1-04 en parallèle).
