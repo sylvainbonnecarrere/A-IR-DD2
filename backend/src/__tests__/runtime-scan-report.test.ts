@@ -48,7 +48,7 @@ describe('runtime scan report', () => {
         summary: 'CVE detected',
         detail: 'CVE-2026-1234 package 1.0 fixed 1.1',
         scanned: true,
-        command: ['trivy', 'image', '--severity', 'CRITICAL,HIGH', '--exit-code', '2', 'node:test'],
+        command: ['trivy', 'image', '--severity', 'CRITICAL,HIGH', '--exit-code', '2', '--ignore-unfixed', 'node:test'],
         scanner: { key: 'trivy', label: 'Trivy' },
       })
       .mockResolvedValue({ status: 'healthy', summary: 'No CVE', detail: 'clean' });
@@ -64,7 +64,7 @@ describe('runtime scan report', () => {
       status: 'unhealthy',
       detail: 'CVE-2026-1234 package 1.0 fixed 1.1',
       scanned: true,
-      command: ['trivy', 'image', '--severity', 'CRITICAL,HIGH', '--exit-code', '2', 'node:test'],
+      command: ['trivy', 'image', '--severity', 'CRITICAL,HIGH', '--exit-code', '2', '--ignore-unfixed', 'node:test'],
       scanner: { key: 'trivy' },
     });
     expect(utils.scanRuntimeImage).toHaveBeenCalledWith(
@@ -96,6 +96,6 @@ describe('runtime scan report', () => {
       { image: 'node:test' },
       { scanner: { key: 'trivy', label: 'Trivy' }, severities: ['critical', 'high'], dryRun: true },
     );
-    expect(result.command).toEqual(['trivy', 'image', '--severity', 'CRITICAL,HIGH', '--exit-code', '2', 'node:test']);
+    expect(result.command).toEqual(['trivy', 'image', '--severity', 'CRITICAL,HIGH', '--exit-code', '2', '--ignore-unfixed', 'node:test']);
   });
 });
