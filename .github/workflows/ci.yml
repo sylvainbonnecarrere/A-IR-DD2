@@ -637,7 +637,7 @@ jobs:
       - name: Mode démo — runtime:check stub cohérent, exit 0
         run: |
           set -e
-          npm --prefix backend run runtime:check -- --json > /tmp/gate0-demo.json
+          node backend/scripts/runtime/check-runtime.cjs --json > /tmp/gate0-demo.json
           node -e "
             const p = require('/tmp/gate0-demo.json');
             if (p.app.mode !== 'demo' || p.app.effectHandlers !== 'stub' || p.app.coherent !== true) {
@@ -650,7 +650,7 @@ jobs:
 
       - name: Mode prod incohérent — dedicated sans wired, exit 1 attendu
         run: |
-          if J10_WORKER_MODE=dedicated npm --prefix backend run runtime:check -- --json > /tmp/gate0-prod.json; then
+          if J10_WORKER_MODE=dedicated node backend/scripts/runtime/check-runtime.cjs --json > /tmp/gate0-prod.json; then
             echo "ECHEC: dedicated sans wired aurait dû sortir exit 1" >&2
             exit 1
           fi
@@ -663,7 +663,7 @@ jobs:
       - name: Mode local réel — wired + Mongo 8.0 + migration 010, exit 0
         run: |
           set -e
-          J10_EFFECT_HANDLERS=wired npm --prefix backend run runtime:check -- --json > /tmp/gate0-wired.json
+          J10_EFFECT_HANDLERS=wired node backend/scripts/runtime/check-runtime.cjs --json > /tmp/gate0-wired.json
           node -e "
             const p = require('/tmp/gate0-wired.json');
             if (p.app.mode !== 'local' || p.app.effectHandlers !== 'wired' || p.app.coherent !== true) { console.error('mode local wired attendu', p.app); process.exit(1); }

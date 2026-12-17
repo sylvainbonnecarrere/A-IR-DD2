@@ -58,6 +58,10 @@ exécution non prête → exit 1. Le exit code reflète donc bien le contrat Gat
 « exit 1 sur config applicative incohérente avec le mode déclaré », et non plus
 l'état des images sandbox. Aucun autre job CI n'utilisait `runtime:check`.
 
+**Second échec (même job, run 50139425645)** : `npm run runtime:check -- --json >
+fichier` capturait le banner npm (`> llm-agent-workflow-backend@…`) dans le JSON.
+Correction : le job CI appelle directement `node backend/scripts/runtime/check-runtime.cjs --json`.
+
 **Propositions d'amélioration** (à arbitrer par @09) :
 1. Distinguer explicitement dans le payload JSON deux verdicts : `app.coherent`
    (config Gate 0) et `images.ready` (exécution sandbox), avec un flag CLI
