@@ -66,6 +66,12 @@ Correction : le job CI appelle directement `node backend/scripts/runtime/check-r
 (stdout) polluait encore la redirection JSON. Correction : `dotenv.config({ quiet: true })`
 dans `runtime-utils.cjs` — la sortie `--json` des scripts CLI est désormais pure.
 
+**Quatrième échec (run 50141766366, step « Mode local réel »)** : `require('mongodb')`
+depuis le script CJS échouait — le driver n'est pas hoisté à `backend/node_modules`
+mais imbriqué sous `mongoose/node_modules`. Correction : résolution via
+`createRequire(require.resolve('mongoose/package.json'))`. Vérifié localement
+(mongodb-memory-server 8.3.16 → `mongo.status:"ok"`).
+
 **Propositions d'amélioration** (à arbitrer par @09) :
 1. Distinguer explicitement dans le payload JSON deux verdicts : `app.coherent`
    (config Gate 0) et `images.ready` (exécution sandbox), avec un flag CLI

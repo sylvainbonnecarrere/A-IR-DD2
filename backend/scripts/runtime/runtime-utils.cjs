@@ -534,7 +534,11 @@ async function inspectMongoState(uri) {
 
   let MongoClient;
   try {
-    ({ MongoClient } = require('mongodb'));
+    // Le driver n'est pas hoisté à backend/node_modules : on le résout via le
+    // package mongoose (createRequire) pour rester robuste au layout npm.
+    const { createRequire } = require('module');
+    const mongooseRequire = createRequire(require.resolve('mongoose/package.json'));
+    ({ MongoClient } = mongooseRequire('mongodb'));
   } catch {
     return { status: 'unknown', detail: 'Driver mongodb indisponible — non bloquant hors mode prod' };
   }
