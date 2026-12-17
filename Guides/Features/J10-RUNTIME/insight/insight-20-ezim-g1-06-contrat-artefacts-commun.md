@@ -35,6 +35,15 @@
 - Guards raw-fs (normal + self-test), terminologie J10, isolation `agentTurn`, architecture stricte et runtime Node
   exécutés séparément dans la batterie finale.
 
+## Preuve CI et retour CodeQL
+
+- `gh pr checks 137` au head code `4ad0f73` : **33 checks réussis, 1 skip, 0 échec**. Le seul skip est le contrat LLM
+  live nightly, hors périmètre de cette US. Runs : CI `50165627881`, Security `50165627863`.
+- Le head initial `8c616ca` avait quatre alertes CodeQL high. `4e79bb1` a assaini les deux filtres Mongo de publication ;
+  `4ad0f73` a ajouté des gardes positives de confinement avant les accès filesystem. Les jobs CodeQL
+  `154699936547` et `154701729111` passent au head, sans suppression ni masquage d’alerte.
+- Le job backend Mongo `154700256565` passe en 4 min 15 s et le rapport CI `154703104568` confirme le verdict global.
+
 ## Retour d’expérience E2E
 
 **Premier échec navigateur : `ARTIFACT_HASH_MISMATCH` alors que le download API était bon.** Cause racine : le frontend
@@ -49,7 +58,6 @@ sécurité n’a été changée.
 
 ## Risques résiduels
 
-- La CI au head de la PR reste à constater ; les preuves ci-dessus sont locales.
 - Le scénario E2E utilise le worker stub déterministe. Il ne prouve ni les handlers réels/Vault/provider exigés pour le
   Gate 1, ni un staging opérateur.
 - Le catalogue ne possède pas de copie indépendante des octets : une suppression externe du fichier workspace rend son

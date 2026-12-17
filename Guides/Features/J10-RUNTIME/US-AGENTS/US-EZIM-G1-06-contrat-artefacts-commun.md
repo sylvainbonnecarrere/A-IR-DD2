@@ -105,7 +105,7 @@ Aucun broad catch ; hash mismatch jamais servi silencieusement.
 - [x] Un seul résolveur pour listing/download/supervision/outils ; 0 chemin absolu exposé (assert).
 - [x] Temporaire / publication / catalogue distincts ; idempotence par hash.
 - [x] Aucune fonctionnalité UX média ajoutée dans ce lot.
-- [ ] CI verte au head PR ; DoD §8.
+- [x] CI verte au head PR ; DoD §8.
 
 ## 12. Preuve de livraison
 
@@ -114,8 +114,9 @@ Aucun broad catch ; hash mismatch jamais servi silencieusement.
 - Tests backend/frontend ciblés et E2E Playwright réel verts sur MongoDB 8.0.12 loopback ; le détail et les limites sont
   dans `../insight/insight-20-ezim-g1-06-contrat-artefacts-commun.md`.
 - ADR : `../ADR-001-artifactref-contrat-commun.md` ; migration 013 : `../runbook-j10-artifacts.md`.
-- `gh pr checks <N>` au head : **en attente de la PR draft**. Les six locales réelles sont couvertes ; l’écart « 8 locales »
-  du cadrage est documenté dans l’ADR et l’insight.
+- `gh pr checks 137` au head code `4ad0f73` : **33 pass, 1 skip, 0 échec** (skip : `LLM Contract Live (nightly)`).
+  Runs CI `50165627881` et Security `50165627863` ; CodeQL `154699936547` / `154701729111` verts. Les six locales
+  réelles sont couvertes ; l’écart « 8 locales » du cadrage est documenté dans l’ADR et l’insight.
 - Passage : G1-06 merge → Gate 1 complet **uniquement avec G1-01…G1-05** → validation Gate 1 par 09.
 
 ## 13. Risques et rollback
