@@ -138,6 +138,22 @@ describe('workflowDeployment.contract (US-J10-01)', () => {
     // activeReleaseId conserve pour l'historique des runs, mais n'alimente plus les triggers.
     expect(inactive.activeReleaseId).toBe('64b2f0c1a2b3c4d5e6f70810');
   });
+
+  it('US-EZIM-G1-02 : deactivate autorise active→inactive, interdit depuis inactive/not_configured/paused_error', () => {
+    const active = buildDeploymentActivation(goldenDeployment(), goldenRelease());
+    expect(buildDeploymentDeactivation(active).status).toBe('inactive');
+    expect(() => buildDeploymentDeactivation(goldenDeployment({ status: 'inactive' }))).toThrow(/Invalid WorkflowDeployment transition/);
+    expect(() => buildDeploymentDeactivation(goldenDeployment({ status: 'not_configured' }))).toThrow(
+      /Invalid WorkflowDeployment transition/,
+    );
+    expect(() => buildDeploymentDeactivation(goldenDeployment({ status: 'paused_error' }))).toThrow(
+      /Invalid WorkflowDeployment transition/,
+    );
+    // paused_error → inactive est un fix autorisé (tableau des transitions), distinct du deactivate UI.
+    expect(canTransitionDeployment('paused_error', 'inactive')).toBe(true);
+    expect(canTransitionDeployment('active', 'inactive')).toBe(true);
+    expect(canTransitionDeployment('inactive', 'inactive')).toBe(false);
+  });
 });
 
 describe('workflowDeployment.contract — correctifs US-J10-14', () => {

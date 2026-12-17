@@ -356,6 +356,66 @@ export const j10RuntimeService = {
    */
   getRuntimeStatus(): Promise<J10Result<J10RuntimeStatus>> {
     return get<J10RuntimeStatus>('/api/j10/runtime/status');
+  /** US-EZIM-G1-02 — POST .../releases : publie le brouillon courant en release immuable → 201 `{ release }`. */
+  createRelease(workflowId: string, body: Record<string, unknown> = {}): Promise<J10Result<{ release: J10ReleaseSummary }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post<{ release: J10ReleaseSummary }>(`/api/j10/workflows/${workflowId}/releases`, body);
+  },
+
+  /**
+   * US-EZIM-G1-02 — POST .../deployments/activate : « Activer l'automatisation ».
+   * `releaseId` optionnel : si absent, le serveur crée la release depuis le brouillon puis active.
+   * 200 `{ deployment, release?, auditId }` ; 409 déjà actif ; 422 `RUNTIME_NOT_WIRED` / `GRAPH_CYCLE`.
+   */
+  activateDeployment(
+    workflowId: string,
+    body: { releaseId?: string; expectedRevision?: string } = {},
+  ): Promise<J10Result<{ deployment: J10DeploymentState['deployment']; release?: J10ReleaseSummary; auditId?: string }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post(`/api/j10/workflows/${workflowId}/deployments/activate`, body);
+  },
+
+  /**
+   * US-EZIM-G1-02 — POST .../deployments/deactivate : « Arrêter l'automatisation » (arrêt normal,
+   * distinct du kill switch). 200 `{ deployment, acceptsNewTriggers, runningRuns }` ;
+   * 409 `DEPLOYMENT_NOT_ACTIVE` si non actif. Les runs en cours continuent.
+   */
+  deactivateDeployment(
+    workflowId: string,
+    body: { reason?: string } = {},
+  ): Promise<J10Result<{ deployment: J10DeploymentState['deployment']; acceptsNewTriggers: boolean; runningRuns: number }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post(`/api/j10/workflows/${workflowId}/deployments/deactivate`, body);
+  },
+
+  /** US-EZIM-G1-02 — POST .../deployments/swap `{ releaseId }` : change de release sans interrompre les triggers. */
+  swapDeployment(
+    workflowId: string,
+    body: { releaseId: string },
+  ): Promise<J10Result<{ deployment: J10DeploymentState['deployment']; journal?: unknown }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post(`/api/j10/workflows/${workflowId}/deployments/swap`, body);
+  },
+
+  /** US-EZIM-G1-02 — POST .../deployments/kill-switch `{ enabled: true }` : arrêt d'urgence (annule les runs). */
+  enableKillSwitch(workflowId: string): Promise<J10Result<{ deployment: J10DeploymentState['deployment'] }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post(`/api/j10/workflows/${workflowId}/deployments/kill-switch`, { enabled: true });
+  },
+
+  /** US-EZIM-G1-02 — POST .../deployments/kill-switch/clear `{ reason }` : reset explicite tracé (raison obligatoire). */
+  clearKillSwitch(
+    workflowId: string,
+    body: { reason: string },
+  ): Promise<J10Result<{ deployment: J10DeploymentState['deployment']; audit?: unknown }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post(`/api/j10/workflows/${workflowId}/deployments/kill-switch/clear`, body);
   },
 
   /** POST /api/j10/workflows/:workflowId/runs — run interactif (Atelier). */

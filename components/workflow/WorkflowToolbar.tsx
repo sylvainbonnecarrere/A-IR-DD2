@@ -13,6 +13,9 @@ import { useWorkflowRunStatus, useWorkflowRunSync } from '../../hooks/useWorkflo
 import { J10AtelierRunControls } from './J10AtelierRunControls';
 
 import { J10RuntimeStatusBadge } from './J10RuntimeStatusBadge';
+import { J10PublishReleaseControls } from './J10PublishReleaseControls';
+
+import { J10DeploymentControls } from './J10DeploymentControls';
 
 import { CanvasModeSelector } from './CanvasModeSelector';
 
@@ -192,6 +195,10 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           {/* US-J10-11 : contrôles de run J10 — visibles UNIQUEMENT en Atelier (le composant
               rend null en Supervision read-only via useCanvasViewStore + isCanvasReadOnly). */}
           <J10AtelierRunControls />
+          {/* US-EZIM-G1-02 : cycle release → activation → désactivation exposé dans la barre
+              (Atelier : publier ; Atelier/Supervision : activer/arrêter/swap/kill switch). */}
+          <J10PublishReleaseControls />
+          <J10DeploymentControls />
         </div>
 
         {/* Right Section - opérations fichier (non-runtime) */}
