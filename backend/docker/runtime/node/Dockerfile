@@ -1,4 +1,4 @@
-FROM ubuntu:24.04@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8 AS node_runtime_builder
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18 AS node_runtime_builder
 
 # Run-only image: keep Node runtime, remove package installation tooling.
 # Dependency installation belongs to a separate preparation workflow.
@@ -43,7 +43,9 @@ RUN set -eux; \
         | sort -u > /tmp/node-runtime-packages.txt; \
     /opt/node-runtime/bin/node --version
 
-FROM ubuntu:noble@sha256:24737cef17f4e22b1977df7d9a05e77c4e28b7da5b8911f8d8ccda136bf3573c
+// Les tags noble et 24.04 de l'image ubuntu pointent vers la meme liste de manifestes ;
+// on ecrit le tag 24.04 ici pour que `npm --prefix backend run runtime:update-digests` couvre AUSSI ce stage.
+FROM ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
 
 ENV NODE_ENV=production \
     HOME=/home/sandbox
