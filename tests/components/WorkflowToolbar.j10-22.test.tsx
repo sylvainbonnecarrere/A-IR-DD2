@@ -82,7 +82,17 @@ jest.mock('../../services/j10RuntimeService', () => ({
     listWorkflowRuns: jest.fn(),
     getRun: jest.fn(),
     listRunArtifacts: jest.fn(),
+    getDeployment: jest.fn(),
+    listReleases: jest.fn(),
+    createRelease: jest.fn(),
+    activateDeployment: jest.fn(),
+    deactivateDeployment: jest.fn(),
+    swapDeployment: jest.fn(),
+    enableKillSwitch: jest.fn(),
+    clearKillSwitch: jest.fn(),
   },
+  // US-EZIM-G1-02 : les contrôles de déploiement lisent ce garde-fou.
+  isValidJ10WorkflowId: (id?: string | null) => typeof id === 'string' && /^[a-f\\d]{24}$/i.test(id),
 }));
 
 const mockedJ10 = j10RuntimeService as unknown as {

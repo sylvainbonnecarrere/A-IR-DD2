@@ -34,11 +34,15 @@ import {
 import {
   buildDeployment,
   buildDeploymentActivation,
+  buildDeploymentDeactivation,
   buildDeploymentReleaseSwap,
   clearKillSwitch,
   deploymentAcceptsNewTriggers,
   type WorkflowDeployment as WorkflowDeploymentContract,
 } from '../domain/workflow/workflowDeployment.contract';
+
+import { WorkflowRun } from '../models/WorkflowRun.model';
+import { computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilder';
 
 import { isJ10EffectHandlersWired } from '../services/j10/effectHandlersWiring';
 
@@ -52,9 +56,12 @@ import { logger } from '../services/logger';
  *   (nodes+edges) en snapshot immuable + `contentHash` (sha256) → `201` ;
  *   graphe invalide → `422` ; aucune mise à jour possible (immuable) ;
  * - `GET  /api/j10/workflows/:workflowId/releases` : liste des releases (200) ;
- * - `POST /api/j10/workflows/:workflowId/deployments/activate` `{ releaseId }` :
- *   activation atomique → `200` ; déjà actif → `409` (pointer vers le swap) ;
+ * - `POST /api/j10/workflows/:workflowId/deployments/activate` `{ releaseId?, expectedRevision? }` :
+ *   activation atomique → `200` ; `releaseId` absent (US-EZIM-G1-02) → release créée depuis le
+ *   brouillon puis activation atomique ; déjà actif → `409` (pointer vers le swap) ;
  *   release inconnue → `404` ; release invalide ou modèle local/browser → `422` ;
+ * - `POST /api/j10/workflows/:workflowId/deployments/deactivate` `{ reason? }` (US-EZIM-G1-02) :
+ *   arrêt normal `active→inactive` → `200 { deployment, runningRuns }` ; non actif → `409` ;
  * - `POST /api/j10/workflows/:workflowId/deployments/swap` `{ releaseId }` :
  *   swap `active→active` journalisé → `200`, ne désactive jamais ;
  * - `POST /api/j10/workflows/:workflowId/deployments/kill-switch` `{ enabled: true }` → `200` ;
@@ -71,6 +78,25 @@ const workflowIdParamSchema = z.string().regex(/^[a-f\d]{24}$/i, 'workflowId doi
 const releaseIdBodySchema = z.object({
   releaseId: z.string().regex(/^[a-f\d]{24}$/i, 'releaseId doit être un ObjectId MongoDB valide'),
 });
+
+// US-EZIM-G1-02 : `releaseId` devient optionnel à l'activation — si absent, le use
+// case crée la release depuis le brouillon courant puis active atomiquement.
+const activateBodySchema = z
+  .object({
+    releaseId: z
+      .string()
+      .regex(/^[a-f\d]{24}$/i, 'releaseId doit être un ObjectId MongoDB valide')
+      .optional(),
+    expectedRevision: z.string().trim().min(64).max(64).optional(),
+  })
+  .strict();
+
+// US-EZIM-G1-02 : désactivation normale (distincte du kill switch) — raison optionnelle, auditée.
+const deactivateBodySchema = z
+  .object({
+    reason: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
 
 const createReleaseBodySchema = z
   .object({
@@ -127,6 +153,79 @@ async function findOwnedWorkflow(workflowId: string, userId: string) {
   if (workflow) return { workflow, error: null as null };
   const exists = await Workflow.exists({ _id: new mongoose.Types.ObjectId(workflowId) });
   return { workflow: null, error: exists ? ('forbidden' as const) : ('not_found' as const) };
+}
+
+/** Statuts de run non terminaux — comptés comme « runs en cours » par deactivate. */
+const RUNNING_RUN_STATUSES = ['queued', 'running', 'waiting_human', 'blocked'] as const;
+
+type CreateReleaseOutcome = { ok: true; release: WorkflowReleaseContract } | { ok: false; status: number; body: Record<string, unknown> };
+
+/**
+ * US-EZIM-G1-02 : crée une release depuis le graphe V2 persisté (brouillon courant).
+ * Réutilisé par `POST /releases` et par `POST .../deployments/activate` sans `releaseId`.
+ * Aucune écriture si la validation échoue (422 avant toute persistance).
+ */
+async function createReleaseFromDraft(
+  workflowId: string,
+  userId: string,
+  store: WorkflowRuntimeStore,
+  options: Record<string, unknown> = {},
+): Promise<CreateReleaseOutcome> {
+  const built = await buildReleaseSnapshotFromGraph(workflowId, options);
+  // US-J10-16 : boucle détectée à la publication → 422 `GRAPH_CYCLE` (code dédié).
+  const cycleIssues = built.issues.filter((issue) => issue.startsWith('GRAPH_CYCLE'));
+  if (cycleIssues.length > 0) {
+    return { ok: false, status: 422, body: { error: 'Graphe cyclique — release refusée', code: 'GRAPH_CYCLE', details: cycleIssues } };
+  }
+  if (built.issues.length > 0) {
+    return {
+      ok: false,
+      status: 422,
+      body: { error: 'Graphe invalide — release refusée', code: 'RELEASE_GRAPH_INVALID', details: built.issues },
+    };
+  }
+
+  const last = await WorkflowRelease.findOne({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ version: -1 });
+  const version = (last?.version ?? 0) + 1;
+
+  let release: WorkflowReleaseContract;
+  try {
+    release = buildWorkflowRelease({
+      releaseId: new mongoose.Types.ObjectId().toHexString(),
+      workflowId,
+      version,
+      authorUserId: userId,
+      validation: { status: 'valid', issues: [] },
+      snapshot: built.snapshot,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      status: 422,
+      body: {
+        error: 'Snapshot invalide — release refusée',
+        code: 'RELEASE_GRAPH_INVALID',
+        details: [err instanceof Error ? err.message : String(err)],
+      },
+    };
+  }
+
+  try {
+    await withJ10Transaction(async (session) => {
+      await store.createRelease(release, session);
+    });
+  } catch (err) {
+    if (isDuplicateKeyError(err)) {
+      return {
+        ok: false,
+        status: 409,
+        body: { error: 'Conflit de version de release (création concurrente) — réessayer', code: 'RELEASE_VERSION_CONFLICT' },
+      };
+    }
+    throw err;
+  }
+
+  return { ok: true, release };
 }
 
 /** Classe les erreurs des builders de contrat en réponses HTTP déterministes. */
@@ -208,60 +307,13 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
 
-      const built = await buildReleaseSnapshotFromGraph(workflowId, bodyResult.data);
-      // US-J10-16 : boucle détectée à la publication → 422 `GRAPH_CYCLE` (code dédié).
-      const cycleIssues = built.issues.filter((issue) => issue.startsWith('GRAPH_CYCLE'));
-      if (cycleIssues.length > 0) {
-        return res.status(422).json({
-          error: 'Graphe cyclique — release refusée',
-          code: 'GRAPH_CYCLE',
-          details: cycleIssues,
-        });
+      const outcome = await createReleaseFromDraft(workflowId, String(user.id), store, bodyResult.data);
+      if (!outcome.ok) {
+        return res.status(outcome.status).json(outcome.body);
       }
-      if (built.issues.length > 0) {
-        return res.status(422).json({
-          error: 'Graphe invalide — release refusée',
-          code: 'RELEASE_GRAPH_INVALID',
-          details: built.issues,
-        });
-      }
+      const release = outcome.release;
 
-      const last = await WorkflowRelease.findOne({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ version: -1 });
-      const version = (last?.version ?? 0) + 1;
-
-      let release: WorkflowReleaseContract;
-      try {
-        release = buildWorkflowRelease({
-          releaseId: new mongoose.Types.ObjectId().toHexString(),
-          workflowId,
-          version,
-          authorUserId: String(user.id),
-          validation: { status: 'valid', issues: [] },
-          snapshot: built.snapshot,
-        });
-      } catch (err) {
-        return res.status(422).json({
-          error: 'Snapshot invalide — release refusée',
-          code: 'RELEASE_GRAPH_INVALID',
-          details: [err instanceof Error ? err.message : String(err)],
-        });
-      }
-
-      try {
-        await withJ10Transaction(async (session) => {
-          await store.createRelease(release, session);
-        });
-      } catch (err) {
-        if (isDuplicateKeyError(err)) {
-          return res.status(409).json({
-            error: 'Conflit de version de release (création concurrente) — réessayer',
-            code: 'RELEASE_VERSION_CONFLICT',
-          });
-        }
-        throw err;
-      }
-
-      logger.info('[J10DeploymentsRoute] release publiée', { workflowId, version, contentHash: release.contentHash });
+      logger.info('[J10DeploymentsRoute] release publiée', { workflowId, version: release.version, contentHash: release.contentHash });
       return res.status(201).json({ release: serializeRelease(release) });
     } catch (error) {
       logger.error('[J10DeploymentsRoute] POST /workflows/:workflowId/releases error', {
@@ -300,8 +352,13 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
 
   /**
    * POST /api/j10/workflows/:workflowId/deployments/activate — « Activer l'automatisation ».
-   * Body `{ releaseId }` → 200 `{ deployment, audit }` ; 409 si déjà actif (hint swap) ;
-   * 404 release inconnue ; 422 release invalide ou modèle local (ARC-1 #9) ; kill switch préservé.
+   * Body `{ releaseId?, expectedRevision? }` → 200 `{ deployment, release?, audit }` ;
+   * - `releaseId` fourni : active cette release (404 si inconnue) ;
+   * - `releaseId` absent (US-EZIM-G1-02) : crée d'abord la release depuis le brouillon
+   *   courant (validation + snapshot + hash), puis active atomiquement — même flux que « publier » ;
+   * - `expectedRevision` fourni (création depuis le brouillon) : mismatch → 409 `REVISION_CONFLICT` ;
+   * - 409 si déjà actif (hint swap) ; 422 release invalide ou modèle local (ARC-1 #9) ;
+   *   422 `RUNTIME_NOT_WIRED` si le process n'a pas de vrais handlers ; kill switch préservé.
    */
   router.post('/workflows/:workflowId/deployments/activate', requireAuth, rateLimiter, async (req: Request, res: Response) => {
     try {
@@ -309,7 +366,7 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       if (!paramsResult.success) {
         return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
       }
-      const bodyResult = releaseIdBodySchema.safeParse(req.body ?? {});
+      const bodyResult = activateBodySchema.safeParse(req.body ?? {});
       if (!bodyResult.success) {
         return res.status(400).json({ error: 'Corps de requête invalide', code: 'INVALID_BODY', details: bodyResult.error.issues });
       }
@@ -323,14 +380,36 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
 
-      const releaseDoc = await WorkflowRelease.findOne({
-        releaseId: new mongoose.Types.ObjectId(bodyResult.data.releaseId),
-        workflowId: new mongoose.Types.ObjectId(workflowId),
-      });
-      if (!releaseDoc) {
-        return res.status(404).json({ error: 'Release introuvable pour ce workflow', code: 'RELEASE_NOT_FOUND' });
+      // US-EZIM-G1-02 : releaseId optionnel — sinon création depuis le brouillon courant.
+      let release: WorkflowReleaseContract;
+      let createdRelease: WorkflowReleaseContract | null = null;
+      if (bodyResult.data.releaseId) {
+        const releaseDoc = await WorkflowRelease.findOne({
+          releaseId: new mongoose.Types.ObjectId(bodyResult.data.releaseId),
+          workflowId: new mongoose.Types.ObjectId(workflowId),
+        });
+        if (!releaseDoc) {
+          return res.status(404).json({ error: 'Release introuvable pour ce workflow', code: 'RELEASE_NOT_FOUND' });
+        }
+        release = toReleaseContract(releaseDoc);
+      } else {
+        // Contrôle de concurrence optimiste sur le brouillon (comme PUT /draft).
+        if (bodyResult.data.expectedRevision) {
+          const currentRevision = await computeDraftGraphRevision(workflowId);
+          if (currentRevision !== bodyResult.data.expectedRevision) {
+            return res.status(409).json({
+              error: 'Brouillon modifié entre-temps — recharger avant d’activer',
+              code: 'REVISION_CONFLICT',
+            });
+          }
+        }
+        const outcome = await createReleaseFromDraft(workflowId, String(user.id), store);
+        if (!outcome.ok) {
+          return res.status(outcome.status).json(outcome.body);
+        }
+        createdRelease = outcome.release;
+        release = outcome.release;
       }
-      const release = toReleaseContract(releaseDoc);
 
       const deploymentDoc = await store.findDeployment(workflowId);
       let current: WorkflowDeploymentContract = deploymentDoc
@@ -387,8 +466,14 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         deploymentId: activated.deploymentId,
         activeReleaseId: activated.activeReleaseId,
         killSwitch: activated.killSwitch,
+        releaseCreatedFromDraft: Boolean(createdRelease),
       });
-      return res.status(200).json({ deployment: serializeDeployment(activated), auditId: audit.auditId.toHexString() });
+      return res.status(200).json({
+        deployment: serializeDeployment(activated),
+        // US-EZIM-G1-02 : release créée à la volée (releaseId absent) exposée au client.
+        ...(createdRelease ? { release: serializeRelease(createdRelease) } : {}),
+        auditId: audit.auditId.toHexString(),
+      });
     } catch (error) {
       logger.error('[J10DeploymentsRoute] POST .../deployments/activate error', {
         error: error instanceof Error ? error.message : String(error),
@@ -487,6 +572,93 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         error: error instanceof Error ? error.message : String(error),
       });
       return res.status(500).json({ error: 'Erreur lors du swap de release', code: 'DEPLOYMENT_SWAP_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/workflows/:workflowId/deployments/deactivate — « Arrêter l'automatisation »
+   * (US-EZIM-G1-02) : désactivation NORMALE, distincte du kill switch (urgence).
+   * Body `{ reason? ≤ 500 }` → 200 `{ deployment, runningRuns }` ;
+   * - `active→inactive` : ferme les nouveaux triggers, les runs en cours continuent,
+   *   `activeReleaseId` conservé pour l'historique ;
+   * - 409 `DEPLOYMENT_NOT_ACTIVE` si le déploiement n'est pas `active` (idempotence) ;
+   * - audit tracé (action `deactivate`, raison optionnelle).
+   */
+  router.post('/workflows/:workflowId/deployments/deactivate', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const bodyResult = deactivateBodySchema.safeParse(req.body ?? {});
+      if (!bodyResult.success) {
+        return res.status(400).json({ error: 'Corps de requête invalide', code: 'INVALID_BODY', details: bodyResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const deploymentDoc = await store.findDeployment(workflowId);
+      if (!deploymentDoc || toDeploymentContract(deploymentDoc).status !== 'active') {
+        return res.status(409).json({
+          error: "Déploiement non actif — rien à désactiver (le kill switch reste l'arrêt d'urgence)",
+          code: 'DEPLOYMENT_NOT_ACTIVE',
+        });
+      }
+      const current = toDeploymentContract(deploymentDoc);
+
+      let deactivated: WorkflowDeploymentContract;
+      try {
+        deactivated = buildDeploymentDeactivation(current);
+      } catch (err) {
+        return deploymentErrorResponse(err as Error, res);
+      }
+
+      // Runs en cours (non terminaux) : ils continuent, aucun nouveau trigger après.
+      const runningRuns = await WorkflowRun.countDocuments({
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+        status: { $in: RUNNING_RUN_STATUSES },
+      });
+
+      const audit = await withJ10Transaction(async (session) => {
+        await store.saveDeployment(deactivated, session);
+        return store.appendDeploymentAudit(
+          {
+            deploymentId: deactivated.deploymentId,
+            workflowId,
+            action: 'deactivate',
+            fromReleaseId: current.activeReleaseId,
+            toReleaseId: null,
+            ...(bodyResult.data.reason !== undefined ? { reason: bodyResult.data.reason } : {}),
+            authorUserId: String(user.id),
+          },
+          session,
+        );
+      });
+
+      logger.info('[J10DeploymentsRoute] déploiement désactivé (arrêt normal)', {
+        workflowId,
+        deploymentId: deactivated.deploymentId,
+        runningRuns,
+        killSwitch: deactivated.killSwitch,
+      });
+      return res.status(200).json({
+        deployment: serializeDeployment(deactivated),
+        acceptsNewTriggers: deploymentAcceptsNewTriggers(deactivated),
+        runningRuns,
+        auditId: audit.auditId.toHexString(),
+      });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST .../deployments/deactivate error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la désactivation', code: 'DEPLOYMENT_DEACTIVATE_FAILED' });
     }
   });
 
