@@ -52,9 +52,8 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
   ADR-001 + `insight-20`) (lead `@15`).
 - `us-ezim-g1-04.prompt.md` — ✅ **G1-04 livrée : PR #144 mergée `e05665d`** (head `08f0b50`, 35 pass/skipping 0 fail,
   incl. job `j10-e2e-gate1-parcours` avec assert « preuve refusée en mode stub » ; `insight-22`) (lead `@16`).
-- `us-ezim-g1-02.prompt.md` — 🚧 **en cours : PR draft #140** (`vibe/ezim-g1-02-deploy-cycle-ad41df`, head `2dfe121`,
-  CI 34 pass/skipping 0 fail au head) — revue/merge dès que la livraison est déclarée (lead `@15` + `@03` + `@06` + `@18` + `@08`).
-- `us-ezim-g1-03.prompt.md` — 🟡 **prompt prêt, lancement bloqué sur le merge de #140 (G1-02)** : triggers CRON
+- `us-ezim-g1-02.prompt.md` — ✅ **G1-02 livrée : PR #140 mergée `3d1a5e6`** (head `7b31673` après rebase+revue, 35 pass/skipping 0 fail ; insight-23 ; E2E API + composants UI, parcours 100 % UI = G1-05) (lead `@15`).
+- `us-ezim-g1-03.prompt.md` — ▶️ **prompt prêt, DÉBLOQUÉ** (G1-02 #140 mergée `3d1a5e6`) : triggers CRON
   configurables + `armed` additif hors hash + URL/test webhook (réalise `insight-vibe-01`), routes
   `j10WorkflowTriggers.routes.ts`, panneau Tim J10, E2E `EZIM.G1.triggers.e2e.spec.ts` (lead `@17` + `@15` + `@03` +
   `@06` + `@18` + `@02` + `@08`).
