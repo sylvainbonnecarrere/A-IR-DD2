@@ -16,10 +16,10 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * lu depuis le DOM (page Scheduling / toolbar — hydratation asynchrone :
  * l'attribut est POLlé). La création du scheduler est attendue par POLLING API
  * (le submit React est asynchrone — pas de course avec la requête de liste).
- * Navigation carte en SPA (sous-menu Bos) pour garder le store en session ;
- * après reload, la persistance est assertée CÔTÉ SERVEUR (graphe V2) — le
- * snapshot workspace ne rehydrate pas les nœuds trigger dans l'UI (gap
- * pré-existant, signalé à @09).
+ * Navigation carte en SPA (sous-menu Bos) pour garder le store en session.
+ * US-J10-24 : au reload, l'hydratation fusionne le snapshot (agents) avec le
+ * graphe V2 canonique — le nœud trigger ET son edge sont assertés DANS L'UI
+ * après reload (navigation SPA vers la carte), plus seulement côté serveur.
  *
  * Chaque test enregistre un utilisateur frais (isolation + rate limiter).
  */
@@ -140,8 +140,8 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
   const session = await registerUser(request);
 
   // Setup AVANT le chargement de l'app : une VRAIE instance d'agent (hydratable
-  // par le snapshot workspace — les nœuds posés via POST /v2/nodes sans
-  // instance ne survivent PAS au reload, gap d'hydratation pré-existant).
+  // par le snapshot workspace — la topologie des nœuds non-agent, elle, vient
+  // du graphe V2 canonique relu à l'hydratation, US-J10-24).
   // Le workflow visé suit la même priorité que le self-healing serveur
   // (isDefault → isActive → premier) pour coïncider avec celui de l'UI.
   const workflowsRes = await api<{ workflows: WorkflowSummary[] }>(request, 'GET', '/api/workflows', {
@@ -306,13 +306,27 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
     await expect.poll(edgePersisted, { timeout: 15_000 }).toBe(true);
   }
 
-  // --- 5. Reload : la PERSISTANCE serveur est vérifiée (edge + nœud trigger
-  //        toujours dans le graphe V2). NB : le nœud trigger n'est PAS
-  //        rehydraté dans l'UI après reload (gap pré-existant du snapshot
-  //        workspace, instance-driven — signalé à @09) ; la persistance
-  //        SERVER-SIDE est l'assertion contractuelle ici. ---
+  // --- 5. Reload (US-J10-24) : la TOPOLOGIE est restaurée DANS L'UI — le
+  //        nœud trigger ET son edge sont de nouveau présents sur la carte
+  //        (hydratation snapshot agents + graphe V2 canonique). Le reload
+  //        atterrit sur le dashboard BOS (route par défaut) : navigation SPA
+  //        vers la carte, le store hydraté au boot est conservé. ---
   await page.reload();
   await expect(page.getByTestId('workflow-toolbar')).toBeVisible({ timeout: 30_000 });
+  await page.locator('[aria-label="Bos"], [aria-label="BOS"], [aria-label="robot_bos_name"]').first().click();
+  await page
+    .locator('button')
+    .filter({ hasText: /Carte du workflow|nav_dashboard/ })
+    .click();
+  const triggerNodeAfterReload = page.getByTestId(`j10-trigger-node-${triggerKey}`);
+  // Un SEUL nœud par scheduler : le nœud V2 lié est auto-créé à la création du
+  // trigger (#147) — « ajouter au workflow » le synchronise, ne le duplique pas
+  // (sinon la hydration US-J10-24 restaurerait DEUX nœuds même triggerKey).
+  await expect(triggerNodeAfterReload).toHaveCount(1);
+  await expect(triggerNodeAfterReload).toBeVisible({ timeout: 30_000 });
+  await expect(triggerNodeAfterReload).toContainText('E2E J10-23 scheduler');
+  await expect(page.locator('.react-flow__edge').first()).toBeVisible({ timeout: 30_000 });
+  // Persistance serveur inchangée (graphe V2).
   const graphAfterReload = await api<{ nodes: GraphNode[]; edges: GraphEdge[] }>(request, 'GET', `/api/workflows/${workflowId}/v2/graph`, {
     token: session.token,
   });

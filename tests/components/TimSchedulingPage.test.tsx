@@ -15,6 +15,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { TimSchedulingPage } from '../../components/TimSchedulingPage';
 import { useAppShellStore } from '../../stores/useAppShellStore';
+import { useDesignStore } from '../../stores/useDesignStore';
 import { j10RuntimeService } from '../../services/j10RuntimeService';
 
 const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
@@ -44,15 +45,37 @@ jest.mock('../../hooks/useLocalization', () => {
   return { useLocalization: () => ({ t }) };
 });
 
-jest.mock('../../stores/useDesignStore', () => ({
-  useDesignStore: Object.assign(
-    (selector?: (state: { currentWorkflowId: string | null; nodes: unknown[]; setNodes: jest.Mock }) => unknown) =>
-      selector
-        ? selector({ currentWorkflowId: WORKFLOW_ID, nodes: [], setNodes: jest.fn() })
-        : { currentWorkflowId: WORKFLOW_ID, nodes: [], setNodes: jest.fn() },
-    { getState: () => ({ currentWorkflowId: WORKFLOW_ID, nodes: [], setNodes: jest.fn() }) },
-  ),
+jest.mock('../../stores/useDesignStore', () => {
+  // État mutable unique (partagé par les selectors et getState) pour permetre
+  // les tests d'hydratation/synchronisation du store (US-J10-24).
+  const state: { currentWorkflowId: string | null; nodes: Array<Record<string, unknown>>; setNodes: jest.Mock } = {
+    currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800',
+    nodes: [],
+    setNodes: jest.fn(),
+  };
+  return {
+    useDesignStore: Object.assign((selector?: (s: typeof state) => unknown) => (selector ? selector(state) : state), {
+      getState: () => state,
+    }),
+  };
+});
+
+const mockGetNodesByWorkflow = jest.fn();
+const mockCreateNode = jest.fn();
+
+jest.mock('../../services/workflowService', () => ({
+  WorkflowNodeService: {
+    getNodesByWorkflow: (...args: unknown[]) => mockGetNodesByWorkflow(...args),
+    createNode: (...args: unknown[]) => mockCreateNode(...args),
+  },
 }));
+
+jest.mock('../../utils/authSessionService', () => ({
+  readStoredAuthDataForSession: () => ({ accessToken: 'test-token' }),
+}));
+
+const designStoreMockState = () =>
+  (useDesignStore as unknown as { getState: () => { nodes: Array<Record<string, unknown>>; setNodes: jest.Mock } }).getState();
 
 const mockedService = j10RuntimeService as unknown as {
   listTriggers: jest.Mock;
@@ -212,6 +235,31 @@ describe('TimSchedulingPage (US-J10-23)', () => {
 
     fireEvent.click(screen.getByTestId(`j10-scheduler-test-${TRIGGER_KEY}`));
     await waitFor(() => expect(mockedService.testTrigger).toHaveBeenCalledWith(WORKFLOW_ID, TRIGGER_KEY));
+  });
+
+  it('US-J10-24 — « ajouter au workflow » synchronise le nœud LIÉ du graphe V2 (jamais de doublon)', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    designStoreMockState().nodes = [];
+    // Le nœud V2 lié au trigger (auto-créé à sa création #147, id = nodeId).
+    mockGetNodesByWorkflow.mockResolvedValue([
+      {
+        id: cronTrigger.nodeId,
+        type: 'trigger',
+        position: { x: 240, y: 80 },
+        data: { robotId: 'TI_005', label: 'Rapport de nuit', triggerKey: TRIGGER_KEY },
+      },
+    ]);
+    render(<TimSchedulingPage />);
+    await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
+
+    fireEvent.click(screen.getByTestId(`j10-scheduler-add-${TRIGGER_KEY}`));
+    await waitFor(() => expect(designStoreMockState().setNodes).toHaveBeenCalled());
+
+    // Le nœud LIÉ est synchronisé depuis le graphe V2 — AUCUNE création (pas de doublon).
+    expect(mockCreateNode).not.toHaveBeenCalled();
+    const setNodesArg = designStoreMockState().setNodes.mock.calls[0][0] as Array<{ id: string }>;
+    expect(setNodesArg).toHaveLength(1);
+    expect(setNodesArg[0].id).toBe(cronTrigger.nodeId);
   });
 
   it('?edit=<triggerKey> (navigation SPA) ouvre le formulaire pré-rempli', async () => {

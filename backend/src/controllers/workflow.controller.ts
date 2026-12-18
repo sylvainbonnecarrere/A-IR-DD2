@@ -671,8 +671,11 @@ export class WorkflowController {
       // Charger nœuds et edges en parallèle
       const [nodes, edges] = await Promise.all([WorkflowNodeV2.find({ workflowId }).lean(), WorkflowEdge.find({ workflowId }).lean()]);
 
-      // Transformer les nœuds pour React Flow
-      const transformedNodes = nodes.map((node) => toReactFlowNode(node, node.nodeType === 'trigger'));
+      // Transformer les nœuds pour React Flow. US-J10-24 : nodeData inclus pour
+      // TOUS les types non-agent (trigger/event/action…) — nécessaire à
+      // l'hydratation du graphe au reload ; sanitizeNodeData retire
+      // webhookSecretRef. Comportement agent inchangé (pas de nodeData).
+      const transformedNodes = nodes.map((node) => toReactFlowNode(node, node.nodeType !== 'agent'));
 
       // Transformer les edges pour React Flow (US-J10-15 : refs nœuds V2, repli legacy instance)
       const transformedEdges = edges.map((edge) => toReactFlowEdge(edge as unknown as Parameters<typeof toReactFlowEdge>[0]));

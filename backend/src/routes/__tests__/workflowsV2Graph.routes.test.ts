@@ -141,6 +141,29 @@ describe('US-J10-15 — routes V2 de mutation du graphe + brouillon', () => {
       expect(graph.body.workflow.draftRevision).toBeNull();
     });
 
+    it('US-J10-24 — GET /v2/graph inclut le nodeData des nœuds non-agent (event), sanitisé', async () => {
+      const { user, accessToken } = await createUserFixture('j10-24-event');
+      const workflow = await createWorkflowFixture(user.id);
+      const auth = { Authorization: `Bearer ${accessToken}` };
+
+      const eventNode = await request(app)
+        .post(`/api/workflows/${workflow.id}/v2/nodes`)
+        .set(auth)
+        .send({
+          nodeType: 'event',
+          position: { x: 50, y: 60 },
+          nodeData: { eventKey: 'evt-1', payload: { foo: 'bar' }, webhookSecretRef: 'vault://j10/webhooks/secret' },
+        })
+        .expect(201);
+
+      const graph = await request(app).get(`/api/workflows/${workflow.id}/v2/graph`).set(auth).expect(200);
+      const node = graph.body.nodes.find((candidate: { id: string }) => candidate.id === eventNode.body.node.id);
+      expect(node?.data).toEqual(expect.objectContaining({ eventKey: 'evt-1' }));
+      expect(node?.data?.payload).toEqual({ foo: 'bar' });
+      expect(JSON.stringify(graph.body)).not.toContain('webhookSecretRef');
+      expect(JSON.stringify(graph.body)).not.toContain('vault://');
+    });
+
     it('DELETE /:id/v2/edges/:edgeId supprime l’edge (round-trip delete)', async () => {
       const { user, accessToken } = await createUserFixture('deleteedge');
       const workflow = await createWorkflowFixture(user.id);
