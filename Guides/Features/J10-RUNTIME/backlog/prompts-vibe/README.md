@@ -45,23 +45,26 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
   preuves staging/egress/worker reportées au Gate 3. **Gate 1 autorisé.**
 - `us-ezim-g1-01.prompt.md` — cadrage initial G1-01 (graphe canvas ↔ persistance V2). **Remplacé pour l’exécution par le
   prompt de complétion ci-dessous**, qui part de la PR existante au lieu d’ouvrir un nouveau lot.
-- `us-ezim-g1-01-completion.prompt.md` — ▶️ **actionnable maintenant** : reprendre la PR draft **#136** en place
-  (`vibe/ezim-g1-01-edges-store-ad41df`), corriger la cause CodeQL NoSQL sans suppression, exécuter le vrai E2E
-  navigateur reload/suppression/isolation/offline/release et ajouter ADR + `insight-21`. Head analysé : `89cd8c7`, à
-  re-vérifier au lancement (lead `@18` + `@06` + `@15` + `@03` + `@08`).
-- `us-ezim-g1-06.prompt.md` — G1-06 : contrat `ArtifactRef` commun, résolveur unique, 0 chemin absolu, hash vérifié.
-  PR draft **#137**, CI verte au head documentaire `b6ab055` (33 pass, 1 skip nightly) ; **en attente de revue/merge**,
-  pas encore une dépendance satisfaite (lead `@15` + `@16` + `@11`).
-- `us-ezim-g1-02.prompt.md` — 📝 **prêt, lancement bloqué** : cycle release→activation→désactivation, six méthodes
-  client, UI et E2E wired + Vault. Lancer seulement après merge de **#136 et #137**, depuis le dernier `origin/main` ;
-  exécutable ensuite en parallèle de G1-04 (lead `@15` + `@03` + `@06` + `@18` + `@08`).
-- `us-ezim-g1-04.prompt.md` — 📝 **prêt, lancement bloqué** : endpoint de statut runtime sans secret, store/UI trois
-  états et préflight CI réutilisable. Mêmes conditions de merge/rebase que G1-02 ; exécutable en parallèle. Le prompt
-  impose l’arbitrage ADR `@09` : G1-04 fournit `j10-gate1-runtime-preflight`, sans casser les E2E stub ni prétendre
-  réaliser le job de parcours G1-05 (lead `@16` + `@03` + `@04` + `@06` + `@08`).
-- **Non préparés comme prompts actionnables** : G1-03 (triggers CRON/armed/webhook, après G1-02) et G1-05 (parcours E2E
-  Gate 1 CI, après G1-01…G1-04). Leurs dépendances ne sont pas satisfaites ; ne pas les lancer avec cette vague.
-- Règle commune aux trois prompts : re-vérifier le head réel, PR **draft** et branche `vibe/...-<suffix>` (exception :
-  #136 mise à jour en place), six locales existantes `fr/en/de/es/pt/ua` sans en inventer, preuves négatives/E2E/
-  concurrence/ownership, CodeQL sans masquage et CI verte au head. **Gate 1 reste en cours / non validé** jusqu’à G1-05
-  et la décision `@09`.
+- `us-ezim-g1-01.prompt.md` + `us-ezim-g1-01-completion.prompt.md` — ✅ **G1-01 livrée : PR #136 mergée `187f040`**
+  (head `6b190ff`, CI verte sauf 1 FP CodeQL advanced-security `js/sql-injection` sur `clientEdgeId` uuid → dismissal
+  manuel onglet Security ; `insight-21` ajouté en revue ; E2E navigateur reload reporté à G1-05) (lead `@18`).
+- `us-ezim-g1-06.prompt.md` — ✅ **G1-06 livrée : PR #137 mergée `d8aa2f1`** (head `b6ab055`, 34 pass/skipping 0 fail ;
+  ADR-001 + `insight-20`) (lead `@15`).
+- `us-ezim-g1-04.prompt.md` — ✅ **G1-04 livrée : PR #144 mergée `e05665d`** (head `08f0b50`, 35 pass/skipping 0 fail,
+  incl. job `j10-e2e-gate1-parcours` avec assert « preuve refusée en mode stub » ; `insight-22`) (lead `@16`).
+- `us-ezim-g1-02.prompt.md` — 🚧 **en cours : PR draft #140** (`vibe/ezim-g1-02-deploy-cycle-ad41df`, head `2dfe121`,
+  CI 34 pass/skipping 0 fail au head) — revue/merge dès que la livraison est déclarée (lead `@15` + `@03` + `@06` + `@18` + `@08`).
+- `us-ezim-g1-03.prompt.md` — 🟡 **prompt prêt, lancement bloqué sur le merge de #140 (G1-02)** : triggers CRON
+  configurables + `armed` additif hors hash + URL/test webhook (réalise `insight-vibe-01`), routes
+  `j10WorkflowTriggers.routes.ts`, panneau Tim J10, E2E `EZIM.G1.triggers.e2e.spec.ts` (lead `@17` + `@15` + `@03` +
+  `@06` + `@18` + `@02` + `@08`).
+- `us-ezim-g1-05.prompt.md` — 🟡 **prompt prêt, lancement bloqué sur G1-01…G1-04 mergées** (il manque #140 + G1-03) :
+  parcours E2E de vérité 100 % UI en CI sur le job `j10-e2e-gate1-parcours` (spec `EZIM.Gate1.parcours.e2e.spec.ts`),
+  seed vault de test + faux provider étiqueté « protocole », `GATE-1-PARCOURS-E2E.md` (lead `@08` + `@18` + `@17` +
+  `@16` + `@04` + `@02`).
+- Règle commune : re-vérifier le head réel, PR **ready-for-review dès le 1er push** (les drafts ne déclenchent aucun
+  run `pull_request`), branche `vibe/...-<suffix>`, six locales existantes `fr/en/de/es/pt/ua` sans en inventer,
+  preuves négatives/E2E/concurrence/ownership, CodeQL sans masquage et CI verte au head. **Gate 1 reste en cours /
+  non validé** jusqu’à G1-05 et la décision `@09`. Dépendabot : ne jamais pusher dans une branche dependabot (lock
+  regen sous npm 11 → dual gate rouge) — reprendre le bump sur branche dédiée, lock régénéré sous npm 10
+  (cf. #139/#145/#146, §10 2026-12-17).
