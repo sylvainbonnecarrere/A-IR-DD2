@@ -50,12 +50,26 @@
 
 ## 3. État CI au moment du rapport
 
-- 1er run : Hygiene Gate R4 (prettier sur un fichier de test) et J10 E2E Phase 3 (course submit/list dans
-  la spec E2E nouvelle) en échec → **corrigés et pushés** (prettier ; spec E2E : workflowIds lus depuis
-  le DOM `data-workflow-id` + polling API de la création).
-- À re-vérifier au lancement : `gh pr checks 151` — viser 0 échec au head, y compris le job
-  `J10 E2E Playwright Phase 3` qui rejoue `EZIM.UX.j10-23.e2e.spec.ts`.
-- Rappel : le warning CSP `unsafe-eval` Monaco AMD est documenté Report-Only, hors scope (US-SEC).
+Itérations CI sur la PR (causes racines corrigées en branche) :
+
+1. **Hygiene Gate R4** : prettier manquant sur `tests/services/j10RuntimeService.j10-23.test.ts` → corrigé.
+2. **J10 E2E Phase 3 (1er échec)** : course dans la spec nouvelle — `requestSubmit()` React asynchrone vs
+   requête de liste immédiate, et workflowId déduit de `GET /api/workflows` au lieu de celui affiché par
+   l'UI → corrigé (polling API + `data-workflow-id` lu depuis le DOM page/toolbar).
+3. **J10 E2E Phase 3 (2e échec)** : le clic sidebar sur l'icône BOS ouvre un SOUS-MENU (pas la carte) et
+   l'aria-label traduit est « Bos » → corrigé (`page.goto('/')` atterrit sur la route par défaut
+   `/bos/dashboard`).
+4. **CodeQL (agrégat)** : 2 alertes high `js/path-injection` `runWorkspace.ts:309/315` (`fs.lstat`/`fs.rm`)
+   — cause racine : la route DELETE run est le PREMIER appel de production passant un `runId` tainté vers
+   `store.deleteRunCascade` → `RunWorkspace.deleteRun` (sur main, `deleteRun` n'était appelé que par les
+   tests). Le safeParse Zod n'est pas modellé comme assainisseur par CodeQL → corrigé par un test RegExp
+   ancré 24-hex à la frontière de la route (double validation + coupure du flux de taint interprocédural).
+   Les valeurs étaient déjà confinées (ObjectId 24 hex + préfixe `runs/` + symlinks rejetés) — FP de
+   structure, pas de vulnérabilité réelle.
+
+À re-vérifier au lancement : `gh pr checks 151` — viser 0 échec au head, y compris le job
+`J10 E2E Playwright Phase 3` qui rejoue `EZIM.UX.j10-23.e2e.spec.ts` et l'agrégat CodeQL.
+Rappel : le warning CSP `unsafe-eval` Monaco AMD est documenté Report-Only, hors scope (US-SEC).
 
 ## 4. Questions pour @09
 
