@@ -319,6 +319,10 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
     .filter({ hasText: /Carte du workflow|nav_dashboard/ })
     .click();
   const triggerNodeAfterReload = page.getByTestId(`j10-trigger-node-${triggerKey}`);
+  // Un SEUL nœud par scheduler : le nœud V2 lié est auto-créé à la création du
+  // trigger (#147) — « ajouter au workflow » le synchronise, ne le duplique pas
+  // (sinon la hydration US-J10-24 restaurerait DEUX nœuds même triggerKey).
+  await expect(triggerNodeAfterReload).toHaveCount(1);
   await expect(triggerNodeAfterReload).toBeVisible({ timeout: 30_000 });
   await expect(triggerNodeAfterReload).toContainText('E2E J10-23 scheduler');
   await expect(page.locator('.react-flow__edge').first()).toBeVisible({ timeout: 30_000 });

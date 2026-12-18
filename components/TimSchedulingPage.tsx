@@ -10,8 +10,10 @@
  *   dernier run, prochain lancement) ;
  * - boutons par bloc : modifier (`j10-scheduler-edit-<key>`), supprimer
  *   (`j10-scheduler-delete-<key>`), « ajouter au workflow »
- *   (`j10-scheduler-add-<key>` — crée le nœud trigger sur le graphe V2 via
- *   `WorkflowNodeService.createNode`), armer/désarmer, tester ;
+ *   (`j10-scheduler-add-<key>` — synchronise dans le store le nœud V2 LIÉ au
+ *   trigger, auto-créé à la création (#147, `trigger.nodeId`), relu du graphe
+ *   V2 canonique — jamais de doublon ; création en repli si absent du graphe),
+ *   armer/désarmer, tester ;
  * - formulaire création/modification (`j10-scheduler-form`) : nom OBLIGATOIRE
  *   (zod `min(1).max(120)` client + contrat), saisie CRON simplifiée par presets
  *   (`utils/j10CronPresets.ts`) → expression générée + affichée lisible,
@@ -311,13 +313,16 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
     setBusyKey(null);
   };
 
-  // « ajouter au workflow » : crée le nœud trigger sur le graphe V2 du
-  // workflow courant via la route existante `POST /api/workflows/:id/v2/nodes`
-  // (le snapshot relie les triggers par `triggerKey`, pas par nodeId).
+  // « ajouter au workflow » : le nœud V2 LIÉ au trigger est AUTO-CRÉÉ à la
+  // création du trigger (#147, lié par `trigger.nodeId`) — le récupérer du
+  // graphe V2 canonique et le synchroniser dans le store plutôt que d'en
+  // créer un DOUBLON (bug exposé par l'hydratation US-J10-24 au reload, qui
+  // restaurait les DEUX nœuds). Ne créer via POST /v2/nodes qu'en repli si le
+  // nœud lié est absent du graphe.
   const addToWorkflow = async (trigger: J10WorkflowTrigger) => {
     if (!validId || busyKey) return;
     const state = useDesignStore.getState();
-    const existing = state.nodes.find((node) => node.data?.triggerKey === trigger.triggerKey);
+    const existing = state.nodes.find((node) => node.id === trigger.nodeId || node.data?.triggerKey === trigger.triggerKey);
     if (existing) {
       setNotice({ kind: 'ok', text: t('j10_scheduler_already_on_graph', 'Ce scheduler est déjà sur la carte du workflow.') });
       return;
@@ -331,6 +336,15 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
         return;
       }
       const options: PersistenceOptions = { isAuthenticated: true, token: auth.accessToken };
+      const graphNodes = await WorkflowNodeService.getNodesByWorkflow(workflowId, options);
+      const linkedNode = graphNodes.find((node) => node.id === trigger.nodeId || node.data?.triggerKey === trigger.triggerKey);
+      if (linkedNode) {
+        const nodes = state.nodes.filter((node) => node.id !== linkedNode.id && node.data?.triggerKey !== trigger.triggerKey);
+        useDesignStore.getState().setNodes([...nodes, linkedNode]);
+        setNotice({ kind: 'ok', text: t('j10_scheduler_added_to_workflow', 'Nœud trigger ajouté au workflow.') });
+        return;
+      }
+      // Repli : création si le nœud lié est absent du graphe V2.
       const triggerCount = state.nodes.filter((node) => node.type === 'trigger').length;
       const draft = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 + triggerCount * 140 });
       const persisted = await WorkflowNodeService.createNode(draft, options, workflowId);
