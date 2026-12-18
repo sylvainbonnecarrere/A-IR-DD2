@@ -1,0 +1,368 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 ci:node25:runtime
+> node scripts/ci/verify-node25-runtime.mjs
+
+[ci:node25:runtime] verifying Node 24 anchors
+[ci:node25:runtime] running readiness report
+Node 24 readiness check
+================================
+Current runtime        : v24.22.1
+Pinned .nvmrc          : 24.22.1
+Pinned .node-version   : 24.22.1
+package.json engines   : >=24.22.1 <25
+Target validation line : 24.22.1
+
+Recommended workflow
+1. Open a dedicated Node 24 shell before installing dependencies or starting the app.
+2. Reinstall dependencies in that shell when switching from a previous major Node line.
+3. Validate the backend workspace and sandbox test slice before broader manual QA.
+4. Run the guest and authenticated startup scenarios after the focused verification slice passes.
+
+No version manager detected
+Install one of the following before the Node 24 manual pass:
+- nvm-windows: https://github.com/coreybutler/nvm-windows
+- Volta: https://volta.sh
+- fnm: https://github.com/Schniz/fnm
+
+Suggested manual validation commands
+- node -v
+- npm install
+- cd backend ; npm install
+- cd backend ; npx jest src/__tests__/runtimeWrappers.test.ts src/__tests__/execution-orchestrator.test.ts src/__tests__/legacy-tools-coexistence.test.ts --runInBand
+- cd backend ; npm run dev
+- npm run dev
+- Execute the guest cold start scenario, then the authenticated cold start scenario.
+[ci:node25:runtime] running backend workspace and sandbox verification slice
+  console.log
+    ◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155ad764b6d6eba6135a',
+  userId: '6b25155ad764b6d6eba61357',
+  functionName: 'cancel_test',
+  toolId: new ObjectId('6b25155ad764b6d6eba61359'),
+  runtime: 'typescript',
+  launchContext: 'workflow_run',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155ad764b6d6eba6135a',
+  success: false,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 130,
+  failureKind: 'cancelled'
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba6135f',
+  userId: '6b25155bd764b6d6eba6135c',
+  functionName: 'cancel_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba6135e'),
+  runtime: 'typescript',
+  launchContext: 'workflow_run',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba61364',
+  userId: '6b25155bd764b6d6eba61361',
+  functionName: 'cancel_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba61363'),
+  runtime: 'typescript',
+  launchContext: 'workflow_run',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba61364',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba61367',
+  userId: 'owner',
+  functionName: 'timeout_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba61365'),
+  runtime: 'typescript',
+  launchContext: 'workflow_run',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-idem-8b6fa137ad48c4f9b9187476e9765675',
+  userId: '6b25155bd764b6d6eba61377',
+  functionName: 'idem_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba61374'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-idem-8b6fa137ad48c4f9b9187476e9765675',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba6137d',
+  userId: '6b25155bd764b6d6eba6137a',
+  functionName: 'catalog_projection_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba6137b'),
+  runtime: 'typescript',
+  launchContext: 'workflow_run',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba6137d',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba61382',
+  userId: '6b25155bd764b6d6eba61381',
+  functionName: 'artifact_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba6137e'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba61382',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba61387',
+  userId: '6b25155bd764b6d6eba61386',
+  functionName: 'artifact_isolation_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba61383'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba61387',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba61389',
+  userId: '6b25155bd764b6d6eba61388',
+  functionName: 'artifact_isolation_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba61383'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba61389',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139a',
+  userId: '6b25155bd764b6d6eba6138d',
+  functionName: 'burst_0',
+  toolId: new ObjectId('6b25155bd764b6d6eba6138b'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139c',
+  userId: '6b25155bd764b6d6eba61395',
+  functionName: 'burst_2',
+  toolId: new ObjectId('6b25155bd764b6d6eba61393'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139b',
+  userId: '6b25155bd764b6d6eba61391',
+  functionName: 'burst_1',
+  toolId: new ObjectId('6b25155bd764b6d6eba6138f'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139d',
+  userId: '6b25155bd764b6d6eba61399',
+  functionName: 'burst_3',
+  toolId: new ObjectId('6b25155bd764b6d6eba61397'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139b',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139a',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139c',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba6139d',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba613a2',
+  userId: '6b25155bd764b6d6eba613a1',
+  functionName: 'same_workspace_parallel',
+  toolId: new ObjectId('6b25155bd764b6d6eba6139e'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba613a4',
+  userId: '6b25155bd764b6d6eba613a3',
+  functionName: 'same_workspace_parallel',
+  toolId: new ObjectId('6b25155bd764b6d6eba6139e'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba613a2',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba613a4',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba613a8',
+  userId: '6b25155bd764b6d6eba613a7',
+  functionName: 'hello_test',
+  toolId: new ObjectId('6b25155bd764b6d6eba613a5'),
+  runtime: 'typescript',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba613a8',
+  success: true,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 0,
+  failureKind: null
+}
+[ExecutionOrchestrator] queue execution {
+  executionId: 'utr-6b25155bd764b6d6eba613ad',
+  userId: '6b25155bd764b6d6eba613ac',
+  functionName: 'escape_attempt',
+  toolId: new ObjectId('6b25155bd764b6d6eba613a9'),
+  runtime: 'python',
+  launchContext: 'editor_test',
+  runner: 'docker_sandbox'
+}
+[ExecutionOrchestrator] finished execution {
+  executionId: 'utr-6b25155bd764b6d6eba613ad',
+  success: false,
+  timedOut: false,
+  runner: 'docker_sandbox',
+  exitCode: 1,
+  failureKind: 'sandbox_runtime_error'
+}
+PASS src/__tests__/execution-orchestrator.test.ts
+  ExecutionOrchestrator
+    ✓ marks a run stopped only after the runner confirms cancellation (307 ms)
+    ✓ keeps a run running when the sandbox stop cannot be confirmed (53 ms)
+    ✓ lets a completed runner win when cancellation arrives after process completion (62 ms)
+    ✓ keeps a run running when timeout termination cannot be confirmed (105 ms)
+    ✓ persists queued work without local dispatch and rejects idempotency keys reused with changed inputs (41 ms)
+    ✓ converges concurrent enqueue requests with the same idempotency key to one persisted run (68 ms)
+    ✓ leaves persisted queued work for the durable consumer instead of dispatching locally (28 ms)
+    ✓ replays the persisted result when the same idempotency key is reused (92 ms)
+    ✓ projects agent-scoped runtime artifacts into the media catalog after run completion (56 ms)
+    ✓ captures newly generated output artifacts and persists them on the run (45 ms)
+    ✓ isolates persisted artifacts between sequential runs in the same workspace (42 ms)
+    ✓ sustains a basic burst of parallel orchestrations without leaking artifacts between isolated workspaces (29 ms)
+    ✓ serializes concurrent orchestrations in the same workspace to prevent artifact cross-attribution (52 ms)
+    ✓ transpiles inline TypeScript before dispatching to the sandbox runner (18 ms)
+    ✓ persists a runtime escape attempt as a sandbox runtime error without inventing artifacts (22 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+PASS src/__tests__/legacy-tools-coexistence.test.ts
+  Legacy functions and target tools coexistence
+    ✓ keeps stable read compatibility between /api/functions and /api/tools for canonically created tools (377 ms)
+    ✓ supports create update toggle and delete through /api/tools while preserving legacy compatibility (162 ms)
+    ✓ keeps /api/tools writes out of user_functions while preserving /api/functions read compatibility (179 ms)
+    ✓ rejects legacy write routes and points clients to canonical command surfaces (131 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+PASS src/__tests__/runtimeWrappers.test.ts
+  buildPythonNativeWrapper
+    ✓ captures tool stdout and preserves a valid final JSON envelope (103 ms)
+
+Test Suites: 3 passed, 3 total
+Tests:       20 passed, 20 total
+Snapshots:   0 total
+Time:        3.164 s, estimated 8 s
+Ran all test suites matching src/__tests__/runtimeWrappers.test.ts|src/__tests__/execution-orchestrator.test.ts|src/__tests__/legacy-tools-coexistence.test.ts.
+[ci:node25:runtime] Node 24 runtime verification succeeded

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import { WorkflowNodeV2, type IWorkflowNodeV2 } from '../../models/WorkflowNodeV2.model';
+import { isValidCronExpression } from '../../domain/workflow/workflowTrigger.contract';
 import { WorkflowEdge } from '../../models/WorkflowEdge.model';
 import { AgentInstance } from '../../models/AgentInstance.model';
 import { UserTool } from '../../models/UserTool.model';
@@ -164,8 +165,29 @@ function buildSimpleNode(
     (snapshotNode as Record<string, unknown>)[keyField] = nodeKey;
   }
   if (kind === 'trigger') {
+    const name = readString(data, 'name');
+    if (name) snapshotNode.name = name;
     const schedule = readString(data, 'schedule');
-    if (schedule) snapshotNode.schedule = schedule;
+    if (schedule) {
+      if (!isValidCronExpression(schedule)) issues.push(`node '${nodeId}' (trigger): invalid cron expression '${schedule}'`);
+      snapshotNode.schedule = schedule;
+    }
+    const timezone = readString(data, 'timezone');
+    if (timezone) snapshotNode.timezone = timezone;
+    if (data?.missedRuns !== undefined) {
+      if (data.missedRuns === 'skip' || data.missedRuns === 'runOnce') {
+        snapshotNode.missedRuns = data.missedRuns;
+      } else {
+        issues.push(`node '${nodeId}' (trigger): invalid missedRuns`);
+      }
+    }
+    if (data?.enabled !== undefined) {
+      if (typeof data.enabled === 'boolean') {
+        snapshotNode.enabled = data.enabled;
+      } else {
+        issues.push(`node '${nodeId}' (trigger): invalid enabled`);
+      }
+    }
     const webhookSecretRef = readString(data, 'webhookSecretRef');
     if (webhookSecretRef) snapshotNode.webhookSecretRef = webhookSecretRef;
   }

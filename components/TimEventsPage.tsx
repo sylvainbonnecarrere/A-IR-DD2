@@ -8,6 +8,7 @@ import { RobotIndicator } from './RobotPageChrome';
 import { ProvisionalSurfaceNotice } from './ProvisionalSurfaceNotice';
 import { PlusIcon, ClockIcon, CloseIcon } from './Icons';
 import { useNotifications } from '../contexts/NotificationContext';
+import { J10TriggersPanel } from './workflow/J10TriggersPanel';
 
 interface TimEventsPageProps {
   onNavigateToWorkflow?: () => void;
@@ -187,10 +188,11 @@ export const TimEventsPage: React.FC<TimEventsPageProps> = ({ onNavigateToWorkfl
 
       {/* Main Content */}
       <div className="p-6 space-y-6">
+        <J10TriggersPanel />
         <ProvisionalSurfaceNotice
           description={t(
-            'tim_provisional_notice',
-            'Cette page conserve les evenements et limites localement dans la session UI. Aucun service canonique Tim n est encore connecte a ce flux.',
+            'tim_local_events_notice',
+            'Les événements ci-dessous restent locaux à la session UI. Les triggers J10 ci-dessus sont persistés et pilotés par le backend.',
           )}
         />
 

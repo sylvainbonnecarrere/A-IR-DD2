@@ -32,6 +32,7 @@ export { default as j10ArtifactsRoutes, createJ10ArtifactsRouter } from './j10Ar
 
 export { default as j10WorkflowRunsRoutes, createJ10WorkflowRunsRouter } from './j10WorkflowRuns.routes';
 export { default as j10WorkflowDeploymentsRoutes, createJ10WorkflowDeploymentsRouter } from './j10WorkflowDeployments.routes';
+export { default as j10WorkflowTriggersRoutes, createJ10WorkflowTriggersRouter } from './j10WorkflowTriggers.routes';
 export { default as j10WebhooksRoutes, createJ10WebhooksRouter } from './j10Webhooks.routes';
 export { default as lmstudioRoutes } from './lmstudio.routes';
 export { default as localLLMRoutes } from './local-llm.routes';

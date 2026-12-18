@@ -127,7 +127,14 @@ function serializeRelease(release: WorkflowReleaseContract) {
     createdAt: release.createdAt,
     authorUserId: release.authorUserId,
     validation: release.validation,
-    snapshot: release.snapshot,
+    snapshot: {
+      ...release.snapshot,
+      nodes: release.snapshot.nodes.map((node) => {
+        const sanitized = { ...node };
+        delete sanitized.webhookSecretRef;
+        return sanitized;
+      }),
+    },
   };
 }
 

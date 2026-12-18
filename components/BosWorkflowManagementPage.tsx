@@ -10,6 +10,7 @@ import BosMediaModal from '@/components/modals/BosMediaModal';
 import LlmUsagePanel from '@/components/bos/LlmUsagePanel';
 import CreerWorkflowDialog from '@/components/modals/CreerWorkflowDialog';
 import EditWorkflowDialog from '@/components/modals/EditWorkflowDialog';
+import { J10TriggersPanel } from '@/components/workflow/J10TriggersPanel';
 
 /**
  * BOS Workflow Management Page
@@ -257,6 +258,12 @@ const BosWorkflowManagementPage: React.FC = () => {
 
       {/* J8-SEC / US-SEC-10 : mini panneau read-only des métriques usage LLM (coût estimé côté client) */}
       <LlmUsagePanel />
+
+      {activeWorkflow && (
+        <div className="px-6 pt-4" data-testid="j10-management-triggers">
+          <J10TriggersPanel workflowId={activeWorkflow._id} />
+        </div>
+      )}
 
       {/* Error Message */}
       {error && <div className="p-4 bg-red-900/30 border-l-4 border-red-500 text-red-200 m-4">{error}</div>}

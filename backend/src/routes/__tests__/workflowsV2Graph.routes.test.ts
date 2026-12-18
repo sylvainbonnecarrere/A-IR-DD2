@@ -77,7 +77,7 @@ describe('US-J10-15 — routes V2 de mutation du graphe + brouillon', () => {
       const nodeA = await request(app)
         .post(`/api/workflows/${workflow.id}/v2/nodes`)
         .set(auth)
-        .send({ nodeType: 'agent', position: { x: 10, y: 20 } })
+        .send({ nodeType: 'agent', position: { x: 10, y: 20 }, nodeData: { config: { value: 'node-data-not-for-graph' } } })
         .expect(201);
       expect(nodeA.body.success).toBe(true);
       expect(nodeA.body.node).toEqual(expect.objectContaining({ type: 'agent', position: { x: 10, y: 20 } }));
@@ -85,7 +85,11 @@ describe('US-J10-15 — routes V2 de mutation du graphe + brouillon', () => {
       const nodeB = await request(app)
         .post(`/api/workflows/${workflow.id}/v2/nodes`)
         .set(auth)
-        .send({ nodeType: 'action', position: { x: 300, y: 20 } })
+        .send({
+          nodeType: 'trigger',
+          position: { x: 300, y: 20 },
+          nodeData: { triggerKey: 'cron:test', enabled: true, webhookSecretRef: 'vault://j10/webhooks/secret' },
+        })
         .expect(201);
 
       const edge = await request(app)
@@ -106,6 +110,31 @@ describe('US-J10-15 — routes V2 de mutation du graphe + brouillon', () => {
       const graph = await request(app).get(`/api/workflows/${workflow.id}/v2/graph`).set(auth).expect(200);
       expect(graph.body.nodes).toHaveLength(2);
       expect(graph.body.edges).toHaveLength(1);
+      expect(JSON.stringify(graph.body)).not.toContain('node-data-not-for-graph');
+      expect(graph.body.nodes.find((node: { id: string }) => node.id === nodeB.body.node.id)?.data).toEqual(
+        expect.objectContaining({ triggerKey: 'cron:test', enabled: true }),
+      );
+      expect(JSON.stringify(graph.body)).not.toContain('webhookSecretRef');
+      expect(JSON.stringify(graph.body)).not.toContain('vault://');
+
+      const replaced = await request(app)
+        .put(`/api/workflows/${workflow.id}/v2/nodes/${nodeB.body.node.id}`)
+        .set(auth)
+        .send({ position: { x: 300, y: 20 }, nodeData: { triggerKey: 'cron:test', enabled: true } })
+        .expect(200);
+      expect(JSON.stringify(replaced.body)).not.toContain('webhookSecretRef');
+      expect(JSON.stringify(replaced.body)).not.toContain('vault://');
+      const persisted = await WorkflowNodeV2.findById(nodeB.body.node.id).lean();
+      expect(persisted?.nodeData?.webhookSecretRef).toBe('vault://j10/webhooks/secret');
+
+      const patched = await request(app)
+        .patch(`/api/workflows/${workflow.id}/v2/nodes/${nodeB.body.node.id}`)
+        .set(auth)
+        .send({ position: { x: 310, y: 30 } })
+        .expect(200);
+      expect(JSON.stringify(patched.body)).not.toContain('webhookSecretRef');
+      expect(JSON.stringify(patched.body)).not.toContain('vault://');
+
       expect(graph.body.edges[0]).toEqual(
         expect.objectContaining({ id: edge.body.edge.id, source: nodeA.body.node.id, target: nodeB.body.node.id }),
       );

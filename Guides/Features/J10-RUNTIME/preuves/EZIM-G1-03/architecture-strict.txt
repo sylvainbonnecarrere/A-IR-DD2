@@ -1,0 +1,375 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 audit:workflow-architecture:strict
+> node scripts/audit-workflow-architecture.ts --strict
+
+# Workflow architecture audit
+mode=strict
+occurrences=558
+
+## Counts by classification
+- V1_READ: 0
+- V1_WRITE: 5
+- V2_READ: 36
+- V2_WRITE: 6
+- COMPATIBILITY: 166
+- MIGRATION: 37
+- TEST_ONLY: 308
+- UNKNOWN: 0
+
+## Inventory
+- backend/__tests__/workflows.integration.test.ts
+  classification=TEST_ONLY; lines=181, 182, 183; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/__tests__/workflows.unit.test.ts
+  classification=TEST_ONLY; lines=164, 174, 175, 176; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/documentation/guides/jalons/ADDENDUM_CRITIQUE_WORKFLOW_SCHEMA.md
+  classification=COMPATIBILITY; lines=446; tokens=saveWorkflow; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- backend/scripts/find_user_workspaces.js
+  classification=MIGRATION; lines=31, 32, 34; tokens=agentInstances; surface=backend-script-maintenance
+  reason=Backend maintenance script reading workflow collections during migration or diagnosis.
+- backend/scripts/phase4-tests.js
+  classification=TEST_ONLY; lines=77, 86, 87, 232, 233; tokens=canvasState, agentInstances; surface=backend-script-test-support
+  reason=Backend helper script used as test support only.
+- backend/src/__tests__/agent-instance-deletion-policy.routes.test.ts
+  classification=TEST_ONLY; lines=13, 20, 56, 199, 290, 408, 540, 659, 777; tokens=agentInstances, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/agent-instance-journal.routes.test.ts
+  classification=TEST_ONLY; lines=10, 17, 42, 147, 275, 367, 478, 572, 663, 759, 882, 993; tokens=agentInstances, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/agent-instance-read.routes.test.ts
+  classification=TEST_ONLY; lines=11, 17, 41, 219, 339; tokens=agentInstances, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/agent-instance-update-customized-fields.routes.test.ts
+  classification=TEST_ONLY; lines=16, 22, 44, 102; tokens=agentInstances, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/auth-workflows.routes.test.ts
+  classification=TEST_ONLY; lines=168, 204, 211, 270, 277, 335, 383, 411, 428, 468, 494, 501, 553, 581, 616, 648, 779; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/build.service.test.ts
+  classification=TEST_ONLY; lines=40; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/journal.service.test.ts
+  classification=TEST_ONLY; lines=46, 136, 263, 353, 431; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/media-cloud-step1.routes.test.ts
+  classification=TEST_ONLY; lines=10, 18, 20; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/media.routes.test.ts
+  classification=TEST_ONLY; lines=290, 409, 793, 929; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/recovery-policy.routes.test.ts
+  classification=TEST_ONLY; lines=10, 19; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/robot-governance.routes.test.ts
+  classification=TEST_ONLY; lines=10, 18, 20; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/schemas.test.ts
+  classification=TEST_ONLY; lines=388, 425; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/security-ownership-indexes.migration.test.ts
+  classification=TEST_ONLY; lines=48, 49, 50, 53, 54, 55, 78; tokens=workflowNodes, workflowEdges, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/simple-from-prototype.test.ts
+  classification=TEST_ONLY; lines=11, 19, 20; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/tool-read-adapter.service.test.ts
+  classification=TEST_ONLY; lines=58; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/web-search-params.routes.test.ts
+  classification=TEST_ONLY; lines=10, 18, 20; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/websocket-auth.test.ts
+  classification=TEST_ONLY; lines=41; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/workflow-crud-flow.test.ts
+  classification=TEST_ONLY; lines=13, 24, 27; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/workflow-delete-node-legacy-policy.routes.test.ts
+  classification=TEST_ONLY; lines=56, 211, 360; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/workflow-self-healing.test.ts
+  classification=TEST_ONLY; lines=123; tokens=saveWorkflow; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/workspace-runs.fence-and-retry.routes.test.ts
+  classification=TEST_ONLY; lines=92; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/__tests__/workspace-snapshot.test.ts
+  classification=TEST_ONLY; lines=51, 300, 368, 395; tokens=canvasState, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/application/workflows/__tests__/createWorkflow.usecase.test.ts
+  classification=TEST_ONLY; lines=54; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/application/workflows/createWorkflow.usecase.ts
+  classification=COMPATIBILITY; lines=29; tokens=canvasState; surface=application-workflow-usecase
+  reason=Application-layer use case still creates or reads workflow payloads that carry transitional canvas metadata.
+- backend/src/application/workflows/listUserWorkflows.usecase.ts
+  classification=COMPATIBILITY; lines=29; tokens=canvasState; surface=application-workflow-usecase
+  reason=Application-layer use case still creates or reads workflow payloads that carry transitional canvas metadata.
+- backend/src/controllers/workflow.controller.ts
+  classification=COMPATIBILITY; lines=692; tokens=canvasState; surface=workflow-controller
+  reason=Controller still projects transitional workflow payload fields while V2 extraction is pending.
+- backend/src/models/Workflow.model.ts
+  classification=COMPATIBILITY; lines=22, 64; tokens=canvasState; surface=backend-schema-model
+  reason=Schema/model layer exposing transitional workflow fields or identifiers.
+- backend/src/routes/__tests__/j10-16-graph-cycle.routes.test.ts
+  classification=TEST_ONLY; lines=45; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/routes/__tests__/j10-workflow-runs-list.routes.test.ts
+  classification=TEST_ONLY; lines=53; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/routes/__tests__/j10-workflow-runs.routes.test.ts
+  classification=TEST_ONLY; lines=56, 175; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/routes/__tests__/j10Deployments.routes.test.ts
+  classification=TEST_ONLY; lines=71; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/routes/__tests__/j10Runs-phase3.routes.test.ts
+  classification=TEST_ONLY; lines=105; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/routes/__tests__/j10Webhooks.routes.test.ts
+  classification=TEST_ONLY; lines=66; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/routes/__tests__/j10WorkflowTriggers.routes.test.ts
+  classification=TEST_ONLY; lines=109, 430; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/routes/index.ts
+  classification=COMPATIBILITY; lines=17, 49; tokens=agentInstances; surface=backend-route-registration
+  reason=Route registration exposes workflow instance surfaces without owning workflow persistence semantics.
+- backend/src/routes/user-workspace.routes.ts
+  classification=V2_READ; lines=167, 175, 196; tokens=canvasState; surface=workspace-hydration-route
+  reason=Authoritative authenticated workspace hydration read path.
+- backend/src/routes/workflows.routes.ts
+  classification=COMPATIBILITY; lines=20, 60, 101, 346, 414, 508, 530, 552, 602; tokens=saveWorkflow, Workflow.nodes, Workflow.edges, agentInstances, canvasState; surface=workflow-route-mixed-surface
+  reason=Workflow route still mixes V2 and transitional workflow payload handling.
+- backend/src/schemas/workflow.schema.ts
+  classification=COMPATIBILITY; lines=65, 85, 96; tokens=canvasState; surface=backend-schema-model
+  reason=Schema/model layer exposing transitional workflow fields or identifiers.
+- backend/src/server.ts
+  classification=COMPATIBILITY; lines=19, 268, 270, 273; tokens=agentInstances; surface=backend-route-registration
+  reason=Route registration exposes workflow instance surfaces without owning workflow persistence semantics.
+- backend/src/services/databaseInit.ts
+  classification=MIGRATION; lines=122; tokens=canvasState; surface=database-bootstrap
+  reason=Schema/bootstrap compatibility layer still carrying legacy workflow fields.
+- backend/src/services/j10/__tests__/j10-21-runtime-reel.test.ts
+  classification=TEST_ONLY; lines=92; tokens=canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- backend/src/services/workflowSelfHealing.service.ts
+  classification=COMPATIBILITY; lines=154, 244; tokens=canvasState; surface=workflow-self-healing
+  reason=Repair path around workflow hydration and default workflow invariants.
+- backend/src/utils/workspaceSnapshot.ts
+  classification=COMPATIBILITY; lines=22, 25, 69, 96, 291, 303, 343, 363; tokens=canvasState, agentInstances; surface=workspace-snapshot
+  reason=Aggregates persisted entities into a transitional workspace DTO.
+- components/modals/AgentDeletionConfirmModal.tsx
+  classification=V2_READ; lines=91; tokens=workflowNodes; surface=frontend-component
+  reason=Frontend component reads or triggers canonical workflow UI persistence behavior.
+- components/modals/FullscreenChatModal.tsx
+  classification=V2_READ; lines=164, 193, 199, 201, 205; tokens=agentInstances; surface=frontend-component
+  reason=Frontend component reads or triggers canonical workflow UI persistence behavior.
+- components/panels/usePanelNodeContext.ts
+  classification=V2_READ; lines=41; tokens=agentInstances; surface=frontend-component
+  reason=Frontend component reads or triggers canonical workflow UI persistence behavior.
+- components/SavePrototypeButton.tsx
+  classification=V2_READ; lines=49, 132, 412, 416, 461; tokens=canvasState, saveWorkflow; surface=frontend-component
+  reason=Frontend component reads or triggers canonical workflow UI persistence behavior.
+- components/V2AgentNode.tsx
+  classification=V2_READ; lines=424, 440, 770, 780, 790, 805, 812, 813, 996; tokens=agentInstances; surface=frontend-component
+  reason=Frontend component reads or triggers canonical workflow UI persistence behavior.
+- components/WorkflowCanvas.tsx
+  classification=V2_READ; lines=691, 765, 849, 1026, 1033, 1036, 1079, 1474; tokens=agentInstances, canvasState, workflowNodes; surface=frontend-component
+  reason=Frontend component reads or triggers canonical workflow UI persistence behavior.
+- Guides/ARCHITECTURE_GUIDE.md
+  classification=COMPATIBILITY; lines=508, 911, 922; tokens=agentInstances, workflowNodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/ARCHITECTURE/ARCHITECTURE_RULES.md
+  classification=COMPATIBILITY; lines=258; tokens=agentInstances; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/BDD/ARCHITECTURE_BASE_DONNEES.md
+  classification=COMPATIBILITY; lines=343, 380, 921; tokens=canvasState; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/backlog/j10-backlog-consolidation.md
+  classification=COMPATIBILITY; lines=148; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/backlog/prompts-vibe/us-ezim-g1-01-completion.prompt.md
+  classification=COMPATIBILITY; lines=42; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/backlog/prompts-vibe/us-ezim-g1-01.prompt.md
+  classification=COMPATIBILITY; lines=37; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/insight/insight-21-ezim-g1-01-edges-store.md
+  classification=COMPATIBILITY; lines=47; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/US-AGENTS/GATE-1-PARCOURS-E2E.md
+  classification=COMPATIBILITY; lines=25; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/US-AGENTS/README.md
+  classification=COMPATIBILITY; lines=44; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/US-AGENTS/US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md
+  classification=COMPATIBILITY; lines=18, 45, 61, 122; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/J10-RUNTIME/US-AGENTS/US-EZIM-G1-05-parcours-e2e-verite-ci.md
+  classification=COMPATIBILITY; lines=56; tokens=Workflow.nodes; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/MULTIPLE_WORKFLOWS/MULTI_WORKFLOW_SYSTEM.md
+  classification=COMPATIBILITY; lines=61, 91, 181, 231, 237, 326; tokens=canvasState, agentInstances; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/REFONTE/backlog/v1-v2-refonte-backlog.md
+  classification=MIGRATION; lines=35, 572, 1288, 1310; tokens=Workflow.nodes, Workflow.edges, agentInstances; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/REFONTE/backlog/v1-v2-revue-code.md
+  classification=MIGRATION; lines=171, 173, 385; tokens=canvasState, Workflow.nodes, Workflow.edges, workflowNodes, workflowEdges, agentInstances, saveWorkflow, hydrateWorkspace, persistWorkflow; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- Guides/Features/REFONTE/README.md
+  classification=MIGRATION; lines=24, 25, 26; tokens=Workflow.nodes, Workflow.edges, canvasState, saveWorkflow, hydrateWorkspace, persistWorkflow, agentInstances, workflowNodes, workflowEdges; surface=documentation
+  reason=Versioned architecture or compatibility documentation.
+- hooks/useAgentChat.ts
+  classification=COMPATIBILITY; lines=74, 76, 77; tokens=agentInstances; surface=frontend-hook
+  reason=Frontend hook reconstructs or routes workflow data during the transition.
+- hooks/useAgentInstanceCreation.ts
+  classification=COMPATIBILITY; lines=39, 146, 202; tokens=agentInstances; surface=frontend-hook
+  reason=Frontend hook reconstructs or routes workflow data during the transition.
+- hooks/useAutoSave.ts
+  classification=COMPATIBILITY; lines=46, 63, 102, 106, 161; tokens=canvasState, saveWorkflow; surface=frontend-hook
+  reason=Frontend hook reconstructs or routes workflow data during the transition.
+- hooks/useWorkflowPersistence.ts
+  classification=COMPATIBILITY; lines=68, 96, 156, 160, 229, 246; tokens=canvasState, saveWorkflow; surface=frontend-hook
+  reason=Frontend hook reconstructs or routes workflow data during the transition.
+- hooks/useWorkspaceHydrationOrchestrator.ts
+  classification=COMPATIBILITY; lines=230, 252, 259; tokens=agentInstances, canvasState; surface=frontend-hook
+  reason=Frontend hook reconstructs or routes workflow data during the transition.
+- services/persistenceService.ts
+  classification=COMPATIBILITY; lines=14, 62, 320, 370, 389, 399, 402, 745; tokens=canvasState, saveWorkflow; surface=frontend-persistence-service
+  reason=Dual-mode persistence service spanning authenticated V2 writes and compatibility payload shaping.
+- services/workflowNodeReactFlowAdapter.ts
+  classification=COMPATIBILITY; lines=25, 30, 33, 79, 111, 139, 142, 145, 151; tokens=agentInstances, workflowNodes; surface=frontend-service
+  reason=Frontend service still participates in transitional workflow read/write orchestration.
+- services/workspaceBootstrapService.ts
+  classification=COMPATIBILITY; lines=13, 21; tokens=canvasState, agentInstances; surface=frontend-service
+  reason=Frontend service still participates in transitional workflow read/write orchestration.
+- services/workspacePersistenceService.ts
+  classification=COMPATIBILITY; lines=73, 165, 179, 182; tokens=saveWorkflow, Workflow.edges; surface=workspace-persistence-service
+  reason=Transitional workspace persistence facade with guest/auth branching.
+- stores/useDesignStore.ts
+  classification=COMPATIBILITY; lines=54, 131, 156, 161, 162, 188, 205, 237, 319, 347, 375, 389, 462, 470, 482, 507, 525, 535, 546, 556, 559, 568, 578, 579, 600, 606, 610, 612, 626, 661, 937, 952, 955, 966; tokens=agentInstances; surface=frontend-store
+  reason=Frontend store contains local transitional workflow state.
+- stores/useWorkflowStore.ts
+  classification=COMPATIBILITY; lines=12, 47, 107; tokens=canvasState; surface=frontend-store
+  reason=Frontend store contains local transitional workflow state.
+- tests/builders/storeStateBuilders.ts
+  classification=TEST_ONLY; lines=50, 142; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/FullscreenChatModal.web-search-params.test.tsx
+  classification=TEST_ONLY; lines=152, 154; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/RobotPageRouter.workflow-delete.integration.test.tsx
+  classification=TEST_ONLY; lines=336; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/SavePrototypeButton.draft-import.test.tsx
+  classification=TEST_ONLY; lines=30, 100; tokens=saveWorkflow, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/V2AgentNode.agentloop-persisted-run.test.tsx
+  classification=TEST_ONLY; lines=243; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/V2AgentNode.agentloop.test.tsx
+  classification=TEST_ONLY; lines=278; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/V2AgentNode.bos-hydration.test.tsx
+  classification=TEST_ONLY; lines=198; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/V2AgentNode.web-search-params.test.tsx
+  classification=TEST_ONLY; lines=211, 270, 288, 302, 305, 311; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/WorkflowCanvas.drag-collision.test.tsx
+  classification=TEST_ONLY; lines=175, 251, 298; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/WorkflowCanvas.edges-store.test.tsx
+  classification=TEST_ONLY; lines=125, 136; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/WorkflowCanvas.minimize-restore.test.tsx
+  classification=TEST_ONLY; lines=196, 230, 271; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/components/WorkflowCanvas.render.test.tsx
+  classification=TEST_ONLY; lines=133, 153, 196, 217, 246, 285, 332, 375; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fixtures/workspaceHydration.fixtures.ts
+  classification=TEST_ONLY; lines=9, 12, 79, 94, 128, 142, 146, 158; tokens=canvasState, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/A2.4.AuthSessionWorkspace.semi-e2e.spec.ts
+  classification=TEST_ONLY; lines=38, 60, 127; tokens=canvasState, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/App.workspaceHydration.integration.test.tsx
+  classification=TEST_ONLY; lines=144, 228, 230; tokens=saveWorkflow, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/J4.4-HydrationWipe.test.tsx
+  classification=TEST_ONLY; lines=9, 85, 95, 198, 235, 236, 237, 264, 265, 270, 287, 288, 290, 335, 344, 350, 375, 376, 381, 388, 404, 413, 475, 489, 495, 499, 503; tokens=saveWorkflow, agentInstances, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/J7.Editor.RealBrowser.semi-e2e.spec.ts
+  classification=TEST_ONLY; lines=116, 122; tokens=canvasState, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/J8-SEC-08-guest-secrets-sessionStorage.test.ts
+  classification=TEST_ONLY; lines=12, 44, 70, 117; tokens=saveWorkflow; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/minimize-restore.semi-e2e.spec.ts
+  classification=TEST_ONLY; lines=16, 72, 78; tokens=agentInstances, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/QA03-RuntimeIsolation.TNR.test.tsx
+  classification=TEST_ONLY; lines=177; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/SEC.no-secret-in-browser.semi-e2e.spec.ts
+  classification=TEST_ONLY; lines=169, 174; tokens=canvasState, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/WorkflowCanvas.route-reentry.semi-e2e.spec.ts
+  classification=TEST_ONLY; lines=56, 62; tokens=canvasState, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/fonctionnels/WorkflowPersistence.TNR.test.tsx
+  classification=TEST_ONLY; lines=42, 193, 244, 252, 286, 287, 308, 323, 337, 349; tokens=saveWorkflow, canvasState; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/harnesses/fullscreenChatHarness.ts
+  classification=TEST_ONLY; lines=53; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/harnesses/useAgentChatHarness.ts
+  classification=TEST_ONLY; lines=91; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/harnesses/v2AgentNodeHarness.ts
+  classification=TEST_ONLY; lines=57; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/hooks/useAgentChat.local-agentloop.test.tsx
+  classification=TEST_ONLY; lines=275; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/J4.4-AuthGuestIsolation.test.tsx
+  classification=TEST_ONLY; lines=53, 69, 75; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/J4.4-WorkflowNodesWipe.TNR.test.tsx
+  classification=TEST_ONLY; lines=3, 15, 22, 25, 40, 41, 47, 49, 59, 61, 65, 87, 88, 89, 97, 122, 123, 124, 132, 150, 158, 169, 177, 187, 189, 193; tokens=workflowNodes; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/services/workflowNodeReactFlowAdapter.test.ts
+  classification=TEST_ONLY; lines=131, 134; tokens=workflowNodes, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/unitaires/App.addAgentStaleClosure.test.tsx
+  classification=TEST_ONLY; lines=138; tokens=saveWorkflow; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/unitaires/App.workspaceHydration.test.tsx
+  classification=TEST_ONLY; lines=192, 285, 287, 295, 301, 786, 788, 883, 885, 1069, 1071, 1073, 1074, 1075, 1125, 1135, 1225, 1227, 1255, 1258, 1267, 1268, 1269, 1354, 1356, 1359, 1360, 1361, 1378, 1389; tokens=saveWorkflow, agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/unitaires/useAppWorkflowController.test.tsx
+  classification=TEST_ONLY; lines=83; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/utils/workflowNodePlacement.edge-contact.test.ts
+  classification=TEST_ONLY; lines=10, 25; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/utils/workflowNodePlacement.restore-collision.test.ts
+  classification=TEST_ONLY; lines=15, 30; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- tests/utils/workflowNodePlacement.test.ts
+  classification=TEST_ONLY; lines=20, 30, 56, 91, 111, 130, 155, 183; tokens=agentInstances; surface=tests-fixtures
+  reason=Fixture, test, or regression harness only.
+- utils/guestDataUtils.ts
+  classification=COMPATIBILITY; lines=39, 40, 41, 45; tokens=workflowNodes, workflowEdges, canvasState, agentInstances; surface=frontend-utility
+  reason=Utility layer exposes guest-mode or compatibility workflow keys.
+- utils/workflowNodePlacement.ts
+  classification=COMPATIBILITY; lines=19, 26, 66, 81, 343, 349, 368, 382, 418; tokens=agentInstances; surface=frontend-utility
+  reason=Utility layer exposes guest-mode or compatibility workflow keys.
+
+Audit result: OK

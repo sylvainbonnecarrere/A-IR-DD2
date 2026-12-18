@@ -12,8 +12,10 @@ import { logger } from '../logger';
 import { deploymentAcceptsNewTriggers } from '../../domain/workflow/workflowDeployment.contract';
 import {
   buildTriggerRunIdempotencyKey,
+  isTriggerArmed,
   type WorkflowTrigger as WorkflowTriggerContract,
 } from '../../domain/workflow/workflowTrigger.contract';
+import { webhookSecretVault } from './webhookSecretVault.service';
 
 /**
  * Réception des webhooks J10 (US-J10-08, Phase 5 — Tim) : vérification HMAC
@@ -45,6 +47,11 @@ export const envWebhookSecretResolver: WebhookSecretResolver = async (secretRef)
   const envKey = `J10_WEBHOOK_SECRET_${secretRef.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase()}`;
   const value = process.env[envKey]?.trim();
   return value ? value : null;
+};
+
+export const vaultWebhookSecretResolver: WebhookSecretResolver = async (secretRef, ownerUserId) => {
+  const stored = await webhookSecretVault.resolve(secretRef, ownerUserId);
+  return stored ?? envWebhookSecretResolver(secretRef, ownerUserId);
 };
 
 export type WebhookVerificationResult =
@@ -100,7 +107,7 @@ export function webhookPayloadHash(rawBody: Buffer): string {
 }
 
 export interface WebhookReceiveResult {
-  status: 202 | 400 | 401 | 404 | 409;
+  status: 202 | 400 | 401 | 404 | 409 | 503;
   body: Record<string, unknown>;
 }
 
@@ -125,13 +132,18 @@ export class WebhookReceiver {
     rawBody: Buffer,
     headers: { signature?: unknown; timestamp?: unknown },
     now: Date = new Date(),
+    options: { fireKey?: string; testDeliveryId?: string; workflowId?: string } = {},
   ): Promise<WebhookReceiveResult> {
     const envelope = verifyWebhookEnvelope({ signatureHeader: headers.signature, timestampHeader: headers.timestamp, now });
     if (!envelope.ok) {
       return { status: envelope.status, body: { error: envelope.error, code: envelope.code } };
     }
 
-    const triggerDoc = await WorkflowTrigger.findOne({ kind: 'webhook', triggerKey });
+    const triggerDoc = await WorkflowTrigger.findOne({
+      kind: 'webhook',
+      triggerKey,
+      ...(options.workflowId ? { workflowId: new mongoose.Types.ObjectId(options.workflowId) } : {}),
+    });
     if (!triggerDoc) {
       // 401 (pas 404) : ne pas oracle-énumérer les triggerKey existants.
       return { status: 401, body: { error: 'Webhook non reconnu ou signature invalide', code: 'WEBHOOK_UNAUTHORIZED' } };
@@ -150,6 +162,10 @@ export class WebhookReceiver {
     if (!secret || !verifyWebhookSignature(rawBody, envelope.timestamp, envelope.signature, secret)) {
       logger.warn('[J10 webhook] signature HMAC invalide', { triggerKey });
       return { status: 401, body: { error: 'Signature HMAC invalide', code: 'WEBHOOK_SIGNATURE_INVALID' } };
+    }
+
+    if (!isTriggerArmed(trigger)) {
+      return { status: 409, body: { error: 'Trigger désarmé — aucun run ne sera créé', code: 'TRIGGER_DISARMED' } };
     }
 
     if (!deploymentAcceptsNewTriggers(deployment)) {
@@ -173,7 +189,7 @@ export class WebhookReceiver {
       occurredAt: now,
     });
 
-    const fireKey = `${webhookPayloadHash(rawBody)}:${envelope.timestamp}`;
+    const fireKey = options.fireKey ?? `${webhookPayloadHash(rawBody)}:${envelope.timestamp}`;
     const result = await this.scheduler.admitTriggerRun({
       deployment,
       release,
@@ -181,7 +197,12 @@ export class WebhookReceiver {
       kind: 'webhook',
       fireKey,
       // Rétention US-J10-20 : le payload n'est PAS transmis au job — empreinte seule.
-      jobPayload: { origin: 'webhook', triggerKey, payloadSha256: webhookPayloadHash(rawBody) },
+      jobPayload: {
+        origin: 'webhook',
+        triggerKey,
+        payloadSha256: webhookPayloadHash(rawBody),
+        ...(options.testDeliveryId ? { testDeliveryId: options.testDeliveryId } : {}),
+      },
       now,
     });
 
@@ -195,8 +216,42 @@ export class WebhookReceiver {
         runId: result.runId,
         replayed: result.kind === 'replayed',
         deferred: result.deferred,
+        ...(options.testDeliveryId ? { testDeliveryId: options.testDeliveryId } : {}),
       },
     };
+  }
+
+  async receiveTest(workflowId: string, triggerKey: string, testDeliveryId: string, now: Date = new Date()): Promise<WebhookReceiveResult> {
+    if (!/^test:[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(testDeliveryId)) {
+      return { status: 400, body: { error: 'Identifiant de test invalide', code: 'INVALID_TEST_DELIVERY_ID' } };
+    }
+    if (!mongoose.Types.ObjectId.isValid(workflowId)) {
+      return { status: 400, body: { error: 'Workflow invalide', code: 'INVALID_PARAMS' } };
+    }
+    const triggerDoc = await WorkflowTrigger.findOne({
+      kind: 'webhook',
+      triggerKey,
+      workflowId: new mongoose.Types.ObjectId(workflowId),
+    });
+    if (!triggerDoc) {
+      return { status: 404, body: { error: 'Trigger introuvable', code: 'TRIGGER_NOT_FOUND' } };
+    }
+    const trigger = toTriggerContract(triggerDoc);
+    const ownerUserId = await this.ownerOfWorkflow(trigger.workflowId);
+    const secret = trigger.webhookSecretRef && ownerUserId ? await this.secretResolver(trigger.webhookSecretRef, ownerUserId) : null;
+    if (!secret) {
+      return { status: 503, body: { error: 'Vault webhook indisponible', code: 'VAULT_UNAVAILABLE' } };
+    }
+    const rawBody = Buffer.from(JSON.stringify({ test: true, testDeliveryId }), 'utf8');
+    const timestamp = now.getTime();
+    const signature = createHmac('sha256', secret)
+      .update(`${timestamp}.${rawBody.toString('utf8')}`, 'utf8')
+      .digest('hex');
+    return this.receive(triggerKey, rawBody, { signature: `sha256=${signature}`, timestamp: String(timestamp) }, now, {
+      fireKey: testDeliveryId,
+      testDeliveryId,
+      workflowId,
+    });
   }
 
   private async ownerOfWorkflow(workflowId: string): Promise<string | null> {

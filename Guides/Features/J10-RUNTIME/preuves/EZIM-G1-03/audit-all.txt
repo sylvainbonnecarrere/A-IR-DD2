@@ -1,0 +1,24 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 audit:all
+> npm run audit:gate:root && npm run audit:gate:backend
+
+
+> llm-agent-workflow-orchestrator@0.0.0 audit:gate:root
+> node scripts/ci/audit-gate.mjs
+
+[audit-gate] scope=. level=high
+[audit-gate] raw npm audit: {"info":0,"low":0,"moderate":1,"high":0,"critical":0,"total":1}
+[audit-gate] vulnerabilities at or above 'high' after filtering: {"info":0,"low":0,"moderate":0,"high":0,"critical":0}
+[audit-gate] suppressed (withdrawn + accepted-risk advisories): 0 packages via GHSA-fc5q-39xc-vjpf
+[audit-gate] withdrawn allowlist: GHSA-fc5q-39xc-vjpf (withdrawn 2026-11-18) https://github.com/advisories/GHSA-fc5q-39xc-vjpf
+[audit-gate] PASS: no effective vulnerability at or above 'high' in .
+
+> llm-agent-workflow-orchestrator@0.0.0 audit:gate:backend
+> node scripts/ci/audit-gate.mjs --prefix backend
+
+[audit-gate] scope=backend level=high
+[audit-gate] raw npm audit: {"info":0,"low":0,"moderate":1,"high":0,"critical":0,"total":1}
+[audit-gate] vulnerabilities at or above 'high' after filtering: {"info":0,"low":0,"moderate":0,"high":0,"critical":0}
+[audit-gate] suppressed (withdrawn + accepted-risk advisories): 0 packages via GHSA-fc5q-39xc-vjpf
+[audit-gate] withdrawn allowlist: GHSA-fc5q-39xc-vjpf (withdrawn 2026-11-18) https://github.com/advisories/GHSA-fc5q-39xc-vjpf
+[audit-gate] PASS: no effective vulnerability at or above 'high' in backend

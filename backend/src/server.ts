@@ -35,6 +35,7 @@ import j10RunsRoutes from './routes/j10Runs.routes';
 import j10ArtifactsRoutes from './routes/j10Artifacts.routes';
 import j10WorkflowRunsRoutes from './routes/j10WorkflowRuns.routes';
 import j10WorkflowDeploymentsRoutes from './routes/j10WorkflowDeployments.routes';
+import j10WorkflowTriggersRoutes from './routes/j10WorkflowTriggers.routes';
 import j10WebhooksRoutes from './routes/j10Webhooks.routes';
 import j10AdminRoutes from './routes/j10Admin.routes';
 import j10RuntimeStatusRoutes from './routes/j10RuntimeStatus.routes';
@@ -312,6 +313,7 @@ app.use('/api/j10/workspaces', j10ArtifactsRoutes);
 app.use('/api/j10', j10WorkflowRunsRoutes);
 // J10-RUNTIME (US-J10-07) : releases immuables + activation transactionnelle + kill switch
 app.use('/api/j10', j10WorkflowDeploymentsRoutes);
+app.use('/api/j10', j10WorkflowTriggersRoutes);
 // J10-RUNTIME (US-J10-08, Phase 5 — Tim) : webhooks HMAC `POST /api/j10/webhooks/:triggerKey`
 app.use('/api/j10', j10WebhooksRoutes);
 
@@ -463,7 +465,7 @@ async function startServer() {
     // Démarrer le serveur HTTP (même sans MongoDB)
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject);
-      httpServer.listen(PORT, () => {
+      httpServer.listen({ port: PORT, ...(process.env.HOST ? { host: process.env.HOST } : {}) }, () => {
         serverStarted = true;
 
         if (!isTestEnvironment) {

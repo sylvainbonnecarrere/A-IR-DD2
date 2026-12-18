@@ -147,4 +147,44 @@ describe('workflowNodeReactFlowAdapter', () => {
       }),
     );
   });
+
+  it('projects a V2 trigger as customTrigger with its own contract data', () => {
+    const workflowNode: V2WorkflowNode = {
+      id: 'node-trigger-1',
+      type: 'trigger',
+      position: { x: 240, y: 80 },
+      data: {
+        robotId: RobotId.Tim,
+        label: 'Every minute',
+        workflowId: 'wf-trigger',
+        triggerKey: 'cron:every-minute',
+        triggerKind: 'cron',
+        enabled: false,
+        schedule: '* * * * *',
+        timezone: 'Europe/Paris',
+        missedRuns: 'runOnce',
+      },
+    };
+
+    const projected = projectWorkflowNodeToReactFlowNode({ workflowNode, index: 0, workflowId: 'wf-trigger' });
+
+    expect(projected).toEqual(
+      expect.objectContaining({
+        id: 'node-trigger-1',
+        type: 'customTrigger',
+        data: expect.objectContaining({
+          robotId: RobotId.Tim,
+          label: 'Every minute',
+          triggerKey: 'cron:every-minute',
+          triggerKind: 'cron',
+          enabled: false,
+          schedule: '* * * * *',
+          timezone: 'Europe/Paris',
+          missedRuns: 'runOnce',
+          agent: null,
+          agentInstance: null,
+        }),
+      }),
+    );
+  });
 });

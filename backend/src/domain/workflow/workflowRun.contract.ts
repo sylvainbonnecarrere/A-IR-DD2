@@ -45,14 +45,22 @@ export const WORKFLOW_RUN_STATUS_VALUES = [
 
 export const WORKFLOW_RUN_TERMINAL_STATUS_VALUES = ['completed', 'failed', 'cancelled', 'timed_out', 'worker_lost', 'quarantined'] as const;
 
-export const WORKFLOW_RUN_ORIGIN_VALUES = ['manual', 'interactive_test', 'cron', 'webhook', 'event', 'agent_delegation'] as const;
+export const WORKFLOW_RUN_ORIGIN_VALUES = [
+  'manual',
+  'interactive_test',
+  'manual_test',
+  'cron',
+  'webhook',
+  'event',
+  'agent_delegation',
+] as const;
 
 export const WORKFLOW_RUN_MODE_VALUES = ['production', 'interactive'] as const;
 
 export const EXECUTION_LOCUS_VALUES = ['server', 'browser-loopback'] as const;
 
 /** Origines qui exigent un `triggerKey` (RAPPORT-ARC-1 §4.5). */
-export const TRIGGER_KEY_REQUIRED_ORIGINS: readonly WorkflowRunOrigin[] = ['cron', 'webhook', 'event'];
+export const TRIGGER_KEY_REQUIRED_ORIGINS: readonly WorkflowRunOrigin[] = ['manual_test', 'cron', 'webhook', 'event'];
 
 export const WorkflowRunStatusSchema = z.enum(WORKFLOW_RUN_STATUS_VALUES);
 export const WorkflowRunOriginSchema = z.enum(WORKFLOW_RUN_ORIGIN_VALUES);
