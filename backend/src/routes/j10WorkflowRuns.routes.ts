@@ -30,7 +30,13 @@ import { computeReleaseContentHash } from '../domain/workflow/releaseHash';
 
 import { getDefaultRunWorkspace } from '../services/j10/runWorkspace';
 
-import { checkRunBudget, WORKFLOW_RUN_STATUS_VALUES, type RunBudget } from '../domain/workflow/workflowRun.contract';
+import {
+  checkRunBudget,
+  isWorkflowRunTerminalStatus,
+  WORKFLOW_RUN_STATUS_VALUES,
+  type RunBudget,
+  type WorkflowRunStatus,
+} from '../domain/workflow/workflowRun.contract';
 
 import { isIpAddress } from '../services/urlValidator';
 
@@ -419,6 +425,90 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         error: error instanceof Error ? error.message : String(error),
       });
       return res.status(500).json({ error: 'Erreur lors de la lecture des runs du workflow', code: 'RUNS_LIST_FAILED' });
+    }
+  });
+
+  /**
+   * DELETE /api/j10/workflows/:workflowId/runs/:runId (US-J10-23)
+   * Suppression d'un run TERMINAL depuis l'historique (mode Historique).
+   * - 200 `{ runId, deleted: true }` — cascade : job de queue, events, trace,
+   *   document run, répertoire RunWorkspace + métadonnées d'artefacts
+   *   (`store.deleteRunCascade`, politique de rétention existante) ;
+   * - audit append-only `run_deleted` (auteur, runId, statut) — lié au
+   *   déploiement actif s'il existe, `deploymentId: null` sinon ;
+   * - 409 `RUN_NOT_TERMINAL` si le run est `queued|running|waiting_human|blocked`
+   *   (jamais de suppression d'un run actif — le cancel existe déjà) ;
+   * - 404 `RUN_NOT_FOUND` si le run n'existe pas (aussi au 2e appel — idempotence
+   *   de la suppression), 403 `RUN_FORBIDDEN` / `WORKFLOW_FORBIDDEN`,
+   *   404 `WORKFLOW_NOT_FOUND`.
+   */
+  router.delete('/workflows/:workflowId/runs/:runId', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      const runParamsResult = runIdParamSchema.safeParse(req.params.runId);
+      if (!paramsResult.success || !runParamsResult.success) {
+        return res.status(400).json({
+          error: 'Paramètres invalides',
+          code: 'INVALID_PARAMS',
+          details: [
+            ...(paramsResult.success ? [] : paramsResult.error.issues),
+            ...(runParamsResult.success ? [] : runParamsResult.error.issues),
+          ],
+        });
+      }
+
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+      const runId = runParamsResult.data;
+
+      // Ownership check workflow (même politique que POST/GET liste).
+      const workflow = await Workflow.findOne({
+        _id: new mongoose.Types.ObjectId(workflowId),
+        userId: new mongoose.Types.ObjectId(String(user.id)),
+      });
+      if (!workflow) {
+        const exists = await Workflow.exists({ _id: new mongoose.Types.ObjectId(workflowId) });
+        if (!exists) {
+          return res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' });
+        }
+        return res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const run = await WorkflowRun.findOne({
+        runId: new mongoose.Types.ObjectId(runId),
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+      });
+      if (!run) {
+        return res.status(404).json({ error: 'Run introuvable', code: 'RUN_NOT_FOUND' });
+      }
+      if (run.ownerUserId.toHexString() !== String(user.id)) {
+        return res.status(403).json({ error: 'Run appartenant à un autre utilisateur', code: 'RUN_FORBIDDEN' });
+      }
+
+      const status = run.status as WorkflowRunStatus;
+      if (!isWorkflowRunTerminalStatus(status)) {
+        return res.status(409).json({ error: `Run non terminal (${status}) — annulez-le d'abord`, code: 'RUN_NOT_TERMINAL' });
+      }
+
+      // Audit append-only AVANT la cascade (le runId/statut ne doivent pas
+      // dépendre du document run supprimé). Lié au déploiement actif s'il existe.
+      const deploymentDoc = await store.findDeployment(workflowId);
+      await store.appendDeploymentAudit({
+        deploymentId: deploymentDoc ? deploymentDoc.deploymentId.toHexString() : null,
+        workflowId,
+        action: 'run_deleted',
+        reason: `run ${runId} (${status}) supprimé de l'historique`,
+        authorUserId: String(user.id),
+      });
+
+      await store.deleteRunCascade(runId);
+      logger.info('[J10WorkflowRunsRoute] run supprimé', { workflowId, runId, status });
+      return res.status(200).json({ runId, deleted: true });
+    } catch (error) {
+      logger.error('[J10WorkflowRunsRoute] DELETE /workflows/:workflowId/runs/:runId error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la suppression du run', code: 'RUN_DELETE_FAILED' });
     }
   });
 

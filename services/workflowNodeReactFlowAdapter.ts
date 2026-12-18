@@ -9,6 +9,8 @@ export interface ReactFlowAgentNodeData {
   workflowId?: string;
   triggerKey?: string;
   triggerKind?: 'cron' | 'webhook';
+  /** US-J10-23 : nom du trigger (node CRON rouge — repli sur triggerKey si absent). */
+  name?: string;
   enabled?: boolean;
   schedule?: string;
   timezone?: string;
@@ -98,6 +100,7 @@ export function projectWorkflowNodeToReactFlowNode({
       triggerData = {
         triggerKey: workflowNode.data.triggerKey,
         triggerKind: workflowNode.data.triggerKind ?? (workflowNode.data.schedule ? 'cron' : 'webhook'),
+        name: workflowNode.data.name,
         enabled: workflowNode.data.enabled ?? true,
         schedule: workflowNode.data.schedule,
         timezone: workflowNode.data.timezone,

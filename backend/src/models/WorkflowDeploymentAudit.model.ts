@@ -13,6 +13,8 @@ import mongoose, { Document, Schema } from 'mongoose';
 // US-J10-08 (Phase 5 — Tim) : actions de trigger journalisées (append-only) —
 // réception webhook, fire CRON, throttle (concurrence bornée / kill switch),
 // ouverture du circuit breaker (déploiement -> paused_error).
+// US-J10-23 : `run_deleted` — suppression d'un run terminal depuis l'historique
+// (peut survenir sans déploiement actif : `deploymentId` devient nullable).
 export const WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES = [
   'activate',
   'deactivate',
@@ -28,13 +30,15 @@ export const WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES = [
   'trigger_throttled',
   'trigger_blocked',
   'circuit_breaker_open',
+  'run_deleted',
 ] as const;
 
 export type WorkflowDeploymentAuditAction = (typeof WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES)[number];
 
 export interface IWorkflowDeploymentAudit extends Document {
   auditId: mongoose.Types.ObjectId;
-  deploymentId: mongoose.Types.ObjectId;
+  /** Null pour `run_deleted` hors déploiement actif (US-J10-23). */
+  deploymentId: mongoose.Types.ObjectId | null;
   workflowId: mongoose.Types.ObjectId;
   action: WorkflowDeploymentAuditAction;
   fromReleaseId: mongoose.Types.ObjectId | null;
@@ -47,7 +51,8 @@ export interface IWorkflowDeploymentAudit extends Document {
 const WorkflowDeploymentAuditSchema = new Schema<IWorkflowDeploymentAudit>(
   {
     auditId: { type: Schema.Types.ObjectId, required: true, unique: true },
-    deploymentId: { type: Schema.Types.ObjectId, ref: 'WorkflowDeployment', required: true },
+    // US-J10-23 : nullable — `run_deleted` peut survenir sans déploiement actif.
+    deploymentId: { type: Schema.Types.ObjectId, ref: 'WorkflowDeployment', default: null },
     workflowId: { type: Schema.Types.ObjectId, ref: 'Workflow', required: true },
     action: { type: String, enum: [...WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES], required: true },
     fromReleaseId: { type: Schema.Types.ObjectId, ref: 'WorkflowRelease', default: null },

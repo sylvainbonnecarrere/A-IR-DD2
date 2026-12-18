@@ -11,9 +11,14 @@
  *     403 / 404 affichés), « Reprendre depuis l'échec » / « Rejouer à l'identique » → POST
  *     replay (201 nouveau runId / 409 RUN_NOT_TERMINAL) — même snapshot figé + mêmes
  *     entrées, garanti par #128 C4 ;
- *   - historique cliquable : GET /api/j10/workflows/:id/runs → clic → vue Supervision de CE
- *     run (release portée par le run, #26) + badges du run + artefacts (chemins relatifs) en
- *     lecture seule.
+ *   - historique (US-J10-23) : AUCUN bouton dédié (`j10-runs-history-toggle` supprimé) —
+ *     la liste des runs s'affiche quand le mode affiché est **Historique**
+ *     (`resolveCanvasDisplayMode(viewMode, activeRunId, historyRequested)` — le segment
+ *     « Historique » du `CanvasModeSelector` est l'unique point d'entrée) ; liste à
+ *     taille fixe avec scroller (`h-64 overflow-y-auto`) et bouton de suppression 🗑 par
+ *     ligne (`j10-run-delete-<runId>`, confirmation → `DELETE .../runs/:runId`, 409 si
+ *     run non terminal, toast de confirmation, retour Atelier si le run supprimé était
+ *     le run sélectionné en Supervision).
  *
  * Règles :
  * - visible UNIQUEMENT en Atelier (`useCanvasViewStore` + `isCanvasReadOnly`) — jamais
@@ -25,7 +30,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { PlayIcon, StopIcon, RefreshCwIcon, HistoryIcon } from '../Icons';
+import { PlayIcon, StopIcon, RefreshCwIcon } from '../Icons';
 
 import { useCanvasViewStore, isCanvasReadOnly } from '../../stores/useCanvasViewStore';
 import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
@@ -34,6 +39,8 @@ import { j10RuntimeService, type J10RunSummary, type J10ErrorKind, type J10RunAr
 import { getArtifactMimeType, getArtifactPath, getArtifactSize } from '../../types/workflow/artifactRef.contract';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { useLocalization } from '../../hooks/useLocalization';
+import { resolveCanvasDisplayMode } from './CanvasModeSelector';
+import { useNotificationsOptional } from '../../contexts/NotificationContext';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'timed_out', 'quarantined']);
 const ACTIVE_STATUSES = new Set(['queued', 'running', 'waiting_human', 'blocked']);
@@ -86,19 +93,25 @@ interface J10AtelierRunControlsProps {
 
 export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ className = '' }) => {
   const { t } = useLocalization();
+  const notify = useNotificationsOptional();
   const viewMode = useCanvasViewStore((state) => state.viewMode);
+  const historyRequested = useCanvasViewStore((state) => state.historyRequested);
   const workflowId = useDesignStore((state) => state.currentWorkflowId);
   const activeRunId = useJ10RunOverlayStore((state) => state.activeRunId);
   const runStatus = useJ10RunOverlayStore((state) => (state.activeRunId ? (state.runs[state.activeRunId]?.runStatus ?? null) : null));
 
   const [launching, setLaunching] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [runs, setRuns] = useState<J10RunSummary[]>([]);
   const [runsError, setRunsError] = useState<string | null>(null);
   const [runsLoading, setRunsLoading] = useState(false);
   const [selectedArtifacts, setSelectedArtifacts] = useState<J10RunArtifact[] | null>(null);
   const [selectedRun, setSelectedRun] = useState<{ runId: string; workflowId: string } | null>(null);
+
+  // US-J10-23 : le panneau Historique est piloté par le MODE affiché (segment
+  // « Historique » du sélecteur), plus par un état local `historyOpen`.
+  const displayMode = resolveCanvasDisplayMode(viewMode, activeRunId, historyRequested);
+  const historyVisible = displayMode === 'history';
 
   // Clé d'idempotence conservée tant que le lancement n'a pas abouti : un retry
   // (double-clic, réseau) réutilise la même clé → 200 + même runId côté serveur.
@@ -127,10 +140,10 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   }, [workflowId]);
 
   useEffect(() => {
-    if (historyOpen) {
+    if (historyVisible) {
       void loadRuns();
     }
-  }, [historyOpen, loadRuns]);
+  }, [historyVisible, loadRuns]);
 
   const handleLaunch = useCallback(async () => {
     if (!workflowId || launching) return;
@@ -207,6 +220,47 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       }
     },
     [refreshRunOverlay],
+  );
+
+  // US-J10-23 : suppression d'un run terminal depuis l'historique.
+  // 409 RUN_NOT_TERMINAL / 404 RUN_NOT_FOUND mappés en messages i18n.
+  const handleDeleteRun = useCallback(
+    async (run: J10RunSummary) => {
+      if (!workflowId) return;
+      setActionError(null);
+      const confirmed = window.confirm(t('workflow.j10.deleteRunConfirm', `Supprimer le run ${run.runId} ?`));
+      if (!confirmed) return;
+      const result = await j10RuntimeService.deleteRun(workflowId, run.runId);
+      if (result.ok) {
+        setRuns((current) => current.filter((candidate) => candidate.runId !== run.runId));
+        if (selectedRun?.runId === run.runId) {
+          setSelectedRun(null);
+          setSelectedArtifacts(null);
+        }
+        // Le run supprimé était le run sélectionné en Supervision → retour Atelier.
+        if (activeRunId === run.runId) {
+          useJ10RunOverlayStore.getState().setActiveRunId(null);
+          useCanvasViewStore.getState().setViewMode('atelier');
+        }
+        notify?.addNotification({
+          type: 'success',
+          title: t('workflow.j10.deleteRunDone', 'Run supprimé'),
+          message: t('workflow.j10.deleteRunDoneMessage', `Le run ${run.runId} a été supprimé de l’historique.`),
+          duration: 3000,
+        });
+      } else {
+        const failure = result as Extract<typeof result, { ok: false }>;
+        if (failure.code === 'RUN_NOT_TERMINAL') {
+          setActionError(t('workflow.j10.deleteRunNotTerminal', 'Run non terminal — annulez-le d’abord (409).'));
+        } else if (failure.code === 'RUN_NOT_FOUND') {
+          setActionError(t('workflow.j10.deleteRunNotFound', 'Run introuvable — déjà supprimé (404).'));
+          await loadRuns();
+        } else {
+          setActionError(formatError(failure.kind, failure.code, failure.message));
+        }
+      }
+    },
+    [workflowId, t, notify, selectedRun, activeRunId, loadRuns],
   );
 
   const handleDownloadArtifact = useCallback(
@@ -300,51 +354,54 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
         </span>
       )}
 
-      <button
-        type="button"
-        data-testid="j10-runs-history-toggle"
-        onClick={() => setHistoryOpen((open) => !open)}
-        disabled={!workflowId}
-        className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-gray-300 hover:bg-gray-800 transition-colors duration-200 disabled:cursor-not-allowed disabled:text-gray-600"
-        title="Historique des runs (clic → vue Supervision du run)"
-        aria-label="Historique des runs"
-      >
-        <HistoryIcon className="w-4 h-4" />
-      </button>
-
       {actionError && (
         <span data-testid="j10-run-action-error" className="text-xs text-red-300 max-w-64 truncate" title={actionError}>
           {actionError}
         </span>
       )}
 
-      {historyOpen && (
+      {/* US-J10-23 : la liste des runs s'affiche UNIQUEMENT en mode Historique
+          (segment « Historique » du sélecteur de mode — point d'entrée unique). */}
+      {historyVisible && (
         <div
           data-testid="j10-runs-history-panel"
-          className="absolute right-4 top-12 z-30 w-96 max-h-96 overflow-auto rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+          className="absolute right-4 top-12 z-30 w-96 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
         >
-          <p className="mb-1 px-1 text-[10px] font-semibold text-cyan-200">Historique des runs (lecture seule)</p>
-          {runsLoading && <p className="px-1 text-xs text-slate-400">Chargement…</p>}
+          <p className="mb-1 px-1 text-[10px] font-semibold text-cyan-200">{t('workflow.j10.historyTitle', 'Historique des runs')}</p>
+          {runsLoading && <p className="px-1 text-xs text-slate-400">{t('workflow.j10.historyLoading', 'Chargement…')}</p>}
           {runsError && (
             <p data-testid="j10-runs-history-error" className="px-1 text-xs text-red-300">
               {runsError}
             </p>
           )}
-          {!runsLoading && !runsError && runs.length === 0 && <p className="px-1 text-xs text-slate-400">Aucun run.</p>}
-          <ul>
+          {!runsLoading && !runsError && runs.length === 0 && (
+            <p className="px-1 text-xs text-slate-400">{t('workflow.j10.historyEmpty', 'Aucun run.')}</p>
+          )}
+          {/* Taille fixe + scroller (US-J10-23 point 2). */}
+          <ul className="h-64 overflow-y-auto">
             {runs.map((run) => (
-              <li key={run.runId}>
+              <li key={run.runId} className="flex items-center gap-1">
                 <button
                   type="button"
                   data-testid={`j10-run-history-item-${run.runId}`}
                   onClick={() => void handleSelectRun(run)}
-                  className={`w-full rounded px-2 py-1 text-left text-xs hover:bg-slate-800 ${run.runId === activeRunId ? 'bg-slate-800' : ''}`}
+                  className={`flex-1 min-w-0 rounded px-2 py-1 text-left text-xs hover:bg-slate-800 ${run.runId === activeRunId ? 'bg-slate-800' : ''}`}
                 >
                   <span className={`font-medium ${STATUS_TONE[run.status] ?? 'text-gray-300'}`}>
                     {STATUS_LABELS[run.status] ?? run.status}
                   </span>
                   <span className="ml-2 text-slate-400">{cleanText(run.origin) ?? run.origin}</span>
                   <span className="ml-2 text-slate-500">{cleanText(run.createdAt) ?? ''}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid={`j10-run-delete-${run.runId}`}
+                  onClick={() => void handleDeleteRun(run)}
+                  className="shrink-0 rounded px-1.5 py-1 text-xs text-slate-400 hover:bg-red-950/60 hover:text-red-300 transition-colors duration-200"
+                  title={t('workflow.j10.deleteRun', 'Supprimer ce run')}
+                  aria-label={t('workflow.j10.deleteRun', 'Supprimer ce run')}
+                >
+                  🗑
                 </button>
               </li>
             ))}

@@ -53,7 +53,7 @@ const WorkflowTriggerMongooseSchema = new Schema<IWorkflowTrigger>(
     nodeId: { type: String, required: true, trim: true, maxlength: 160 },
     triggerKey: { type: String, required: true, trim: true, maxlength: 300 },
     kind: { type: String, enum: [...WORKFLOW_TRIGGER_KIND_VALUES], required: true },
-    name: { type: String, trim: true, maxlength: 100, default: undefined },
+    name: { type: String, trim: true, maxlength: 120, default: undefined },
     armed: { type: Boolean, default: undefined },
     schedule: { type: String, trim: true, maxlength: 120, default: undefined },
     timezone: { type: String, required: true, default: TRIGGER_TIMEZONE, trim: true, maxlength: 100 },

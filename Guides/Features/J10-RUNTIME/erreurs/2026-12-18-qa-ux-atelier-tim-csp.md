@@ -39,6 +39,45 @@ Source : revue QA opérateur après livraison G1-03 (#147). Quatre points + une 
 - Prompt agent : `backlog/prompts-vibe/us-j10-23-ux-atelier-tim-scheduling.prompt.md` (US-J10-23).
 - Le point 0 (CSP/eval Monaco) reste documenté ici + à traiter avec US-SEC (CSP enforce + Monaco ESM bundlé) — PAS dans cette US.
 
+### Résolutions US-J10-23 (branche `vibe/j10-23-ux-*`, PR associée)
+
+- [x] **Point 1 (doublon historique)** : bouton `j10-runs-history-toggle` supprimé de
+  `J10AtelierRunControls.tsx` ; la liste des runs s'affiche quand le mode affiché est
+  **Historique** (`resolveCanvasDisplayMode(viewMode, activeRunId, historyRequested)` —
+  le segment « Historique » du `CanvasModeSelector` est cliquable et porte
+  `historyRequested` sur `useCanvasViewStore`, plus d'état local `historyOpen`).
+- [x] **Point 2 (liste + suppression)** : liste à taille fixe + scroller (`h-64
+  overflow-y-auto`), bouton 🗑 par ligne (`j10-run-delete-<runId>`, confirmation) →
+  `DELETE /api/j10/workflows/:workflowId/runs/:runId` (requireAuth + rateLimiter +
+  ownership 403/404 `WORKFLOW_NOT_FOUND`/`RUN_NOT_FOUND`, **409 `RUN_NOT_TERMINAL`**
+  si `queued|running|waiting_human|blocked`, audit append-only `run_deleted`
+  (`deploymentId` nullable), cascade `store.deleteRunCascade`). Client
+  `deleteRun(workflowId, runId)` + mapping 409/404 i18n ; retour Atelier si le run
+  supprimé était sélectionné en Supervision.
+- [x] **Point 3 (Trigger J10 de la carte + page Scheduling)** : bouton
+  `j10-triggers-toggle` + dropdown `J10TriggersPanel` retirés de `WorkflowToolbar.tsx`
+  (le panneau V1 reste sur `/tim/triggers` pour non-régression `EZIM.G1.triggers`) ;
+  nouvelle page `components/TimSchedulingPage.tsx` (route lazy `tim-scheduling` dans
+  `RobotPageRouter.tsx`, entrée « Scheduling » du menu TIM existante), **charte rouge
+  dominante**, header « Créer un scheduler » (`j10-scheduler-create`), blocs
+  `j10-scheduler-block-<triggerKey>` (nom, cron lisible + brute, badge déployé +
+  release active, `runCount`, URL webhook copiable, armé/lastRunAt/nextRunAt), boutons
+  modifier/supprimer/ajouter au workflow/armer/test. Formulaire
+  `j10-scheduler-form` : nom obligatoire (zod `min(1).max(120)` client + contrat),
+  presets CRON (`utils/j10CronPresets.ts`) → expression générée + lisible, timezone
+  affichée. Backend : `name` aligné `max(120)` (contrat + route + modèle), routes
+  `PATCH`/`DELETE /workflows/:workflowId/triggers/:triggerKey` (page modifier/supprimer),
+  liste triggers enrichie `runCount` + `activeReleaseId`.
+- [x] **Point 4 (node CRON dédié rouge — décision @09)** : `J10TriggerNode.tsx`
+  restylé rouge TIM, handles source **et** target (sphères `NodeHandleSphere` comme les
+  nodes agent, edges V2 `sourceHandle`/`targetHandle` #136), affiche nom (repli
+  triggerKey), cron lisible, badge armé/désarmé, prochain lancement ; boutons éditer
+  (→ `/tim/scheduling?edit=<key>`, formulaire pré-rempli), armer/désarmer, tester
+  (`j10-trigger-node-edit/arm/test-<key>`). Palette « Trigger » conservée.
+- E2E : `tests/fonctionnels/EZIM.UX.j10-23.e2e.spec.ts` (parcours complet) ;
+  `J10.US-J10-19.e2e.spec.ts` mis à jour (clic `canvas-mode-history`).
+- Insight 25 : `Guides/Features/J10-RUNTIME/insight/insight-25-j10-23-ux-atelier-tim-scheduling.md`.
+
 ## 5. « Gérer vos workflows » : impossible de choisir un autre workflow — `POST /api/workflows/:id/select` → 422
 
 - Cause racine : `SelectWorkflowUseCase` appelait `assertCanActivate(validateActivation(...))` (garde-fous web_fetch US-J9-05 + graphe publiable) alors que `isActive` = **sélection UI** (décision EZIM), pas un déploiement.

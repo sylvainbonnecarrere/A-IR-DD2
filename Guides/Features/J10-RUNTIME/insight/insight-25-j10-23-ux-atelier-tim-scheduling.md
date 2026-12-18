@@ -1,0 +1,59 @@
+# Insight-25 — UX Atelier/TIM : un seul point d'entrée par concept, presets CRON côté client, node rouge = TIM (US-J10-23)
+
+## Ce qui a été décidé
+
+- **Un seul point d'entrée par concept** : le segment « Historique » du
+  `CanvasModeSelector` est DEVENU cliquable et porte la liste des runs
+  (`historyRequested` sur `useCanvasViewStore` + `resolveCanvasDisplayMode` étendu
+  d'un 3e paramètre optionnel). Le bouton dédié `j10-runs-history-toggle` est
+  SUPPRIMÉ — deux points d'entrée pour le même concept (bouton + mode) créaient le
+  doublon QA 2026-12-18. Le mode Historique est résolu par
+  `f(viewMode, activeRunId, historyRequested)` ; les appels à 2 arguments conservent
+  l'ancien comportement.
+- **Suppression de run bornée au terminal** : `DELETE
+  /api/j10/workflows/:workflowId/runs/:runId` refuse les runs actifs
+  (`queued|running|waiting_human|blocked` → 409 `RUN_NOT_TERMINAL`) — le cancel
+  existe déjà pour ça, ne jamais fusionner les deux parcours. Cascade via
+  `store.deleteRunCascade` (job, events, trace, run, RunWorkspace + métadonnées
+  artefacts) + audit append-only `run_deleted` ; `deploymentId` de l'audit devient
+  **nullable** (un run interactif n'a pas de déploiement).
+- **Presets CRON côté client, l'API garde l'expression** : la saisie simplifiée
+  (« toutes les XXX minutes/heures/secondes », date/heure fixe) est GENERÉE côté
+  client (`utils/j10CronPresets.ts`) vers une expression cron 5 champs + libellé
+  lisible. L'API ne connaît que l'expression + timezone — pas de nouveau moteur
+  CRON. Limite assumée : le cron 5 champs n'a PAS de champ secondes — le preset
+  « secondes » n'est accepté que si XXX est un multiple de 60 (converti en
+  minutes), sinon erreur inline explicite.
+- **Charte TIM = dominante rouge, y compris sur la carte** : la page Scheduling et
+  le node CRON dédiée sont rouges (`#ef4444`), comme `TimSubMenu`. Le node CRON a
+  des handles source + target (sphères comme les nodes agent) — un scheduler se
+  lie à d'autres nodes, les edges V2 (`sourceHandle`/`targetHandle`, #136) font
+  le reste. Le snapshot de release relie les triggers par `triggerKey` (pas par
+  nodeId) : « ajouter au workflow » peut recréer un nœud via
+  `POST /api/workflows/:id/v2/nodes` sans casser le linkage.
+- **Navigation SPA par store** : le bouton « éditer » du node navigue via
+  `useAppShellStore.setCurrentPath('/tim/scheduling?edit=<key>')` (l'app n'a pas de
+  routing URL réel — `currentPath` vit dans le store) ; la page Scheduling
+  CONSOMME le param `edit` pour ne pas rouvrir le formulaire à chaque refresh.
+- **État runtime ≠ donnée de graphe sur le node** : le node CRON fetch
+  `listTriggers` pour afficher armé/désarmé + nextRunAt (la donnée du graphe ne
+  porte que la config).
+
+## Règles notées (réutilisables)
+
+- Un concept UX = UN point d'entrée ; un doublon bouton + mode se supprime en
+  branchant l'affichage sur l'état partagé (store), pas sur un `useState` local.
+- Une action destructive bornée par un garde-fou d'état (`RUN_NOT_TERMINAL`) +
+  audit append-only ; l'idempotence de la suppression = 404 au 2e appel.
+- Presets de saisie simplifiée → génération d'expression technique côté client,
+  l'API reste sur le contrat canonique (expression + timezone).
+- Navigation intra-SPA : passer par le store de shell (`setCurrentPath`), jamais
+  `window.location` ; les params de pré-remplissage se consomment après lecture.
+- Testids de carte stables pour ne pas casser les E2E en parallèle (G1-05) :
+  `canvas-mode-*`, `j10-run-history-item-*`, `j10-trigger-item-*` conservés.
+
+## Propositions d'amélioration (à arbitrer)
+
+1. Monaco ESM bundlé pour lever le warning CSP `unsafe-eval` (Report-Only) — US-SEC.
+2. Page Scheduling multi-workflow (actuellement workflow courant uniquement).
+3. Panneau d'audit `run_deleted` lisible depuis l'UI Supervision.

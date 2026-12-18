@@ -123,6 +123,10 @@ export interface J10WorkflowTrigger {
   deployed: boolean;
   status: J10TriggerStatus;
   webhookUrl?: string;
+  /** US-J10-23 (page Scheduling) : nombre de runs du trigger (route list uniquement). */
+  runCount?: number;
+  /** US-J10-23 : release active qui déploie le trigger (route list uniquement). */
+  activeReleaseId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -232,6 +236,28 @@ async function post<T>(url: string, body?: unknown, headers?: Record<string, str
   if (gateResult) return gateResult;
   try {
     const response = headers ? await apiClient.post<T>(url, body, { headers }) : await apiClient.post<T>(url, body);
+    return { ok: true, data: response.data };
+  } catch (error) {
+    return toErrorResult(error);
+  }
+}
+
+async function del<T>(url: string): Promise<J10Result<T>> {
+  const gateResult = gate();
+  if (gateResult) return gateResult;
+  try {
+    const response = await apiClient.delete<T>(url);
+    return { ok: true, data: response.data };
+  } catch (error) {
+    return toErrorResult(error);
+  }
+}
+
+async function patch<T>(url: string, body?: unknown): Promise<J10Result<T>> {
+  const gateResult = gate();
+  if (gateResult) return gateResult;
+  try {
+    const response = await apiClient.patch<T>(url, body);
     return { ok: true, data: response.data };
   } catch (error) {
     return toErrorResult(error);
@@ -397,6 +423,24 @@ export const j10RuntimeService = {
     return post<{ trigger: J10WorkflowTrigger }>(`/api/j10/workflows/${workflowId}/triggers`, body);
   },
 
+  /** PATCH /api/j10/workflows/:workflowId/triggers/:triggerKey (US-J10-23 — page Scheduling « modifier »). */
+  updateTrigger(
+    workflowId: string,
+    triggerKey: string,
+    body: { name?: string; cronExpression?: string; timezone?: string; missedRuns?: 'skip' | 'runOnce' },
+  ): Promise<J10Result<{ trigger: J10WorkflowTrigger }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return patch<{ trigger: J10WorkflowTrigger }>(`/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}`, body);
+  },
+
+  /** DELETE /api/j10/workflows/:workflowId/triggers/:triggerKey (US-J10-23 — page Scheduling « supprimer »). */
+  deleteTrigger(workflowId: string, triggerKey: string): Promise<J10Result<{ triggerKey: string; deleted: boolean }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return del<{ triggerKey: string; deleted: boolean }>(`/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}`);
+  },
+
   armTrigger(workflowId: string, triggerKey: string): Promise<J10Result<{ trigger: J10WorkflowTrigger }>> {
     const idGate = workflowIdGate(workflowId);
     if (idGate) return Promise.resolve(idGate);
@@ -509,6 +553,17 @@ export const j10RuntimeService = {
   /** POST /api/j10/runs/:runId/cancel */
   cancelRun(runId: string): Promise<J10Result<{ runId: string; status: string }>> {
     return post<{ runId: string; status: string }>(`/api/j10/runs/${runId}/cancel`);
+  },
+
+  /**
+   * DELETE /api/j10/workflows/:workflowId/runs/:runId (US-J10-23 — historique,
+   * mode Historique) : suppression d'un run TERMINAL (409 RUN_NOT_TERMINAL si
+   * queued|running|waiting_human|blocked, 404 RUN_NOT_FOUND sinon).
+   */
+  deleteRun(workflowId: string, runId: string): Promise<J10Result<{ runId: string; deleted: boolean }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return del<{ runId: string; deleted: boolean }>(`/api/j10/workflows/${workflowId}/runs/${runId}`);
   },
 
   /** POST /api/j10/runs/:runId/replay */

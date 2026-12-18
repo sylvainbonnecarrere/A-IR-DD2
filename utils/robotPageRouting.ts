@@ -10,10 +10,12 @@ export const ROBOT_PAGE_ROUTE_IDS = {
   philData: 'phil-data',
   philFunctions: 'phil-functions',
   timEvents: 'tim-events',
+  /** US-J10-23 : page TIM « Scheduling » (charte rouge) — schedulers/triggers. */
+  timScheduling: 'tim-scheduling',
   fallback: 'fallback',
 } as const;
 
-export type RobotPageRouteId = typeof ROBOT_PAGE_ROUTE_IDS[keyof typeof ROBOT_PAGE_ROUTE_IDS];
+export type RobotPageRouteId = (typeof ROBOT_PAGE_ROUTE_IDS)[keyof typeof ROBOT_PAGE_ROUTE_IDS];
 
 type RobotPageRouteDefinition = {
   id: RobotPageRouteId;
@@ -54,8 +56,13 @@ const ROBOT_PAGE_ROUTE_DEFINITIONS: readonly RobotPageRouteDefinition[] = [
     prefixes: ['/phil/rag', '/phil/files', '/phil/libraries', '/phil/knowledge', '/phil'],
   },
   {
+    // US-J10-23 : /tim/scheduling résout AVANT tim-events (page Scheduling dédiée).
+    id: ROBOT_PAGE_ROUTE_IDS.timScheduling,
+    prefixes: ['/tim/scheduling'],
+  },
+  {
     id: ROBOT_PAGE_ROUTE_IDS.timEvents,
-    prefixes: ['/tim/triggers', '/tim/scheduling', '/tim/polling', '/tim/rate-limiting', '/tim/async', '/tim'],
+    prefixes: ['/tim/triggers', '/tim/polling', '/tim/rate-limiting', '/tim/async', '/tim'],
   },
 ] as const;
 

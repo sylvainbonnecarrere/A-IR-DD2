@@ -44,6 +44,11 @@ const LazyTimEventsPage = lazy(async () => {
   const module = await import('./TimEventsPage');
   return { default: module.TimEventsPage };
 });
+// US-J10-23 : page TIM « Scheduling » (charte rouge — schedulers/triggers).
+const LazyTimSchedulingPage = lazy(async () => {
+  const module = await import('./TimSchedulingPage');
+  return { default: module.TimSchedulingPage };
+});
 const LazyBosWorkflowManagementPage = lazy(() => import('./BosWorkflowManagementPage'));
 const LazyBosMediaModal = lazy(() => import('./modals/BosMediaModal'));
 
@@ -351,6 +356,12 @@ export const RobotPageRouter: React.FC<RobotPageRouterProps> = ({
       return (
         <Suspense fallback={<RouteFallback />}>
           <LazyTimEventsPage onNavigateToWorkflow={handleNavigateToWorkflow} />
+        </Suspense>
+      );
+    case ROBOT_PAGE_ROUTE_IDS.timScheduling:
+      return (
+        <Suspense fallback={<RouteFallback />}>
+          <LazyTimSchedulingPage onNavigateToWorkflow={handleNavigateToWorkflow} />
         </Suspense>
       );
     case ROBOT_PAGE_ROUTE_IDS.fallback:

@@ -82,6 +82,7 @@ jest.mock('../../services/j10RuntimeService', () => ({
     listWorkflowRuns: jest.fn(),
     getRun: jest.fn(),
     listRunArtifacts: jest.fn(),
+    deleteRun: jest.fn(),
     getDeployment: jest.fn(),
     listReleases: jest.fn(),
     createRelease: jest.fn(),
@@ -179,8 +180,10 @@ describe('WorkflowToolbar US-J10-22 (B1/B2/B3 — un seul jeu de commandes + mod
     expect(screen.queryByTestId('j10-launch-button')).toBeNull();
     expect(screen.queryByTestId('j10-cancel-button')).toBeNull();
     expect(screen.queryByTestId('j10-replay-button')).toBeNull();
-    // L'historique (lecture seule) reste disponible en Supervision
-    expect(screen.getByTestId('j10-runs-history-toggle')).toBeInTheDocument();
+    // US-J10-23 : le bouton dédié j10-runs-history-toggle est SUPPRIMÉ — la liste
+    // des runs s'affiche via le mode Historique du sélecteur.
+    expect(screen.queryByTestId('j10-runs-history-toggle')).toBeNull();
+    expect(screen.queryByTestId('j10-runs-history-panel')).toBeNull();
   });
 
   it('B3 — clic « Tester » → createRun(workflowId, idempotencyKey) ; retry après échec réutilise la même clé (201/200 idempotent)', async () => {
@@ -233,15 +236,12 @@ describe('WorkflowToolbar US-J10-22 (B1/B2/B3 — un seul jeu de commandes + mod
     expect(screen.getByTestId('j10-replay-button')).toHaveTextContent("Rejouer à l'identique");
   });
 
-  it('G1-03 — le panneau triggers est piloté par son toggle et la barre peut passer à la ligne', () => {
+  it('US-J10-23 — le bouton « Trigger J10 » et son dropdown sont RETIRÉS de la carte (page TIM Scheduling)', () => {
     render(<WorkflowToolbar />);
-    const toolbar = screen.getByTestId('workflow-toolbar');
-    expect(toolbar.firstElementChild).toHaveClass('flex-wrap', 'min-h-12');
-    const toggle = screen.getByTestId('j10-triggers-toggle');
-    expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('j10-triggers-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('j10-triggers-toggle')).toBeNull();
+    expect(screen.queryByTestId('j10-triggers-panel')).toBeNull();
+    // La barre conserve les contrôles J10 de run.
+    expect(screen.getByTestId('j10-atelier-run-controls')).toBeInTheDocument();
   });
 
   it('la diode de connexion et le nom du workflow restent affichés (non-régression)', () => {
