@@ -260,7 +260,7 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
 
     // Après deactivate : plus aucun nouveau run (les runs en cours, eux, continuent).
     const deactivated = buildDeploymentDeactivation(deployment, NOW);
-    await WorkflowDeployment.fromContract(deactivated).save();
+    await store.saveDeployment(deactivated);
     const blocked = await scheduler.admitTriggerRun({
       deployment: deactivated,
       release,
