@@ -22,10 +22,13 @@ export class SelectWorkflowUseCase {
     }
 
     if (this.workflowValidator) {
+      // QA 2026-12-18 : la SÉLECTION (isActive = sélection UI, décision EZIM) ne doit PAS
+      // être bloquée par la validation d'activation (garde-fous web_fetch, graphe publiable) :
+      // un utilisateur doit toujours pouvoir choisir un autre de ses workflows depuis
+      // « Gérer vos workflows » (sinon POST /:id/select → 422 et l'UI casse). Les gardes de
+      // déploiement vivent dans les routes j10 deployments (activate/swap → 422 RUNTIME_NOT_WIRED…).
+      // On conserve seulement l'auto-réparation des références d'agents périmées.
       await this.workflowValidator.selfHealStaleAgentReferences(input.workflowId, input.userId);
-      this.workflowValidator.assertCanActivate(
-        await this.workflowValidator.validateActivation(input.workflowId, input.userId),
-      );
     }
 
     await this.workflowRepository.deactivateOthers(input.userId, input.workflowId);

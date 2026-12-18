@@ -35,7 +35,7 @@ function badgeKindFor(state: J10DeploymentState | null, storeWired: boolean | nu
   if (!deployment) return null;
   if (deployment.status === 'paused_error') return 'paused';
   if (deployment.status === 'active') {
-    if (!state?.acceptsNewTriggers || deployment.killSwitch?.enabled) return 'kill-switch';
+    if (!state?.acceptsNewTriggers || deployment.killSwitch === true) return 'kill-switch';
     return 'active';
   }
   return null;

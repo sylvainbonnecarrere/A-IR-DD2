@@ -776,4 +776,72 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
       expect(deploymentDoc?.status ?? 'not_configured').not.toBe('active');
     });
   });
+  describe('US-J9-05 + QA 2026-12-18 — garde-fous web_fetch bloquants côté J10 (la sélection /select ne valide plus)', () => {
+    async function seedWebFetchGraph(withGuardrails: boolean) {
+      await seedWorkflow();
+      const { instance } = await seedValidGraph();
+      await AgentInstance.updateOne(
+        { _id: instance._id },
+        {
+          $set: {
+            capabilities: ['Web Fetch Tool'],
+            ...(withGuardrails ? { webSearchParams: { allowed_domains: ['example.com'], max_uses: 3 } } : {}),
+          },
+        },
+      );
+      return instance;
+    }
+
+    it('POST /releases → 422 WEB_FETCH_GUARDRAILS_MISSING sans garde-fous, aucune release persistée', async () => {
+      await seedWebFetchGraph(false);
+      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      expect(res.body.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'WEB_FETCH_GUARDRAILS_MISSING' })]));
+      const count = await WorkflowRelease.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) });
+      expect(count).toBe(0);
+    });
+
+    it('POST .../deployments/activate (sans releaseId) → 422 WEB_FETCH_GUARDRAILS_MISSING, aucune release, déploiement inchangé', async () => {
+      await seedWebFetchGraph(false);
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      const count = await WorkflowRelease.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) });
+      expect(count).toBe(0);
+      const deploymentDoc = await store.findDeployment(WORKFLOW_ID);
+      expect(deploymentDoc?.status ?? 'not_configured').not.toBe('active');
+    });
+
+    it('la garde web_fetch prime sur RUNTIME_NOT_WIRED (422 même en process non câblé)', async () => {
+      const unwiredApp: Express = express();
+      unwiredApp.use(express.json());
+      const rateLimiter = (_req: unknown, _res: unknown, next: () => void) => next();
+      unwiredApp.use(
+        '/api/j10',
+        createJ10WorkflowDeploymentsRouter({ store, rateLimiter: rateLimiter as never, isRuntimeWired: () => false }),
+      );
+      await seedWebFetchGraph(false);
+      const res = await request(unwiredApp)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+    });
+
+    it('POST .../deployments/activate → 200 avec garde-fous configurés (allowed_domains + max_uses)', async () => {
+      await seedWebFetchGraph(true);
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(res.status).toBe(200);
+      expect(res.body.deployment.status).toBe('active');
+      expect(res.body.deployment.killSwitch).toBe(false);
+    });
+  });
 });

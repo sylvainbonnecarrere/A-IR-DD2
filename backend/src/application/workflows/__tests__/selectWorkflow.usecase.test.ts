@@ -41,6 +41,28 @@ describe('SelectWorkflowUseCase', () => {
     expect(result).toBe(updatedWorkflow);
   });
 
+  it("QA 2026-12-18: la sélection réussit même si la validation d'activation échouerait (sélection != déploiement)", async () => {
+    const validator = {
+      selfHealStaleAgentReferences: jest.fn().mockResolvedValue({ removedNodeCount: 0, removedEdgeCount: 0 }),
+      validateActivation: jest.fn().mockResolvedValue({ valid: false, issues: [{ code: 'WEB_FETCH_GUARDRAILS_MISSING' }] }),
+      assertCanActivate: jest.fn(() => {
+        throw new Error('ne doit plus être appelé par select');
+      }),
+    };
+    const useCase = new SelectWorkflowUseCase(workflowRepository, userRepository, validator as never);
+    const updatedWorkflow = { _id: 'wf-2', isActive: true, isDefault: true };
+    workflowRepository.findOwnedById.mockResolvedValue({ _id: 'wf-2' } as unknown as IWorkflow);
+    workflowRepository.deactivateOthers.mockResolvedValue(1);
+    workflowRepository.unsetDefaultForOthers.mockResolvedValue(1);
+    workflowRepository.update.mockResolvedValue(updatedWorkflow as unknown as IWorkflow);
+    userRepository.setDefaultWorkflow.mockResolvedValue({} as unknown as IUser);
+
+    const result = await useCase.execute({ workflowId: 'wf-2', userId: 'user-1' });
+
+    expect(validator.assertCanActivate).not.toHaveBeenCalled();
+    expect(result).toBe(updatedWorkflow);
+  });
+
   it('returns null when the workflow is not owned by the user', async () => {
     const useCase = new SelectWorkflowUseCase(workflowRepository, userRepository);
     workflowRepository.findOwnedById.mockResolvedValue(null);

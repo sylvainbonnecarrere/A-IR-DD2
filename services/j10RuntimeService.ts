@@ -91,7 +91,7 @@ export interface J10DeploymentState {
     status: 'not_configured' | 'inactive' | 'active' | 'paused_error';
     activeReleaseId: string | null;
     maxConcurrentRuns: number;
-    killSwitch: { enabled: boolean; reason?: string; enabledAt?: string };
+    killSwitch: boolean; // contrat backend : boolean (QA 2026-12-18 — l'ancien type objet faisait lire `false` même quand ON → 409 au clic)
     updatedAt: string;
     lastError?: unknown;
   } | null;

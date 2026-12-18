@@ -49,7 +49,7 @@ const deploymentState = (status: 'not_configured' | 'inactive' | 'active' | 'pau
       status,
       activeReleaseId: status === 'active' ? RELEASE_ID : null,
       maxConcurrentRuns: 1,
-      killSwitch: { enabled: false },
+      killSwitch: false, // boolean (contrat) — QA 2026-12-18
       updatedAt: new Date().toISOString(),
       ...overrides,
     },

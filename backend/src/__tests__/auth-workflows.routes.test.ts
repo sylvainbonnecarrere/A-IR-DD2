@@ -606,7 +606,11 @@ describe('Auth and workflow routes', () => {
     expect(await WorkflowNodeV2.countDocuments({ workflowId: workflow._id })).toBe(0);
   });
 
-  it('rejects workflow activation when the V2 graph contains an invalid agent node reference', async () => {
+  it('autorise la sélection (200) même avec une référence agent invalide — la validation bloque le déploiement J10, pas la sélection', async () => {
+    // QA 2026-12-18 / EZIM : isActive = sélection UI, POST /:id/select ne valide plus
+    // le graphe (plus de 422 INVALID_WORKFLOW_IR ici). Le 422 sur référence invalide
+    // vit sur le chemin J10 : POST /api/j10/workflows/:id/releases → RELEASE_GRAPH_INVALID
+    // (couvert par j10Deployments.routes.test.ts « nœud agent sans instance liée »).
     const fixture = await createUserFixture('invalid-select');
     const workflow = await Workflow.create({
       userId: fixture.user._id,
@@ -627,13 +631,13 @@ describe('Auth and workflow routes', () => {
     const response = await request(app)
       .post(`/api/workflows/${workflow.id}/select`)
       .set('Authorization', `Bearer ${fixture.accessToken}`)
-      .expect(422);
+      .expect(200);
 
-    expect(response.body).toEqual(
+    expect(response.body.success).toBe(true);
+    expect(response.body.workflow).toEqual(
       expect.objectContaining({
-        error: 'Workflow IR invalide',
-        code: 'INVALID_WORKFLOW_IR',
-        issues: expect.arrayContaining([expect.objectContaining({ code: 'MISSING_AGENT_INSTANCE' })]),
+        isActive: true,
+        isDefault: true,
       }),
     );
   });
@@ -822,26 +826,20 @@ describe('Auth and workflow routes', () => {
     return { fixture, workflow };
   }
 
-  it('US-J9-05 : refuse l\u2019activation (422 WEB_FETCH_GUARDRAILS_MISSING) d\u2019un workflow web_fetch sans allowed_domains/max_uses', async () => {
+  it('US-J9-05 : la sélection (200) n’est plus bloquée par les garde-fous web_fetch — le 422 vit sur le chemin J10', async () => {
+    // QA 2026-12-18 / EZIM : sélection ≠ activation. Sans allowed_domains/max_uses,
+    // POST /:id/select → 200 (choisir un workflow ne déploie rien). Le 422
+    // WEB_FETCH_GUARDRAILS_MISSING est asserté sur POST /api/j10/workflows/:id/releases
+    // et .../deployments/activate (voir j10Deployments.routes.test.ts, bloc QA 2026-12-18).
     const { fixture, workflow } = await createWebFetchWorkflowFixture('webfetch-noguard');
 
     const response = await request(app)
       .post(`/api/workflows/${workflow.id}/select`)
       .set('Authorization', `Bearer ${fixture.accessToken}`)
-      .expect(422);
+      .expect(200);
 
-    expect(response.body).toEqual(
-      expect.objectContaining({
-        error: 'Workflow IR invalide',
-        code: 'INVALID_WORKFLOW_IR',
-        issues: expect.arrayContaining([
-          expect.objectContaining({
-            code: 'WEB_FETCH_GUARDRAILS_MISSING',
-            details: expect.objectContaining({ missing: ['allowed_domains', 'max_uses'] }),
-          }),
-        ]),
-      }),
-    );
+    expect(response.body.success).toBe(true);
+    expect(response.body.workflow).toEqual(expect.objectContaining({ isActive: true, isDefault: true }));
   });
 
   it('US-J9-05 : accepte l\u2019activation d\u2019un workflow web_fetch avec allowed_domains + max_uses configur\u00e9s', async () => {

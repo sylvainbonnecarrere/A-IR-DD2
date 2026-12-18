@@ -130,7 +130,7 @@ export const J10DeploymentControls: React.FC = () => {
   }, [run, selectedReleaseId, t, workflowId]);
 
   const toggleKillSwitch = useCallback(() => {
-    const killOn = !state?.deployment?.killSwitch?.enabled;
+    const killOn = state?.deployment?.killSwitch !== true; // QA 2026-12-18 : killSwitch est un boolean côté contrat/API
     if (!killOn && typeof window !== 'undefined') {
       // Clear du kill switch : raison obligatoire (audit) — annulation si vide.
       const reason = window.prompt(t('j10_deploy_reason_prompt'));
@@ -149,7 +149,7 @@ export const J10DeploymentControls: React.FC = () => {
       const failure = result as Extract<typeof result, { ok: false }>;
       return { ok: false, message: failure.message || t('j10_deploy_error'), code: failure.code };
     });
-  }, [run, state?.deployment?.killSwitch?.enabled, t, workflowId]);
+  }, [run, state?.deployment?.killSwitch, t, workflowId]);
 
   const uiState = useMemo(() => projectDeploymentUiState(state, releases.length), [state, releases.length]);
   const deployment = state?.deployment ?? null;
@@ -229,14 +229,15 @@ export const J10DeploymentControls: React.FC = () => {
         onClick={toggleKillSwitch}
         disabled={busy}
         data-testid="j10-kill-switch-toggle"
-        data-on={deployment?.killSwitch?.enabled ? 'true' : 'false'}
+        title={t('j10_deploy_kill_hint')}
+        data-on={deployment?.killSwitch === true ? 'true' : 'false'}
         className={`px-2 py-1.5 rounded-md text-sm transition-colors disabled:opacity-50 ${
-          deployment?.killSwitch?.enabled
+          deployment?.killSwitch === true
             ? 'bg-red-800/80 text-red-100 hover:bg-red-700/80'
             : 'bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900/60'
         }`}
       >
-        {deployment?.killSwitch?.enabled ? t('j10_deploy_kill_clear') : t('j10_deploy_kill_on')}
+        {deployment?.killSwitch === true ? t('j10_deploy_kill_clear') : t('j10_deploy_kill_on')}
       </button>
 
       {message && (
