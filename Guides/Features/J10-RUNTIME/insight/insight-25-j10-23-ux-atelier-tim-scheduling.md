@@ -74,9 +74,9 @@
 ## Propositions d'amélioration (arbitrage @09 — statut)
 
 1. Monaco ESM bundlé pour lever le warning CSP `unsafe-eval` (Report-Only) — US-SEC (hors lot).
-2. ~~Page Scheduling multi-workflow~~ — **LIVRÉ US-J10-25** : sélecteur de workflow en
+2. ~~Page Scheduling multi-workflow~~ — **LIVRÉ US-J10-25 (PR #154)** : sélecteur de workflow en
    header (défaut = workflow canvas), page scopée sur le workflow choisi.
-3. ~~Panneau d'audit `run_deleted` lisible depuis l'UI Supervision~~ — **LIVRÉ US-J10-25** :
+3. ~~Panneau d'audit `run_deleted` lisible depuis l'UI Supervision~~ — **LIVRÉ US-J10-25 (PR #154)** :
    route de lecture bornée `GET /deployments/audit` + panneau « Audit » en mode Historique.
 4. Hydratation des nœuds trigger au reload : le snapshot workspace ne recharge que les
    instances d'agents — les nœuds trigger posés sur la carte restent persistés côté
