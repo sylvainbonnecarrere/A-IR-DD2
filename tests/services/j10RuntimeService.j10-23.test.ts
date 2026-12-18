@@ -103,10 +103,9 @@ describe('j10RuntimeService — US-J10-23 (deleteRun / updateTrigger / deleteTri
 
     const updated = await j10RuntimeService.updateTrigger(WORKFLOW_ID, TRIGGER_KEY, { name: 'Nouveau' });
     expect(updated.ok).toBe(true);
-    expect(patchSpy).toHaveBeenCalledWith(
-      `/api/j10/workflows/${WORKFLOW_ID}/triggers/${encodeURIComponent(TRIGGER_KEY)}`,
-      { name: 'Nouveau' },
-    );
+    expect(patchSpy).toHaveBeenCalledWith(`/api/j10/workflows/${WORKFLOW_ID}/triggers/${encodeURIComponent(TRIGGER_KEY)}`, {
+      name: 'Nouveau',
+    });
 
     const deleted = await j10RuntimeService.deleteTrigger(WORKFLOW_ID, TRIGGER_KEY);
     expect(deleted.ok).toBe(true);
