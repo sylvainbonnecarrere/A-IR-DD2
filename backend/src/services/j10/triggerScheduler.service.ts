@@ -408,32 +408,6 @@ export class TriggerScheduler {
       return { kind: 'blocked', reason: 'trigger_disarmed' };
     }
 
-    const releaseNode = release.snapshot.nodes.find(
-      (node) => (node.kind ?? 'agent') === 'trigger' && node.triggerKey === trigger.triggerKey,
-    );
-    if (!releaseNode) {
-      await this.store.appendDeploymentAudit({
-        deploymentId: deployment.deploymentId,
-        workflowId: deployment.workflowId,
-        action: 'trigger_blocked',
-        reason: `${kind}:${trigger.triggerKey} absent de la release active`,
-        authorUserId: release.authorUserId,
-        occurredAt: now,
-      });
-      return { kind: 'blocked', reason: 'trigger_not_in_release' };
-    }
-    if (releaseNode.enabled === false) {
-      await this.store.appendDeploymentAudit({
-        deploymentId: deployment.deploymentId,
-        workflowId: deployment.workflowId,
-        action: 'trigger_blocked',
-        reason: `${kind}:${trigger.triggerKey} désactivé dans le graphe (enabled=false)`,
-        authorUserId: release.authorUserId,
-        occurredAt: now,
-      });
-      return { kind: 'blocked', reason: 'trigger_disabled' };
-    }
-
     // US-J10-21 (C1) : le scheduler REFUSE de tirer tant que le process n'a
     // pas de fabrique de vrais handlers câblée — événement `trigger_blocked` audité.
     if (!this.isRuntimeWired()) {
@@ -462,6 +436,32 @@ export class TriggerScheduler {
         occurredAt: now,
       });
       return { kind: 'blocked', reason };
+    }
+
+    const releaseNode = release.snapshot.nodes.find(
+      (node) => (node.kind ?? 'agent') === 'trigger' && node.triggerKey === trigger.triggerKey,
+    );
+    if (!releaseNode) {
+      await this.store.appendDeploymentAudit({
+        deploymentId: deployment.deploymentId,
+        workflowId: deployment.workflowId,
+        action: 'trigger_blocked',
+        reason: `${kind}:${trigger.triggerKey} absent de la release active`,
+        authorUserId: release.authorUserId,
+        occurredAt: now,
+      });
+      return { kind: 'blocked', reason: 'trigger_not_in_release' };
+    }
+    if (releaseNode.enabled === false) {
+      await this.store.appendDeploymentAudit({
+        deploymentId: deployment.deploymentId,
+        workflowId: deployment.workflowId,
+        action: 'trigger_blocked',
+        reason: `${kind}:${trigger.triggerKey} désactivé dans le graphe (enabled=false)`,
+        authorUserId: release.authorUserId,
+        occurredAt: now,
+      });
+      return { kind: 'blocked', reason: 'trigger_disabled' };
     }
 
     const idempotencyKey = buildTriggerRunIdempotencyKey(kind, trigger.triggerKey, fireKey);

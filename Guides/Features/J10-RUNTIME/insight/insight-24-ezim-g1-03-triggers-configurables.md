@@ -62,6 +62,26 @@
   `audit:all` PASS, contrat runtime et son self-test, Prettier et 8 guards de sécurité PASS.
 - Logs et cinq captures : `../preuves/EZIM-G1-03/README.md`.
 
+## Correctif CI — run `50284146105`
+
+- **Constat.** Le job `Backend Tests With Mongo` échouait sur `j10-21-runtime-reel.test.ts:166` : la raison retournait
+  `trigger_not_in_release` au lieu de `runtime_not_wired`. Les nouvelles gardes de présence dans la release et de
+  `enabled` avaient été placées avant les gardes historiques, ce qui changeait la priorité des erreurs et de leur audit.
+- **Correction.** `admitTriggerRun` conserve le contrôle `armed`, puis rétablit l'ordre historique `runtime_not_wired` →
+  déploiement accepteur → présence dans la release → `enabled`. Aucune garde fail-closed n'est supprimée.
+- **Preuve locale après correction.** Le test ciblé passe **10/10**, puis la commande exacte
+  `npm --prefix backend test -- --runInBand --forceExit` passe : **214 suites, 1 718 tests réussis, 32 skippés** sur
+  1 750 tests, contre un échec unique dans le run CI initial.
+
+### Recommandations
+
+1. **Traiter l'ordre des gardes comme un contrat observable.** Toute nouvelle garde de `admitTriggerRun` doit documenter
+   sa priorité et ajouter ou adapter un test qui vérifie à la fois `reason`, l'action d'audit et l'absence de run ; il ne
+   faut pas déplacer silencieusement les gardes historiques.
+2. **Ne pas valider un scheduler partagé par les seuls batches ciblés.** Les 129 tests G1-03 passaient malgré cette
+   régression. Toute modification de `triggerScheduler.service.ts` doit exécuter la suite backend complète avec la
+   commande CI avant le push, puis surveiller le run du head de la PR.
+
 ## Limites / suites
 
 - Le dépôt contient **6 locales** (`fr/en/de/es/pt/ua`), et non les 8 mentionnées par le cadrage : les clés ont été
