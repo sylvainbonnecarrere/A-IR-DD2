@@ -101,6 +101,29 @@ export interface J10DeploymentState {
   audit: unknown[];
 }
 
+/** US-EZIM-G1-04 (Gate 1) : codes machine du statut global du runtime (i18n/styling côté UI). */
+export type J10RuntimeStatusCode = 'simulation' | 'ready' | 'blocked';
+
+/** US-EZIM-G1-04 : causes courtes du statut « Runtime bloqué » (codes stables, sans secret ni chemin). */
+export type J10RuntimeBlockedCause = 'STORAGE_NOT_WRITABLE' | 'MONGO_UNREACHABLE' | 'MONGO_VERSION_UNSUPPORTED';
+
+/**
+ * US-EZIM-G1-04 (Gate 1) : statut global du runtime réel, lu sur
+ * `GET /api/j10/runtime/status` — `label` est le libellé canonique du contrat
+ * (« Simulation » / « Runtime prêt » / « Runtime bloqué »), `status` le code
+ * machine consommé par l'UI (i18n). Aucun secret ni chemin absolu dans ce contrat.
+ */
+export interface J10RuntimeStatus {
+  effectHandlers: 'stub' | 'wired';
+  workerMode: string;
+  storageWritable: boolean;
+  mongoVersion: string | null;
+  runtimeReady: boolean;
+  status: J10RuntimeStatusCode;
+  label: string;
+  causes: J10RuntimeBlockedCause[];
+}
+
 export interface ListRunsParams {
   status?: string;
   limit?: number;
@@ -323,6 +346,16 @@ export const j10RuntimeService = {
     const idGate = workflowIdGate(workflowId);
     if (idGate) return Promise.resolve(idGate);
     return get<J10DeploymentState>(`/api/j10/workflows/${workflowId}/deployments`);
+  },
+
+  /**
+   * GET /api/j10/runtime/status (US-EZIM-G1-04, Gate 1) — statut GLOBAL du runtime
+   * réel (Simulation / Runtime prêt / Runtime bloqué), read-only, requireAuth.
+   * Statut global : pas de garde workflowId. Les gardes backend-down/invité
+   * s'appliquent (zéro requête dans ces cas).
+   */
+  getRuntimeStatus(): Promise<J10Result<J10RuntimeStatus>> {
+    return get<J10RuntimeStatus>('/api/j10/runtime/status');
   },
 
   /** POST /api/j10/workflows/:workflowId/runs — run interactif (Atelier). */

@@ -39,3 +39,26 @@ lues par le code et documentées, zéro valeur ressemblant à un secret).
 Variables documentées : `backend/.env.example` (bloc « J10-RUNTIME — les TROIS MODES »).
 Preuve de sortie Gate 0 : `US-AGENTS/GATE-0-VALIDATION.md`.
 Runbooks : `runbook-j10-03.md` §7.1, `runbook-j10-12-egress.md` (egress = preuve réseau complète au Gate 3).
+
+## Indicateur de statut runtime (US-EZIM-G1-04, Gate 1)
+
+`GET /api/j10/runtime/status` (requireAuth, read-only, rate limité) expose l'état
+**réel** du process : `{ effectHandlers, workerMode, storageWritable, mongoVersion,
+runtimeReady, status, label, causes }` — `label` = `Simulation` (stub) /
+`Runtime prêt` (wired + prérequis OK) / `Runtime bloqué` (wired, prérequis KO +
+`causes` en codes courts). **Aucun secret ni chemin absolu** : `storageRoot` n'est
+pas exposé (booléen `storageWritable` seul) ; sonde KO → 200 dégradé, jamais 500.
+Même source de vérité que le garde `422 RUNTIME_NOT_WIRED` et que `runtimeWired`
+(US-J10-21) : les indicateurs ne peuvent pas se contredire.
+
+Côté UI : bandeau global `j10-runtime-status-badge` (poll 30 s + focus, aria-live,
+6 locales) + panneau « Préparer le runtime » `j10-runtime-prepare-panel` (3 modes,
+commande `runtime:check`, lien `US-AGENTS/GATE-0-VALIDATION.md`, aucun secret saisi) ;
+le badge par workflow `automation-badge-not-wired` est réconcilié sur la même source
+(store `useJ10RuntimeStatusStore` quand frais, repli `runtimeWired` sinon).
+
+Preuve E2E Gate 1 **refusée en mode stub** : job CI `j10-e2e-gate1-parcours`
+(assert shell `J10_EFFECT_HANDLERS=wired` + `runtime:check` coherent + spec
+`j10-gate1-runtime-wired.e2e.spec.ts` à sondes réelles → `runtimeReady === true`,
+script `npm --prefix backend run test:j10:gate1`, config `jest.gate1.config.js`).
+G1-05 branchera le parcours UI complet sur ce job.

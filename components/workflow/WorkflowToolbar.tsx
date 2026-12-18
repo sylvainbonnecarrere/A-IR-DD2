@@ -12,6 +12,8 @@ import { useWorkflowRunStatus, useWorkflowRunSync } from '../../hooks/useWorkflo
 
 import { J10AtelierRunControls } from './J10AtelierRunControls';
 
+import { J10RuntimeStatusBadge } from './J10RuntimeStatusBadge';
+
 import { CanvasModeSelector } from './CanvasModeSelector';
 
 import type { FunctionRunStatus } from '../../types/function.types';
@@ -179,6 +181,10 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           {/* US-J10-22 (B2) : le mode du canvas est nommé — Atelier / En direct / Historique,
               couleur + bandeau par mode. */}
           <CanvasModeSelector className="ml-1" />
+          {/* US-EZIM-G1-04 (Gate 1) : indicateur global du runtime RÉEL (Simulation /
+              Runtime prêt / Runtime bloqué) rattaché au statut backend + lien
+              « Préparer le runtime ». */}
+          <J10RuntimeStatusBadge />
         </div>
 
         {/* Center Section - UN SEUL jeu de commandes : contrôles J10 (US-J10-22 B1) */}
