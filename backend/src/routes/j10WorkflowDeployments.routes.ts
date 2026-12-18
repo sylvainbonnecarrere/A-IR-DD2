@@ -381,6 +381,16 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       }
 
       // US-EZIM-G1-02 : releaseId optionnel — sinon création depuis le brouillon courant.
+      // Invariant « état inchangé » si la garde runtime échoue : la vérification du
+      // câblage PRÉCÈDE la création de release (aucune écriture avant la garde).
+      if (!bodyResult.data.releaseId && !isRuntimeWired()) {
+        logger.warn('[J10DeploymentsRoute] activation refusée — runtime non câblé', { workflowId });
+        return res.status(422).json({
+          error:
+            "Activation refusée : aucun runtime réel câblé dans ce process (J10_EFFECT_HANDLERS non 'wired') — aucun déploiement ne peut tourner sans vrais handlers d'effets",
+          code: 'RUNTIME_NOT_WIRED',
+        });
+      }
       let release: WorkflowReleaseContract;
       let createdRelease: WorkflowReleaseContract | null = null;
       if (bodyResult.data.releaseId) {

@@ -735,5 +735,30 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
       const deploymentDoc = await store.findDeployment(WORKFLOW_ID);
       expect(deploymentDoc?.status ?? 'not_configured').not.toBe('active');
     });
+
+    it('activate sans releaseId en non câblé → 422 RUNTIME_NOT_WIRED et AUCUNE release créée (état inchangé)', async () => {
+      const unwiredApp: Express = express();
+      unwiredApp.use(express.json());
+      const rateLimiter = (_req: unknown, _res: unknown, next: () => void) => next();
+      unwiredApp.use(
+        '/api/j10',
+        createJ10WorkflowDeploymentsRouter({ store, rateLimiter: rateLimiter as never, isRuntimeWired: () => false }),
+      );
+
+      await seedWorkflow();
+      await seedValidGraph();
+
+      const res = await request(unwiredApp)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('RUNTIME_NOT_WIRED');
+
+      const releaseCount = await WorkflowRelease.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) });
+      expect(releaseCount).toBe(0);
+      const deploymentDoc = await store.findDeployment(WORKFLOW_ID);
+      expect(deploymentDoc?.status ?? 'not_configured').not.toBe('active');
+    });
   });
 });

@@ -9,7 +9,7 @@ import { WorkflowRun } from '../../../models/WorkflowRun.model';
 import { WorkflowQueueJob } from '../../../models/WorkflowQueueJob.model';
 import { WorkflowTrigger, toTriggerContract } from '../../../models/WorkflowTrigger.model';
 import { WorkflowDeploymentAudit } from '../../../models/WorkflowDeploymentAudit.model';
-import { buildDeployment } from '../../../domain/workflow/workflowDeployment.contract';
+import { buildDeployment, buildDeploymentDeactivation } from '../../../domain/workflow/workflowDeployment.contract';
 import { buildWorkflowRelease, type ReleaseSnapshot } from '../../../domain/workflow/workflowRelease.contract';
 import { buildWorkflowRun } from '../../../domain/workflow/workflowRun.contract';
 import { BUDGET, DEPLOYMENT_ID, OWNER_ID, RELEASE_ID, WORKFLOW_ID } from './j10Persistence.fixtures';
@@ -239,6 +239,40 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
     expect(await WorkflowRun.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) })).toBe(0);
     const audits = await WorkflowDeploymentAudit.find({ action: 'trigger_throttled', reason: /kill_switch/ }).lean();
     expect(audits.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('US-EZIM-G1-02 : après deactivate (active→inactive), aucun nouveau run CRON (blocked deployment_not_active)', async () => {
+    const { release, deployment } = await seedActiveDeployment();
+    await scheduler.syncAllTriggers(NOW);
+    const triggerDoc = await WorkflowTrigger.findOne({ triggerKey: 'cron:daily-report' });
+    const trigger = toTriggerContract(triggerDoc!);
+
+    // Avant deactivate : le trigger est admis.
+    const admitted = await scheduler.admitTriggerRun({
+      deployment,
+      release,
+      trigger,
+      kind: 'cron',
+      fireKey: '2026-12-08T10:00:00.000Z',
+      now: NOW,
+    });
+    expect(admitted.kind).toBe('admitted');
+
+    // Après deactivate : plus aucun nouveau run (les runs en cours, eux, continuent).
+    const deactivated = buildDeploymentDeactivation(deployment, NOW);
+    await WorkflowDeployment.fromContract(deactivated).save();
+    const blocked = await scheduler.admitTriggerRun({
+      deployment: deactivated,
+      release,
+      trigger,
+      kind: 'cron',
+      fireKey: '2026-12-08T10:15:00.000Z',
+      now: new Date('2026-12-08T10:15:00.000Z'),
+    });
+    expect(blocked.kind).toBe('blocked');
+    expect(blocked).toMatchObject({ reason: 'deployment_not_active' });
+    // Un seul run (le fireTime d'avant deactivate) — aucun nouveau après.
+    expect(await WorkflowRun.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) })).toBe(1);
   });
 
   it("circuit breaker : N échecs consécutifs d'un trigger → déploiement paused_error + audit circuit_breaker_open", async () => {
