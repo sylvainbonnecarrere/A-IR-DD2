@@ -47,6 +47,11 @@
   que d'ajouter un endpoint — et prévoir le repli sur l'ancienne source en cas d'échec.
 - Un `nodeData` exposé par une route de lecture doit passer par le sanitizer existant
   (`webhookSecretRef` retiré) — testé avec une valeur `vault://` factice.
+- **Un trigger a SON nœud V2 auto-créé et lié depuis #147** (`trigger.nodeId`, nœud créé dans la
+  route de création du trigger) : ne JAMAIS recréer un nœud pour un trigger existant — synchroniser
+  le nœud lié (relu du graphe V2 canonique) dans le store. Recréer produisait un doublon même
+  `triggerKey`, révélé au reload par l'hydratation US-J10-24 (deux nœuds restaurés → testids en
+  violation strict Playwright). E2E : assertr `toHaveCount(1)` par scheduler après reload.
 
 ## Propositions d'amélioration (à arbitrer)
 
