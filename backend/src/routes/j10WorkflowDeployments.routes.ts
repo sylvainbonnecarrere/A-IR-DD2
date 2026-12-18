@@ -12,6 +12,8 @@ import { IUser } from '../models/User.model';
 
 import { Workflow } from '../models/Workflow.model';
 
+import { AgentInstance } from '../models/AgentInstance.model';
+
 import { WorkflowRelease, toReleaseContract } from '../models/WorkflowRelease.model';
 
 import { toDeploymentContract } from '../models/WorkflowDeployment.model';
@@ -47,6 +49,8 @@ import { computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilde
 import { isJ10EffectHandlersWired } from '../services/j10/effectHandlersWiring';
 
 import { logger } from '../services/logger';
+
+import { validateWebFetchGuardrails } from '../validators/workflow-validator';
 
 /**
  * Routes J10-RUNTIME Phase 4 (US-J10-07) — releases immuables + activation
@@ -160,6 +164,31 @@ async function findOwnedWorkflow(workflowId: string, userId: string) {
   if (workflow) return { workflow, error: null as null };
   const exists = await Workflow.exists({ _id: new mongoose.Types.ObjectId(workflowId) });
   return { workflow: null, error: exists ? ('forbidden' as const) : ('not_found' as const) };
+}
+
+/**
+ * US-J9-05 + QA 2026-12-18 : les garde-fous `web_fetch` restent BLOQUANTS à la
+ * publication/activation J10. La sélection `POST /api/workflows/:id/select` ne
+ * valide plus le graphe (isActive = sélection UI, décision EZIM) : le 422
+ * `WEB_FETCH_GUARDRAILS_MISSING` vit désormais sur ce chemin (releases + activate).
+ * Retourne true si OK ; sinon envoie la réponse 422 et retourne false.
+ */
+async function assertWebFetchGuardrails(workflowId: string, userId: string, res: Response): Promise<boolean> {
+  const instances = await AgentInstance.find({ workflowId, userId }).select('capabilities webSearchParams').lean();
+  const issues = validateWebFetchGuardrails(instances);
+  if (issues.length > 0) {
+    logger.warn('[J10DeploymentsRoute] garde-fous web_fetch manquants — release/activation refusée', {
+      workflowId,
+      issueCodes: issues.map((issue) => issue.code),
+    });
+    res.status(422).json({
+      error: 'Garde-fous web_fetch manquants — configurer webSearchParams.allowed_domains et max_uses avant publication/activation',
+      code: 'WEB_FETCH_GUARDRAILS_MISSING',
+      issues,
+    });
+    return false;
+  }
+  return true;
 }
 
 /** Statuts de run non terminaux — comptés comme « runs en cours » par deactivate. */
@@ -314,6 +343,12 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
 
+      // QA 2026-12-18 (US-J9-05) : garde-fous web_fetch bloquants à la publication —
+      // la sélection POST /api/workflows/:id/select ne valide plus le graphe.
+      if (!(await assertWebFetchGuardrails(workflowId, String(user.id), res))) {
+        return;
+      }
+
       const outcome = await createReleaseFromDraft(workflowId, String(user.id), store, bodyResult.data);
       if (!outcome.ok) {
         return res.status(outcome.status).json(outcome.body);
@@ -385,6 +420,12 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         return error === 'not_found'
           ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      // QA 2026-12-18 (US-J9-05) : garde-fous web_fetch bloquants à l'activation,
+      // AVANT la garde RUNTIME_NOT_WIRED (doit échouer même en process stub).
+      if (!(await assertWebFetchGuardrails(workflowId, String(user.id), res))) {
+        return;
       }
 
       // US-EZIM-G1-02 : releaseId optionnel — sinon création depuis le brouillon courant.
