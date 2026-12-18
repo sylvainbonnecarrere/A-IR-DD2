@@ -175,9 +175,7 @@ async function openCanvas(page: Page): Promise<void> {
     .click();
   const toolbar = page.getByTestId('workflow-toolbar');
   await expect(toolbar).toBeVisible({ timeout: 30_000 });
-  await expect
-    .poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 })
-    .toMatch(OBJECT_ID_RE);
+  await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toMatch(OBJECT_ID_RE);
 }
 
 async function openTimTriggers(page: Page): Promise<void> {
@@ -246,6 +244,26 @@ interface RunSummary {
   status?: string;
 }
 
+interface DeploymentState {
+  acceptsNewTriggers: boolean;
+  runtimeWired?: boolean;
+  deployment?: { status: string };
+}
+
+/** GET deployments de contrôle avec diagnostic explicite (statut HTTP + body attachés en cas d'erreur). */
+async function getDeploymentState(request: APIRequestContext, session: Session, workflowId: string): Promise<ApiResult<DeploymentState>> {
+  const res = await api<DeploymentState>(request, 'GET', `/api/j10/workflows/${workflowId}/deployments`, {
+    token: session.token,
+  });
+  if (res.status !== 200) {
+    test.info().attach('deployment-control-erreur.json', {
+      contentType: 'application/json',
+      body: JSON.stringify({ status: res.status, body: res.body }),
+    });
+  }
+  return res;
+}
+
 async function listRuns(request: APIRequestContext, session: Session, workflowId: string): Promise<RunSummary[]> {
   const res = await api<{ runs: RunSummary[] }>(request, 'GET', `/api/j10/workflows/${workflowId}/runs?limit=100`, {
     token: session.token,
@@ -304,12 +322,10 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   expect([201, 200]).toContain(instanceRes.status);
 
   // Credential vault de test (dépendance d'intégration US) : réponse write-only, JAMAIS la clé.
-  const credentialRes = await api<{ provider: string; hasKey: boolean; maskedHint?: string }>(
-    request,
-    'POST',
-    '/api/llm/credentials',
-    { token: session.token, body: { provider: 'openai', apiKey: FAKE_VAULT_API_KEY, label: 'CI Gate 1 protocole' } },
-  );
+  const credentialRes = await api<{ provider: string; hasKey: boolean; maskedHint?: string }>(request, 'POST', '/api/llm/credentials', {
+    token: session.token,
+    body: { provider: 'openai', apiKey: FAKE_VAULT_API_KEY, label: 'CI Gate 1 protocole' },
+  });
   expect(credentialRes.status).toBe(201);
   expect(credentialRes.body.hasKey).toBe(true);
   expect(JSON.stringify(credentialRes.body)).not.toContain(FAKE_VAULT_API_KEY);
@@ -362,9 +378,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
 
   const edgePersisted = async (): Promise<boolean> => {
     const graph = await getGraph(request, session, workflowId);
-    return graph.edges.some(
-      (edge) => String(edge.source) === String(triggerGraphNode!.id) && String(edge.target) === String(agentNodeId),
-    );
+    return graph.edges.some((edge) => String(edge.source) === String(triggerGraphNode!.id) && String(edge.target) === String(agentNodeId));
   };
 
   const sourceHandle = triggerNode.locator('.react-flow__handle.source').first();
@@ -403,7 +417,8 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   await page.getByTestId('canvas-mode-atelier').click();
   const callsBeforeTest = await fakeLlmCalls(request);
   const runResponsePromise = page.waitForResponse(
-    (response) => response.request().method() === 'POST' && /\/api\/j10\/workflows\/[a-f\d]+\/runs$/i.test(new URL(response.url()).pathname),
+    (response) =>
+      response.request().method() === 'POST' && /\/api\/j10\/workflows\/[a-f\d]+\/runs$/i.test(new URL(response.url()).pathname),
   );
   await page.getByTestId('j10-launch-button').click();
   const runResponse = await runResponsePromise;
@@ -418,7 +433,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
         const run = await api<{ status: string }>(request, 'GET', `/api/j10/runs/${testRunId}`, { token: session.token });
         return run.status === 200 ? run.body.status : null;
       },
-      { timeout: 120_000, intervals: [2_000] },
+      { timeout: 120_000, intervals: [3_000] },
     )
     .toBe('completed');
   const testRunDetail = await api<Record<string, unknown>>(request, 'GET', `/api/j10/runs/${testRunId}`, { token: session.token });
@@ -427,8 +442,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
 
   // --- Étape 6 : « Publier » via l'UI → release 201 + contentHash + la release CONTIENT l'edge. ---
   const publishResponsePromise = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
   );
   await page.getByTestId('j10-publish-button').click();
   const publishResponse = await publishResponsePromise;
@@ -466,13 +480,16 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const activateResponse = await activateResponsePromise;
   expect(activateResponse.status()).toBe(200);
 
-  const activeDeployment = await api<{ acceptsNewTriggers: boolean; runtimeWired?: boolean; deployment: { status: string } }>(
-    request,
-    'GET',
-    `/api/j10/workflows/${workflowId}/deployments`,
-    { token: session.token },
-  );
-  expect(activeDeployment.body.deployment.status).toBe('active');
+  await expect
+    .poll(
+      async () => {
+        const res = await getDeploymentState(request, session, workflowId);
+        return res.status === 200 ? (res.body.deployment?.status ?? null) : `HTTP ${res.status}`;
+      },
+      { timeout: 30_000, intervals: [2_000] },
+    )
+    .toBe('active');
+  const activeDeployment = await getDeploymentState(request, session, workflowId);
   expect(activeDeployment.body.acceptsNewTriggers).toBe(true);
   expect(activeDeployment.body.runtimeWired).toBe(true);
   await expect(page.getByTestId('j10-deactivate-button')).toBeVisible({ timeout: 30_000 });
@@ -500,7 +517,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
         cronRun = runs[0];
         return cronRun !== undefined;
       },
-      { timeout: 120_000, intervals: [2_000] },
+      { timeout: 120_000, intervals: [3_000] },
     )
     .toBe(true);
   const cronRunId = cronRun!.runId;
@@ -512,7 +529,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
         const run = await api<{ status: string }>(request, 'GET', `/api/j10/runs/${cronRunId}`, { token: session.token });
         return run.status === 200 ? run.body.status : null;
       },
-      { timeout: 120_000, intervals: [2_000] },
+      { timeout: 120_000, intervals: [3_000] },
     )
     .toBe('completed');
   const cronRunDetail = await api<Record<string, unknown>>(request, 'GET', `/api/j10/runs/${cronRunId}`, { token: session.token });
@@ -534,13 +551,16 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const deactivateResponse = await deactivateResponsePromise;
   expect(deactivateResponse.status()).toBe(200);
 
-  const inactiveDeployment = await api<{ acceptsNewTriggers: boolean; deployment: { status: string } }>(
-    request,
-    'GET',
-    `/api/j10/workflows/${workflowId}/deployments`,
-    { token: session.token },
-  );
-  expect(inactiveDeployment.body.deployment.status).toBe('inactive');
+  await expect
+    .poll(
+      async () => {
+        const res = await getDeploymentState(request, session, workflowId);
+        return res.status === 200 ? (res.body.deployment?.status ?? null) : `HTTP ${res.status}`;
+      },
+      { timeout: 30_000, intervals: [2_000] },
+    )
+    .toBe('inactive');
+  const inactiveDeployment = await getDeploymentState(request, session, workflowId);
   expect(inactiveDeployment.body.acceptsNewTriggers).toBe(false);
   await expect(page.getByTestId('j10-activate-button')).toBeVisible({ timeout: 30_000 });
 
@@ -566,6 +586,11 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   expect(consoleErrors).toEqual([]);
   test.info().attach('fake-llm-protocole-calls.json', {
     contentType: 'application/json',
-    body: JSON.stringify({ callsBeforeTest, callsBeforeCron, callsAfterCron: await fakeLlmCalls(request), label: 'PROTOCOLE — faux LLM de test CI' }),
+    body: JSON.stringify({
+      callsBeforeTest,
+      callsBeforeCron,
+      callsAfterCron: await fakeLlmCalls(request),
+      label: 'PROTOCOLE — faux LLM de test CI',
+    }),
   });
 });

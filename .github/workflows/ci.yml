@@ -716,7 +716,11 @@ jobs:
       # US-EZIM-G1-05 : hook CI-only « protocole » — route le llmCaller du runtime
       # câblé vers le faux serveur HTTP local ci-dessous (jamais de vraie clé API).
       J10_E2E_FAKE_LLM_BASE_URL: http://127.0.0.1:4099
-      FAKE_LLM_PORT: "4099"
+      FAKE_LLM_PORT: '4099'
+      # US-EZIM-G1-05 : le parcours UI + ses polls de contrôle dépassent le défaut
+      # 60 req/min/user en CI rapide (429 sur les GET de contrôle). Job de test
+      # uniquement, compte frais par run — le défaut prod est inchangé.
+      J10_RUNS_RATE_LIMIT_PER_MIN: '600'
 
     steps:
       - name: Checkout repository
