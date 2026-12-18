@@ -38,3 +38,14 @@ Source : revue QA opérateur après livraison G1-03 (#147). Quatre points + une 
 
 - Prompt agent : `backlog/prompts-vibe/us-j10-23-ux-atelier-tim-scheduling.prompt.md` (US-J10-23).
 - Le point 0 (CSP/eval Monaco) reste documenté ici + à traiter avec US-SEC (CSP enforce + Monaco ESM bundlé) — PAS dans cette US.
+
+## 5. « Gérer vos workflows » : impossible de choisir un autre workflow — `POST /api/workflows/:id/select` → 422
+
+- Cause racine : `SelectWorkflowUseCase` appelait `assertCanActivate(validateActivation(...))` (garde-fous web_fetch US-J9-05 + graphe publiable) alors que `isActive` = **sélection UI** (décision EZIM), pas un déploiement.
+- **Corrigé directement (PR #150)** : select ne bloque plus sur la validation d'activation (`selfHealStaleAgentReferences` conservé ; les gardes de déploiement restent dans les routes `j10/deployments`). Test : select OK même si la validation échoue.
+
+## 6. Bouton « kill switch » illisible + 409 au clic
+
+- Cause racine du 409 : mismatch de forme — contrat/API `killSwitch: boolean`, type front `{ enabled: boolean }` → l'UI lisait `.enabled` sur un boolean (toujours `undefined`) → état OFF affiché même quand ON → clic → `409 KILL_SWITCH_ALREADY_ON`.
+- Libellé : « kill switch » ne parle pas aux testeurs.
+- **Corrigé directement (PR #150)** : type front boolean, `J10DeploymentControls` + `WorkflowAutomationBadge` corrigés, libellés renommés en clair dans les 6 locales : **« Arrêt d'urgence »** + tooltip `j10_deploy_kill_hint` (différence avec « Arrêter l'automatisation »).

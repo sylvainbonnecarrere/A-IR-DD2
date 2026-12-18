@@ -1,6 +1,7 @@
 # Prompt Vibe — US-J10-23 : UX Atelier/TIM — historique des runs, page Scheduling, node CRON rouge (post-G1-03)
 
-> **PRÊT — lancer depuis le dernier `origin/main`** (main `c42ed76` : G1-01 #136, G1-02 #140, G1-03 #147, G1-04 #144, G1-06 #137, fix semi-E2E #149 tous mergés).
+> **PRÊT — lancer depuis le dernier `origin/main`** (main post-#150 : G1-01 #136, G1-02 #140, G1-03 #147, G1-04 #144, G1-06 #137, fix semi-E2E #149, fix QA select/kill-switch #150 tous mergés).
+> Les deux bugs QA « select 422 » et « kill switch 409/libellé » sont déjà corrigés par #150 — ne pas les retraiter.
 > Lancer **avant G1-05** (le parcours E2E consomme les testids de la carte : garder `canvas-mode-*`, `j10-run-history-item-*`, `j10-trigger-item-*` stables), ou en parallèle en se coordonnant sur ces testids.
 > **Source des exigences (contrat) :** `Guides/Features/J10-RUNTIME/erreurs/2026-12-18-qa-ux-atelier-tim-csp.md` (QA opérateur 2026-12-18 : 4 points UX + la faiblesse CSP documentée hors scope).
 > Agents : **`@18-canvas-supervision-ui`** (lead) + **`@07-designer-ux`** + **`@06-frontend`** + **`@03-backend`** (DELETE run) +
