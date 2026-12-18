@@ -1,10 +1,10 @@
 export const locales = {
-    fr: 'Français',
-    en: 'English',
-    de: 'Deutsch',
-    es: 'Español',
-    pt: 'Português',
-    ua: 'Українська',
+  fr: 'Français',
+  en: 'English',
+  de: 'Deutsch',
+  es: 'Español',
+  pt: 'Português',
+  ua: 'Українська',
 };
 
 export const defaultLocale = 'fr';

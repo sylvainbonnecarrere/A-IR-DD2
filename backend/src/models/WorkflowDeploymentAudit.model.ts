@@ -15,6 +15,7 @@ import mongoose, { Document, Schema } from 'mongoose';
 // ouverture du circuit breaker (déploiement -> paused_error).
 export const WORKFLOW_DEPLOYMENT_AUDIT_ACTION_VALUES = [
   'activate',
+  'deactivate',
   'swap',
   'kill_switch_on',
   'kill_switch_clear',

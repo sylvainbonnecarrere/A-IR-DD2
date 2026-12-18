@@ -546,4 +546,219 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
       expect(res.body.code).toBe('RELEASE_NOT_FOUND');
     });
   });
+
+  describe('US-EZIM-G1-02 — deactivate (arrêt normal) + activate sans releaseId', () => {
+    async function seedRunningRun(workflowId: string, status: 'running' | 'queued' = 'running', releaseId: string | null = null) {
+      const now = new Date();
+      return WorkflowRun.create({
+        runId: new mongoose.Types.ObjectId(),
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+        ownerUserId: new mongoose.Types.ObjectId(ownerId),
+        // mode 'production' exige un releaseId (contrat run) — on réutilise la release active.
+        releaseId: releaseId ? new mongoose.Types.ObjectId(releaseId) : null,
+        draftRevision: 'draft-v1',
+        origin: 'cron',
+        triggerKey: 'cron:daily-report',
+        idempotencyKey: `g1-02-${status}-${now.getTime()}-${Math.floor(Math.random() * 1e6)}`,
+        mode: 'production',
+        executionLocus: 'server',
+        status,
+        budget: { maxStepsPerRun: 10, maxLlmTurnsPerRun: 5, maxToolCallsPerRun: 5, maxWallTimeMs: 60_000 },
+        seq: 0,
+        queuedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    async function seedActiveDeployment() {
+      await seedWorkflow();
+      await seedValidGraph();
+      const release = makeRelease(1);
+      await store.createRelease(release);
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ releaseId: release.releaseId });
+      expect(res.status).toBe(200);
+      return release;
+    }
+
+    it('deactivate 200 — active→inactive, runningRuns comptés, runs non annulés, audit tracé, activeReleaseId conservé', async () => {
+      const release = await seedActiveDeployment();
+      await seedRunningRun(WORKFLOW_ID, 'running', release.releaseId);
+      await seedRunningRun(WORKFLOW_ID, 'queued', release.releaseId);
+
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/deactivate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ reason: 'arrêt planifié' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.deployment.status).toBe('inactive');
+      expect(res.body.deployment.activeReleaseId).toBe(release.releaseId);
+      expect(res.body.acceptsNewTriggers).toBe(false);
+      expect(res.body.runningRuns).toBe(2);
+
+      // Les runs en cours continuent (aucune annulation) — distinct du kill switch.
+      const stillRunning = await WorkflowRun.countDocuments({
+        workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
+        status: { $in: ['queued', 'running'] },
+      });
+      expect(stillRunning).toBe(2);
+
+      const audit = await WorkflowDeploymentAudit.find({ workflowId: WORKFLOW_ID, action: 'deactivate' });
+      expect(audit).toHaveLength(1);
+      expect(audit[0].reason).toBe('arrêt planifié');
+
+      const getRes = await request(app).get(`/api/j10/workflows/${WORKFLOW_ID}/deployments`).set('Authorization', `Bearer ${token}`);
+      expect(getRes.body.deployment.status).toBe('inactive');
+      expect(getRes.body.acceptsNewTriggers).toBe(false);
+    });
+
+    it('deactivate 409 DEPLOYMENT_NOT_ACTIVE si pas de déploiement actif', async () => {
+      await seedWorkflow();
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/deactivate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('DEPLOYMENT_NOT_ACTIVE');
+    });
+
+    it('deactivate 403 autre utilisateur / 404 workflow inconnu', async () => {
+      await seedWorkflow();
+      const other = await User.create({
+        email: `j10-07-deploy-other-${Date.now()}@test.com`,
+        password: 'test-only-password-123',
+        username: `j1007o${Date.now()}`.slice(0, 30),
+      });
+      const otherToken = generateAccessToken({ sub: other.id, email: other.email, role: other.role });
+      const forbidden = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/deactivate`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .send({});
+      expect(forbidden.status).toBe(403);
+
+      const missing = await request(app)
+        .post(`/api/j10/workflows/${new mongoose.Types.ObjectId().toHexString()}/deployments/deactivate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(missing.status).toBe(404);
+    });
+
+    it('activate sans releaseId → crée la release depuis le brouillon (hash 64 hex) + active atomiquement', async () => {
+      await seedWorkflow();
+      await seedValidGraph();
+
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+
+      expect(res.status).toBe(200);
+      expect(res.body.deployment.status).toBe('active');
+      expect(res.body.release).toBeDefined();
+      expect(res.body.release.contentHash).toMatch(/^[a-f0-9]{64}$/);
+      expect(res.body.release.version).toBe(1);
+      expect(res.body.deployment.activeReleaseId).toBe(res.body.release.releaseId);
+
+      const persisted = await WorkflowRelease.findOne({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) });
+      expect(persisted).not.toBeNull();
+      expect(persisted!.version).toBe(1);
+
+      const getRes = await request(app).get(`/api/j10/workflows/${WORKFLOW_ID}/deployments`).set('Authorization', `Bearer ${token}`);
+      expect(getRes.body.acceptsNewTriggers).toBe(true);
+    });
+
+    it('activate sans releaseId + expectedRevision faux → 409 REVISION_CONFLICT, aucune release créée', async () => {
+      await seedWorkflow();
+      await seedValidGraph();
+
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ expectedRevision: 'a'.repeat(64) });
+
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('REVISION_CONFLICT');
+      const count = await WorkflowRelease.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) });
+      expect(count).toBe(0);
+      const deploymentDoc = await store.findDeployment(WORKFLOW_ID);
+      expect(deploymentDoc?.status ?? 'not_configured').not.toBe('active');
+    });
+
+    it('activate sans releaseId sur graphe cyclique → 422 GRAPH_CYCLE, aucune release, déploiement inchangé', async () => {
+      await seedWorkflow();
+      const { agentNode, triggerNode } = await seedValidGraph();
+      // Boucle : trigger → agent en plus de agent → trigger.
+      await WorkflowEdge.create({
+        workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
+        userId: new mongoose.Types.ObjectId(ownerId),
+        sourceNodeId: triggerNode._id,
+        targetNodeId: agentNode._id,
+        edgeType: 'default',
+      });
+
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('GRAPH_CYCLE');
+      const count = await WorkflowRelease.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) });
+      expect(count).toBe(0);
+    });
+
+    it('activate (releaseId ou brouillon) → 422 RUNTIME_NOT_WIRED si le process n’est pas câblé', async () => {
+      const unwiredApp: Express = express();
+      unwiredApp.use(express.json());
+      const rateLimiter = (_req: unknown, _res: unknown, next: () => void) => next();
+      unwiredApp.use(
+        '/api/j10',
+        createJ10WorkflowDeploymentsRouter({ store, rateLimiter: rateLimiter as never, isRuntimeWired: () => false }),
+      );
+
+      await seedWorkflow();
+      await seedValidGraph();
+      const release = makeRelease(1);
+      await store.createRelease(release);
+
+      const res = await request(unwiredApp)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ releaseId: release.releaseId });
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('RUNTIME_NOT_WIRED');
+
+      const deploymentDoc = await store.findDeployment(WORKFLOW_ID);
+      expect(deploymentDoc?.status ?? 'not_configured').not.toBe('active');
+    });
+
+    it('activate sans releaseId en non câblé → 422 RUNTIME_NOT_WIRED et AUCUNE release créée (état inchangé)', async () => {
+      const unwiredApp: Express = express();
+      unwiredApp.use(express.json());
+      const rateLimiter = (_req: unknown, _res: unknown, next: () => void) => next();
+      unwiredApp.use(
+        '/api/j10',
+        createJ10WorkflowDeploymentsRouter({ store, rateLimiter: rateLimiter as never, isRuntimeWired: () => false }),
+      );
+
+      await seedWorkflow();
+      await seedValidGraph();
+
+      const res = await request(unwiredApp)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({});
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('RUNTIME_NOT_WIRED');
+
+      const releaseCount = await WorkflowRelease.countDocuments({ workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID) });
+      expect(releaseCount).toBe(0);
+      const deploymentDoc = await store.findDeployment(WORKFLOW_ID);
+      expect(deploymentDoc?.status ?? 'not_configured').not.toBe('active');
+    });
+  });
 });

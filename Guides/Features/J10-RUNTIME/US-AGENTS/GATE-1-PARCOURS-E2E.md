@@ -48,11 +48,11 @@ Preuve renforcée : la release créée **contient l'edge dessinée** (hash véri
 | 1-2 | ouvrir + 2 nœuds + 1 edge | testids nœuds/edge | ☐ | ☐ |
 | 3-4 | recharger → identique | edge présente UI + `GET /v2/graph` | ☐ | ☐ |
 | 5 | test Atelier | run `completed`, trace sans `[j10-stub]` | ☐ | ☐ |
-| 6 | publier | 201, `contentHash` 64 hex, contient l'edge | ☐ | ☐ |
-| 7 | activer | 200 `active`, `runtimeWired:true` | ☐ | ☐ |
+| 6 | publier | 201, `contentHash` 64 hex, contient l'edge | ✅ API E2E #140 (`EZIM.G1.deploy.e2e.spec.ts`) — UI 100 % au Gate 1 par G1-05 | ☐ |
+| 7 | activer | 200 `active`, `runtimeWired:true` | ✅ API E2E #140 (activate sans releaseId → release depuis brouillon + hash) ; 422 `RUNTIME_NOT_WIRED` prouvé hors wired — UI par G1-05 | ☐ |
 | 8 | trigger CRON minimal | créé via UI, armé, `nextRunAt` | ☐ | ☐ |
 | 9 | observer le run | Supervision : statut, seq, trace, artefacts | ☐ | ☐ |
-| 10 | désactiver → 0 nouveau run | `acceptsNewTriggers:false`, runs en cours continuent, `GET runs` inchangé après 2 fireTimes | ☐ | ☐ |
+| 10 | désactiver → 0 nouveau run | `acceptsNewTriggers:false`, runs en cours continuent, `GET runs` inchangé après 2 fireTimes | ✅ API E2E #140 (409 `DEPLOYMENT_NOT_ACTIVE` au 2e appel) + scheduler `deployment_not_active` (j10-08-scheduler.test.ts) — UI par G1-05 | ☐ |
 | — | invariants | 0 écriture legacy, 0 secret, 0 erreur console | ☐ | ☐ |
 
 ## Verdict Gate 1
