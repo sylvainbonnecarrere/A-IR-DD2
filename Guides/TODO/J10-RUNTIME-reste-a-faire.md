@@ -59,3 +59,10 @@ concis (scan entropie = faux positifs possibles).
 - **A3 — Rate limit 60 req/min/user atteint par les polls E2E en CI rapide** (429 sur GET de contrôle). Fait : `J10_RUNS_RATE_LIMIT_PER_MIN=600` dans le job de test uniquement (défaut prod inchangé). À terme : limiteur lecture vs mutation séparé.
 - **A4 — `NativePythonProvisioning` en CI : image `airdd2-python-provisioning:3.12-ubuntu-noble` absente** (`startup provisioning failed for web_fetch_py@1`, non bloquant). Recommandation (@04/@16) : builder/pousser l'image pour la CI, ou skip explicite du provisioning Python en environnement de test.
 - **A5 — corrigé dans #153** : arête dessinée vers un nœud agent partait en 422 `INVALID_GRAPH_EDGE` (canvas postait l'`instanceId` au lieu de l'id `WorkflowNodeV2`) → `useEdgePersistenceActions` résout `node-<instanceId>` → id V2 via `GET /v2/graph`. Règle retenue : un repli API silencieux dans un spec E2E peut masquer un bug UI réel → les preuves « 100 % UI » doivent aussi asserturer **0 HTTP ≥ 400**.
+
+## 📌 Relevé insight-29 (post-US-J10-25, PR #154 `b909e34`) — pour @09 / ops
+
+- **A3 — CI ops** : job Hygiene Gate resté ~10 min en file derrière les jobs E2E longs, puis run annulé en vol sans exécution des checks. Proposition : Hygiene Gate en prérequis (`needs`) des jobs E2E, ou timeout de file — éviter les annulations en vol qui bloquent une PR sans preuve.
+- **A5 — dette d'API** : `GET /deployments` expose le journal d'audit NON borné tandis que `GET /deployments/audit?limit=` est borné. Décision : les deux conservées (compat) ; déprécier l'exposé non borné au profit de la route dédiée = candidat ultérieur (non cassant).
+- **Règle entérinée (A2)** : aucun nouvel overlay absolu dans la bande droite de la carte ; panneaux secondaires = sections repliables dans le flux, repliées par défaut (2 interceptions de pointer events confirmées en E2E pendant US-J10-25).
+- insight-28 prop. restantes : pagination réelle du journal d'audit (curseur `occurredAt`) ; panneau audit aussi en mode « En direct » — candidats si besoin.
