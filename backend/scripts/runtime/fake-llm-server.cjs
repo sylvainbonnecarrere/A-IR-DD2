@@ -26,8 +26,7 @@ const http = require('node:http');
 const PORT = Number(process.env.FAKE_LLM_PORT ?? 4099);
 const HOST = process.env.FAKE_LLM_HOST ?? '127.0.0.1';
 const REPLY_TEXT =
-  process.env.FAKE_LLM_TEXT ??
-  'Réponse du faux provider LLM « protocole » (US-EZIM-G1-05) — completion deterministic de test CI.';
+  process.env.FAKE_LLM_TEXT ?? 'Réponse du faux provider LLM « protocole » (US-EZIM-G1-05) — completion deterministic de test CI.';
 
 let calls = 0;
 
