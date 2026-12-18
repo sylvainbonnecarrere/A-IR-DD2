@@ -16,13 +16,54 @@
 import { useCallback, useRef } from 'react';
 import type { Connection } from 'reactflow';
 import { useDesignStore, type EdgeSyncStatus } from '../stores/useDesignStore';
-import { WorkflowEdgeService, getWorkflowApiErrorCode, getWorkflowApiErrorStatus } from '../services/workflowService';
+import { WorkflowEdgeService, WorkflowNodeService, getWorkflowApiErrorCode, getWorkflowApiErrorStatus } from '../services/workflowService';
 import type { V2WorkflowEdge } from '../types';
 
 const CREATE_DEBOUNCE_MS = 500;
 
-/** Retire le préfixe `node-` : l'API V2 attend des ObjectId de WorkflowNodeV2. */
+/** Retire le préfixe `node-` : repli legacy quand la résolution V2 est impossible. */
 const toServerNodeId = (nodeId: string): string => (nodeId.startsWith('node-') ? nodeId.slice('node-'.length) : nodeId);
+
+interface ServerNodeRefData {
+  instanceId?: string;
+  agentInstance?: { id?: string };
+}
+
+/**
+ * US-EZIM-G1-05 : résout un id React Flow en id de nœud V2 serveur attendu par
+ * `POST /v2/edges`, à partir des nœuds du graphe V2 canonique (lus UNE SEULE
+ * fois par création). Les nœuds agent du store gardent l'identité d'hydratation
+ * `node-<instanceId>` (US-J10-24) alors que l'API V2 attend le `_id` du
+ * WorkflowNodeV2 — distinct de l'instanceId. Sans cette résolution, toute arête
+ * dessinée vers un nœud agent était rejetée en 422 `INVALID_GRAPH_EDGE`.
+ * Repli : `toServerNodeId` (comportement legacy) si le graphe n'a pas pu être lu.
+ */
+function resolveServerNodeId(reactFlowId: string, serverNodes: Awaited<ReturnType<typeof readServerGraphNodes>>): string {
+  if (!reactFlowId.startsWith('node-')) return reactFlowId;
+  if (!serverNodes) return toServerNodeId(reactFlowId);
+  const instanceId = reactFlowId.slice('node-'.length);
+  const match = serverNodes.find((node) => {
+    const data = node.data as ServerNodeRefData | undefined;
+    return data?.instanceId === instanceId || data?.agentInstance?.id === instanceId;
+  });
+  return match?.id ?? toServerNodeId(reactFlowId);
+}
+
+/** Lecture unique du graphe V2 canonique (null si indisponible → repli legacy). */
+async function readServerGraphNodes(
+  workflowId: string | null,
+  options: { isAuthenticated: boolean; token: string | null },
+): Promise<Awaited<ReturnType<typeof WorkflowNodeService.getNodesByWorkflow>> | null> {
+  if (!workflowId || !options.isAuthenticated || !options.token) return null;
+  try {
+    return await WorkflowNodeService.getNodesByWorkflow(workflowId, {
+      isAuthenticated: options.isAuthenticated,
+      token: options.token,
+    });
+  } catch {
+    return null;
+  }
+}
 
 const newClientEdgeId = (): string =>
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -44,11 +85,17 @@ export function useEdgePersistenceActions({ isAuthenticated, accessToken, resolv
       const options = { isAuthenticated, token: accessToken };
       const { setEdgeSyncStatus, reconcileEdgeId } = useDesignStore.getState();
 
+      // US-EZIM-G1-05 : refs React Flow → ids V2 serveur (nœuds agent
+      // `node-<instanceId>`), avec UNE SEULE lecture du graphe V2.
+      const serverNodes = await readServerGraphNodes(workflowId, options);
+      const source = resolveServerNodeId(edgeInput.source, serverNodes);
+      const target = resolveServerNodeId(edgeInput.target, serverNodes);
+
       try {
         const serverEdge = await WorkflowEdgeService.createEdge(
           {
-            source: toServerNodeId(edgeInput.source),
-            target: toServerNodeId(edgeInput.target),
+            source,
+            target,
             sourceHandle: edgeInput.sourceHandle,
             targetHandle: edgeInput.targetHandle,
             type: edgeInput.type,
@@ -58,7 +105,10 @@ export function useEdgePersistenceActions({ isAuthenticated, accessToken, resolv
           options,
           workflowId ?? undefined,
         );
-        reconcileEdgeId(tempId, serverEdge);
+        // Conserver les refs React Flow locales dans le store : les ids serveur
+        // (bare V2) ne résolvent pas les nœuds agent du store (`node-<instanceId>`)
+        // — l'hydratation les re-résout au reload (US-J10-24).
+        reconcileEdgeId(tempId, { ...serverEdge, source: edgeInput.source, target: edgeInput.target });
         setEdgeSyncStatus(serverEdge.id, 'saved');
         console.debug('[Edges] ✅ edge persistée V2:', { tempId, serverId: serverEdge.id });
       } catch (error) {
@@ -73,13 +123,9 @@ export function useEdgePersistenceActions({ isAuthenticated, accessToken, resolv
               const { edges, setEdges } = useDesignStore.getState();
               const stillPresent = edges.some((edge) => edge.id === tempId);
               if (stillPresent) {
-                const match = serverEdges.find(
-                  (serverEdge) =>
-                    toServerNodeId(serverEdge.source) === toServerNodeId(edgeInput.source) &&
-                    toServerNodeId(serverEdge.target) === toServerNodeId(edgeInput.target),
-                );
+                const match = serverEdges.find((serverEdge) => serverEdge.source === source && serverEdge.target === target);
                 if (match) {
-                  reconcileEdgeId(tempId, match);
+                  reconcileEdgeId(tempId, { ...match, source: edgeInput.source, target: edgeInput.target });
                   setEdgeSyncStatus(match.id, 'saved');
                 } else {
                   setEdges(serverEdges);

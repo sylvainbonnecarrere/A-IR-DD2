@@ -5,7 +5,7 @@ import type { AgentTranscriptMessage } from '../../domain/agentTurn/agentTurnSta
 import { ReleaseSnapshotSchema, type ReleaseSnapshot, type ReleaseSnapshotNode } from '../../domain/workflow/workflowRelease.contract';
 import { llmOrchestrationProxy } from '../llm/llmOrchestrationProxy';
 import { logger } from '../logger';
-import { createRealAgentTurnEffectHandlers, type LlmCallerPort } from './realAgentTurnEffectHandlers';
+import { createRealAgentTurnEffectHandlers, type LlmCallerPort, type LlmCompleteResponse } from './realAgentTurnEffectHandlers';
 import type { WebFetchPort } from './webFetchGuard';
 import type { EffectHandlersBundle, RunEffectContext } from './GenericWorkflowWorker';
 import type { RunWorkspace } from './runWorkspace';
@@ -44,6 +44,43 @@ export interface NodeRuntimeContext {
   systemPrompt?: string;
   agentInstanceId?: string;
   allowedTools: readonly string[];
+}
+
+/**
+ * US-EZIM-G1-05 (Gate 1) : hook CI-only « protocole ». Quand la variable
+ * `J10_E2E_FAKE_LLM_BASE_URL` est posée (job CI `j10-e2e-gate1-parcours` ONLY),
+ * le `llmCaller` par défaut route les completions vers un faux serveur HTTP
+ * local (`POST {baseUrl}/complete`, contrat `LlmCompleteResponse`) au lieu du
+ * proxy BFF réel. Étiqueté « protocole » : cette preuve ne vaut PAS validation
+ * provider réelle — la preuve opérateur staging avec vrai provider + Vault réel
+ * reste consignée dans `GATE-1-PARCOURS-E2E.md`. Hors CI la variable est absente
+ * et le proxy BFF (vault) est utilisé, sans changement de comportement.
+ */
+let fakeLlmHookWarned = false;
+
+export function resolveDefaultLlmCaller(): LlmCallerPort {
+  const fakeBaseUrl = process.env.J10_E2E_FAKE_LLM_BASE_URL;
+  if (fakeBaseUrl) {
+    if (!fakeLlmHookWarned) {
+      fakeLlmHookWarned = true;
+      logger.warn(`[J10 wiring] Hook E2E « protocole » ACTIF : llmCaller route vers ${fakeBaseUrl} (faux provider CI, US-EZIM-G1-05)`);
+    }
+    return {
+      complete: async (_userId, req, signal) => {
+        const res = await fetch(`${fakeBaseUrl}/complete`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(req),
+          signal,
+        });
+        if (!res.ok) throw new Error(`fake llm HTTP ${res.status}`);
+        return (await res.json()) as LlmCompleteResponse;
+      },
+    };
+  }
+  return {
+    complete: (userId, req, signal) => llmOrchestrationProxy.complete(userId, req, signal),
+  };
 }
 
 export interface RealEffectHandlersFactoryDeps {
@@ -116,9 +153,7 @@ async function loadRunSnapshot(
 export function createRealEffectHandlersFactory(
   deps: RealEffectHandlersFactoryDeps,
 ): (runId: string, workspace: RunWorkspace, context?: RunEffectContext, nodeId?: string) => Promise<EffectHandlersBundle> {
-  const llmCaller: LlmCallerPort = deps.llmCaller ?? {
-    complete: (userId, req, signal) => llmOrchestrationProxy.complete(userId, req, signal),
-  };
+  const llmCaller: LlmCallerPort = deps.llmCaller ?? resolveDefaultLlmCaller();
 
   return async (runId, workspace, context, nodeId) => {
     const run = await deps.store.findRun(runId);

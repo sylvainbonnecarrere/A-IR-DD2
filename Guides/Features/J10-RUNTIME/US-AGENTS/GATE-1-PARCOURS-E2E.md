@@ -26,11 +26,20 @@ Preuve renforcée : la release créée **contient l'edge dessinée** (hash véri
 
 ## Preuve CI (automatique, job `j10-e2e-gate1-parcours`)
 
-- mongo:8.0 service, backend buildé, `J10_EFFECT_HANDLERS=wired` (assert `runtimeWired===true` — preuve refusée sinon),
-  `J10_STORAGE_ROOT=/tmp/...`, vault de test + faux provider HTTP local **nommé « protocole »** dans le rapport.
-- Spec : `tests/fonctionnels/EZIM.Gate1.parcours.e2e.spec.ts` (config `playwright.j10e2e.config.ts`).
-- Commandes : `npx playwright test tests/fonctionnels/EZIM.Gate1.parcours.e2e.spec.ts --config playwright.j10e2e.config.ts` ;
-  CI : `gh run view <run-id> --log` (joindre).
+- mongo:8.0 service, backend buildé, `J10_EFFECT_HANDLERS=wired` (assert `runtimeWired===true` + `runtimeReady===true`
+  en tête de spec — preuve refusée sinon), `J10_STORAGE_ROOT=/tmp/...`, vault de test + faux provider HTTP local
+  **nommé « PROTOCOLE »** dans le rapport.
+- Spec : `tests/fonctionnels/EZIM.Gate1.parcours.e2e.spec.ts` (config `playwright.j10e2e.config.ts`, projet dédié
+  `chromium-gate1-parcours` — les projets `chromium`/`chromium-triggers` l'excluent, et le job `j10-e2e-playwright`
+  ne rejoue que `--project=chromium --project=chromium-triggers`).
+- Faux provider LLM « PROTOCOLE » (CI only, aucune clé API) : script `backend/scripts/runtime/fake-llm-server.cjs`
+  (port 4099, routes `/complete`, `/health`, `/calls`) + hook backend `J10_E2E_FAKE_LLM_BASE_URL`
+  (`backend/src/services/j10/effectHandlersWiring.ts`) qui route le `llmCaller` par défaut du runtime câblé vers ce
+  serveur au lieu du proxy BFF. Credential vault de test seedée via `POST /api/llm/credentials` (setup autorisé,
+  réponse write-only). Preuve d'exécution : le job lit `/calls` — le run CRON a réellement appelé le faux provider.
+- Commandes : `npx playwright test -c playwright.j10e2e.config.ts --project=chromium-gate1-parcours` ;
+  CI : `gh run view <run-id> --log` (joindre). Artefacts Playwright (captures, vidéos, traces) archivés en artifact
+  `j10-gate1-parcours-artifacts`.
 - Résultat CI : ☐ vert (run …………) ☐ rouge — preuve : …………
 
 ## Preuve opérateur (staging, vrai provider)
@@ -54,15 +63,18 @@ Preuve renforcée : la release créée **contient l'edge dessinée** (hash véri
 
 | # | Étape | Preuve attendue | CI | Opérateur |
 |---|---|---|---|---|
-| 1-2 | ouvrir + 2 nœuds + 1 edge | testids nœuds/edge | ☐ | ☐ |
-| 3-4 | recharger → identique | edge présente UI + `GET /v2/graph` | ☐ | ☐ |
-| 5 | test Atelier | run `completed`, trace sans `[j10-stub]` | ☐ | ☐ |
-| 6 | publier | 201, `contentHash` 64 hex, contient l'edge | ✅ API E2E #140 (`EZIM.G1.deploy.e2e.spec.ts`) — UI 100 % au Gate 1 par G1-05 | ☐ |
-| 7 | activer | 200 `active`, `runtimeWired:true` | ✅ API E2E #140 (activate sans releaseId → release depuis brouillon + hash) ; 422 `RUNTIME_NOT_WIRED` prouvé hors wired — UI par G1-05 | ☐ |
-| 8 | trigger CRON minimal | créé via UI, armé, `nextRunAt` | 🟡 Preuve locale G1-03 : création Tim + graphe V2 + toggle armé ; à rejouer dans le parcours CI G1-05 | ☐ |
-| 9 | observer le run | Supervision : statut, seq, trace, artefacts | 🟡 Run CRON prouvé par `GET runs` + dernier run UI ; seq/trace/artefacts Supervision restent à G1-05 | ☐ |
-| 10 | désactiver → 0 nouveau run | `acceptsNewTriggers:false`, runs en cours continuent, `GET runs` inchangé après 2 fireTimes | ✅ API E2E #140 + scheduler `deployment_not_active` ; 🟡 G1-03 prouve aussi le désarmement UI d'UN trigger → 0 run pendant 2 min ; désactivation UI globale par G1-05 | ☐ |
-| — | invariants | 0 écriture legacy, 0 secret, 0 erreur console | ☐ | ☐ |
+| 1-2 | ouvrir + 2 nœuds + 1 edge | testids nœuds/edge | ✅ spec G1-05 : trigger CRON créé via UI Tim + edge DESSINÉE au canvas (drag → onConnect → V2, résolution `node-<instanceId>` → id nœud V2 — fix `useEdgePersistenceActions`) | ☐ |
+| 3-4 | recharger → identique | edge présente UI + `GET /v2/graph` | ✅ spec G1-05 (nœuds + `.react-flow__edge` après reload + graphe canonique) | ☐ |
+| 5 | test Atelier | run `completed`, trace sans `[j10-stub]` | ✅ spec G1-05 (bouton Tester UI → run interactif `completed`) | ☐ |
+| 6 | publier | 201, `contentHash` 64 hex, contient l'edge | ✅ API E2E #140 (`EZIM.G1.deploy.e2e.spec.ts`) + ✅ spec G1-05 UI : release publiée CONTIENT l'edge dessinée (snapshot `sourceNodeId`/`targetNodeId` + hash) | ☐ |
+| 7 | activer | 200 `active`, `runtimeWired:true` | ✅ API E2E #140 ; ✅ spec G1-05 UI (bouton Activer → `acceptsNewTriggers:true`, `runtimeWired:true`) ; 422 `RUNTIME_NOT_WIRED` prouvé hors wired | ☐ |
+| 8 | trigger CRON minimal | créé via UI, armé, `nextRunAt` | ✅ spec G1-05 (créé via panneau Tim UI, armé) — preuve locale G1-03 complémentaire | ☐ |
+| 9 | observer le run | Supervision : statut, seq, trace, artefacts | ✅ spec G1-05 : run CRON `completed` observé UI (mode Historique) + `GET runs` ; faux provider « protocole » `/calls` prouve l'exécution du tour agent | ☐ |
+| 10 | désactiver → 0 nouveau run | `acceptsNewTriggers:false`, runs en cours continuent, `GET runs` inchangé après 2 fireTimes | ✅ API E2E #140 + ✅ spec G1-05 UI (bouton Désactiver → 0 nouveau run pendant 125 s) | ☐ |
+| — | invariants | 0 écriture legacy, 0 secret, 0 erreur console | ✅ spec G1-05 : 0 erreur console + 0 HTTP ≥ 400, clé vault factice absente du storage navigateur | ☐ |
+
+Preuve locale (sandbox, Mongo 8.0 + `wired` + faux provider « protocole ») : projet
+`chromium-gate1-parcours` vert, parcours complet en ~2,6 min, `dragUiPersisted=true`, 0 erreur console.
 
 ## Verdict Gate 1
 

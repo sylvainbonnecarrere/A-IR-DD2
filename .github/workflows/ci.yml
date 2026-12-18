@@ -326,7 +326,10 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run J10 E2E battery (US-J10-19)
-        run: npx playwright test -c playwright.j10e2e.config.ts
+        # Projets `chromium` + `chromium-triggers` uniquement : le projet
+        # `chromium-gate1-parcours` (US-EZIM-G1-05) exige `wired` + le faux
+        # provider « protocole » — il ne tourne que dans `j10-e2e-gate1-parcours`.
+        run: npx playwright test -c playwright.j10e2e.config.ts --project=chromium --project=chromium-triggers
 
   hygiene-gate:
     name: Hygiene Gate
@@ -677,15 +680,20 @@ jobs:
         run: npx jest --config '{"preset":"ts-jest","testEnvironment":"node","roots":["<rootDir>/src"],"testMatch":["**/__tests__/j10-gate0-activate-guard.test.ts","**/__tests__/runtime-check-report.test.ts"],"setupFilesAfterEnv":["<rootDir>/src/__tests__/setup.ts"],"transform":{"^.+\\.ts$":["ts-jest",{"tsconfig":"tsconfig.json"}]}}' --runInBand --forceExit
 
   j10-e2e-gate1-parcours:
-    # US-EZIM-G1-04 (Gate 1) : la preuve E2E Gate 1 est REFUSÉE en mode stub.
+    # US-EZIM-G1-04 + US-EZIM-G1-05 (Gate 1) : la preuve E2E Gate 1 est REFUSÉE en mode stub.
     # Ce job assert que le runtime est RÉELLEMENT câblé (J10_EFFECT_HANDLERS=wired)
     # et que le statut agrégé (`GET /api/j10/runtime/status`) rapporte
-    # runtimeReady === true / « Runtime prêt » AVANT tout parcours — US-EZIM-G1-05
-    # branchera le parcours UI complet sur ce job. Sans `wired` → échec explicite
-    # « preuve refusée en mode stub » (assert CI exigé §9 de l'US).
-    name: J10 E2E Gate 1 Parcours (wired requis — US-EZIM-G1-04)
+    # runtimeReady === true / « Runtime prêt » AVANT tout parcours, puis rejoue le
+    # PARCOURS UI COMPLET de vérité Gate 1 (spec EZIM.Gate1.parcours.e2e.spec.ts,
+    # projet Playwright `chromium-gate1-parcours`) : créer/ouvrir → 2 nœuds + 1 edge
+    # → recharger → tester → publier → activer → trigger CRON → observer le run →
+    # désactiver → 0 nouveau run. Le faux provider LLM HTTP local est étiqueté
+    # « PROTOCOLE » (hook J10_E2E_FAKE_LLM_BASE_URL) : cette preuve CI ne vaut pas
+    # validation provider réelle — preuve opérateur staging avec vrai provider +
+    # Vault réel consignée dans GATE-1-PARCOURS-E2E.md.
+    name: J10 E2E Gate 1 Parcours (wired requis — US-EZIM-G1-04/05)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       mongo:
         image: mongo:8.0
@@ -705,6 +713,14 @@ jobs:
       J10_STORAGE_ROOT: /tmp/j10-gate1-storage
       J10_EFFECT_HANDLERS: wired
       J10_WORKER_MODE: embedded
+      # US-EZIM-G1-05 : hook CI-only « protocole » — route le llmCaller du runtime
+      # câblé vers le faux serveur HTTP local ci-dessous (jamais de vraie clé API).
+      J10_E2E_FAKE_LLM_BASE_URL: http://127.0.0.1:4099
+      FAKE_LLM_PORT: '4099'
+      # US-EZIM-G1-05 : le parcours UI + ses polls de contrôle dépassent le défaut
+      # 60 req/min/user en CI rapide (429 sur les GET de contrôle). Job de test
+      # uniquement, compte frais par run — le défaut prod est inchangé.
+      J10_RUNS_RATE_LIMIT_PER_MIN: '600'
 
     steps:
       - name: Checkout repository
@@ -715,10 +731,18 @@ jobs:
         with:
           node-version: 24.22.1
           cache: npm
-          cache-dependency-path: backend/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
 
       - name: Install backend dependencies
         run: npm --prefix backend ci
+
+      - name: Install Playwright chromium (+ deps système)
+        run: npx playwright install --with-deps chromium
 
       - name: Assert câblage wired — preuve refusée en mode stub
         # US-EZIM-G1-04 §9 : assert EXPLICITE avant toute preuve Gate 1.
@@ -749,6 +773,28 @@ jobs:
       - name: Preuve runtime réel — endpoint 3 états + assert runtimeReady === true (jest)
         working-directory: backend
         run: npm run test:j10:gate1
+
+      - name: Faux provider LLM « PROTOCOLE » (US-EZIM-G1-05 — test CI uniquement, aucune clé API)
+        run: |
+          node backend/scripts/runtime/fake-llm-server.cjs > /tmp/fake-llm.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4099/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4099/health
+          echo
+          cat /tmp/fake-llm.log
+
+      - name: Parcours UI Gate 1 complet (US-EZIM-G1-05 — 100 % UI, wired + faux provider « protocole »)
+        run: npx playwright test -c playwright.j10e2e.config.ts --project=chromium-gate1-parcours
+
+      - name: Archivage artefacts Playwright (captures, vidéos, traces — grep secrets @02)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: j10-gate1-parcours-artifacts
+          path: test-results/
+          if-no-files-found: ignore
 
   report:
     name: CI Run Report
