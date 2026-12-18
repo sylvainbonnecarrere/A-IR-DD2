@@ -22,7 +22,7 @@ Process de livraison de cette session : branche + PR draft dès le 1er push, CI 
 | 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | ✅ **livrée — PR #136 mergée `187f040`** (head `6b190ff`, CI verte sauf FP CodeQL advanced-security en attente de dismissal manuel ; insight-21) — débloque G1-02 + G1-04 |
 | 3 | `US-EZIM-G1-02-cycle-release-activation-desactivation.md` | 1 | 15 | 18, 03, 06, 07 | Bloquée par G1-01 |
 | 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | Bloquée par G1-02 |
-| 5 | `US-EZIM-G1-04-runtime-reel-installable.md` | 1 | 16 | 04, 10, 08 | 🚧 livrée — PR draft en revue (branche `vibe/ezim-g1-04-runtime-status-7a7d77`) : endpoint `GET /api/j10/runtime/status` + bandeau/panneau UI + job CI `j10-e2e-gate1-parcours` (preuve refusée en mode stub) ; insight-22 — débloque G1-05 |
+| 5 | `US-EZIM-G1-04-runtime-reel-installable.md` | 1 | 16 | 04, 10, 08 | 🚧 livrée — **PR draft #144** (branche `vibe/ezim-g1-04-runtime-status-7a7d77`, head `dc5f098`, CI en cours) : endpoint `GET /api/j10/runtime/status` + bandeau/panneau UI + job CI `j10-e2e-gate1-parcours` (preuve refusée en mode stub) ; insight-22 — débloque G1-05 |
 | 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | ✅ **livrée — PR #137 mergée `d8aa2f1`** (head `b6ab055`, 34 pass/skipping 0 fail ; ADR-001 + insight-20) — ne valide pas le Gate 1 à elle seule |
 | 7 | `US-EZIM-G1-05-parcours-e2e-verite-ci.md` | 1 | 08 | 18, 17, 16 | Bloquée par G1-01…G1-04 |
 

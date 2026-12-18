@@ -121,7 +121,7 @@ Aucun broad catch ; le bandeau reflète fidèlement l'indisponibilité.
   Panneau « Préparer le runtime » (3 modes, commandes, lien doc Gate 0) + section dédiée dans
   `Guides/Features/J10-RUNTIME/README.md` ; contrat de réponse whitelisté (8 clés), `storageRoot`
   jamais exposé, `causes` en codes courts — test « aucun secret ni chemin absolu » dédié.
-- [ ] CI verte au head PR ; DoD §8. — ⏳ en cours sur la PR draft (voir §12) ; gates locales vertes
+- [ ] CI verte au head PR ; DoD §8. — ⏳ CI en cours sur la PR draft #144 (head `dc5f098`) ; gates locales vertes
   (tsc front/back, eslint, prettier, guard-env-example, guard-j10-terminology,
   audit:workflow-architecture:strict, tests ci-dessous).
 
@@ -141,8 +141,8 @@ Aucun broad catch ; le bandeau reflète fidèlement l'indisponibilité.
 - Job CI `j10-e2e-gate1-parcours` créé (mongo:8.0, env wired, mkdir storage, migration 010,
   runtime:check, jest gate1) + ajouté aux `needs` du job `report` ; spec Gate 1 exclue de la suite
   par défaut et de `jest.j10e2e.config.js` (vérifié par `--listTests`).
-- PR : ⏳ draft en revue (numéro ajouté après création) ; insight détaillé :
-  `../insight/insight-22-ezim-g1-04-runtime-reel-installable.md`.
+- PR : draft **#144** (branche `vibe/ezim-g1-04-runtime-status-7a7d77`, head `dc5f098`) — CI en cours au moment
+  de la rédaction ; insight détaillé : `../insight/insight-22-ezim-g1-04-runtime-reel-installable.md`.
 - Passage US suivante : G1-04 merge → G1-05 (parcours E2E) qui s'appuie sur cet indicateur et
   branchera le parcours UI complet sur le job `j10-e2e-gate1-parcours`.
 
