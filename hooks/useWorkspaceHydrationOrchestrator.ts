@@ -24,6 +24,8 @@ import {
   type HydrationReadySource,
 } from '../utils/hydrationComponentReadiness';
 import { hydrateToolMessagesFromPersistedRuns } from '../services/bosRunProjectionService';
+import { WorkflowEdgeService, WorkflowNodeService, type PersistenceOptions } from '../services/workflowService';
+import { mergeV2GraphWithSnapshot } from '../services/workspaceV2GraphMerge';
 import { useDesignStore } from '../stores/useDesignStore';
 import { useRuntimeStore } from '../stores/useRuntimeStore';
 import { useWorkflowStore } from '../stores/useWorkflowStore';
@@ -254,11 +256,34 @@ export const useWorkspaceHydrationOrchestrator = ({
       }
 
       useDesignStore.getState().setCurrentWorkflowId(snapshotWorkflowId || null);
+
+      // US-J10-24 : au reload, la TOPOLOGIE vient du graphe V2 canonique
+      // (GET /api/workflows/:id/v2/graph) — le snapshot ne porte que l'état
+      // runtime des agents. Les nœuds trigger/event/action et leurs edges V2
+      // sont ainsi restaurés dans l'UI ; en cas d'indisponibilité du graphe,
+      // repli sur l'hydratation snapshot seule (comportement pré-US-J10-24).
+      let nodesToHydrate = v2Nodes;
+      let edgesToHydrate = Array.isArray(workspace.edges) ? workspace.edges : [];
+      if (isAuthenticated && accessToken && snapshotWorkflowId) {
+        try {
+          const graphOptions: PersistenceOptions = { isAuthenticated: true, token: accessToken };
+          const [graphNodes, graphEdges] = await Promise.all([
+            WorkflowNodeService.getNodesByWorkflow(snapshotWorkflowId, graphOptions),
+            WorkflowEdgeService.getEdgesByWorkflow(snapshotWorkflowId, graphOptions),
+          ]);
+          const merged = mergeV2GraphWithSnapshot({ snapshotNodes: v2Nodes, graphNodes, graphEdges });
+          nodesToHydrate = merged.nodes;
+          edgesToHydrate = merged.edges;
+        } catch (error) {
+          console.warn('[HydrationOrchestrator] Graphe V2 indisponible au reload — hydratation snapshot seule', error);
+        }
+      }
+
       hydrateFromServer({
         agents: hydratedPrototypes,
         agentInstances: hydratedInstances,
-        nodes: v2Nodes,
-        edges: Array.isArray(workspace.edges) ? workspace.edges : [],
+        nodes: nodesToHydrate,
+        edges: edgesToHydrate,
       });
 
       const { setNodeMessages, getNodeMessages } = useRuntimeStore.getState();
@@ -288,7 +313,7 @@ export const useWorkspaceHydrationOrchestrator = ({
 
       return snapshotWorkflowId || null;
     },
-    [hydrateFromServer, hydrateWorkflowFromServer],
+    [accessToken, hydrateFromServer, hydrateWorkflowFromServer, isAuthenticated],
   );
 
   const hydrateInteractiveWorkspaceState = useCallback(
