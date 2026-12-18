@@ -122,8 +122,11 @@ async function openSchedulingPage(page: Page): Promise<string> {
 }
 
 async function openWorkflowCanvas(page: Page): Promise<string> {
+  // Route PAR DÉFAUT de l'app shell : /bos/dashboard (canvas + toolbar) — un
+  // page.goto('/') complet réinitialise le store de navigation. Pas de clic
+  // sidebar : l'icône BOS ouvre un SOUS-MENU (BosSubMenu), pas la carte, et son
+  // aria-label traduit est « Bos ».
   await page.goto('/');
-  await page.locator('[aria-label="BOS"], [aria-label="robot_bos_name"]').first().click();
   const toolbar = page.getByTestId('workflow-toolbar');
   await expect(toolbar).toBeVisible({ timeout: 30_000 });
   const workflowId = await toolbar.getAttribute('data-workflow-id');
