@@ -53,11 +53,11 @@
    mutations du graphe. Corrigé en réutilisant `withGraphTransaction` (commit explicite + repli
    séquentiel hors session sur Mongo standalone — le Mongo de la CI en est un). Changement de
    sémantique de transaction sur une route de production : à valider.
-10. **Gap d'hydratation pré-existant (produit)** : le snapshot workspace (`workspaceSnapshot.ts`)
-    ne rehydrate que les instances d'agents — les NŒUDS TRIGGER posés sur la carte ne survivent
-    PAS au reload dans l'UI (ils restent persistés côté serveur, graphe V2). L'E2E assert la
-    persistance serveur après reload. Arbitrer : étendre le snapshot aux nœuds trigger, ou
-    documenter comme limite connue.
+10. **Gap d'hydratation pré-existant (produit)** : ~~RÉSOLU PAR US-J10-24 (PR #152)~~ — à la place
+    d'étendre le snapshot, l'hydratation relit le graphe V2 canonique (`GET /:id/v2/graph`) et le
+    fusionne avec le snapshot (helper `mergeV2GraphWithSnapshot`) : les nœuds trigger/event/action
+    et leurs edges sont restaurés dans l'UI au reload, avec repli snapshot si le graphe est
+    indisponible. Décision @09 validée : lecture canonique V2 plutôt qu'extension du snapshot.
 
 ## 3. État CI : VERT au head `be9a5b9` (35 checks, 0 échec)
 
