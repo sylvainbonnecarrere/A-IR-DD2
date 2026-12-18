@@ -116,9 +116,11 @@ async function openSchedulingPage(page: Page): Promise<string> {
   const pageRoot = page.getByTestId('j10-scheduling-page');
   await expect(pageRoot).toBeVisible({ timeout: 30_000 });
   // WorkflowId tel qu'affiché par la page (store design) — autorité pour l'UI.
-  const workflowId = await pageRoot.getAttribute('data-workflow-id');
-  expect(workflowId).toMatch(/^[a-f\d]{24}$/i);
-  return workflowId!;
+  // Hydratation ASYNCHRONE du store : le data-workflow-id n'apparaît qu'une fois
+  // currentWorkflowId rempli — il faut POLLER l'attribut (lecture unique trop tôt
+  // → null, vu en CI).
+  await expect.poll(async () => (await pageRoot.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toMatch(/^[a-f\d]{24}$/i);
+  return (await pageRoot.getAttribute('data-workflow-id'))!;
 }
 
 async function openWorkflowCanvas(page: Page): Promise<string> {
@@ -129,9 +131,10 @@ async function openWorkflowCanvas(page: Page): Promise<string> {
   await page.goto('/');
   const toolbar = page.getByTestId('workflow-toolbar');
   await expect(toolbar).toBeVisible({ timeout: 30_000 });
-  const workflowId = await toolbar.getAttribute('data-workflow-id');
-  expect(workflowId).toMatch(/^[a-f\d]{24}$/i);
-  return workflowId!;
+  // Hydratation asynchrone du currentWorkflowId : poller data-workflow-id
+  // (le toolbar rend immédiatement avec workflowId=null).
+  await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toMatch(/^[a-f\d]{24}$/i);
+  return (await toolbar.getAttribute('data-workflow-id'))!;
 }
 
 test.setTimeout(300_000);
