@@ -18,10 +18,6 @@
  */
 import type { V2WorkflowEdge, V2WorkflowNode } from '../types';
 
-/** `data.instanceId` existe au runtime sur les nœuds agent du graphe V2 (non
- * déclaré dans le type V2WorkflowNode — lecture typée via intersection). */
-type V2NodeDataWithInstanceRef = V2WorkflowNode['data'] & { instanceId?: string };
-
 export interface MergeV2GraphWithSnapshotParams {
   /** Nœuds du snapshot (agents hydratés depuis les instances). */
   snapshotNodes: V2WorkflowNode[];
@@ -37,8 +33,8 @@ export interface MergedV2Graph {
 }
 
 function getInstanceIdFromNode(node: V2WorkflowNode): string | undefined {
-  const data = node.data as V2NodeDataWithInstanceRef;
-  return data.agentInstance?.id ?? data.instanceId;
+  // `data.instanceId` déclaré dans V2WorkflowNode['data'] (insight-29 A4, US-EZIM-G1-05).
+  return node.data.agentInstance?.id ?? node.data.instanceId;
 }
 
 export function mergeV2GraphWithSnapshot({ snapshotNodes, graphNodes, graphEdges }: MergeV2GraphWithSnapshotParams): MergedV2Graph {
