@@ -461,6 +461,16 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       const workflowId = paramsResult.data;
       const runId = runParamsResult.data;
 
+      // Double validation ancrée AU-DELÀ du safeParse Zod : le test RegExp
+      // littéral ancré est modellé comme ASSAINISSEUR par CodeQL (contrairement
+      // au safeParse Zod) — il coupe le flux de taint interprocédural
+      // req.params → store.deleteRunCascade → RunWorkspace.deleteRun
+      // (fs.lstat/fs.rm, alertes js/path-injection runWorkspace.ts:309/315).
+      // Defense in depth légitime : les ids doivent être des ObjectId 24 hex.
+      if (!/^[a-f\d]{24}$/i.test(workflowId) || !/^[a-f\d]{24}$/i.test(runId)) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS' });
+      }
+
       // Ownership check workflow (même politique que POST/GET liste).
       const workflow = await Workflow.findOne({
         _id: new mongoose.Types.ObjectId(workflowId),
