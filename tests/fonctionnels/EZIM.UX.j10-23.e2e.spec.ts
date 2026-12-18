@@ -11,6 +11,12 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * 5. suppression d'un run terminal depuis l'historique (mode Historique) :
  *    ligne disparue + 404 `RUN_NOT_FOUND` au 2e DELETE.
  *
+ * Les workflowIds sont LUS DEPUIS LE DOM (`data-workflow-id` de la page
+ * Scheduling / de la toolbar) — jamais déduits de `GET /api/workflows` : la page
+ * et l'API doivent opérer sur LE MÊME workflow que celui affiché par l'UI.
+ * La création du scheduler est attendue par POLLING API (le submit React est
+ * asynchrone — pas de course avec la requête de liste).
+ *
  * Chaque test enregistre un utilisateur frais (isolation + rate limiter).
  */
 
@@ -20,13 +26,6 @@ const E2E_NAMESPACE = `${Date.now()}-${process.pid}`;
 interface ApiResult<T> {
   status: number;
   body: T;
-}
-
-interface WorkflowSummary {
-  _id?: string;
-  id?: string;
-  isActive?: boolean;
-  isDefault?: boolean;
 }
 
 interface TriggerSummary {
@@ -77,16 +76,9 @@ async function api<T = unknown>(
   return { status: response.status(), body: body as T };
 }
 
-interface Session {
-  token: string;
-  refreshToken: string;
-  userId: string;
-  email: string;
-}
-
 let userCounter = 0;
 
-async function registerUser(request: APIRequestContext): Promise<Session> {
+async function registerUser(request: APIRequestContext) {
   userCounter += 1;
   const email = `j10e2e-j1023-u${userCounter}-${E2E_NAMESPACE}@example.com`;
   const res = await api<RegisterResponse>(request, 'POST', '/api/auth/register', { body: { email, password: 'Test1234' } });
@@ -99,17 +91,7 @@ async function registerUser(request: APIRequestContext): Promise<Session> {
   };
 }
 
-async function activeWorkflowId(request: APIRequestContext, session: Session): Promise<string> {
-  const res = await api<{ workflows: WorkflowSummary[] }>(request, 'GET', '/api/workflows', { token: session.token });
-  expect(res.status).toBe(200);
-  const workflow =
-    res.body.workflows.find((candidate) => candidate.isActive) ??
-    res.body.workflows.find((candidate) => candidate.isDefault) ??
-    res.body.workflows[0];
-  const id = String(workflow?._id ?? workflow?.id);
-  expect(id).toMatch(/^[a-f\d]{24}$/i);
-  return id;
-}
+type Session = Awaited<ReturnType<typeof registerUser>>;
 
 async function initAuth(page: Page, session: Session): Promise<void> {
   await page.addInitScript((auth) => {
@@ -124,31 +106,39 @@ async function initAuth(page: Page, session: Session): Promise<void> {
   }, session);
 }
 
-async function openSchedulingPage(page: Page): Promise<void> {
+async function openSchedulingPage(page: Page): Promise<string> {
   await page.goto('/');
   await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
   await page
     .locator('button')
     .filter({ hasText: /Scheduling|tim_scheduling/ })
     .click();
-  await expect(page.getByTestId('j10-scheduling-page')).toBeVisible({ timeout: 30_000 });
+  const pageRoot = page.getByTestId('j10-scheduling-page');
+  await expect(pageRoot).toBeVisible({ timeout: 30_000 });
+  // WorkflowId tel qu'affiché par la page (store design) — autorité pour l'UI.
+  const workflowId = await pageRoot.getAttribute('data-workflow-id');
+  expect(workflowId).toMatch(/^[a-f\d]{24}$/i);
+  return workflowId!;
 }
 
-async function openWorkflowCanvas(page: Page): Promise<void> {
+async function openWorkflowCanvas(page: Page): Promise<string> {
   await page.goto('/');
   await page.locator('[aria-label="BOS"], [aria-label="robot_bos_name"]').first().click();
-  await expect(page.getByTestId('workflow-toolbar')).toBeVisible({ timeout: 30_000 });
+  const toolbar = page.getByTestId('workflow-toolbar');
+  await expect(toolbar).toBeVisible({ timeout: 30_000 });
+  const workflowId = await toolbar.getAttribute('data-workflow-id');
+  expect(workflowId).toMatch(/^[a-f\d]{24}$/i);
+  return workflowId!;
 }
 
 test.setTimeout(300_000);
 
 test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppression run (mode Historique)', async ({ page, request }) => {
   const session = await registerUser(request);
-  const workflowId = await activeWorkflowId(request, session);
   await initAuth(page, session);
 
   // --- 1. Page Scheduling : création d'un scheduler via le formulaire presets ---
-  await openSchedulingPage(page);
+  const schedulingWorkflowId = await openSchedulingPage(page);
   await page.getByTestId('j10-scheduler-create').first().click();
   await expect(page.getByTestId('j10-scheduler-form')).toBeVisible();
   await page.getByTestId('j10-scheduler-name').fill('E2E J10-23 scheduler');
@@ -159,14 +149,25 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
   await expect(page.getByTestId('j10-scheduler-cron-preview')).toContainText('toutes les 15 minutes');
   await page.getByTestId('j10-scheduler-form').evaluate((form) => (form as HTMLFormElement).requestSubmit());
 
-  // Le trigger est persisté côté API — on récupère son triggerKey.
-  const listRes = await api<{ triggers: TriggerSummary[] }>(request, 'GET', `/api/j10/workflows/${workflowId}/triggers`, {
-    token: session.token,
-  });
-  expect(listRes.status).toBe(200);
-  const trigger = listRes.body.triggers.find((candidate) => candidate.name === 'E2E J10-23 scheduler');
-  expect(trigger).toBeTruthy();
-  const triggerKey: string = trigger.triggerKey;
+  // Le submit React est asynchrone : on POLLE l'API jusqu'à ce que le trigger
+  // soit persisté (pas de course avec la requête de liste).
+  let triggerKey = '';
+  await expect
+    .poll(
+      async () => {
+        const listRes = await api<{ triggers: TriggerSummary[] }>(request, 'GET', `/api/j10/workflows/${schedulingWorkflowId}/triggers`, {
+          token: session.token,
+        });
+        if (listRes.status !== 200) return false;
+        const trigger = listRes.body.triggers.find((candidate) => candidate.name === 'E2E J10-23 scheduler');
+        if (!trigger) return false;
+        triggerKey = trigger.triggerKey;
+        return true;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  expect(triggerKey).toMatch(/.+/);
   await expect(page.getByTestId(`j10-scheduler-block-${triggerKey}`)).toBeVisible();
   await expect(page.getByTestId(`j10-scheduler-block-${triggerKey}`)).toContainText('Non déployé');
 
@@ -174,7 +175,7 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
   await page.getByTestId(`j10-scheduler-add-${triggerKey}`).click();
   await expect
     .poll(async () => {
-      const graph = await api<{ nodes: GraphNode[] }>(request, 'GET', `/api/workflows/${workflowId}/v2/graph`, {
+      const graph = await api<{ nodes: GraphNode[] }>(request, 'GET', `/api/workflows/${schedulingWorkflowId}/v2/graph`, {
         token: session.token,
       });
       return graph.status === 200 && graph.body.nodes.some((node) => node.data?.triggerKey === triggerKey);
@@ -182,20 +183,22 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
     .toBe(true);
 
   // --- 3. Node CRON ROUGE visible sur la carte, handles source + target ---
-  await openWorkflowCanvas(page);
+  const canvasWorkflowId = await openWorkflowCanvas(page);
   const triggerNode = page.getByTestId(`j10-trigger-node-${triggerKey}`);
   await expect(triggerNode).toBeVisible({ timeout: 30_000 });
   await expect(triggerNode).toContainText('E2E J10-23 scheduler');
   await expect(triggerNode.locator('.react-flow__handle')).toHaveCount(2);
 
   // --- 4. Lien vers un node agent : edge V2 persistée, reload OK ---
-  const graphBefore = await api<{ nodes: GraphNode[]; edges: GraphEdge[] }>(request, 'GET', `/api/workflows/${workflowId}/v2/graph`, {
+  // Le graphe est celui du workflow AFFICHÉ par la carte.
+  const graphWorkflowId = canvasWorkflowId;
+  const graphBefore = await api<{ nodes: GraphNode[]; edges: GraphEdge[] }>(request, 'GET', `/api/workflows/${graphWorkflowId}/v2/graph`, {
     token: session.token,
   });
   expect(graphBefore.status).toBe(200);
   let agentNode = graphBefore.body.nodes.find((node) => node.type === 'agent');
   if (!agentNode) {
-    const created = await api<{ node: GraphNode }>(request, 'POST', `/api/workflows/${workflowId}/v2/nodes`, {
+    const created = await api<{ node: GraphNode }>(request, 'POST', `/api/workflows/${graphWorkflowId}/v2/nodes`, {
       token: session.token,
       body: {
         nodeType: 'agent',
@@ -209,7 +212,7 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
     await page.reload();
     await expect(page.getByTestId('workflow-toolbar')).toBeVisible({ timeout: 30_000 });
   }
-  const triggerGraphNode = graphBefore.body.nodes.find((node: { data?: { triggerKey?: string } }) => node.data?.triggerKey === triggerKey);
+  const triggerGraphNode = graphBefore.body.nodes.find((node) => node.data?.triggerKey === triggerKey);
   expect(triggerGraphNode).toBeTruthy();
 
   const sourceHandle = triggerNode.locator('.react-flow__handle.source').first();
@@ -229,10 +232,14 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
   // Edge persistée côté serveur (même route que le canvas).
   await expect
     .poll(async () => {
-      const graph = await api<{ edges: GraphEdge[] }>(request, 'GET', `/api/workflows/${workflowId}/v2/graph`, { token: session.token });
+      const graph = await api<{ edges: GraphEdge[] }>(request, 'GET', `/api/workflows/${graphWorkflowId}/v2/graph`, {
+        token: session.token,
+      });
       return (
         graph.status === 200 &&
-        graph.body.edges.some((edge) => String(edge.source) === String(triggerGraphNode.id) && String(edge.target) === String(agentNode.id))
+        graph.body.edges.some(
+          (edge) => String(edge.source) === String(triggerGraphNode!.id) && String(edge.target) === String(agentNode!.id),
+        )
       );
     })
     .toBe(true);
@@ -240,17 +247,18 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
   // Reload : l'edge et le node CRON rouge sont toujours là.
   await page.reload();
   await expect(page.getByTestId(`j10-trigger-node-${triggerKey}`)).toBeVisible({ timeout: 30_000 });
-  const graphAfterReload = await api<{ edges: GraphEdge[] }>(request, 'GET', `/api/workflows/${workflowId}/v2/graph`, {
+  const graphAfterReload = await api<{ edges: GraphEdge[] }>(request, 'GET', `/api/workflows/${graphWorkflowId}/v2/graph`, {
     token: session.token,
   });
   expect(
     graphAfterReload.body.edges.some(
-      (edge) => String(edge.source) === String(triggerGraphNode.id) && String(edge.target) === String(agentNode.id),
+      (edge) => String(edge.source) === String(triggerGraphNode!.id) && String(edge.target) === String(agentNode!.id),
     ),
   ).toBe(true);
 
   // --- 5. Suppression d'un run terminal depuis l'historique (mode Historique) ---
-  const runCreate = await api<{ runId: string }>(request, 'POST', `/api/j10/workflows/${workflowId}/runs`, {
+  // Le run est créé sur LE workflow affiché par la carte (toolbar data-workflow-id).
+  const runCreate = await api<{ runId: string }>(request, 'POST', `/api/j10/workflows/${graphWorkflowId}/runs`, {
     token: session.token,
     body: { idempotencyKey: `j10-23-e2e-${E2E_NAMESPACE}` },
   });
@@ -279,7 +287,7 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
   await expect(historyItem).toHaveCount(0);
 
   // 2e DELETE → 404 RUN_NOT_FOUND (idempotence de la suppression).
-  const secondDelete = await api<{ code?: string }>(request, 'DELETE', `/api/j10/workflows/${workflowId}/runs/${runId}`, {
+  const secondDelete = await api<{ code?: string }>(request, 'DELETE', `/api/j10/workflows/${graphWorkflowId}/runs/${runId}`, {
     token: session.token,
   });
   expect(secondDelete.status).toBe(404);

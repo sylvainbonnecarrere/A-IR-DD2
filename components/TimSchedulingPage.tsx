@@ -368,7 +368,7 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   }
 
   return (
-    <div className="h-full bg-gray-900 text-gray-100" data-testid="j10-scheduling-page">
+    <div className="h-full bg-gray-900 text-gray-100" data-testid="j10-scheduling-page" data-workflow-id={workflowId || undefined}>
       {/* Header — charte TIM dominante ROUGE */}
       <div className="p-4 border-b border-red-900/60">
         <div className="flex items-center justify-between">
