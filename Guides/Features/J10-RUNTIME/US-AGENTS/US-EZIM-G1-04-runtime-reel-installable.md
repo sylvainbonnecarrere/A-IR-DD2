@@ -121,9 +121,11 @@ Aucun broad catch ; le bandeau reflète fidèlement l'indisponibilité.
   Panneau « Préparer le runtime » (3 modes, commandes, lien doc Gate 0) + section dédiée dans
   `Guides/Features/J10-RUNTIME/README.md` ; contrat de réponse whitelisté (8 clés), `storageRoot`
   jamais exposé, `causes` en codes courts — test « aucun secret ni chemin absolu » dédié.
-- [ ] CI verte au head PR ; DoD §8. — ⏳ CI en cours sur la PR draft #144 (head `dc5f098`) ; gates locales vertes
-  (tsc front/back, eslint, prettier, guard-env-example, guard-j10-terminology,
-  audit:workflow-architecture:strict, tests ci-dessous).
+- [x] CI verte au head PR ; DoD §8. — `gh pr checks 144` au head `2d23d4d` : **34 pass, 0 fail, 1 skip**
+  (`LLM Contract Live (nightly)`, job nightly hors PR — identique aux autres PRs) ; runs CI `50193277394` +
+  `50193277415`. Inclus : `J10 E2E Gate 1 Parcours (wired requis)` **pass**, `J10 No Raw FS Gate` **pass**
+  (après correctif `2d23d4d`, cf. insight-22 §Retour CI), Backend Tests With Mongo, Hygiene Gate
+  (format:changed), CodeQL ×2, Semi-E2E Playwright.
 
 ## 12. Preuve de livraison
 
@@ -141,8 +143,11 @@ Aucun broad catch ; le bandeau reflète fidèlement l'indisponibilité.
 - Job CI `j10-e2e-gate1-parcours` créé (mongo:8.0, env wired, mkdir storage, migration 010,
   runtime:check, jest gate1) + ajouté aux `needs` du job `report` ; spec Gate 1 exclue de la suite
   par défaut et de `jest.j10e2e.config.js` (vérifié par `--listTests`).
-- PR : draft **#144** (branche `vibe/ezim-g1-04-runtime-status-7a7d77`, head `dc5f098`) — CI en cours au moment
-  de la rédaction ; insight détaillé : `../insight/insight-22-ezim-g1-04-runtime-reel-installable.md`.
+- PR : draft **#144** (branche `vibe/ezim-g1-04-runtime-status-7a7d77`, head `2d23d4d`) —
+  `gh pr checks 144` : **34 pass, 0 fail, 1 skip** (nightly) ; runs `50193277394`/`50193277415`.
+  Premier run `50191948523` : 1 échec `J10 No Raw FS Gate` → corrigé (`2d23d4d`, sonde déplacée dans
+  `runWorkspace.ts`) puis run vert complet. Insight détaillé (avec retour d'expérience CI) :
+  `../insight/insight-22-ezim-g1-04-runtime-reel-installable.md`.
 - Passage US suivante : G1-04 merge → G1-05 (parcours E2E) qui s'appuie sur cet indicateur et
   branchera le parcours UI complet sur le job `j10-e2e-gate1-parcours`.
 
