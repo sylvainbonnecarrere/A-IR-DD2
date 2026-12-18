@@ -778,6 +778,9 @@ export interface V2WorkflowNode {
     label: string;
     agent?: Agent; // Agent prototype (default model, systemPrompt)
     agentInstance?: AgentInstance; // Reference to the agent instance for agent nodes
+    // US-EZIM-G1-05 (insight-29 A4) : exposé par GET /:id/v2/graph sur les nœuds agent
+    // (toReactFlowNode) — déclare le champ pour éviter les intersections de type locales.
+    instanceId?: string;
     workflowId?: string; // Workflow ID for journal persistence
     isMinimized?: boolean;
     isMaximized?: boolean; // Mode agrandissement plein écran workflow

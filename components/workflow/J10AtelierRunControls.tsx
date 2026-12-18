@@ -40,6 +40,7 @@ import { getArtifactMimeType, getArtifactPath, getArtifactSize } from '../../typ
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { useLocalization } from '../../hooks/useLocalization';
 import { resolveCanvasDisplayMode } from './CanvasModeSelector';
+import { J10AuditPanel } from './J10AuditPanel';
 import { useNotificationsOptional } from '../../contexts/NotificationContext';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'timed_out', 'quarantined']);
@@ -448,6 +449,10 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
               </ul>
             </div>
           )}
+          {/* US-J10-25 : section « Audit » repliable, DANS LE FLUX du panneau
+              historique (jamais d'overlay absolu — interception pointer events
+              confirmée par les E2E Gate 1 Parcours et US-J10-19). */}
+          <J10AuditPanel />
         </div>
       )}
     </div>

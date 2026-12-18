@@ -98,7 +98,18 @@ export interface J10DeploymentState {
   acceptsNewTriggers: boolean;
   /** US-J10-21 (C1) : vrai quand le process backend a câblé les vrais handlers d'effets (sinon activation refusée 422 RUNTIME_NOT_WIRED). */
   runtimeWired?: boolean;
-  audit: unknown[];
+  audit: J10AuditEntry[];
+}
+
+/** US-J10-25 — entrée du journal d'audit append-only (whitelist backend, aucun secret). */
+export interface J10AuditEntry {
+  auditId: string;
+  action: string;
+  fromReleaseId: string | null;
+  toReleaseId: string | null;
+  reason?: string;
+  authorUserId: string;
+  occurredAt: string;
 }
 
 export type J10TriggerKind = 'cron' | 'webhook';
@@ -409,6 +420,15 @@ export const j10RuntimeService = {
     const idGate = workflowIdGate(workflowId);
     if (idGate) return Promise.resolve(idGate);
     return get<J10DeploymentState>(`/api/j10/workflows/${workflowId}/deployments`);
+  },
+
+  /** US-J10-25 — GET /api/j10/workflows/:workflowId/deployments/audit — journal d'audit
+   *  en LECTURE bornée (défaut 50, max 100), tri occurredAt desc. Panneau « Audit »
+   *  de la vue Historique de la carte. */
+  getDeploymentAudit(workflowId: string, limit = 50): Promise<J10Result<{ audits: J10AuditEntry[] }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return get<{ audits: J10AuditEntry[] }>(`/api/j10/workflows/${workflowId}/deployments/audit`, { limit });
   },
 
   listTriggers(workflowId: string): Promise<J10Result<{ triggers: J10WorkflowTrigger[] }>> {

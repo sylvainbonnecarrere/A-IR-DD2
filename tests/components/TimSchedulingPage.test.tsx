@@ -47,11 +47,18 @@ jest.mock('../../hooks/useLocalization', () => {
 
 jest.mock('../../stores/useDesignStore', () => {
   // État mutable unique (partagé par les selectors et getState) pour permetre
-  // les tests d'hydratation/synchronisation du store (US-J10-24).
-  const state: { currentWorkflowId: string | null; nodes: Array<Record<string, unknown>>; setNodes: jest.Mock } = {
+  // les tests d'hydratation/synchronisation du store (US-J10-24) et le
+  // sélecteur multi-workflow (US-J10-25).
+  const state: {
+    currentWorkflowId: string | null;
+    nodes: Array<Record<string, unknown>>;
+    setNodes: jest.Mock;
+    workflows: Array<{ _id?: string; name?: string }>;
+  } = {
     currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800',
     nodes: [],
     setNodes: jest.fn(),
+    workflows: [],
   };
   return {
     useDesignStore: Object.assign((selector?: (s: typeof state) => unknown) => (selector ? selector(state) : state), {
@@ -75,7 +82,15 @@ jest.mock('../../utils/authSessionService', () => ({
 }));
 
 const designStoreMockState = () =>
-  (useDesignStore as unknown as { getState: () => { nodes: Array<Record<string, unknown>>; setNodes: jest.Mock } }).getState();
+  (
+    useDesignStore as unknown as {
+      getState: () => {
+        nodes: Array<Record<string, unknown>>;
+        setNodes: jest.Mock;
+        workflows: Array<{ _id?: string; name?: string }>;
+      };
+    }
+  ).getState();
 
 const mockedService = j10RuntimeService as unknown as {
   listTriggers: jest.Mock;
@@ -116,6 +131,7 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     jest.clearAllMocks();
     useAppShellStore.getState().setCurrentPath('/tim/scheduling');
     mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
+    designStoreMockState().workflows = [];
   });
 
   it('liste vide : état explicite + CTA « Créer un scheduler »', async () => {
@@ -260,6 +276,39 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     const setNodesArg = designStoreMockState().setNodes.mock.calls[0][0] as Array<{ id: string }>;
     expect(setNodesArg).toHaveLength(1);
     expect(setNodesArg[0].id).toBe(cronTrigger.nodeId);
+  });
+
+  it('US-J10-25 — sélecteur multi-workflow : switch scope les appels API sur le workflow choisi', async () => {
+    const otherWorkflowId = '64b2f0c1a2b3c4d5e6f70811';
+    designStoreMockState().workflows = [
+      { _id: WORKFLOW_ID, name: 'Workflow courant' },
+      { _id: otherWorkflowId, name: 'Autre workflow' },
+    ];
+    render(<TimSchedulingPage />);
+    const select = (await screen.findByTestId('j10-scheduling-workflow-select')) as HTMLSelectElement;
+    // Défaut = workflow courant du canvas.
+    expect(select.value).toBe(WORKFLOW_ID);
+    await waitFor(() => expect(mockedService.listTriggers).toHaveBeenCalledWith(WORKFLOW_ID));
+
+    fireEvent.change(select, { target: { value: otherWorkflowId } });
+    await waitFor(() => expect(mockedService.listTriggers).toHaveBeenCalledWith(otherWorkflowId));
+  });
+
+  it('US-J10-25 — « ajouter au workflow » désactivé quand le workflow scopé n’est pas celui du canvas', async () => {
+    const otherWorkflowId = '64b2f0c1a2b3c4d5e6f70811';
+    designStoreMockState().workflows = [
+      { _id: WORKFLOW_ID, name: 'Workflow courant' },
+      { _id: otherWorkflowId, name: 'Autre workflow' },
+    ];
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    render(<TimSchedulingPage />);
+    await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
+
+    fireEvent.change(screen.getByTestId('j10-scheduling-workflow-select'), { target: { value: otherWorkflowId } });
+    await waitFor(() => expect(mockedService.listTriggers).toHaveBeenCalledWith(otherWorkflowId));
+
+    const addButton = screen.getByTestId(`j10-scheduler-add-${TRIGGER_KEY}`) as HTMLButtonElement;
+    expect(addButton.disabled).toBe(true);
   });
 
   it('?edit=<triggerKey> (navigation SPA) ouvre le formulaire pré-rempli', async () => {

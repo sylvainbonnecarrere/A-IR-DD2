@@ -844,4 +844,99 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
       expect(res.body.deployment.killSwitch).toBe(false);
     });
   });
+
+  describe('US-J10-25 — GET /deployments/audit (lecture bornée du journal)', () => {
+    const createdWorkflowIds: string[] = [];
+
+    async function seedAuditWorkflow(auditCount: number, ownerUserId: string = ownerId): Promise<string> {
+      const workflowId = new mongoose.Types.ObjectId().toHexString();
+      createdWorkflowIds.push(workflowId);
+      await Workflow.create({
+        _id: new mongoose.Types.ObjectId(workflowId),
+        userId: new mongoose.Types.ObjectId(ownerUserId),
+        name: 'Workflow audit J10-25',
+        isActive: true,
+      });
+      const actions = ['run_deleted', 'activate', 'trigger_fired'] as const;
+      await WorkflowDeploymentAudit.create(
+        Array.from({ length: auditCount }, (_, index) => ({
+          auditId: new mongoose.Types.ObjectId(),
+          deploymentId: null,
+          workflowId: new mongoose.Types.ObjectId(workflowId),
+          action: actions[index % actions.length],
+          fromReleaseId: null,
+          toReleaseId: null,
+          ...(index === 0 ? { reason: 'run terminal supprimé de l’historique' } : {}),
+          authorUserId: new mongoose.Types.ObjectId(ownerUserId),
+          occurredAt: new Date(Date.UTC(2026, 11, 18, 10, index, 0)),
+        })),
+      );
+      return workflowId;
+    }
+
+    afterEach(async () => {
+      const objectIds = createdWorkflowIds.splice(0).map((id) => new mongoose.Types.ObjectId(id));
+      if (objectIds.length > 0) {
+        await WorkflowDeploymentAudit.deleteMany({ workflowId: { $in: objectIds } });
+        await Workflow.deleteMany({ _id: { $in: objectIds } });
+      }
+    });
+
+    it('401 sans token', async () => {
+      const workflowId = await seedAuditWorkflow(1);
+      const res = await request(app).get(`/api/j10/workflows/${workflowId}/deployments/audit`);
+      expect(res.status).toBe(401);
+    });
+
+    it('200 — liste triée occurredAt desc, whitelist de champs (aucun champ interne)', async () => {
+      const workflowId = await seedAuditWorkflow(3);
+      const res = await request(app).get(`/api/j10/workflows/${workflowId}/deployments/audit`).set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.audits).toHaveLength(3);
+      // Tri desc : la plus récente (index 2 seedé à 10:02) en premier.
+      expect(res.body.audits[0].occurredAt).toBe('2026-12-18T10:02:00.000Z');
+      expect(res.body.audits[2].occurredAt).toBe('2026-12-18T10:00:00.000Z');
+      expect(res.body.audits[2].action).toBe('run_deleted');
+      expect(res.body.audits[2].reason).toBe('run terminal supprimé de l’historique');
+      for (const entry of res.body.audits) {
+        expect(Object.keys(entry)).not.toContain('deploymentId');
+        expect(Object.keys(entry)).not.toContain('_id');
+        expect(Object.keys(entry)).toEqual(expect.arrayContaining(['auditId', 'action', 'authorUserId', 'occurredAt']));
+      }
+    });
+
+    it('limit respecté — ?limit=2 retourne les 2 entrées les plus récentes', async () => {
+      const workflowId = await seedAuditWorkflow(3);
+      const res = await request(app)
+        .get(`/api/j10/workflows/${workflowId}/deployments/audit?limit=2`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(200);
+      expect(res.body.audits).toHaveLength(2);
+      expect(res.body.audits[0].occurredAt).toBe('2026-12-18T10:02:00.000Z');
+    });
+
+    it.each(['0', 'abc', '500'])('400 INVALID_PARAMS si limit invalide (%s)', async (limit) => {
+      const workflowId = await seedAuditWorkflow(1);
+      const res = await request(app)
+        .get(`/api/j10/workflows/${workflowId}/deployments/audit?limit=${limit}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('INVALID_PARAMS');
+    });
+
+    it('403 WORKFLOW_FORBIDDEN si le workflow appartient à un autre utilisateur', async () => {
+      const workflowId = await seedAuditWorkflow(1, OTHER_USER_ID);
+      const res = await request(app).get(`/api/j10/workflows/${workflowId}/deployments/audit`).set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('WORKFLOW_FORBIDDEN');
+    });
+
+    it('404 WORKFLOW_NOT_FOUND si le workflow n’existe pas', async () => {
+      const res = await request(app)
+        .get(`/api/j10/workflows/${new mongoose.Types.ObjectId().toHexString()}/deployments/audit`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('WORKFLOW_NOT_FOUND');
+    });
+  });
 });
