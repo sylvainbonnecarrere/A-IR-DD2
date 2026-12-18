@@ -6,7 +6,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { useEdgePersistenceActions } from '../../hooks/useEdgePersistenceActions';
 import { useDesignStore } from '../../stores/useDesignStore';
-import { WorkflowEdgeService } from '../../services/workflowService';
+import { WorkflowEdgeService, WorkflowNodeService } from '../../services/workflowService';
 import type { V2WorkflowEdge } from '../../types';
 
 jest.mock('../../services/workflowService', () => ({
@@ -14,6 +14,9 @@ jest.mock('../../services/workflowService', () => ({
     createEdge: jest.fn(),
     deleteEdge: jest.fn(),
     getEdgesByWorkflow: jest.fn(),
+  },
+  WorkflowNodeService: {
+    getNodesByWorkflow: jest.fn(),
   },
   getWorkflowApiErrorCode: jest.fn((error: unknown) =>
     typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: string }).code : undefined,
@@ -24,6 +27,7 @@ jest.mock('../../services/workflowService', () => ({
 }));
 
 const mockedService = WorkflowEdgeService as jest.Mocked<typeof WorkflowEdgeService>;
+const mockedNodeService = WorkflowNodeService as jest.Mocked<typeof WorkflowNodeService>;
 
 const serverEdge = (overrides: Partial<V2WorkflowEdge> = {}): V2WorkflowEdge => ({
   id: '507f1f77bcf86cd799439011',
@@ -57,6 +61,7 @@ describe('useEdgePersistenceActions (US-EZIM-G1-01)', () => {
     jest.useFakeTimers();
     useDesignStore.getState().resetAll();
     jest.clearAllMocks();
+    mockedNodeService.getNodesByWorkflow.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -184,5 +189,33 @@ describe('useEdgePersistenceActions (US-EZIM-G1-01)', () => {
 
     expect(mockedService.createEdge).not.toHaveBeenCalled();
     expect(useDesignStore.getState().edges).toHaveLength(0);
+  });
+
+  it('US-EZIM-G1-05 : arête vers un nœud agent `node-<instanceId>` → résolue en id de nœud V2 serveur (plus de 422)', async () => {
+    mockedNodeService.getNodesByWorkflow.mockResolvedValue([
+      { id: 'v2-node-agent-1', type: 'agent', position: { x: 0, y: 0 }, data: { instanceId: 'instance-1' } } as never,
+    ]);
+    mockedService.createEdge.mockResolvedValue(serverEdge({ source: 'trigger-1', target: 'v2-node-agent-1' }));
+    const { result } = renderActions();
+
+    act(() => {
+      result.current.handleConnect({
+        source: 'trigger-1',
+        target: 'node-instance-1',
+        sourceHandle: 'trigger-output',
+        targetHandle: 'target-top-left',
+      });
+    });
+    await flushDebounce();
+
+    const [edgeInput] = mockedService.createEdge.mock.calls[0];
+    expect(edgeInput).toMatchObject({ source: 'trigger-1', target: 'v2-node-agent-1' });
+    // Le store conserve les refs React Flow : les ids bare serveur ne résolvent
+    // pas les nœuds agent du store (`node-<instanceId>`) — rérésolus au reload.
+    const stateEdge = useDesignStore.getState().edges[0];
+    expect(stateEdge.id).toBe(serverEdge().id);
+    expect(stateEdge.source).toBe('trigger-1');
+    expect(stateEdge.target).toBe('node-instance-1');
+    expect(useDesignStore.getState().edgeSyncStatus[stateEdge.id]).toBe('saved');
   });
 });

@@ -102,7 +102,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: '**/EZIM.G1.triggers.e2e.spec.ts',
+      testIgnore: ['**/EZIM.G1.triggers.e2e.spec.ts', '**/EZIM.Gate1.parcours.e2e.spec.ts'],
       use: {
         ...devices['Desktop Chrome'],
       },
@@ -113,6 +113,18 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         baseURL: triggersFrontendUrl,
+      },
+    },
+    {
+      // US-EZIM-G1-05 : parcours de vérité Gate 1, UNIQUEMENT dans le job CI
+      // `j10-e2e-gate1-parcours` (backend J10_EFFECT_HANDLERS=wired + hook
+      // J10_E2E_FAKE_LLM_BASE_URL « protocole »). Les autres jobs de cette
+      // config l'excluent via --project / testIgnore : sans `wired`, la preuve
+      // serait refusée (assert runtimeWired===true en tête de spec).
+      name: 'chromium-gate1-parcours',
+      testMatch: '**/EZIM.Gate1.parcours.e2e.spec.ts',
+      use: {
+        ...devices['Desktop Chrome'],
       },
     },
   ],
