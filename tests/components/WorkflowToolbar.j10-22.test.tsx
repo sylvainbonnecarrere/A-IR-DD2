@@ -32,11 +32,11 @@ const T_MAP: Record<string, string> = {
   'workflow.viewMode.history': 'Historique',
 };
 
-jest.mock('../../hooks/useLocalization', () => ({
-  useLocalization: () => ({
-    t: (key: string, fallback?: string | Record<string, string | number>) => T_MAP[key] ?? (typeof fallback === 'string' ? fallback : key),
-  }),
-}));
+jest.mock('../../hooks/useLocalization', () => {
+  const t = (key: string, fallback?: string | Record<string, string | number>) =>
+    T_MAP[key] ?? (typeof fallback === 'string' ? fallback : key);
+  return { useLocalization: () => ({ t }) };
+});
 
 const mockStoreState = {
   currentWorkflow: { id: 'wf-1', name: 'Demo workflow', description: '' },
@@ -231,6 +231,17 @@ describe('WorkflowToolbar US-J10-22 (B1/B2/B3 — un seul jeu de commandes + mod
     });
     render(<WorkflowToolbar />);
     expect(screen.getByTestId('j10-replay-button')).toHaveTextContent("Rejouer à l'identique");
+  });
+
+  it('G1-03 — le panneau triggers est piloté par son toggle et la barre peut passer à la ligne', () => {
+    render(<WorkflowToolbar />);
+    const toolbar = screen.getByTestId('workflow-toolbar');
+    expect(toolbar.firstElementChild).toHaveClass('flex-wrap', 'min-h-12');
+    const toggle = screen.getByTestId('j10-triggers-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('j10-triggers-panel')).toBeInTheDocument();
   });
 
   it('la diode de connexion et le nom du workflow restent affichés (non-régression)', () => {

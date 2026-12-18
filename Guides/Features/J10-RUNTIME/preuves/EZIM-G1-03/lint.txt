@@ -1,0 +1,6 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 lint
+> eslint . --concurrency 4
+
+(node:14945) ESLintPoorConcurrencyWarning: You may reduce or disable concurrency to improve performance.
+(Use `node --trace-warnings ...` to show where the warning was created)

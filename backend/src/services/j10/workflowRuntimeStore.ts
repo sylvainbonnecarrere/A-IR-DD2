@@ -160,7 +160,17 @@ export class WorkflowRuntimeStore {
       const job = await this.queue.findByIdempotencyKey(request.idempotencyKey);
       return { ...resolution, jobEnqueued: job !== null };
     }
-    const run = await WorkflowRun.fromContract(resolution.run).save();
+    let run: IWorkflowRun;
+    try {
+      run = await WorkflowRun.fromContract(resolution.run).save();
+    } catch (error) {
+      if (!isDuplicateKeyError(error)) throw error;
+      const concurrent = await this.findRunByIdempotencyKey(request.workflowId, request.idempotencyKey);
+      if (!concurrent) throw error;
+      const concurrentResolution = resolveRunCreation(toRunContract(concurrent), request);
+      const job = await this.queue.findByIdempotencyKey(request.idempotencyKey);
+      return { ...concurrentResolution, jobEnqueued: job !== null };
+    }
     // US-J10-04 : le RunWorkspace isole est cree a la creation du run (API ou worker).
     await this.workspace?.ensureRunDir(run.runId.toHexString());
     await this.appendRunEvent(resolution.run, {

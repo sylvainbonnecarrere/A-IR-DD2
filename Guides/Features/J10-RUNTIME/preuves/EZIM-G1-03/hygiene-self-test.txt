@@ -1,0 +1,5 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 hygiene:self-test
+> node scripts/ci/hygiene-ratchet.mjs --self-test
+
+[hygiene-ratchet] self-test OK (fichiers non suivis --others pris en compte)

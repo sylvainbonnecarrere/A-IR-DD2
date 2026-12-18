@@ -1,0 +1,5 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 contract:check
+> node scripts/ci/sync-runtime-contract.mjs --check
+
+[contract] parité OK — types/runtimeEvent.generated.ts à jour (sha256 contrat 750e24be9ec4…)

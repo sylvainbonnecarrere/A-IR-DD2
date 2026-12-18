@@ -200,6 +200,17 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
     it('201 — fige le graphe V2 en release immuable (hash sha256, snapshot persisté)', async () => {
       await seedWorkflow();
       const { agentNode, triggerNode } = await seedValidGraph();
+      await WorkflowNodeV2.updateOne(
+        { _id: triggerNode._id },
+        {
+          $set: {
+            nodeData: {
+              triggerKey: 'webhook:daily-report',
+              webhookSecretRef: 'vault://j10/webhooks/release-secret',
+            },
+          },
+        },
+      );
       const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
       expect(res.status).toBe(201);
       expect(res.body.release.version).toBe(1);
@@ -213,11 +224,15 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
       expect(agentNodeSnap.llm).toEqual({ provider: 'openai', model: 'gpt-5' });
       const triggerSnap = res.body.release.snapshot.nodes.find((n: { nodeId: string }) => n.nodeId === triggerNode.id);
       expect(triggerSnap.kind).toBe('trigger');
-      expect(triggerSnap.triggerKey).toBe('cron:daily-report');
+      expect(triggerSnap.triggerKey).toBe('webhook:daily-report');
+      expect(JSON.stringify(res.body)).not.toContain('webhookSecretRef');
+      expect(JSON.stringify(res.body)).not.toContain('vault://');
       // Persisté + relecture : le hash re-vérifié à la persistance reste identique.
       const doc = await WorkflowRelease.findOne({ releaseId: new mongoose.Types.ObjectId(res.body.release.releaseId) });
       expect(doc).not.toBeNull();
       expect(doc!.contentHash).toBe(res.body.release.contentHash);
+      const persistedTrigger = doc!.snapshot.nodes.find((node) => node.nodeId === triggerNode.id);
+      expect(persistedTrigger?.webhookSecretRef).toBe('vault://j10/webhooks/release-secret');
     });
 
     it('round-trip : même graphe → contentHash stable, version incrémentée (immuabilité = nouvelle release)', async () => {

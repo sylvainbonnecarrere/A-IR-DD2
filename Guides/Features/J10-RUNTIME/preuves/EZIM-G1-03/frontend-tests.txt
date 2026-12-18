@@ -1,0 +1,87 @@
+PASS tests/components/J10TriggersPanel.test.tsx
+  J10TriggersPanel — US-EZIM-G1-03
+    ✓ affiche les statuts, nextRunAt, les distinctions et URL sans secret (183 ms)
+    ✓ désarme avec aria-pressed et affiche explicitement zéro run (40 ms)
+    ✓ affiche 422 DEPLOYMENT_NOT_ACTIVE sans faux succès (27 ms)
+    ✓ envoie le test webhook et copie uniquement son URL publique (44 ms)
+    ✓ crée un CRON depuis le formulaire et persiste le nœud V2 dans le store (66 ms)
+    ✓ ne pollue pas le canvas courant lors d’une création depuis un autre workflow (71 ms)
+    ✓ crée le CRON minimal depuis la palette Trigger (71 ms)
+    ✓ conserve la liste en cache périmé quand le rechargement échoue (55 ms)
+    ✓ ne fait aucune requête pour une sentinelle workflowId (10 ms)
+
+PASS tests/components/WorkflowToolbar.j10-22.test.tsx
+  WorkflowToolbar US-J10-22 (B1/B2/B3 — un seul jeu de commandes + mode nommé + vocabulaire)
+    ✓ B1 — aucun bouton V1 dans la barre : run-controls, relaunch-button, reset-and-relaunch-button absents ; seul le bloc J10 est rendu (226 ms)
+    ✓ B2 — sélecteur de mode : Atelier en bleu par défaut (data-mode=atelier, bandeau bleu) (19 ms)
+    ✓ B2 — mode Supervision sans run sélectionné → « En direct » vert (release active) (5 ms)
+    ✓ B2 — Supervision avec un run sélectionné (historique) → « Historique » gris (22 ms)
+    ✓ B3 — boutons J10 visibles en Atelier (« Tester ») et masqués en Supervision read-only (41 ms)
+    ✓ B3 — clic « Tester » → createRun(workflowId, idempotencyKey) ; retry après échec réutilise la même clé (201/200 idempotent) (112 ms)
+    ✓ B3 — run failed → libellé « Reprendre depuis l'échec » ; run completed → « Rejouer à l'identique » (26 ms)
+    ✓ G1-03 — le panneau triggers est piloté par son toggle et la barre peut passer à la ligne (22 ms)
+    ✓ la diode de connexion et le nom du workflow restent affichés (non-régression) (20 ms)
+
+PASS tests/services/j10RuntimeService.test.ts
+  j10RuntimeService (US-J10-09)
+    ✓ backend down = zéro requête, résultat backend-down (2 ms)
+    ✓ mode invité (pas de session) = zéro requête, résultat guest (1 ms)
+    ✓ liste les runs avec query status/limit/cursor (1 ms)
+    ✓ mappe 401/403/404/409 lisiblement (1 ms)
+    ✓ getDeployment appelle la bonne route (1 ms)
+    ✓ US-J10-10 — submitHumanInput POST /api/j10/runs/:runId/human-input (200 + 409 mappé) (1 ms)
+    ✓ refuse une réponse artefact contenant un chemin absolu (7 ms)
+    ✓ valide les trois refs retournées par la publication et refuse un chemin absolu (7 ms)
+    ✓ vérifie le header et le digest SHA-256 avant de accepter un téléchargement (55 ms)
+
+PASS tests/components/J10DeploymentControls.test.tsx
+  projectDeploymentUiState (US-EZIM-G1-02)
+    ✓ projette Manuel/À compléter/Prêt/Actif/En pause-erreur (4 ms)
+  J10DeploymentControls (US-EZIM-G1-02)
+    ✓ rend le badge « Prêt » et le bouton Activer quand inactif (17 ms)
+    ✓ clic Activer → activateDeployment sans releaseId (création depuis le brouillon côté serveur) (36 ms)
+    ✓ état actif → bouton Arrêter ; confirmation → deactivate avec reason, runningRuns affiché (10 ms)
+    ✓ deactivate annulé (confirm false) → aucune requête (9 ms)
+    ✓ 422 RUNTIME_NOT_WIRED → message d’erreur affiché, jamais de succès (11 ms)
+    ✓ 409 DEPLOYMENT_NOT_ACTIVE sur deactivate → erreur affichée (kind conflict) (13 ms)
+    ✓ workflowId sentinelle → aucun rendu, zéro requête (2 ms)
+
+PASS tests/unitaires/j10RuntimeService.workflowIdGuard.test.ts
+  j10RuntimeService — garde-fou workflowId (QA j10-run-wf-errors)
+    ✓ isValidJ10WorkflowId : ObjectId 24 hex OK, sentinelles KO (3 ms)
+    ✓ getDeployment('default-workflow') → ok:false SANS aucune requête HTTP (4 ms)
+    ✓ createRun('default-workflow') → ok:false SANS aucune requête HTTP (1 ms)
+    ✓ listWorkflowRuns / listReleases avec sentinelle → aucune requête
+    ✓ workflowId valide → la requête EST émise (pas de faux négatif) (1 ms)
+
+PASS tests/services/j10RuntimeService.deploy.test.ts
+  j10RuntimeService — cycle déploiement (US-EZIM-G1-02)
+    ✓ createRelease → POST /releases (6 ms)
+    ✓ activateDeployment sans releaseId → body {} (le serveur crée la release depuis le brouillon) (1 ms)
+    ✓ activateDeployment avec releaseId + expectedRevision → body transmis
+    ✓ activate 409 DEPLOYMENT_ALREADY_ACTIVE → kind conflict + code (1 ms)
+    ✓ activate 422 RUNTIME_NOT_WIRED → kind error + code transmis (5 ms)
+    ✓ deactivateDeployment → POST /deactivate avec reason ; 200 expose runningRuns (1 ms)
+    ✓ deactivate 409 DEPLOYMENT_NOT_ACTIVE → kind conflict
+    ✓ swapDeployment / enableKillSwitch / clearKillSwitch → bonnes routes et bodies (3 ms)
+    ✓ workflowIdGate : sentinelle → zéro requête, résultat non-OK
+
+PASS tests/services/j10RuntimeService.triggers.test.ts
+  j10RuntimeService — triggers US-EZIM-G1-03
+    ✓ liste et crée les triggers sur les routes dedicatees (2 ms)
+    ✓ arme et désarme en encodant la triggerKey (1 ms)
+    ✓ envoie un test avec Idempotency-Key test:<uuid> sans modifier les autres POST (7 ms)
+    ✓ applique workflowIdGate et conserve les codes métier (1 ms)
+
+PASS tests/services/workflowNodeReactFlowAdapter.test.ts
+  workflowNodeReactFlowAdapter
+    ✓ projects a V2 workflow node and backfills missing prototype and workflowId on the instance (1 ms)
+    ✓ projects a legacy workflow node from the resolved instance/prototype lookup
+    ✓ falls back to direct agent instance and prototype catalogs when the resolver misses
+    ✓ projects a V2 trigger as customTrigger with its own contract data
+
+Test Suites: 8 passed, 8 total
+Tests:       57 passed, 57 total
+Snapshots:   0 total
+Time:        3.79 s
+Ran all test suites matching tests/components/WorkflowToolbar.j10-22.test.tsx|tests/components/J10TriggersPanel.test.tsx|tests/components/J10DeploymentControls.test.tsx|tests/services/j10RuntimeService.test.ts|tests/services/j10RuntimeService.deploy.test.ts|tests/unitaires/j10RuntimeService.workflowIdGuard.test.ts|tests/services/j10RuntimeService.triggers.test.ts|tests/services/workflowNodeReactFlowAdapter.test.ts.

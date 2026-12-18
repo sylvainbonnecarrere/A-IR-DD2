@@ -7,6 +7,12 @@ export interface ReactFlowAgentNodeData {
   agent: Agent | null;
   agentInstance?: AgentInstance | null;
   workflowId?: string;
+  triggerKey?: string;
+  triggerKind?: 'cron' | 'webhook';
+  enabled?: boolean;
+  schedule?: string;
+  timezone?: string;
+  missedRuns?: 'skip' | 'runOnce';
 }
 
 export type CanvasWorkflowNode = WorkflowNode | V2WorkflowNode;
@@ -78,6 +84,8 @@ export function projectWorkflowNodeToReactFlowNode({
   let agent: Agent | null = null;
   let agentInstance: AgentInstance | null = null;
   let robotId = 'unknown';
+  let label: string | null = null;
+  let triggerData: Partial<ReactFlowAgentNodeData> = {};
 
   if (isV2CanvasWorkflowNode(workflowNode)) {
     nodeWorkflowId = workflowNode.data.workflowId || workflowId;
@@ -85,6 +93,17 @@ export function projectWorkflowNodeToReactFlowNode({
     agentInstance = ensureWorkflowScopedInstance(workflowNode.data.agentInstance ?? null, nodeWorkflowId);
     agent = workflowNode.data.agent ?? resolvePrototypeById(agents, agentInstance?.prototypeId) ?? null;
     robotId = workflowNode.data.robotId || agent?.creator_id || 'unknown';
+    if (workflowNode.type === 'trigger') {
+      label = workflowNode.data.label;
+      triggerData = {
+        triggerKey: workflowNode.data.triggerKey,
+        triggerKind: workflowNode.data.triggerKind ?? (workflowNode.data.schedule ? 'cron' : 'webhook'),
+        enabled: workflowNode.data.enabled ?? true,
+        schedule: workflowNode.data.schedule,
+        timezone: workflowNode.data.timezone,
+        missedRuns: workflowNode.data.missedRuns,
+      };
+    }
   } else {
     const resolved = workflowNode.instanceId ? resolveInstance?.(workflowNode.instanceId) : null;
     const directInstance =
@@ -100,16 +119,18 @@ export function projectWorkflowNodeToReactFlowNode({
     robotId = workflowNode.agent?.id || resolved?.prototype?.creator_id || resolved?.prototype?.id || 'unknown';
   }
 
+  const isTrigger = isV2CanvasWorkflowNode(workflowNode) && workflowNode.type === 'trigger';
   return {
     id: workflowNode.id || `node-${index}`,
-    type: 'customAgent',
+    type: isTrigger ? 'customTrigger' : 'customAgent',
     position,
     data: {
       robotId,
-      label: agentInstance?.name || agent?.name || 'Agent',
+      label: label || agentInstance?.name || agent?.name || (isTrigger ? 'Trigger' : 'Agent'),
       agent,
       agentInstance,
       workflowId: nodeWorkflowId,
+      ...triggerData,
     },
   };
 }

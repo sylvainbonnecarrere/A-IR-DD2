@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { computeReleaseContentHash, stableStringify } from './releaseHash';
 import { CompatibleArtifactRefSchema, type CompatibleArtifactRef } from './artifactRef.contract';
+import { IanaTimezoneSchema } from './workflowTimezone.contract';
 
 /**
  * Contrat domaine pur (US-J10-01, Phase 1) : `WorkflowRelease` — snapshot
@@ -141,7 +142,10 @@ export const ReleaseSnapshotNodeSchema = z
     tools: z.array(ReleaseSnapshotToolSchema).default([]),
     config: z.record(z.string(), z.unknown()).default({}),
     triggerKey: z.string().trim().min(1).max(300).optional(),
+    name: z.string().trim().min(1).max(100).optional(),
     schedule: z.string().trim().min(1).max(120).optional(),
+    timezone: IanaTimezoneSchema.optional(),
+    missedRuns: z.enum(['skip', 'runOnce']).optional(),
     webhookSecretRef: z
       .string()
       .trim()

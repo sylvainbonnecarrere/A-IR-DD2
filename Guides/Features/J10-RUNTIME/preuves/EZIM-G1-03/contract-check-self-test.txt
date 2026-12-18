@@ -1,0 +1,5 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 contract:check:self-test
+> node scripts/ci/sync-runtime-contract.mjs --self-test
+
+[contract] self-test OK (parité hash + contenu, détection de drift en mémoire, EOL LF normalisé, aucun fichier touché)

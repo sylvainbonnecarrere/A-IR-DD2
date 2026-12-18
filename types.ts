@@ -771,7 +771,7 @@ export interface NodePositionUpdateOptions {
 // V2 React Flow Types - Architecture Prototype vs Instance
 export interface V2WorkflowNode {
   id: string;
-  type: 'agent' | 'connection' | 'event' | 'file';
+  type: 'agent' | 'connection' | 'event' | 'file' | 'trigger';
   position: { x: number; y: number };
   data: {
     robotId: RobotId;
@@ -781,6 +781,13 @@ export interface V2WorkflowNode {
     workflowId?: string; // Workflow ID for journal persistence
     isMinimized?: boolean;
     isMaximized?: boolean; // Mode agrandissement plein écran workflow
+    triggerKey?: string;
+    triggerKind?: 'cron' | 'webhook';
+    enabled?: boolean;
+    name?: string;
+    schedule?: string;
+    timezone?: string;
+    missedRuns?: 'skip' | 'runOnce';
   };
 }
 

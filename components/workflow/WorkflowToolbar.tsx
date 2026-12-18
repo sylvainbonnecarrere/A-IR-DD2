@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 
 import { DownloadIcon, CheckCircleIcon, ExclamationTriangleIcon, CogIcon } from '../Icons';
 
@@ -16,6 +16,7 @@ import { J10RuntimeStatusBadge } from './J10RuntimeStatusBadge';
 import { J10PublishReleaseControls } from './J10PublishReleaseControls';
 
 import { J10DeploymentControls } from './J10DeploymentControls';
+import { J10TriggersPanel } from './J10TriggersPanel';
 
 import { CanvasModeSelector } from './CanvasModeSelector';
 
@@ -62,6 +63,7 @@ const STATUS_ICON: Partial<Record<string, React.ReactNode>> = {
  */
 export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = '' }) => {
   const { t } = useLocalization();
+  const [triggersOpen, setTriggersOpen] = useState(false);
   const { currentWorkflow, execution, toggleConfigPanel, isConfigPanelOpen } = useWorkflowStore();
   const nodesRaw = useDesignStore((state) => state.nodes);
   const edgesRaw = useDesignStore((state) => state.edges);
@@ -133,9 +135,9 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
       data-testid="workflow-toolbar"
       data-workflow-id={workflowId ?? undefined}
     >
-      <div className="flex items-center h-12 px-4 gap-4">
+      <div className="flex min-h-12 flex-wrap items-center gap-4 px-4 py-2">
         {/* Left Section - Info workflow + statut run (bloc fixe) */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           {/* Diode de connexion temps réel + bulle explicative au survol (pas le serveur API) */}
           <span
             className="relative inline-flex items-center group flex-shrink-0"
@@ -191,7 +193,16 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
         </div>
 
         {/* Center Section - UN SEUL jeu de commandes : contrôles J10 (US-J10-22 B1) */}
-        <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="j10-triggers-toggle"
+            aria-expanded={triggersOpen}
+            onClick={() => setTriggersOpen((current) => !current)}
+            className="rounded-md border border-amber-600/60 px-2 py-1.5 text-sm text-amber-300 hover:bg-amber-950/60"
+          >
+            {t('j10_trigger_title')}
+          </button>
           {/* US-J10-11 : contrôles de run J10 — visibles UNIQUEMENT en Atelier (le composant
               rend null en Supervision read-only via useCanvasViewStore + isCanvasReadOnly). */}
           <J10AtelierRunControls />
@@ -225,6 +236,11 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           </button>
         </div>
       </div>
+      {triggersOpen && (
+        <div className="absolute left-4 right-4 top-full z-50 mt-2 max-h-[75vh] overflow-auto rounded-lg shadow-2xl">
+          <J10TriggersPanel workflowId={workflowId} />
+        </div>
+      )}
     </div>
   );
 };

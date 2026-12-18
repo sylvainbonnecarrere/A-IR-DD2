@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Différence avec `playwright.config.ts` (semi-E2E, front seul avec mocks) :
  * ici le backend RÉEL est buildé (`npm --prefix backend run build`), la
- * migrations 010 et 013 (index J10 + artefacts) sont appliquées, puis le serveur démarre contre
+ * migrations 010, 012, 013 et 014 (index J10 + artefacts + vault) sont appliquées, puis le serveur démarre contre
  * un Mongo réel (service CI `mongo:8.0`, `MONGODB_URI` env). Le worker J10
  * embedded tourne dans le process API (stub d'effets borné, aucun Docker).
  *
@@ -18,6 +18,12 @@ const frontendPort = 4173;
 const backendPort = 3001;
 const frontendUrl = `http://127.0.0.1:${frontendPort}`;
 const backendUrl = process.env.J10_E2E_BACKEND_URL ?? `http://127.0.0.1:${backendPort}`;
+const triggersFrontendUrl = 'http://127.0.0.1:4174';
+const triggersBackendUrl = process.env.J10_E2E_TRIGGERS_BACKEND_URL ?? 'http://127.0.0.1:3002';
+const triggersMongoUri = new URL(process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/irdd-j10-e2e');
+triggersMongoUri.pathname = '/irdd-j10-triggers-e2e';
+process.env.J10_E2E_TRIGGERS_BACKEND_URL = triggersBackendUrl;
+process.env.J10_E2E_TRIGGERS_MONGODB_URI = triggersMongoUri.toString();
 
 export default defineConfig({
   testDir: './tests/fonctionnels',
@@ -38,17 +44,18 @@ export default defineConfig({
   },
   webServer: [
     {
-      // Backend buildé + migrations 010/013 + serveur. Le build tsc peut
+      // Backend buildé + migrations 010/012/013/014 + serveur. Le build tsc peut
       // prendre ~1 min : timeout large. `reuseExistingServer: false` :
       // on ne veut JAMAIS hériter d'un serveur local à la mauvaise env.
       command:
-        'npm --prefix backend run build && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/server.js',
+        'npm --prefix backend run build && mkdir -p "${J10_STORAGE_ROOT:-/tmp/j10-e2e-storage}" && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/012_j10_triggers_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/migrations/014_j10_webhook_secrets.js up && node backend/dist/src/server.js',
       url: `${backendUrl}/api/health`,
       reuseExistingServer: false,
       timeout: 300_000,
       env: {
         ...process.env,
         PORT: String(backendPort),
+        HOST: '127.0.0.1',
         NODE_ENV: 'development',
         J10_WORKER_MODE: 'embedded',
         MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/irdd-j10-e2e',
@@ -59,18 +66,53 @@ export default defineConfig({
       },
     },
     {
-      command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+      command: `mkdir -p "\${J10_STORAGE_ROOT:-/tmp/j10-triggers-e2e-storage}" && until curl -fsS ${backendUrl}/api/health >/dev/null; do sleep 1; done && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/012_j10_triggers_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/migrations/014_j10_webhook_secrets.js up && node backend/dist/src/server.js`,
+      url: `${triggersBackendUrl}/api/health`,
+      reuseExistingServer: false,
+      timeout: 300_000,
+      env: {
+        ...process.env,
+        PORT: '3002',
+        HOST: '127.0.0.1',
+        NODE_ENV: 'development',
+        J10_EFFECT_HANDLERS: 'wired',
+        J10_WORKER_MODE: 'embedded',
+        MONGODB_URI: triggersMongoUri.toString(),
+        JWT_SECRET: process.env.JWT_SECRET ?? 'j10-e2e-jwt-secret-not-for-production',
+        REFRESH_TOKEN_SECRET: process.env.REFRESH_TOKEN_SECRET ?? 'j10-e2e-refresh-secret-not-for-production',
+        ENCRYPTION_KEY: process.env.ENCRYPTION_KEY ?? 'j10-e2e-master-encryption-key-32chars-min',
+        J10_STORAGE_ROOT: process.env.J10_TRIGGERS_STORAGE_ROOT ?? '/tmp/j10-triggers-e2e-storage',
+      },
+    },
+    {
+      command: `npm run dev -- --host 127.0.0.1 --port ${frontendPort} --strictPort --bypass-lock`,
       url: frontendUrl,
       reuseExistingServer: true,
       timeout: 120_000,
       env: { ...process.env, VITE_API_URL: backendUrl },
     },
+    {
+      command: 'npm run dev -- --host 127.0.0.1 --port 4174 --strictPort --bypass-lock',
+      url: triggersFrontendUrl,
+      reuseExistingServer: true,
+      timeout: 120_000,
+      env: { ...process.env, VITE_API_URL: triggersBackendUrl },
+    },
   ],
   projects: [
     {
       name: 'chromium',
+      testIgnore: '**/EZIM.G1.triggers.e2e.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
+      },
+    },
+    {
+      name: 'chromium-triggers',
+      testMatch: '**/EZIM.G1.triggers.e2e.spec.ts',
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: triggersFrontendUrl,
       },
     },
   ],

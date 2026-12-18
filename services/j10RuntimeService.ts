@@ -101,6 +101,43 @@ export interface J10DeploymentState {
   audit: unknown[];
 }
 
+export type J10TriggerKind = 'cron' | 'webhook';
+export type J10TriggerStatus = 'configured' | 'armed' | 'disarmed' | 'blocked';
+
+export interface J10WorkflowTrigger {
+  triggerId: string;
+  workflowId: string;
+  deploymentId: string;
+  nodeId: string;
+  triggerKey: string;
+  kind: J10TriggerKind;
+  name: string;
+  schedule?: string;
+  timezone: string;
+  missedRuns: 'skip' | 'runOnce';
+  nextRunAt?: string;
+  lastRunAt?: string;
+  consecutiveFailures: number;
+  armed: boolean;
+  enabled: boolean;
+  deployed: boolean;
+  status: J10TriggerStatus;
+  webhookUrl?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type J10CreateTriggerInput =
+  | { kind: 'cron'; cronExpression: string; timezone: string; missedRuns: 'skip' | 'runOnce'; name?: string }
+  | { kind: 'webhook'; name?: string };
+
+export interface J10TriggerTestResult {
+  runId?: string;
+  testDeliveryId: string;
+  origin?: 'manual_test' | 'webhook';
+  replayed?: boolean;
+}
+
 /** US-EZIM-G1-04 (Gate 1) : codes machine du statut global du runtime (i18n/styling côté UI). */
 export type J10RuntimeStatusCode = 'simulation' | 'ready' | 'blocked';
 
@@ -190,11 +227,11 @@ async function get<T>(url: string, params?: Record<string, string | number | und
   }
 }
 
-async function post<T>(url: string, body?: unknown): Promise<J10Result<T>> {
+async function post<T>(url: string, body?: unknown, headers?: Record<string, string>): Promise<J10Result<T>> {
   const gateResult = gate();
   if (gateResult) return gateResult;
   try {
-    const response = await apiClient.post<T>(url, body);
+    const response = headers ? await apiClient.post<T>(url, body, { headers }) : await apiClient.post<T>(url, body);
     return { ok: true, data: response.data };
   } catch (error) {
     return toErrorResult(error);
@@ -346,6 +383,45 @@ export const j10RuntimeService = {
     const idGate = workflowIdGate(workflowId);
     if (idGate) return Promise.resolve(idGate);
     return get<J10DeploymentState>(`/api/j10/workflows/${workflowId}/deployments`);
+  },
+
+  listTriggers(workflowId: string): Promise<J10Result<{ triggers: J10WorkflowTrigger[] }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return get<{ triggers: J10WorkflowTrigger[] }>(`/api/j10/workflows/${workflowId}/triggers`);
+  },
+
+  createTrigger(workflowId: string, body: J10CreateTriggerInput): Promise<J10Result<{ trigger: J10WorkflowTrigger }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post<{ trigger: J10WorkflowTrigger }>(`/api/j10/workflows/${workflowId}/triggers`, body);
+  },
+
+  armTrigger(workflowId: string, triggerKey: string): Promise<J10Result<{ trigger: J10WorkflowTrigger }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post<{ trigger: J10WorkflowTrigger }>(`/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}/arm`, {});
+  },
+
+  disarmTrigger(workflowId: string, triggerKey: string): Promise<J10Result<{ trigger: J10WorkflowTrigger }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post<{ trigger: J10WorkflowTrigger }>(`/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}/disarm`, {});
+  },
+
+  testTrigger(
+    workflowId: string,
+    triggerKey: string,
+    idempotencyKey = globalThis.crypto.randomUUID(),
+  ): Promise<J10Result<J10TriggerTestResult>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    const deliveryId = idempotencyKey.startsWith('test:') ? idempotencyKey : `test:${idempotencyKey}`;
+    return post<J10TriggerTestResult>(
+      `/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}/test`,
+      {},
+      { 'Idempotency-Key': deliveryId },
+    );
   },
 
   /**

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 import { WorkflowDeployment, toDeploymentContract } from '../../models/WorkflowDeployment.model';
+import { Workflow } from '../../models/Workflow.model';
 import { toReleaseContract } from '../../models/WorkflowRelease.model';
 import { WorkflowRun } from '../../models/WorkflowRun.model';
 import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
@@ -17,13 +18,14 @@ import {
   type WorkflowDeployment as WorkflowDeploymentContract,
 } from '../../domain/workflow/workflowDeployment.contract';
 import type { WorkflowRelease as WorkflowReleaseContract, ReleaseSnapshotNode } from '../../domain/workflow/workflowRelease.contract';
-import type { WorkflowRunStatus } from '../../domain/workflow/workflowRun.contract';
+import type { WorkflowRunOrigin, WorkflowRunStatus } from '../../domain/workflow/workflowRun.contract';
 import {
   DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
   TRIGGER_ORIGIN_BY_KIND,
   buildTriggerRunIdempotencyKey,
   buildWorkflowTrigger,
   countMissedOccurrences,
+  isTriggerArmed,
   nextCronFire,
   type WorkflowTrigger as WorkflowTriggerContract,
   type WorkflowTriggerKind,
@@ -56,7 +58,11 @@ import {
 export type TriggerFireResult =
   | { kind: 'created'; runId: string; deferred: boolean }
   | { kind: 'replayed'; runId: string; deferred: boolean }
-  | { kind: 'blocked'; reason: 'kill_switch' | 'deployment_not_active' | 'runtime_not_wired' }
+  | {
+      kind: 'blocked';
+      reason:
+        'kill_switch' | 'deployment_not_active' | 'runtime_not_wired' | 'trigger_disarmed' | 'trigger_disabled' | 'trigger_not_in_release';
+    }
   | { kind: 'skipped_missed_runs' };
 
 export interface TriggerSchedulerOptions {
@@ -197,14 +203,19 @@ export class TriggerScheduler {
     if (existing) {
       // Mise à jour de la planification si l'expression a changé (nouvelle release active).
       const schedule = kind === 'cron' ? node.schedule : undefined;
-      const needsNextRun = kind === 'cron' && (!existing.nextRunAt || (schedule && existing.schedule !== schedule));
+      const timezone = kind === 'cron' ? (node.timezone ?? existing.timezone ?? 'UTC') : existing.timezone;
+      const needsNextRun =
+        kind === 'cron' && (!existing.nextRunAt || (schedule && (existing.schedule !== schedule || existing.timezone !== timezone)));
       existing.deploymentId = new mongoose.Types.ObjectId(deployment.deploymentId);
       existing.nodeId = node.nodeId;
       existing.kind = kind;
-      if (schedule !== undefined) existing.schedule = schedule;
-      if (kind === 'webhook' && node.webhookSecretRef !== undefined) existing.webhookSecretRef = node.webhookSecretRef;
+      existing.name = node.name;
+      existing.schedule = schedule;
+      existing.timezone = timezone;
+      if (kind === 'cron') existing.missedRuns = node.missedRuns ?? existing.missedRuns ?? 'skip';
+      existing.webhookSecretRef = kind === 'webhook' ? (node.webhookSecretRef ?? existing.webhookSecretRef) : undefined;
       if (needsNextRun && schedule) {
-        existing.nextRunAt = new Date(nextCronFire(schedule, now.toISOString()));
+        existing.nextRunAt = new Date(nextCronFire(schedule, now.toISOString(), timezone));
       }
       existing.updatedAt = now;
       await existing.save();
@@ -217,9 +228,16 @@ export class TriggerScheduler {
       nodeId: node.nodeId,
       triggerKey,
       kind,
-      ...(kind === 'cron' && node.schedule ? { schedule: node.schedule, nextRunAt: nextCronFire(node.schedule, now.toISOString()) } : {}),
+      name: node.name,
+      ...(kind === 'cron' && node.schedule
+        ? {
+            schedule: node.schedule,
+            timezone: node.timezone ?? 'UTC',
+            nextRunAt: nextCronFire(node.schedule, now.toISOString(), node.timezone ?? 'UTC'),
+          }
+        : {}),
       ...(kind === 'webhook' && node.webhookSecretRef ? { webhookSecretRef: node.webhookSecretRef } : {}),
-      missedRuns: 'skip',
+      missedRuns: node.missedRuns ?? 'skip',
       now,
     });
     try {
@@ -258,17 +276,48 @@ export class TriggerScheduler {
     });
     if (!deploymentDoc) return;
     const deployment = toDeploymentContract(deploymentDoc);
+    const releaseDoc = deployment.activeReleaseId ? await this.store.findRelease(deployment.activeReleaseId) : null;
+
+    if (!isTriggerArmed(trigger)) {
+      const nextRunAt = nextCronFire(trigger.schedule, now.toISOString(), trigger.timezone);
+      const claimed = await WorkflowTrigger.findOneAndUpdate(
+        {
+          triggerId: new mongoose.Types.ObjectId(trigger.triggerId),
+          nextRunAt: fireTime,
+          armed: false,
+        },
+        { $set: { nextRunAt: new Date(nextRunAt), updatedAt: now } },
+        { returnDocument: 'after' },
+      );
+      if (claimed) {
+        const releaseAuthor = releaseDoc ? toReleaseContract(releaseDoc).authorUserId : null;
+        const workflowOwner = releaseAuthor
+          ? null
+          : await Workflow.findById(new mongoose.Types.ObjectId(trigger.workflowId)).select('userId').lean();
+        const authorUserId = releaseAuthor ?? workflowOwner?.userId?.toHexString();
+        if (authorUserId) {
+          await this.store.appendDeploymentAudit({
+            deploymentId: trigger.deploymentId,
+            workflowId: trigger.workflowId,
+            action: 'trigger_skipped_disarmed',
+            reason: `${trigger.triggerKey} ignoré à ${fireTime.toISOString()} (armed=false)`,
+            authorUserId,
+            occurredAt: now,
+          });
+        }
+      }
+      return;
+    }
 
     // missedRuns (terminologie.md §5) : exécutions manquées = scheduler down.
-    const missed = countMissedOccurrences(trigger.schedule, fireTime, now);
+    const missed = countMissedOccurrences(trigger.schedule, fireTime, now, trigger.timezone);
     if (missed >= 1 && trigger.missedRuns === 'skip') {
       // skip par défaut : aucune exécution manquée n'est rejouée, on avance.
-      await this.advanceSchedule(trigger, fireTime, nextCronFire(trigger.schedule, now.toISOString()), now);
+      await this.advanceSchedule(trigger, fireTime, nextCronFire(trigger.schedule, now.toISOString(), trigger.timezone), now);
       logger.info('[J10 scheduler] fire CRON manqué ignoré (missedRuns=skip)', { triggerKey: trigger.triggerKey, fireTime });
       return;
     }
 
-    const releaseDoc = deployment.activeReleaseId ? await this.store.findRelease(deployment.activeReleaseId) : null;
     if (!releaseDoc) return;
     const release = toReleaseContract(releaseDoc);
 
@@ -284,11 +333,11 @@ export class TriggerScheduler {
     // Avance ATOMIQUE de la planification, conditionnée au fireTime traité :
     // un double tick (ou deux schedulers) ne fire jamais deux runs pour le
     // même fireTime (idempotence du run + condition nextRunAt == fireTime).
-    const next = nextCronFire(trigger.schedule, fireTime.toISOString());
+    const next = nextCronFire(trigger.schedule, fireTime.toISOString(), trigger.timezone);
     const advanced = await this.advanceSchedule(
       trigger,
       fireTime,
-      next > now.toISOString() ? next : nextCronFire(trigger.schedule, now.toISOString()),
+      next > now.toISOString() ? next : nextCronFire(trigger.schedule, now.toISOString(), trigger.timezone),
       now,
     );
     if (result.kind === 'blocked') {
@@ -340,11 +389,24 @@ export class TriggerScheduler {
     trigger: WorkflowTriggerContract;
     kind: WorkflowTriggerKind;
     fireKey: string;
+    origin?: WorkflowRunOrigin;
     jobPayload?: Record<string, unknown>;
     now?: Date;
   }): Promise<TriggerFireResult> {
     const now = input.now ?? this.now();
     const { deployment, release, trigger, kind, fireKey } = input;
+
+    if (!isTriggerArmed(trigger)) {
+      await this.store.appendDeploymentAudit({
+        deploymentId: deployment.deploymentId,
+        workflowId: deployment.workflowId,
+        action: 'trigger_skipped_disarmed',
+        reason: `${kind}:${trigger.triggerKey} ignoré (armed=false)`,
+        authorUserId: release.authorUserId,
+        occurredAt: now,
+      });
+      return { kind: 'blocked', reason: 'trigger_disarmed' };
+    }
 
     // US-J10-21 (C1) : le scheduler REFUSE de tirer tant que le process n'a
     // pas de fabrique de vrais handlers câblée — événement `trigger_blocked` audité.
@@ -376,6 +438,32 @@ export class TriggerScheduler {
       return { kind: 'blocked', reason };
     }
 
+    const releaseNode = release.snapshot.nodes.find(
+      (node) => (node.kind ?? 'agent') === 'trigger' && node.triggerKey === trigger.triggerKey,
+    );
+    if (!releaseNode) {
+      await this.store.appendDeploymentAudit({
+        deploymentId: deployment.deploymentId,
+        workflowId: deployment.workflowId,
+        action: 'trigger_blocked',
+        reason: `${kind}:${trigger.triggerKey} absent de la release active`,
+        authorUserId: release.authorUserId,
+        occurredAt: now,
+      });
+      return { kind: 'blocked', reason: 'trigger_not_in_release' };
+    }
+    if (releaseNode.enabled === false) {
+      await this.store.appendDeploymentAudit({
+        deploymentId: deployment.deploymentId,
+        workflowId: deployment.workflowId,
+        action: 'trigger_blocked',
+        reason: `${kind}:${trigger.triggerKey} désactivé dans le graphe (enabled=false)`,
+        authorUserId: release.authorUserId,
+        occurredAt: now,
+      });
+      return { kind: 'blocked', reason: 'trigger_disabled' };
+    }
+
     const idempotencyKey = buildTriggerRunIdempotencyKey(kind, trigger.triggerKey, fireKey);
     const activeRuns = await this.countActiveRuns(deployment.workflowId);
     const deferred = activeRuns >= deployment.maxConcurrentRuns;
@@ -385,7 +473,7 @@ export class TriggerScheduler {
         runId: new mongoose.Types.ObjectId().toHexString(),
         workflowId: deployment.workflowId,
         ownerUserId: release.authorUserId,
-        origin: TRIGGER_ORIGIN_BY_KIND[kind],
+        origin: input.origin ?? TRIGGER_ORIGIN_BY_KIND[kind],
         mode: 'production',
         executionLocus: 'server',
         idempotencyKey,
@@ -394,7 +482,10 @@ export class TriggerScheduler {
         triggerKey: trigger.triggerKey,
         now,
       },
-      { jobPayload: input.jobPayload ?? { origin: kind, triggerKey: trigger.triggerKey }, deferJob: deferred },
+      {
+        jobPayload: input.jobPayload ?? { origin: input.origin ?? TRIGGER_ORIGIN_BY_KIND[kind], triggerKey: trigger.triggerKey },
+        deferJob: deferred,
+      },
     );
 
     await this.store.appendDeploymentAudit({

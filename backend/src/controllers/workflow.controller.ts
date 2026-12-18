@@ -301,22 +301,32 @@ function toReactFlowEdge(edge: {
   };
 }
 
+function sanitizeNodeData(nodeData: Record<string, unknown> | undefined): Record<string, unknown> {
+  const sanitized = { ...(nodeData ?? {}) };
+  delete sanitized.webhookSecretRef;
+  return sanitized;
+}
+
 /** Forme React Flow d'un nœud V2 (identique à GET /:id/v2/graph). */
-function toReactFlowNode(node: {
-  _id: mongoose.Types.ObjectId;
-  nodeType: string;
-  position: { x: number; y: number };
-  instanceId?: mongoose.Types.ObjectId;
-  uiConfig?: IWorkflowNodeUIConfig;
-  nodeData?: Record<string, unknown>;
-  draftRevision?: string;
-}) {
+function toReactFlowNode(
+  node: {
+    _id: mongoose.Types.ObjectId;
+    nodeType: string;
+    position: { x: number; y: number };
+    instanceId?: mongoose.Types.ObjectId;
+    uiConfig?: IWorkflowNodeUIConfig;
+    nodeData?: Record<string, unknown>;
+    draftRevision?: string;
+  },
+  includeNodeData = true,
+) {
   // uiConfig est un sous-document Mongoose : toObject() pour éviter de sérialiser son état interne.
   const uiConfigHolder = node.uiConfig as unknown as { toObject?: () => Record<string, unknown> } | undefined;
   const uiConfig =
     uiConfigHolder && typeof uiConfigHolder.toObject === 'function'
       ? uiConfigHolder.toObject()
       : ((node.uiConfig ?? {}) as Record<string, unknown>);
+  const nodeData = includeNodeData ? sanitizeNodeData(node.nodeData) : {};
   return {
     id: node._id.toString(),
     type: node.nodeType,
@@ -324,7 +334,7 @@ function toReactFlowNode(node: {
     data: {
       instanceId: node.instanceId?.toString(),
       ...uiConfig,
-      ...(node.nodeData ?? {}),
+      ...nodeData,
       draftRevision: node.draftRevision,
     },
   };
@@ -668,15 +678,7 @@ export class WorkflowController {
       const [nodes, edges] = await Promise.all([WorkflowNodeV2.find({ workflowId }).lean(), WorkflowEdge.find({ workflowId }).lean()]);
 
       // Transformer les nœuds pour React Flow
-      const transformedNodes = nodes.map((node) => ({
-        id: node._id.toString(),
-        type: node.nodeType,
-        position: node.position,
-        data: {
-          instanceId: node.instanceId?.toString(),
-          ...node.uiConfig,
-        },
-      }));
+      const transformedNodes = nodes.map((node) => toReactFlowNode(node, node.nodeType === 'trigger'));
 
       // Transformer les edges pour React Flow (US-J10-15 : refs nœuds V2, repli legacy instance)
       const transformedEdges = edges.map((edge) => toReactFlowEdge(edge as unknown as Parameters<typeof toReactFlowEdge>[0]));
@@ -749,7 +751,9 @@ export class WorkflowController {
         return;
       }
 
-      res.json({ success: true, node: result });
+      const responseNode = result.toObject();
+      responseNode.nodeData = sanitizeNodeData(responseNode.nodeData);
+      res.json({ success: true, node: responseNode });
     } catch (error) {
       logger.error('[WorkflowController] updateNode error:', error);
       res.status(500).json({
@@ -841,7 +845,13 @@ export class WorkflowController {
         existing.position = body.position;
         if (body.nodeType !== undefined) existing.nodeType = body.nodeType;
         if (body.uiConfig !== undefined) existing.uiConfig = body.uiConfig as never;
-        if (body.nodeData !== undefined) existing.nodeData = body.nodeData;
+        if (body.nodeData !== undefined) {
+          const webhookSecretRef = existing.nodeData?.webhookSecretRef;
+          existing.nodeData = {
+            ...body.nodeData,
+            ...(typeof webhookSecretRef === 'string' ? { webhookSecretRef } : {}),
+          };
+        }
         if (body.draftRevision !== undefined) existing.draftRevision = body.draftRevision ?? undefined;
 
         const saveOptions = session ? { session } : {};

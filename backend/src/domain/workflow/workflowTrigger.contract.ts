@@ -1,16 +1,19 @@
 import { z } from 'zod';
 
 import { ReleaseObjectIdSchema } from './workflowRelease.contract';
+import { isValidTimezone, TRIGGER_TIMEZONE, WorkflowTriggerTimezoneSchema } from './workflowTimezone.contract';
+
+export { isValidTimezone, TRIGGER_TIMEZONE } from './workflowTimezone.contract';
 
 /**
  * Contrat domaine pur (US-J10-08, Phase 5 — Tim) : `WorkflowTrigger` — état
  * persisté d'un trigger (CRON ou webhook) d'un déploiement actif, + parser CRON
- * pur (UTC uniquement) + clés d'idempotence des runs déclenchés.
+ * pur, calcul de prochaine occurrence IANA + clés d'idempotence des runs déclenchés.
  *
  * Règles encodées ici :
  * - un trigger appartient à UN déploiement (`deploymentId`) et UN nœud
  *   `kind: 'trigger'` du snapshot de la release active (`nodeId`, `triggerKey`) ;
- * - CRON : `schedule` (expression 5 champs) + `timezone: 'UTC'` explicite +
+ * - CRON : `schedule` (expression 5 champs) + timezone IANA explicite (UTC par défaut) +
  *   `nextRunAt` / `lastRunAt` + `missedRuns: 'skip' | 'runOnce'` (défaut
  *   `skip`, terminologie.md §5) ; le claim du scheduler est atomique côté
  *   persistance (`findOneAndUpdate` sur `nextRunAt`) ;
@@ -34,7 +37,9 @@ export type WorkflowTriggerKind = (typeof WORKFLOW_TRIGGER_KIND_VALUES)[number];
 export const MISSED_RUNS_VALUES = ['skip', 'runOnce'] as const;
 export type MissedRunsPolicy = (typeof MISSED_RUNS_VALUES)[number];
 
-export const TRIGGER_TIMEZONE = 'UTC' as const;
+export function isTriggerArmed(trigger: Pick<WorkflowTrigger, 'armed'>): boolean {
+  return trigger.armed !== false;
+}
 
 /** Seuil du circuit breaker (US-J10-08 §1.4) : 5 échecs consécutifs par défaut. */
 export const DEFAULT_CIRCUIT_BREAKER_THRESHOLD = 5;
@@ -52,9 +57,11 @@ export const WorkflowTriggerSchema = z
     nodeId: z.string().trim().min(1).max(160),
     triggerKey: z.string().trim().min(1).max(300),
     kind: WorkflowTriggerKindSchema,
+    name: z.string().trim().min(1).max(100).optional(),
+    armed: z.boolean().optional(),
     // CRON uniquement : expression 5 champs + timezone explicite + planification.
     schedule: z.string().trim().min(1).max(120).optional(),
-    timezone: z.literal(TRIGGER_TIMEZONE).default(TRIGGER_TIMEZONE),
+    timezone: WorkflowTriggerTimezoneSchema,
     nextRunAt: z.string().datetime().optional(),
     lastRunAt: z.string().datetime().optional(),
     missedRuns: MissedRunsPolicySchema.default('skip'),
@@ -98,7 +105,10 @@ export interface BuildWorkflowTriggerInput {
   nodeId: string;
   triggerKey: string;
   kind: WorkflowTriggerKind;
+  name?: string;
+  armed?: boolean;
   schedule?: string;
+  timezone?: string;
   nextRunAt?: string | Date;
   lastRunAt?: string | Date;
   missedRuns?: MissedRunsPolicy;
@@ -116,8 +126,10 @@ export function buildWorkflowTrigger(input: BuildWorkflowTriggerInput): Workflow
     nodeId: input.nodeId,
     triggerKey: input.triggerKey,
     kind: input.kind,
+    ...(input.name !== undefined ? { name: input.name } : {}),
+    ...(input.armed !== undefined ? { armed: input.armed } : {}),
     ...(input.schedule !== undefined ? { schedule: input.schedule } : {}),
-    timezone: TRIGGER_TIMEZONE,
+    timezone: input.timezone ?? TRIGGER_TIMEZONE,
     ...(input.nextRunAt !== undefined
       ? { nextRunAt: input.nextRunAt instanceof Date ? input.nextRunAt.toISOString() : input.nextRunAt }
       : {}),
@@ -153,7 +165,7 @@ export function buildTriggerRunIdempotencyKey(kind: WorkflowTriggerKind, trigger
 }
 
 // ---------------------------------------------------------------------------
-// Parser CRON pur (5 champs, UTC uniquement — terminologie.md §5)
+// Parser CRON pur (5 champs) et timezones IANA — terminologie.md §5
 // ---------------------------------------------------------------------------
 
 export interface CronFieldSpec {
@@ -262,11 +274,11 @@ function matchesCronField(spec: CronFieldSpec, value: number): boolean {
 }
 
 /**
- * Prochaine occurrence strictement APRÈS `after` (UTC explicite — timezone du
- * trigger est toujours 'UTC', terminologie.md §5). Avance minute par minute
+ * Prochaine occurrence strictement APRÈS `after` dans UTC, chemin optimisé du
+ * fuseau par défaut. Avance minute par minute
  * (borne de sécurité : 366 jours) — déterministe et sans dépendance externe.
  */
-export function nextCronFire(expression: string, after: string | Date): string {
+function nextCronFireUtc(expression: string, after: string | Date): string {
   const parsed = parseCronExpression(expression);
   if (!parsed.ok) {
     throw new Error(`nextCronFire: ${parsed.error}`);
@@ -308,12 +320,92 @@ export function nextCronFire(expression: string, after: string | Date): string {
   throw new Error(`nextCronFire: no occurrence within 366 days for '${expression}'`);
 }
 
+interface ZonedCronParts {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}
+
+function readZonedCronParts(formatter: Intl.DateTimeFormat, date: Date): ZonedCronParts {
+  const values: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type === 'year' || part.type === 'month' || part.type === 'day' || part.type === 'hour' || part.type === 'minute') {
+      values[part.type] = Number.parseInt(part.value, 10);
+    }
+  }
+  return {
+    year: values.year ?? 0,
+    month: values.month ?? 0,
+    day: values.day ?? 0,
+    hour: values.hour ?? 0,
+    minute: values.minute ?? 0,
+  };
+}
+
+function matchesZonedCron(expression: ParsedCronExpression, parts: ZonedCronParts): boolean {
+  const dayOfWeek = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
+  const domMatch = matchesCronField(expression.dayOfMonth, parts.day);
+  const dowMatch = matchesCronField(expression.dayOfWeek, dayOfWeek);
+  const domRestricted = expression.dayOfMonth.values.size !== expression.dayOfMonth.max - expression.dayOfMonth.min + 1;
+  const dowRestricted = expression.dayOfWeek.values.size !== 7;
+  const dayMatch = domRestricted && dowRestricted ? domMatch || dowMatch : domMatch && dowMatch;
+  return (
+    dayMatch &&
+    matchesCronField(expression.month, parts.month) &&
+    matchesCronField(expression.hour, parts.hour) &&
+    matchesCronField(expression.minute, parts.minute)
+  );
+}
+
+function nextCronFireInTimezone(expression: string, after: string | Date, timezone: string): string {
+  const parsed = parseCronExpression(expression);
+  if (!parsed.ok) {
+    throw new Error(`nextCronFire: ${parsed.error}`);
+  }
+  if (!isValidTimezone(timezone)) {
+    throw new Error(`nextCronFire: invalid timezone '${timezone}'`);
+  }
+  const afterDate = after instanceof Date ? after : new Date(after);
+  if (Number.isNaN(afterDate.getTime())) {
+    throw new Error('nextCronFire: invalid after date');
+  }
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: timezone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  let cursor = new Date(Math.floor(afterDate.getTime() / MS_PER_MINUTE) * MS_PER_MINUTE + MS_PER_MINUTE);
+  const limit = afterDate.getTime() + 366 * 24 * 60 * MS_PER_MINUTE;
+  while (cursor.getTime() <= limit) {
+    if (matchesZonedCron(parsed.expression, readZonedCronParts(formatter, cursor))) {
+      return cursor.toISOString();
+    }
+    cursor = new Date(cursor.getTime() + MS_PER_MINUTE);
+  }
+  throw new Error(`nextCronFire: no occurrence within 366 days for '${expression}' in '${timezone}'`);
+}
+
+export function nextCronFire(expression: string, after: string | Date, timezone: string = TRIGGER_TIMEZONE): string {
+  return timezone === TRIGGER_TIMEZONE ? nextCronFireUtc(expression, after) : nextCronFireInTimezone(expression, after, timezone);
+}
+
 /**
  * Nombre d'occurrences manquées entre `scheduledFire` (inclus) et `now` :
  * 0 = le fire est à l'heure (ou en avance), >= 1 = exécutions manquées
  * (scheduler down) — politique `missedRuns` (terminologie.md §5).
  */
-export function countMissedOccurrences(expression: string, scheduledFire: string | Date, now: string | Date): number {
+export function countMissedOccurrences(
+  expression: string,
+  scheduledFire: string | Date,
+  now: string | Date,
+  timezone: string = TRIGGER_TIMEZONE,
+): number {
   const fire = scheduledFire instanceof Date ? scheduledFire : new Date(scheduledFire);
   const at = now instanceof Date ? now : new Date(now);
   let cursor = fire;
@@ -321,7 +413,7 @@ export function countMissedOccurrences(expression: string, scheduledFire: string
   // Borne : on avance occurrence par occurrence, au plus 366 jours.
   const limit = at.getTime() + 366 * 24 * 60 * MS_PER_MINUTE;
   for (;;) {
-    const next = new Date(nextCronFire(expression, cursor));
+    const next = new Date(nextCronFire(expression, cursor, timezone));
     if (next.getTime() > at.getTime() || next.getTime() > limit) break;
     missed += 1;
     cursor = next;

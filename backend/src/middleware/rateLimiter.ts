@@ -160,6 +160,28 @@ export function createJ10RunsRateLimiter(max: number = resolveJ10RunsRateLimitPe
 
 export const j10RunsRateLimiter = createJ10RunsRateLimiter();
 
+export function createJ10TriggerTestRateLimiter(max = process.env.NODE_ENV === 'test' ? 100 : 10): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    keyGenerator: (req) => {
+      const user = req.user as IUser | undefined;
+      if (user?.id) return `trigger-test:${user.id}`;
+      return req.ip ? `trigger-test:${ipKeyGenerator(req.ip)}` : 'trigger-test:unknown';
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      const user = req.user as IUser | undefined;
+      logger.warn('[J10 trigger test] Rate limit exceeded', { userId: user?.id ?? null });
+      res.set('Retry-After', '60');
+      res.status(429).json({ error: 'Too many trigger tests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+    },
+  });
+}
+
+export const j10TriggerTestRateLimiter = createJ10TriggerTestRateLimiter();
+
 /**
  * Rate limiter des webhooks J10 (US-J10-08, `POST /api/j10/webhooks/:triggerKey`) :
  * par `triggerKey` + IP (pas de JWT — l'authentification est la signature HMAC),

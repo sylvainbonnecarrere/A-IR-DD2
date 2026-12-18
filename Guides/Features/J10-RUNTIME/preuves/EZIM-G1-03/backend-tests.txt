@@ -1,0 +1,473 @@
+
+> llm-agent-workflow-backend@1.0.0 test
+> jest --runInBand src/routes/__tests__/j10WorkflowTriggers.routes.test.ts src/routes/__tests__/j10Webhooks.routes.test.ts src/routes/__tests__/workflowsV2Graph.routes.test.ts src/routes/__tests__/j10Deployments.routes.test.ts src/services/j10/__tests__/j10-08-scheduler.test.ts src/services/j10/__tests__/j10-08-cron-contract.test.ts src/services/j10/__tests__/ezim-g1-03-trigger-contract.test.ts src/domain/workflow/__tests__/workflowRelease.contract.test.ts src/domain/workflow/__tests__/workflowRun.contract.test.ts src/__tests__/j10-webhook-secrets.migration.test.ts
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ enable debugging { debug: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:41512727-eded-4070-b630-af19e056b1f3',
+  kind: 'cron'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'webhook:aee93719-acb7-477f-944d-ce08370bb066',
+  kind: 'webhook'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:b7ee4437-3a0b-4b8f-8e82-c669bd17ee80',
+  kind: 'cron'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:03524ca2-2f95-4970-b34c-c692e7a4d3b3',
+  kind: 'cron'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:d5e53582-950f-4d3e-8145-7c3bde6545cc',
+  kind: 'cron'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:57e6d95f-7320-4710-9aa9-9a75e870dad6',
+  kind: 'cron'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'webhook:afdabe62-d9b4-49d0-ba49-c249a06b45bd',
+  kind: 'webhook'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'webhook:78083678-0d0d-4edc-bce8-5216845164af',
+  kind: 'webhook'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:85a08b73-f51f-4ec8-ac06-34e73b9c9bb2',
+  kind: 'cron'
+}
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:b8df0dd8-94d5-4e9f-9ddd-5c95ab0425a7',
+  kind: 'cron'
+}
+[J10 trigger test] Rate limit exceeded { userId: '6b25154ebb394f3d980d6ee6' }
+[J10TriggersRoute] trigger créé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'webhook:25f6560a-4116-4f9f-a264-a940ff891c5d',
+  kind: 'webhook'
+}
+[J10TriggersRoute] vault indisponible { workflowId: '64b2f0c1a2b3c4d5e6f70800' }
+PASS src/routes/__tests__/j10WorkflowTriggers.routes.test.ts
+  US-EZIM-G1-03 — routes de triggers configurables
+    ✓ crée un CRON persistant avec son nœud V2, armed effectif et nextRunAt (197 ms)
+    ✓ matrice enabled=true × armed=true → armed (118 ms)
+    ✓ matrice enabled=true × armed=false → disarmed (125 ms)
+    ✓ matrice enabled=false × armed=true → blocked (114 ms)
+    ✓ matrice enabled=false × armed=false → disarmed (112 ms)
+    ✓ refuse CRON et timezone invalides sans écriture (125 ms)
+    ✓ liste un webhook sans secret ni référence vault et expose seulement son URL publique (165 ms)
+    ✓ retourne 401/403/404 selon authentification et ownership (123 ms)
+    ✓ retourne 404 TRIGGER_NOT_FOUND pour arm, disarm et test sur une clé absente (130 ms)
+    ✓ refuse arm sans déploiement actif puis gère arm/disarm atomiques et leurs 409 (210 ms)
+    ✓ arm/disarm ne change pas le contentHash et les champs CRON restent dans la release (166 ms)
+    ✓ un CRON désarmé ne crée aucun run, ne touche pas lastRunAt et audite le skip (165 ms)
+    ✓ deux workers sur le même fireTime créent un seul run (166 ms)
+    ✓ test webhook signé 202, double livraison avec la même clé -> un run, payload brut non persisté (252 ms)
+    ✓ scope le test webhook au workflow autorisé quand un autre owner utilise la même triggerKey (212 ms)
+    ✓ test CRON 201 origin manual_test et rejeu idempotent (184 ms)
+    ✓ limite les tests à 429 RATE_LIMITED avec Retry-After sans créer de run supplémentaire (181 ms)
+    ✓ webhook public désarmé -> 409 TRIGGER_DISARMED et aucun run (210 ms)
+    ✓ vault indisponible à la création webhook -> 503 sans trigger (119 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+[J10DeploymentsRoute] release publiée {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  version: 1,
+  contentHash: '397d4946fb12fced08b6c0f868194cba93abf790913ebb94eba105ae6f249e9e'
+}
+[J10DeploymentsRoute] release publiée {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  version: 1,
+  contentHash: 'ce5a556c5239d554bad3aff3eded8f8b992f0f15a43fadb717d71cc676fd38c0'
+}
+[J10DeploymentsRoute] release publiée {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  version: 2,
+  contentHash: 'ce5a556c5239d554bad3aff3eded8f8b992f0f15a43fadb717d71cc676fd38c0'
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251550d8d2db38aeecc320',
+  activeReleaseId: '6b251550d8d2db38aeecc31d',
+  killSwitch: false,
+  releaseCreatedFromDraft: false
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251550d8d2db38aeecc32e',
+  activeReleaseId: '6b251550d8d2db38aeecc329',
+  killSwitch: false,
+  releaseCreatedFromDraft: false
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251551d8d2db38aeecc356',
+  activeReleaseId: '6b251551d8d2db38aeecc353',
+  killSwitch: true,
+  releaseCreatedFromDraft: false
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251551d8d2db38aeecc367',
+  activeReleaseId: '6b251551d8d2db38aeecc362',
+  killSwitch: false,
+  releaseCreatedFromDraft: false
+}
+[J10DeploymentsRoute] swap de release {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  fromReleaseId: '6b251551d8d2db38aeecc362',
+  toReleaseId: '6b251551d8d2db38aeecc363',
+  killSwitch: true
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251551d8d2db38aeecc37b',
+  activeReleaseId: '6b251551d8d2db38aeecc376',
+  killSwitch: false,
+  releaseCreatedFromDraft: false
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251551d8d2db38aeecc390',
+  activeReleaseId: '6b251551d8d2db38aeecc38b',
+  killSwitch: false,
+  releaseCreatedFromDraft: false
+}
+[J10DeploymentsRoute] swap de release {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  fromReleaseId: '6b251551d8d2db38aeecc38b',
+  toReleaseId: '6b251551d8d2db38aeecc38c',
+  killSwitch: false
+}
+[J10DeploymentsRoute] swap de release {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  fromReleaseId: '6b251551d8d2db38aeecc38c',
+  toReleaseId: '6b251551d8d2db38aeecc38b',
+  killSwitch: false
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251551d8d2db38aeecc3cc',
+  activeReleaseId: '6b251551d8d2db38aeecc3c9',
+  killSwitch: false,
+  releaseCreatedFromDraft: false
+}
+[J10DeploymentsRoute] déploiement désactivé (arrêt normal) {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251551d8d2db38aeecc3cc',
+  runningRuns: 2,
+  killSwitch: false
+}
+[J10DeploymentsRoute] déploiement activé {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  deploymentId: '6b251551d8d2db38aeecc3f7',
+  activeReleaseId: '6b251551d8d2db38aeecc3f5',
+  killSwitch: false,
+  releaseCreatedFromDraft: true
+}
+[J10DeploymentsRoute] activation refusée — runtime non câblé { workflowId: '64b2f0c1a2b3c4d5e6f70800' }
+[J10DeploymentsRoute] activation refusée — runtime non câblé { workflowId: '64b2f0c1a2b3c4d5e6f70800' }
+PASS src/routes/__tests__/j10Deployments.routes.test.ts
+  US-J10-07 — Routes releases + deployments (Phase 4)
+    POST /api/j10/workflows/:workflowId/releases
+      ✓ 401 sans token (87 ms)
+      ✓ 201 — fige le graphe V2 en release immuable (hash sha256, snapshot persisté) (120 ms)
+      ✓ round-trip : même graphe → contentHash stable, version incrémentée (immuabilité = nouvelle release) (102 ms)
+      ✓ 422 RELEASE_GRAPH_INVALID — arête vers un nœud inexistant (84 ms)
+      ✓ 422 RELEASE_GRAPH_INVALID — nœud agent sans instance liée (73 ms)
+      ✓ 403 si le workflow appartient à un autre utilisateur (74 ms)
+      ✓ 404 si le workflow n’existe pas (63 ms)
+    POST .../deployments/activate
+      ✓ 200 — activation atomique, audit tracé, acceptsNewTriggers true (93 ms)
+      ✓ 409 DEPLOYMENT_ALREADY_ACTIVE si déjà actif (hint vers le swap) (86 ms)
+      ✓ 404 RELEASE_NOT_FOUND si release inconnue (74 ms)
+      ✓ 422 LOCAL_MODEL_NOT_ALLOWED — modèle local/browser refusé en prod (ARC-1 #9) (69 ms)
+      ✓ 422 RELEASE_INVALID — release au statut invalide refusée (67 ms)
+      ✓ 403 autre utilisateur / 404 workflow inconnu (68 ms)
+      ✓ kill switch préservé à l’activation (jamais réinitialisé implicitement) (85 ms)
+    POST .../deployments/swap
+      ✓ 200 — swap active→active journalisé (from/to), kill switch préservé (93 ms)
+      ✓ 409 RELEASE_ALREADY_ACTIVE — swap vers la release déjà active (78 ms)
+      ✓ 422 DEPLOYMENT_NOT_ACTIVE — swap sans activation préalable (64 ms)
+      ✓ rollback = swap vers l’ancienne release (journalisé) (96 ms)
+    POST .../deployments/kill-switch + /clear
+      ✓ 200 kill switch on, 409 si déjà on, clear 200 tracé avec raison, 409 si déjà off, 422 raison vide (85 ms)
+    Budget par release appliqué à la création du run
+      ✓ POST runs avec releaseId → budget du snapshot de release (sans budget explicite) (85 ms)
+      ✓ POST runs avec releaseId inconnu → 404 RELEASE_NOT_FOUND (66 ms)
+    US-EZIM-G1-02 — deactivate (arrêt normal) + activate sans releaseId
+      ✓ deactivate 200 — active→inactive, runningRuns comptés, runs non annulés, audit tracé, activeReleaseId conservé (96 ms)
+      ✓ deactivate 409 DEPLOYMENT_NOT_ACTIVE si pas de déploiement actif (63 ms)
+      ✓ deactivate 403 autre utilisateur / 404 workflow inconnu (115 ms)
+      ✓ activate sans releaseId → crée la release depuis le brouillon (hash 64 hex) + active atomiquement (93 ms)
+      ✓ activate sans releaseId + expectedRevision faux → 409 REVISION_CONFLICT, aucune release créée (84 ms)
+      ✓ activate sans releaseId sur graphe cyclique → 422 GRAPH_CYCLE, aucune release, déploiement inchangé (77 ms)
+      ✓ activate (releaseId ou brouillon) → 422 RUNTIME_NOT_WIRED si le process n’est pas câblé (87 ms)
+      ✓ activate sans releaseId en non câblé → 422 RUNTIME_NOT_WIRED et AUCUNE release créée (état inchangé) (80 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+[WorkflowController] Nœud V2 créé: 6b2515535567c0f1b36e73a9 dans workflow 6b2515535567c0f1b36e73a4
+[WorkflowController] Nœud V2 créé: 6b2515535567c0f1b36e73af dans workflow 6b2515535567c0f1b36e73a4
+[WorkflowController] Edge V2 créée: 6b2515535567c0f1b36e73b3 dans workflow 6b2515535567c0f1b36e73a4
+[WorkflowController] Edge V2 créée: 6b2515535567c0f1b36e73c3 dans workflow 6b2515535567c0f1b36e73bc
+[WorkflowController] Edge supprimée: 6b2515535567c0f1b36e73c3 dans workflow 6b2515535567c0f1b36e73bc
+[WorkflowController] Nœud supprimé: 6b2515535567c0f1b36e73d5 {
+  deletedInstanceId: null,
+  journalsDeleted: 0,
+  mediaDeleted: 0,
+  edgesDeleted: 0
+}
+[WorkflowController] Edge V2 créée: 6b2515535567c0f1b36e73eb dans workflow 6b2515535567c0f1b36e73e4
+[WorkflowController] Edge V2 créée: 6b2515535567c0f1b36e73f7 dans workflow 6b2515535567c0f1b36e73f0
+[WorkflowController] Edge V2 créée: 6b2515535567c0f1b36e7404 dans workflow 6b2515535567c0f1b36e73fd
+[WorkflowController] Edge V2 créée: 6b2515535567c0f1b36e7418 dans workflow 6b2515535567c0f1b36e7411
+[WorkflowController] Edge V2 créée: 6b2515545567c0f1b36e7432 dans workflow 6b2515545567c0f1b36e7429
+[WorkflowController] Brouillon sauvegardé: draft-2026-12-09-a sur workflow 6b2515545567c0f1b36e7436
+[WorkflowController] Brouillon sauvegardé: avant sur workflow 6b2515545567c0f1b36e743f
+[WorkflowController] Brouillon sauvegardé: x sur workflow 6b2515545567c0f1b36e744d
+[Migration 011] arête orpheline supprimée (extrémité sans nœud V2) {
+  edgeId: '6b2515545567c0f1b36e745d',
+  workflowId: '6b2515545567c0f1b36e7455',
+  sourceResolved: false,
+  targetResolved: false
+}
+PASS src/routes/__tests__/workflowsV2Graph.routes.test.ts
+  US-J10-15 — routes V2 de mutation du graphe + brouillon
+    POST /:id/v2/nodes + POST /:id/v2/edges — round-trip
+      ✓ crée 2 nœuds et 1 edge, puis GET /v2/graph retourne le graphe complet (639 ms)
+      ✓ DELETE /:id/v2/edges/:edgeId supprime l’edge (round-trip delete) (93 ms)
+    422 — edge invalide à l’écriture
+      ✓ edge vers un nœud inexistant → 422 et aucune edge persistée (72 ms)
+      ✓ edge vers un nœud supprimé → 422 (nœud supprimé entre-temps) (80 ms)
+      ✓ boucle (source === target) → 422 (67 ms)
+      ✓ PUT edge vers un nœud inexistant → 422 et edge inchangée (78 ms)
+      ✓ doublon (mêmes source/target/handles) → 409 (76 ms)
+    US-EZIM-G1-01 — idempotence clientEdgeId + handles
+      ✓ clientEdgeId rejoué → 409 EDGE_ALREADY_EXISTS avec l’arête existante (pas de doublon) (76 ms)
+      ✓ clientEdgeId non-uuid → 400 (validation zod stricte) (66 ms)
+      ✓ handles persistés et relus via GET /v2/graph ; clientEdgeId absent → hash de révision stable (89 ms)
+    403 — non-owner
+      ✓ un autre utilisateur obtient 403 sur les mutations nœuds/edges/brouillon (128 ms)
+    PUT /:id/v2/nodes/:nodeId + PUT /:id/v2/edges/:edgeId
+      ✓ met à jour position/uiConfig du nœud et les champs de l’edge (84 ms)
+    PUT /:id/draft — brouillon (draftRevision)
+      ✓ sauvegarde draftRevision sur le workflow et les nœuds, relu via GET /v2/graph (78 ms)
+      ✓ échec partiel (nœud inconnu) → 422 et AUCUNE écriture (rollback observable) (79 ms)
+      ✓ draftRevision vide → 400 (validation zod) (61 ms)
+      ✓ US-J10-21 (C4) : expectedRevision faux → 409 REVISION_CONFLICT ; correct → 200 + revision serveur (76 ms)
+    migration 011 — index + validation idempotente des edges existantes
+      ✓ supprime les arêtes orphelines, garde les valides, idempotent au 2e passage (72 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+[J10 webhook] signature HMAC invalide { triggerKey: 'hook-main' }
+PASS src/routes/__tests__/j10Webhooks.routes.test.ts
+  US-J10-08 — POST /api/j10/webhooks/:triggerKey (HMAC, anti-replay, rétention payload)
+    ✓ webhook HMAC valide → 202, run créé (origin webhook, production, release), rejoué → 202 même runId (528 ms)
+    ✓ payload webhook EFFACÉ après traitement : aucune collection Mongo ne contient le payload brut (44 ms)
+    ✓ signature HMAC invalide → 401 (aucun run créé) (20 ms)
+    ✓ timestamp expiré (anti-replay, > 5 min) → 400 WEBHOOK_TIMESTAMP_EXPIRED (17 ms)
+    ✓ headers malformés → 400 (signature manquante / timestamp non numérique) (17 ms)
+    ✓ triggerKey inconnu → 401 (pas d'oracle d'énumération) (16 ms)
+    ✓ kill switch ON → 409 TRIGGERS_DISABLED, aucun run créé (20 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+[J10 scheduler] trigger CRON fired {
+  triggerKey: 'cron:daily-report',
+  fireTime: '2026-12-08T10:00:00.000Z',
+  result: 'created'
+}
+[J10 scheduler] fire CRON manqué ignoré (missedRuns=skip) { triggerKey: 'cron:daily-report', fireTime: 2026-12-08T09:15:00.000Z }
+[J10 scheduler] trigger CRON fired {
+  triggerKey: 'cron:daily-report',
+  fireTime: '2026-12-08T09:15:00.000Z',
+  result: 'created'
+}
+[J10 scheduler] trigger CRON fired {
+  triggerKey: 'cron:daily-report',
+  fireTime: '2026-12-08T10:00:00.000Z',
+  result: 'created'
+}
+[J10 scheduler] trigger CRON fired {
+  triggerKey: 'cron:daily-report',
+  fireTime: '2026-12-08T10:00:00.000Z',
+  result: 'created'
+}
+[J10 scheduler] run en attente admis (capacité libérée) {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  runId: '6b2515560b96a82b0ed2f444',
+  now: '2026-12-08T10:00:00.000Z'
+}
+[J10 scheduler] circuit breaker ouvert — déploiement paused_error {
+  workflowId: '64b2f0c1a2b3c4d5e6f70800',
+  triggerKey: 'cron:daily-report',
+  consecutiveFailures: 3
+}
+PASS src/services/j10/__tests__/j10-08-scheduler.test.ts
+  US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurrence, kill switch, circuit breaker)
+    ✓ syncAllTriggers : upsert idempotent des triggers CRON depuis le snapshot de la release active (UTC) (474 ms)
+    ✓ tick idempotent : double tick sur le même fireTime → UN SEUL run (clé cron:triggerKey:fireTime) (67 ms)
+    ✓ missedRuns=skip (défaut) : les exécutions manquées (scheduler down) sont ignorées, aucun run de rattrapage (38 ms)
+    ✓ missedRuns=runOnce : au plus UN run de rattrapage pour les exécutions manquées (43 ms)
+    ✓ reprise après crash : l'état (nextRunAt) est 100% Mongo — un nouveau scheduler repart du fireTime persisté (50 ms)
+    ✓ concurrence bornée : maxConcurrentRuns=1 atteint → le run du trigger est créé `queued` SANS job (en attente) (60 ms)
+    ✓ kill switch ON : aucun nouveau trigger (admitTriggerRun bloqué + audit) (17 ms)
+    ✓ US-EZIM-G1-02 : après deactivate (active→inactive), aucun nouveau run CRON (blocked deployment_not_active) (24 ms)
+    ✓ circuit breaker : N échecs consécutifs d'un trigger → déploiement paused_error + audit circuit_breaker_open (37 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+PASS src/services/j10/__tests__/ezim-g1-03-trigger-contract.test.ts
+  US-EZIM-G1-03 — contrat des triggers configurables
+    ✓ armed est optionnel sans défaut et son défaut effectif est true (2 ms)
+    ✓ armed reste hors du snapshot et ne change jamais le contentHash (5 ms)
+    ✓ calcule nextRunAt dans une timezone IANA et rejette une timezone inconnue (16 ms)
+    ✓ accepte un run manual_test autonome avec triggerKey et release figée (2 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+PASS src/domain/workflow/__tests__/workflowRelease.contract.test.ts
+  releaseHash (pur, sans DOM/Node)
+    ✓ vecteurs golden SHA-256 connus
+    ✓ encode correctement l UTF-8 (accents, emoji)
+    ✓ stableStringify est independant de l ordre des cles (1 ms)
+  workflowRelease.contract (US-J10-01)
+    ✓ golden : valide la release golden et round-trip JSON stable (5 ms)
+    ✓ hash inchange si contenu inchange (meme snapshot, ordre des cles different) (1 ms)
+    ✓ hash change des qu un champ du snapshot change (1 ms)
+    ✓ rejette un snapshot mutile apres coup (contentHash ne correspond plus) (1 ms)
+    ✓ rejette un contentHash mal forme ou une version non entiere (1 ms)
+    ✓ immuabilite : toute mutation = nouvelle release (id distinct, version +1) (4 ms)
+    ✓ ARC-1 #9 : modele local detecte et refuse en publication autonome (2 ms)
+    ✓ refuse la publication autonome d une release invalide (1 ms)
+  workflowRelease.contract — correctifs US-J10-14
+    ✓ US-J10-14 #4 : arête vers un nœud inexistant rejetée (superRefine référentiel) (2 ms)
+    ✓ US-J10-14 #4 : nœud isolé = warning dans validation (jamais rejet hors politique strict) (1 ms)
+    ✓ US-J10-14 #4 : hash inchangé pour un snapshot existant sans les nouveaux champs (1 ms)
+    ✓ US-J10-14 #6 : kind trigger/event/action sans prototype ni llm ; agent exige les trois (3 ms)
+    ✓ US-J10-14 #6 : webhookSecretRef doit être une référence vault://, jamais la valeur (1 ms)
+  workflowRelease.contract — US-J10-22 C1 (champs optionnels, hash stable)
+    ✓ hash inchangé pour un snapshot existant SANS les nouveaux champs (règle hash stable) (1 ms)
+    ✓ accepte startNodeId / inputs / inputSource / enabled quand ils sont valides (2 ms)
+    ✓ rejette un startNodeId qui ne référence aucun nœud du snapshot (1 ms)
+    ✓ rejette un startNodeId mal formé (pas un ObjectId) et un inputSource inconnu (3 ms)
+    ✓ rejette enabled non booléen sur un nœud (1 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ◈ secrets for agents [www.dotenvx.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+[Migration 014] index synchronisés { collection: 'webhook_secrets', indexes: 4 }
+[Migration 014] index synchronisés { collection: 'webhook_secrets', indexes: 4 }
+PASS src/__tests__/j10-webhook-secrets.migration.test.ts
+  Migration 014 — index des secrets webhook J10
+    ✓ crée de façon idempotente les index uniques sans migrer de données (58 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+PASS src/domain/workflow/__tests__/workflowRun.contract.test.ts
+  workflowRun.contract (US-J10-01)
+    ✓ golden : valide le run golden et round-trip JSON stable (2 ms)
+    ✓ triggerKey obligatoire pour cron/webhook/event, facultatif pour manual (3 ms)
+    ✓ run autonome = releaseId + serveur ; interactif = brouillon (1 ms)
+    ✓ ARC-1 #9 : un run autonome (releaseId) ne peut jamais etre browser-loopback (1 ms)
+    ✓ transitions §4.3 : un run terminal n est jamais remis en queued
+    ✓ creation atomique idempotente : meme idempotencyKey = run rejoue, pas de doublon (1 ms)
+    ✓ retry = nouveau runId en queued depuis un run terminal uniquement (1 ms)
+    ✓ budget : controle avant lancement/tour/tool, violations listees
+    ✓ evenements : seq strictement monotone par run (1, 2, 3...) (2 ms)
+    ✓ evenement golden + round-trip + rejet des payloads sensibles
+  workflowRun.contract — correctifs US-J10-14
+    ✓ US-J10-14 #5 : origin cron/webhook/event exige mode production (1 ms)
+    ✓ US-J10-14 #1 : payload typé — les métriques tokensIn/tokensOut/costUsd sont acceptées (allowlist) (1 ms)
+    ✓ US-J10-14 #1 : scan des VALEURS — Bearer sk-… / haute entropie rejetés « sensitive data », faux positifs exclus (2 ms)
+    ✓ US-J10-14 #7 : worker_lost terminal + replay depuis la trace seq, effets idempotents non réexécutés (1 ms)
+
+  console.log
+    ◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+
+      at _log (node_modules/dotenv/lib/main.js:131:11)
+
+PASS src/services/j10/__tests__/j10-08-cron-contract.test.ts
+  US-J10-08 — contrat trigger : parser CRON (UTC)
+    ✓ valide une expression 5 champs standard (1 ms)
+    ✓ rejette les expressions invalides (nombre de champs, plages, pas) (1 ms)
+    ✓ nextCronFire calcule la prochaine occurrence en UTC (timezone explicite)
+    ✓ nextCronFire jette sur expression invalide ou date invalide (1 ms)
+    ✓ countMissedOccurrences compte les exécutions manquées (scheduler down) (1 ms)
+    ✓ clé d'idempotence : même fireTime → même clé (double tick = 1 run)
+    ✓ contrat trigger : cron exige un schedule valide, webhook interdit le schedule (3 ms)
+    ✓ parseCronExpression : 7 = dimanche (alias 0)
+
+Test Suites: 10 passed, 10 total
+Tests:       129 passed, 129 total
+Snapshots:   0 total
+Time:        12.331 s, estimated 13 s
+Ran all test suites matching src/routes/__tests__/j10WorkflowTriggers.routes.test.ts|src/routes/__tests__/j10Webhooks.routes.test.ts|src/routes/__tests__/workflowsV2Graph.routes.test.ts|src/routes/__tests__/j10Deployments.routes.test.ts|src/services/j10/__tests__/j10-08-scheduler.test.ts|src/services/j10/__tests__/j10-08-cron-contract.test.ts|src/services/j10/__tests__/ezim-g1-03-trigger-contract.test.ts|src/domain/workflow/__tests__/workflowRelease.contract.test.ts|src/domain/workflow/__tests__/workflowRun.contract.test.ts|src/__tests__/j10-webhook-secrets.migration.test.ts.

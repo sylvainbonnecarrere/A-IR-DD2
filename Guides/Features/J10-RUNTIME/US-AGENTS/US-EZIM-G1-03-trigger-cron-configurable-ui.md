@@ -34,6 +34,8 @@ Base code vérifiée : main `4e351e7`.
   `armed` **exclu du `contentHash`** de la release, comme `breakpoint`) ; distinction documentée `enabled` (nœud, exécution)
   × `armed` (runtime, déclenchement) × `deployed` (déploiement actif) × `breakpoint` (arrêt, Gate 2).
 - **Persistance** : champ `armed` sur `WorkflowTrigger` (optionnel, pas de migration lourde) ; audit arm/disarm/test.
+  Les index du vault webhook sont créés par la migration idempotente `014_j10_webhook_secrets.ts`
+  (`npm --prefix backend run migrate:j10-webhook-secrets`), sans modifier de données existantes.
 - **API** (nouvelles routes, `requireAuth` + ownership + rate limit) :
   - `GET /api/j10/workflows/:workflowId/triggers` → 200 liste **sans secret** (`webhookSecretRef` jamais servi ; `webhookUrl` publique dérivée) ;
   - `POST /api/j10/workflows/:workflowId/triggers` (création `{ kind:'cron', cronExpression, timezone, missedRuns, name? }` | `{ kind:'webhook' }`,
@@ -92,7 +94,7 @@ Fail-closed : aucun run créé si une précondition échoue ; aucun broad catch.
 - Distinctions visibles : `enabled` (nœud actif) vs `armed` (déclenchement) vs déployé vs breakpoint (Gate 2, masqué ici).
 - Messages : « Trigger désarmé — aucun run ne sera créé » ; « Test envoyé (202) » ; cron invalide → message sur le champ.
 - Interdit : voir/copier le secret webhook (jamais servi) ; armer si déploiement inactif (422).
-- Accessibilité : toggle = bouton aria-pressed ; testids stables. i18n : 8 locales.
+- Accessibilité : toggle = bouton aria-pressed ; testids stables. i18n : 6 locales présentes (`fr/en/de/es/pt/ua`).
 - Backend down/session expirée : liste en cache local « périmé » + reconnexion.
 
 ## 8. Plan d'implémentation
@@ -112,28 +114,31 @@ Fail-closed : aucun run créé si une précondition échoue ; aucun broad catch.
   test webhook → 202 + 1 run (double POST même clé → 1 run) ; test cron → 201 run `manual_test` ; arm sans déploiement actif → 422 ; 403/404.
 - Scheduler : trigger désarmé jamais de run ; `(scheduleId, fireTime)` = 1 run (2 workers simulés).
 - Composant : panneau, toggle, test, copie URL. E2E (`EZIM.G1.triggers.e2e.spec.ts`) : créer CRON 1 min via UI → armé → activer → run créé au fireTime →
-  désactiver → 2 min → **0 nouveau run** ; webhook : copier URL → POST signé → 202 + run.
+  désarmer le trigger → 2 min → **0 nouveau run** ; webhook : copier URL → POST signé → 202 + run.
 - Non-régression : `j10Webhooks.routes.test.ts`, scheduler, J10-19 E2E, hygiene.
 
 ## 10. Livrables attendus
 
-- Contrat + model + route triggers + mount, scheduler check armed, client, panel UI + palette, i18n, tests (contrat/routes/composant/E2E),
-  README US-AGENTS, `GATE-1-PARCOURS-E2E.md` (étape trigger), insight §10 (réalise insight-vibe-01 : armed + URL test webhook).
+- Contrat + model + route triggers + mount, migration 014 du vault, scheduler check armed, client, panel UI + palette, i18n,
+  tests (contrat/routes/migration/composant/E2E), README US-AGENTS, `GATE-1-PARCOURS-E2E.md` (étape trigger),
+  insight §10 (réalise insight-vibe-01 : armed + URL test webhook).
 
 ## 11. Définition de fini
 
-- [ ] Trigger CRON créé depuis l'UI (palette/graphe/persisté), statut + prochain lancement visibles en Atelier et page Gestion.
-- [ ] Désarmé → 0 run (test + E2E) ; armé + déploiement actif → run idempotent ; doublons `(scheduleId, fireTime)` impossibles.
-- [ ] URL webhook copiable + test signé 202 ; double livraison → 1 run ; secret jamais exposé (test réponse).
-- [ ] `armed` additif, hors hash (test) ; `enabled`/`armed`/`deployed`/`breakpoint` distincts (doc + UI).
+- [x] Trigger CRON créé depuis l'UI (palette/graphe/persisté), statut + prochain lancement visibles en Atelier et page Gestion.
+- [x] Désarmé → 0 run (test + E2E) ; armé + déploiement actif → run idempotent ; doublons `(scheduleId, fireTime)` impossibles.
+- [x] URL webhook copiable + test signé 202 ; double livraison → 1 run ; secret jamais exposé (test réponse).
+- [x] `armed` additif, hors hash (test) ; `enabled`/`armed`/`deployed`/`breakpoint` distincts (doc + UI).
 - [ ] Erreurs §6 testées ; CI verte au head PR ; DoD §8.
 
 ## 12. Preuve de livraison
 
-- `npx playwright test tests/fonctionnels/EZIM.G1.triggers.e2e.spec.ts --config playwright.j10e2e.config.ts` (log joint).
-- `npm --prefix backend test -- src/routes/__tests__/j10Webhooks.routes.test.ts src/services/j10/__tests__` (batch).
-- Captures : panneau Tim (armé, nextRunAt), test webhook 202, runs avant/après désarmement.
-- Passage US suivante : G1-03 merge → G1-04 (runtime réel installable) puis G1-05 (parcours E2E).
+- `npx playwright test -c playwright.j10e2e.config.ts` sous Node `24.22.1` → **9/9** (2 G1-03 + 7 non-régressions).
+- Batch backend ciblé → **10 suites, 129/129** (migration 014 incluse) ; batch frontend ciblé → **8 suites, 57/57**.
+- Node `24.22.1` → **20/20** ; lint, hygiene, contrats, architecture strict, audits, builds, Prettier et **8/8 guards** OK.
+- Logs et captures : [`../preuves/EZIM-G1-03/README.md`](../preuves/EZIM-G1-03/README.md) — panneau Tim armé avec
+  `nextRunAt`, test webhook 202, dernier run avant/après désarmement.
+- Passage US suivante : G1-03 merge → **G1-05** (parcours E2E complet) ; G1-04 est déjà livrée (#144).
 
 ## 13. Risques et rollback
 

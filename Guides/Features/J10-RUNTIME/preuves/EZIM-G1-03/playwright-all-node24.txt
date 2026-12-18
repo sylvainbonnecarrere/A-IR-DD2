@@ -1,0 +1,53 @@
+[WebServer] ⚠️  .env file not found - using environment variables
+[WebServer]   ⚠️ Skipping development seed user: set DEV_TEST_USER_PASSWORD to enable a local test account.
+[WebServer] [NativePythonProvisioning] startup provisioning failed for web_fetch_py@1: docker: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?.
+[WebServer] See 'docker run --help'.
+[WebServer] [J10 worker] aucun effectHandlersFactory injecté — handlers STUB (interdits pour les runs de production, fail-closed) { workerId: 'j10-worker-4d5e170a-60c6-4c3a-86aa-245e16a928b3' }
+[WebServer] ⚠️  .env file not found - using environment variables
+[WebServer]   ⚠️ Skipping development seed user: set DEV_TEST_USER_PASSWORD to enable a local test account.
+[WebServer] [NativePythonProvisioning] startup provisioning failed for web_fetch_py@1: docker: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?.
+[WebServer] See 'docker run --help'.
+
+Running 9 tests using 2 workers
+
+[WebServer] [J10DeploymentsRoute] activation refusée — runtime non câblé { workflowId: '6b2512e0f1dd82c3b2656d59' }
+  ✓  2 [chromium] › tests/fonctionnels/EZIM.G1.deploy.e2e.spec.ts:97:1 › US-EZIM-G1-02 — cycle release → activation → désactivation (Gate 1) (228ms)
+[WebServer] [CSP-Report-Only] violation {
+[WebServer]   documentUri: 'http://127.0.0.1:4174/',
+[WebServer]   violatedDirective: 'script-src',
+[WebServer]   effectiveDirective: 'script-src',
+[WebServer]   blockedUri: 'eval',
+[WebServer]   disposition: 'report'
+[WebServer] }
+[WebServer] [CSP-Report-Only] violation {
+[WebServer]   documentUri: 'http://127.0.0.1:4173/',
+[WebServer]   violatedDirective: 'script-src',
+[WebServer]   effectiveDirective: 'script-src',
+[WebServer]   blockedUri: 'eval',
+[WebServer]   disposition: 'report'
+[WebServer] }
+[WebServer] [CSP-Report-Only] violation {
+[WebServer]   documentUri: 'http://127.0.0.1:4173/',
+[WebServer]   violatedDirective: 'script-src',
+[WebServer]   effectiveDirective: 'script-src',
+[WebServer]   blockedUri: 'eval',
+[WebServer]   disposition: 'report'
+[WebServer] }
+  ✓  1 [chromium] › tests/fonctionnels/J10.US-J10-19.e2e.spec.ts:201:3 › US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worker embedded) › 1. Run manuel interactif : 201 puis 200 (même runId), completed, transcript structuré visible navigateur, aucun chemin absolu (7.7s)
+  ✓  4 [chromium] › tests/fonctionnels/J10.US-J10-19.e2e.spec.ts:358:3 › US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worker embedded) › 2. web_fetch : allowlist run — entrées invalides refusées (400) avant exécution, hostname valide accepté (201), replay non terminal 409 (133ms)
+  ✓  5 [chromium] › tests/fonctionnels/J10.US-J10-19.e2e.spec.ts:414:3 › US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worker embedded) › 3. Annulation : cancel 200 puis 409 RUN_ALREADY_TERMINAL, run annulé jamais repris (3.6s)
+  ✓  6 [chromium] › tests/fonctionnels/J10.US-J10-19.e2e.spec.ts:452:3 › US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worker embedded) › 4. Replay : nouveau run depuis la trace, effets persistés sautés (pas de ré-exécution) (2.4s)
+[WebServer] [J10DeploymentsRoute] activation refusée — runtime non câblé { workflowId: '6b2512eef1dd82c3b2656dd7' }
+  ✓  7 [chromium] › tests/fonctionnels/J10.US-J10-19.e2e.spec.ts:487:3 › US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worker embedded) › 5. Releases : publication 201+hash, activation 422 RUNTIME_NOT_WIRED (env non câblé, US-J10-21 C1), 422 modèle local, swap sans activation 422, kill switch, clear tracé (291ms)
+  ✓  8 [chromium] › tests/fonctionnels/J10.US-J10-19.e2e.spec.ts:621:3 › US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worker embedded) › 6. Auth : 401 sans token sur toutes les routes J10, 403 cross-user (229ms)
+  ✓  3 [chromium-triggers] › tests/fonctionnels/EZIM.G1.triggers.e2e.spec.ts:230:1 › CRON UI : création, armement, fire idempotent puis zéro run pendant 2 min après désarmement (3.4m)
+[WebServer] [CSP-Report-Only] violation {
+[WebServer]   documentUri: 'http://127.0.0.1:4174/',
+[WebServer]   violatedDirective: 'script-src',
+[WebServer]   effectiveDirective: 'script-src',
+[WebServer]   blockedUri: 'eval',
+[WebServer]   disposition: 'report'
+[WebServer] }
+  ✓  9 [chromium-triggers] › tests/fonctionnels/EZIM.G1.triggers.e2e.spec.ts:315:1 › Webhook UI : URL copiable, double POST signé idempotent et test 202 sans exposition du secret (5.8s)
+
+  9 passed (3.9m)

@@ -1,0 +1,17 @@
+=== guard-j10-terminology.mjs ===
+[guard-j10-terminology] PASS: aucun `isActive` hors sémantique de sélection dans les contrats backend/src/**/*.contract.ts (hors allowlist workspaceSnapshot.contract.ts).
+=== guard-j10-no-raw-fs.mjs ===
+[guard-j10-no-raw-fs] PASS: aucun fs.* hors des résolveurs dans services/j10 et services/artifacts
+=== guard-no-mongoose-new-option.mjs ===
+[guard-no-mongoose-new-option] PASS: aucune option `new:` ni option de connexion supprimée dans backend/src
+=== guard-vault-only-decrypt.mjs ===
+[guard-vault-only-decrypt] PASS: aucun appel de déchiffrement de clé LLM hors credentialVault.service.ts / LLMConfig.model.ts (tests exclus).
+=== guard-no-secret-localstorage.mjs ===
+[guard-no-secret-localstorage] PASS: aucun accès localStorage avec clé secret-like dans les sources front (hors allowlist utils/guestDataUtils.ts, tests/docs).
+=== guard-sanitized-render.mjs ===
+[guard-sanitized-render] PASS: aucun rendu HTML dynamique hors wrapper utils/sanitizeHtml.ts (hors tests/docs).
+=== guard-no-provider-fetch.mjs ===
+[guard-no-provider-fetch] PASS: aucun domaine fournisseur LLM ni fetch direct loopback non conforme dans les sources front (hors tests/docs).
+=== anti-secret-bundle.mjs ===
+[anti-secret-bundle] root=. dist=dist
+[anti-secret-bundle] PASS: aucun secret dans dist/, aucun define de clé dans vite.config.ts, aucun process.env.*KEY ni process.env.* non supporté côté front

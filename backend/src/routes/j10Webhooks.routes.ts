@@ -10,7 +10,7 @@ import {
   WEBHOOK_SIGNATURE_HEADER,
   WEBHOOK_TIMESTAMP_HEADER,
   type WebhookSecretResolver,
-  envWebhookSecretResolver,
+  vaultWebhookSecretResolver,
 } from '../services/j10/webhookReceiver.service';
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 import { logger } from '../services/logger';
@@ -48,7 +48,7 @@ export function createJ10WebhooksRouter(deps: J10WebhooksRouterDeps = {}): Route
   const router = Router();
   const store = deps.store ?? new WorkflowRuntimeStore();
   const scheduler = deps.scheduler ?? new TriggerScheduler({ store });
-  const receiver = deps.receiver ?? new WebhookReceiver(scheduler, store, deps.secretResolver ?? envWebhookSecretResolver);
+  const receiver = deps.receiver ?? new WebhookReceiver(scheduler, store, deps.secretResolver ?? vaultWebhookSecretResolver);
   const rateLimiter = deps.rateLimiter ?? j10WebhookRateLimiter;
   const now = deps.now ?? (() => new Date());
 

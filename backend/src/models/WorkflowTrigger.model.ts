@@ -32,8 +32,10 @@ export interface IWorkflowTrigger extends Document {
   nodeId: string;
   triggerKey: string;
   kind: WorkflowTriggerKind;
+  name?: string;
+  armed?: boolean;
   schedule?: string;
-  timezone: typeof TRIGGER_TIMEZONE;
+  timezone: string;
   nextRunAt?: Date;
   lastRunAt?: Date;
   missedRuns: MissedRunsPolicy;
@@ -51,8 +53,10 @@ const WorkflowTriggerMongooseSchema = new Schema<IWorkflowTrigger>(
     nodeId: { type: String, required: true, trim: true, maxlength: 160 },
     triggerKey: { type: String, required: true, trim: true, maxlength: 300 },
     kind: { type: String, enum: [...WORKFLOW_TRIGGER_KIND_VALUES], required: true },
+    name: { type: String, trim: true, maxlength: 100, default: undefined },
+    armed: { type: Boolean, default: undefined },
     schedule: { type: String, trim: true, maxlength: 120, default: undefined },
-    timezone: { type: String, enum: [TRIGGER_TIMEZONE], required: true, default: TRIGGER_TIMEZONE },
+    timezone: { type: String, required: true, default: TRIGGER_TIMEZONE, trim: true, maxlength: 100 },
     nextRunAt: { type: Date, default: undefined },
     lastRunAt: { type: Date, default: undefined },
     missedRuns: { type: String, enum: [...MISSED_RUNS_VALUES], required: true, default: 'skip' },
@@ -82,6 +86,8 @@ export function toTriggerContract(doc: IWorkflowTrigger): WorkflowTriggerContrac
     nodeId: obj.nodeId,
     triggerKey: obj.triggerKey,
     kind: obj.kind,
+    ...(obj.name !== undefined ? { name: obj.name } : {}),
+    ...(obj.armed !== undefined ? { armed: obj.armed } : {}),
     ...(obj.schedule !== undefined ? { schedule: obj.schedule } : {}),
     timezone: obj.timezone,
     ...(obj.nextRunAt !== undefined ? { nextRunAt: obj.nextRunAt.toISOString() } : {}),
@@ -111,6 +117,8 @@ WorkflowTriggerMongooseSchema.statics.fromContract = function fromContract(trigg
     nodeId: parsed.nodeId,
     triggerKey: parsed.triggerKey,
     kind: parsed.kind,
+    ...(parsed.name !== undefined ? { name: parsed.name } : {}),
+    ...(parsed.armed !== undefined ? { armed: parsed.armed } : {}),
     ...(parsed.schedule !== undefined ? { schedule: parsed.schedule } : {}),
     timezone: parsed.timezone,
     ...(parsed.nextRunAt !== undefined ? { nextRunAt: new Date(parsed.nextRunAt) } : {}),

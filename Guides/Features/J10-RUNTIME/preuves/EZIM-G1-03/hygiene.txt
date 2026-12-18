@@ -1,0 +1,13 @@
+
+> llm-agent-workflow-orchestrator@0.0.0 hygiene
+> node scripts/ci/hygiene-ratchet.mjs
+
+Hygiene ratchet (baseline -> actuel) :
+  anyFrontend: 0 -> 0  [stable]
+  anyBackend: 0 -> 0  [stable]
+  consoleLogFrontend: 0 -> 0  [stable]
+  consoleLogBackend: 0 -> 0  [stable]
+  lintWarningsFrontend: 0 -> 0  [stable]
+  lintWarningsBackend: 0 -> 0  [stable]
+
+OK : aucune augmentation de la dette hygiène.

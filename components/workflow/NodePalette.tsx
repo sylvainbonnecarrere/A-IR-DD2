@@ -12,7 +12,7 @@ import {
   ChevronRightIcon,
 } from '../Icons';
 
-interface NodeTemplate {
+export interface NodeTemplate {
   id: string;
   name: string;
   description: string;
@@ -26,9 +26,10 @@ interface NodePaletteProps {
   currentRobot?: RobotId;
   isOpen: boolean;
   onToggle: () => void;
+  templateIds?: string[];
 }
 
-const NODE_TEMPLATES: NodeTemplate[] = [
+export const NODE_TEMPLATES: NodeTemplate[] = [
   // Archi Nodes
   {
     id: 'archi-agent',
@@ -107,6 +108,19 @@ const NODE_TEMPLATES: NodeTemplate[] = [
   },
 
   // Tim Nodes
+  {
+    id: 'tim-trigger',
+    name: 'Trigger',
+    description: 'CRON configurable ou webhook signé, avec armement et test explicite',
+    robotId: RobotId.Tim,
+    icon: ClockIcon,
+    defaultConfig: {
+      kind: 'cron',
+      cronExpression: '* * * * *',
+      timezone: 'UTC',
+      missedRuns: 'skip',
+    },
+  },
   {
     id: 'tim-scheduler',
     name: 'Planificateur',
@@ -190,9 +204,9 @@ const getRobotIcon = (robotId: RobotId) => {
   }
 };
 
-export const NodePalette: React.FC<NodePaletteProps> = ({ onNodeAdd, currentRobot: _currentRobot, isOpen, onToggle }) => {
+export const NodePalette: React.FC<NodePaletteProps> = ({ onNodeAdd, currentRobot: _currentRobot, isOpen, onToggle, templateIds }) => {
   const [expandedRobots, setExpandedRobots] = useState<Set<RobotId>>(
-    new Set([RobotId.Archi]), // Archi expanded by default
+    new Set([RobotId.Archi, RobotId.Tim]), // Archi and Tim expanded by default
   );
 
   const toggleRobotExpansion = (robotId: RobotId) => {
@@ -205,7 +219,8 @@ export const NodePalette: React.FC<NodePaletteProps> = ({ onNodeAdd, currentRobo
     setExpandedRobots(newExpanded);
   };
 
-  const groupedTemplates = NODE_TEMPLATES.reduce(
+  const visibleTemplates = templateIds ? NODE_TEMPLATES.filter((template) => templateIds.includes(template.id)) : NODE_TEMPLATES;
+  const groupedTemplates = visibleTemplates.reduce(
     (acc, template) => {
       if (!acc[template.robotId]) {
         acc[template.robotId] = [];
@@ -277,6 +292,7 @@ export const NodePalette: React.FC<NodePaletteProps> = ({ onNodeAdd, currentRobo
                     return (
                       <div
                         key={template.id}
+                        data-testid={`node-palette-template-${template.id}`}
                         draggable
                         onDragStart={(e) => handleDragStart(e, template)}
                         className={`p-3 border-l-2 ${robotColor} cursor-move hover:bg-gray-700/50 transition-colors`}

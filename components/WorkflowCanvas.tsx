@@ -17,6 +17,7 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import RuntimeWorkflowNodeRenderer from './workflow/RuntimeWorkflowNodeRenderer';
+import J10TriggerNode from './workflow/J10TriggerNode';
 import { OptimizedWorkflowBackground } from './OptimizedWorkflowBackground';
 import { useDayNightTheme } from '../hooks/useDayNightTheme';
 import { WorkflowCanvasProvider } from '../contexts/WorkflowCanvasContext';
@@ -84,6 +85,7 @@ interface WorkflowCanvasProps {
 // (V2AgentNode inchangé + overlay runtime séparé) — 0 ligne de logique runtime dans V2AgentNode.
 const NODE_TYPES: NodeTypes = Object.freeze({
   customAgent: RuntimeWorkflowNodeRenderer,
+  customTrigger: J10TriggerNode,
 });
 
 const EDGE_TYPES = Object.freeze({});
@@ -1047,11 +1049,15 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
           return (
             !currentNode ||
             currentNode.id !== newNode.id ||
+            currentNode.type !== newNode.type ||
             currentNode.position.x !== newNode.position.x ||
             currentNode.position.y !== newNode.position.y ||
             currentNode.data.robotId !== newNode.data.robotId ||
             currentNode.data.label !== newNode.data.label ||
             currentNode.data.workflowId !== newNode.data.workflowId ||
+            currentNode.data.triggerKey !== newNode.data.triggerKey ||
+            currentNode.data.enabled !== newNode.data.enabled ||
+            currentNode.data.schedule !== newNode.data.schedule ||
             currentNode.data.agent?.id !== newNode.data.agent?.id ||
             currentNode.data.agentInstance?.id !== newNode.data.agentInstance?.id ||
             currentNode.data.agentInstance?.workflowId !== newNode.data.agentInstance?.workflowId ||

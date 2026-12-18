@@ -41,6 +41,15 @@ Preuve renforcée : la release créée **contient l'edge dessinée** (hash véri
 - Attendu : identique au CI avec run réel (coût/tokens journalisés) ; survie au restart du worker (reprise sans fabrication).
 - Résultat opérateur : ☐ conforme ☐ non conforme — head : ………… — captures nettoyées : …………
 
+## Preuve spécifique G1-03 (2026-12-18, Node `24.22.1`)
+
+- Commande : `npx playwright test -c playwright.j10e2e.config.ts` → **9/9** (2 specs G1-03 + 7 non-régressions J10).
+- CRON créé depuis le panneau Tim, nœud V2 relu avec sa `triggerKey`, `nextRunAt` visible, run observé puis **0 nouveau
+  run pendant deux minutes après désarmement** ; dernier run UI inchangé. Webhook : URL copiée, double POST signé →
+  un run, test explicite 202, aucune réponse/capture avec `webhookSecretRef`, `encryptedValue` ou `vault://`.
+- Preuves : `../preuves/EZIM-G1-03/README.md` (log complet et cinq captures). Serveurs loopback, handlers `wired`,
+  faux provider de protocole : **cela ne vaut pas preuve staging ni parcours Supervision complet G1-05**.
+
 ## Tableau étapes ↔ preuves
 
 | # | Étape | Preuve attendue | CI | Opérateur |
@@ -50,9 +59,9 @@ Preuve renforcée : la release créée **contient l'edge dessinée** (hash véri
 | 5 | test Atelier | run `completed`, trace sans `[j10-stub]` | ☐ | ☐ |
 | 6 | publier | 201, `contentHash` 64 hex, contient l'edge | ✅ API E2E #140 (`EZIM.G1.deploy.e2e.spec.ts`) — UI 100 % au Gate 1 par G1-05 | ☐ |
 | 7 | activer | 200 `active`, `runtimeWired:true` | ✅ API E2E #140 (activate sans releaseId → release depuis brouillon + hash) ; 422 `RUNTIME_NOT_WIRED` prouvé hors wired — UI par G1-05 | ☐ |
-| 8 | trigger CRON minimal | créé via UI, armé, `nextRunAt` | ☐ | ☐ |
-| 9 | observer le run | Supervision : statut, seq, trace, artefacts | ☐ | ☐ |
-| 10 | désactiver → 0 nouveau run | `acceptsNewTriggers:false`, runs en cours continuent, `GET runs` inchangé après 2 fireTimes | ✅ API E2E #140 (409 `DEPLOYMENT_NOT_ACTIVE` au 2e appel) + scheduler `deployment_not_active` (j10-08-scheduler.test.ts) — UI par G1-05 | ☐ |
+| 8 | trigger CRON minimal | créé via UI, armé, `nextRunAt` | 🟡 Preuve locale G1-03 : création Tim + graphe V2 + toggle armé ; à rejouer dans le parcours CI G1-05 | ☐ |
+| 9 | observer le run | Supervision : statut, seq, trace, artefacts | 🟡 Run CRON prouvé par `GET runs` + dernier run UI ; seq/trace/artefacts Supervision restent à G1-05 | ☐ |
+| 10 | désactiver → 0 nouveau run | `acceptsNewTriggers:false`, runs en cours continuent, `GET runs` inchangé après 2 fireTimes | ✅ API E2E #140 + scheduler `deployment_not_active` ; 🟡 G1-03 prouve aussi le désarmement UI d'UN trigger → 0 run pendant 2 min ; désactivation UI globale par G1-05 | ☐ |
 | — | invariants | 0 écriture legacy, 0 secret, 0 erreur console | ☐ | ☐ |
 
 ## Verdict Gate 1
