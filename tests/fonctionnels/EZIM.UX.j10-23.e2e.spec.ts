@@ -160,7 +160,8 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
       agentConfig: {
         name: 'Agent E2E J10-23',
         role: 'Testeur E2E',
-        robotId: 'BOS',
+        // robotId omis : l'API attend un id canonique (AR_001, BO_002, …),
+        // pas le label UI « BOS » — défaut AR_001 appliqué par le schéma.
         configuration: { llmProvider: 'openai', llmModel: 'gpt-5' },
       },
       position: { x: 640, y: 320 },
