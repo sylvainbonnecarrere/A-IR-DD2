@@ -68,7 +68,7 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
   regen sous npm 11 → dual gate rouge) — reprendre le bump sur branche dédiée, lock régénéré sous npm 10
   (cf. #139/#145/#146, §10 2026-12-17).
 
-- `us-j10-23-ux-atelier-tim-scheduling.prompt.md` — ✅ **LIVRÉ (PR #151, CI verte au head `be9a5b9`)** — lot UX post-G1-03 — supprimer le bouton
+- `us-j10-23-ux-atelier-tim-scheduling.prompt.md` — ✅ **LIVRÉE ET MERGÉE : PR #151 → `05f689f`** (CI verte au head `9243421` : 34 pass/1 skipping/0 fail ; revue locale front 63/63 + back 20/20, tsc 0 ; insight-25 évalué §10 ; arbitrages §2.1–§2.10 validés dont fix createInstance §2.9) — lot UX post-G1-03 — supprimer le bouton
   doublon « historique des runs » (liste via le mode Historique, taille fixe + scroll + bouton supprimer par ligne avec
   `DELETE /api/j10/workflows/:workflowId/runs/:runId` neuf), retirer « Trigger J10 » de la carte, créer la page TIM **Scheduling** (charte
   rouge, blocs avec état déployé/infos/activité, header « Créer un scheduler », formulaires avec nom + presets CRON
@@ -78,3 +78,5 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
   fix US-SEC). Lead `@18` + `@07` + `@17` + `@03` + `@15` + `@08`. Insight 25.
   Rapport architecte (@09) : `rapport-us-j10-23-architecte.prompt.md` (arbitrages §2.1–§2.10, dont le fix
   `createInstance` §2.9 et le gap d'hydratation des nœuds trigger §2.10).
+- `us-j10-24-hydratation-graphe-v2-reload.prompt.md` — ▶️ **PRÊT — À LANCER AVANT G1-05** (le parcours Gate 1 assert l’identité UI après « recharger ») : hydrater le graphe V2 complet au reload (nœuds trigger/event/action + edges V2 absents du snapshot workspace — gap §2.10 du rapport, confirmé en revue : `applyWorkspaceSnapshot` ne rehydrate que les instances agent ; lecture canonique `GET /:id/v2/graph`) ; `useDesignStore` reste source unique, 0 écriture legacy. Branche `vibe/j10-24-hydratation-<suffix>`, PR ready au 1er push (lead `@18` + `@06` + `@03` + `@08`).
+- `us-j10-25-supervision-audit-scheduling-multiwf.prompt.md` — ▶️ **PRÊT — APRÈS G1-05** : insight-25 propositions 2-3 — panneau d’audit lisible en Supervision (dont `run_deleted`, route GET audit additive si absente) + page Scheduling multi-workflow (sélecteur de workflow en header). Hors scope : Monaco ESM/CSP = US-SEC. Branche `vibe/j10-25-...-<suffix>` (lead `@18` + `@06` + `@03` + `@17` + `@15` + `@08`).

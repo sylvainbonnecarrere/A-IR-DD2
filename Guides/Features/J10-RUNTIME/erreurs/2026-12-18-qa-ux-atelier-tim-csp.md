@@ -36,8 +36,10 @@ Source : revue QA opérateur après livraison G1-03 (#147). Quatre points + une 
 
 ## Traitement
 
-- Prompt agent : `backlog/prompts-vibe/us-j10-23-ux-atelier-tim-scheduling.prompt.md` (US-J10-23).
-- Le point 0 (CSP/eval Monaco) reste documenté ici + à traiter avec US-SEC (CSP enforce + Monaco ESM bundlé) — PAS dans cette US.
+- **Points 1-4 : RÉSOLUS ET MERGÉS — PR #151 (`05f689f`)**, US-J10-23 (CI head `9243421` : 34 pass/1 skipping/0 fail ; insight-25) : bouton doublon supprimé (mode Historique cliquable, `historyRequested`), liste taille fixe + scroll + suppression par ligne (`DELETE /api/j10/workflows/:workflowId/runs/:runId`, 409 `RUN_NOT_TERMINAL`, audit `run_deleted`, cascade confinée), bouton « Trigger J10 » retiré de la carte, page TIM **Scheduling** rouge (`/tim/scheduling`, blocs + presets CRON + nom obligatoire), **node CRON rouge dédié** avec handles. Prompt : `backlog/prompts-vibe/us-j10-23-ux-atelier-tim-scheduling.prompt.md` ; rapport d'arbitrage : `backlog/prompts-vibe/rapport-us-j10-23-architecte.prompt.md`.
+- **Points 5-6 : RÉSOLUS ET MERGÉS — PR #150 (`74e07ae`)** (select 422 = sélection UI ; kill switch 409 = mismatch type boolean + libellé « Arrêt d'urgence »).
+- Suivi : gap d'hydratation des nœuds trigger au reload (rapport §2.10, confirmé en revue) → **US-J10-24** (`us-j10-24-hydratation-graphe-v2-reload.prompt.md`, avant G1-05) ; audit `run_deleted` en UI + Scheduling multi-workflow (insight-25 prop. 2-3) → **US-J10-25** (`us-j10-25-supervision-audit-scheduling-multiwf.prompt.md`, après G1-05).
+- Le point 0 (CSP/eval Monaco) reste documenté ici + à traiter avec US-SEC (CSP enforce + Monaco ESM bundlé) — PAS dans ces US.
 
 ### Résolutions US-J10-23 (branche `vibe/j10-23-ux-*`, PR associée)
 
