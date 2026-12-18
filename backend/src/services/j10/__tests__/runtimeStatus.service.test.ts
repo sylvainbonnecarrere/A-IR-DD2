@@ -1,4 +1,9 @@
+import { mkdtempSync, readdirSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+
 import { getJ10RuntimeStatus } from '../runtimeStatus.service';
+import { probeJ10StorageRootWritable } from '../runWorkspace';
 
 /**
  * US-EZIM-G1-04 (Gate 1) — tests unitaires de l'agrégation du statut runtime
@@ -119,5 +124,27 @@ describe('US-EZIM-G1-04 — getJ10RuntimeStatus (agrégation lecture seule)', ()
 
     expect(status.runtimeReady).toBe(true);
     expect(status.label).toBe('Runtime prêt');
+  });
+});
+
+describe('US-EZIM-G1-04 — probeJ10StorageRootWritable (sonde du résolveur confiné)', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'j10-g104-probe-'));
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('racine writable → true (lecture seule : aucun fichier créé)', async () => {
+    const before = readdirSync(dir);
+    await expect(probeJ10StorageRootWritable(dir)).resolves.toBe(true);
+    expect(readdirSync(dir)).toEqual(before);
+  });
+
+  it('chemin inexistant → false (sans throw)', async () => {
+    await expect(probeJ10StorageRootWritable(path.join(dir, 'inexistant'))).resolves.toBe(false);
   });
 });

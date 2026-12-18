@@ -78,3 +78,17 @@
   créé ici (l'assert wired est déjà en place).
 - L'US mentionne « 8 locales » ; le dépôt en compte 6 (`fr/en/de/es/pt/ua`) — les
   30 clés ont été ajoutées dans les 6.
+
+## Retour d'expérience CI (run 50191948523, job `J10 No Raw FS Gate`)
+
+**Échec constaté** : `guard-j10-no-raw-fs` (US-J10-18) rouge sur
+`runtimeStatus.service.ts` (import `fs` + `fs.access`). Cause racine : la sonde de
+writabilité du storage root utilisait `fs` directement dans `services/j10/`, alors
+que ce scope n'autorise `fs.*` que dans le résolveur confiné `runWorkspace.ts`.
+**Correctif** : la sonde devient `probeJ10StorageRootWritable()` exportée par
+`runWorkspace.ts` (module qui possède déjà la connaissance du storage root) ;
+`runtimeStatus.service.ts` l'importe — plus aucun `fs` dans le service. Règle
+générale : toute sonde filesystem J10 vit dans le résolveur confiné, jamais dans
+un service métier. Vérifié : guard PASS en local, 18/18 gate1 (dont 2 nouveaux
+tests de la sonde : writable → true sans créer de fichier, inexistant → false),
+27/27 non-régression runWorkspace/artifactResolver.

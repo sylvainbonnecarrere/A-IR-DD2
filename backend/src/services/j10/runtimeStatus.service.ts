@@ -1,12 +1,10 @@
-import { promises as fs, constants as fsConstants } from 'fs';
-
 import mongoose from 'mongoose';
-
-import config from '../../config/environment';
 
 import { logger } from '../logger';
 
 import { isJ10EffectHandlersWired } from './effectHandlersWiring';
+
+import { probeJ10StorageRootWritable } from './runWorkspace';
 
 import { resolveJ10WorkerMode, type J10WorkerMode } from './workerMode';
 
@@ -20,8 +18,10 @@ import { resolveJ10WorkerMode, type J10WorkerMode } from './workerMode';
  *   `GET /api/j10/workflows/:id/deployments` : les deux indicateurs ne peuvent
  *   jamais se contredire (invariant « jamais de run simulé présenté comme réel ») ;
  * - `workerMode` : `embedded` | `dedicated` (`resolveJ10WorkerMode`) ;
- * - `storageWritable` : sonde d'écriture sur `config.j10.storageRoot` (booléen
- *   seul — le chemin, potentiellement absolu, n'est JAMAIS exposé) ;
+ * - `storageWritable` : sonde d'écriture sur `config.j10.storageRoot` via
+ *   `probeJ10StorageRootWritable` (résolveur confiné `runWorkspace.ts` — guard
+ *   US-J10-18 : aucun `fs.*` dans `services/j10/` hors de ce module) ; booléen
+ *   seul — le chemin, potentiellement absolu, n'est JAMAIS exposé ;
  * - `mongoVersion` : version du serveur MongoDB connecté (null si injoignable).
  *
  * Labels (contrat US) :
@@ -63,20 +63,11 @@ export interface J10RuntimeStatusDeps {
   isWired?: () => boolean;
   /** Défaut : `resolveJ10WorkerMode` (env courant). */
   workerMode?: () => J10WorkerMode;
-  /** Défaut : sonde `fs.access(W_OK)` sur `config.j10.storageRoot` (sans créer ni écrire). */
+  /** Défaut : `probeJ10StorageRootWritable` (résolveur confiné `runWorkspace.ts`, guard US-J10-18). */
   probeStorageWritable?: () => Promise<boolean>;
   /** Défaut : `serverInfo()` sur la connexion mongoose courante (null si injoignable). */
   probeMongoVersion?: () => Promise<string | null>;
   mongoMinimumMajor?: number;
-}
-
-async function defaultProbeStorageWritable(): Promise<boolean> {
-  try {
-    await fs.access(config.j10.storageRoot, fsConstants.W_OK);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function defaultProbeMongoVersion(): Promise<string | null> {
@@ -100,7 +91,7 @@ function majorOf(version: string | null): number | null {
 export async function getJ10RuntimeStatus(deps: J10RuntimeStatusDeps = {}): Promise<J10RuntimeStatus> {
   const isWired = deps.isWired ?? isJ10EffectHandlersWired;
   const resolveWorkerMode = deps.workerMode ?? resolveJ10WorkerMode;
-  const probeStorageWritable = deps.probeStorageWritable ?? defaultProbeStorageWritable;
+  const probeStorageWritable = deps.probeStorageWritable ?? probeJ10StorageRootWritable;
   const probeMongoVersion = deps.probeMongoVersion ?? defaultProbeMongoVersion;
   const mongoMinimumMajor = deps.mongoMinimumMajor ?? J10_MONGO_MINIMUM_MAJOR;
 

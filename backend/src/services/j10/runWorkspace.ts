@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'crypto';
-import { promises as fs } from 'fs';
+import { promises as fs, constants as fsConstants } from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
 import { RunArtifact, toArtifactContract, type RunArtifactContract } from '../../models/RunArtifact.model';
@@ -336,4 +336,23 @@ export function getDefaultRunWorkspace(): RunWorkspace {
 /** Résolveur unique standalone (workspace par défaut) — écritures API/worker. */
 export function resolveRunArtifactPath(runId: string, relativePath: string): Promise<string> {
   return getDefaultRunWorkspace().resolveRunArtifactPath(runId, relativePath);
+}
+
+/**
+ * US-EZIM-G1-04 (Gate 1) : sonde de writabilité du storage root J10 pour
+ * l'endpoint de statut `GET /api/j10/runtime/status`. LECTURE SEULE — ne crée
+ * ni répertoire ni fichier (contrairement au probe de `runtime:check`) : un
+ * simple `access(W_OK)` sur la racine configurée. Placée dans ce module car
+ * c'est le résolveur confiné qui possède la connaissance du storage root
+ * (guard US-J10-18 : aucun `fs.*` hors de ce fichier dans `services/j10/`).
+ * Ne retourne JAMAIS le chemin : booléen seul (le contrat de statut n'expose
+ * aucun chemin absolu).
+ */
+export async function probeJ10StorageRootWritable(storageRoot: string = config.j10.storageRoot): Promise<boolean> {
+  try {
+    await fs.access(storageRoot, fsConstants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
