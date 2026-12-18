@@ -44,6 +44,7 @@ import {
 } from '../domain/workflow/workflowDeployment.contract';
 
 import { WorkflowRun } from '../models/WorkflowRun.model';
+import type { IWorkflowDeploymentAudit } from '../models/WorkflowDeploymentAudit.model';
 import { computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilder';
 
 import { isJ10EffectHandlersWired } from '../services/j10/effectHandlersWiring';
@@ -72,13 +73,33 @@ import { validateWebFetchGuardrails } from '../validators/workflow-validator';
  * - `POST /api/j10/workflows/:workflowId/deployments/kill-switch/clear` `{ reason }` :
  *   reset explicite tracé (raison obligatoire) → `200` ;
  * - `GET  /api/j10/workflows/:workflowId/deployments` : état + `acceptsNewTriggers`
- *   (alimente les triggers Tim en US-J10-08) + journal d'audit.
+ *   (alimente les triggers Tim en US-J10-08) + journal d'audit (non borné) ;
+ * - `GET  /api/j10/workflows/:workflowId/deployments/audit?limit=` (US-J10-25) :
+ *   journal d'audit en LECTURE bornée (défaut 50, max 100), `{ audits: [...] }`.
  *
  * Transaction : replica set → `session.withTransaction` ; standalone (CI) →
  * validate-first (les builders de contrat lancent AVANT toute écriture).
  */
 
 const workflowIdParamSchema = z.string().regex(/^[a-f\d]{24}$/i, 'workflowId doit être un ObjectId MongoDB valide');
+
+// US-J10-25 : lecture bornée du journal d'audit (`GET /deployments/audit?limit=`).
+const auditLimitQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+});
+
+/** Sérialisation WHITELIST du journal d'audit (aucun champ interne, aucun secret). */
+function serializeAuditEntry(entry: IWorkflowDeploymentAudit) {
+  return {
+    auditId: entry.auditId.toHexString(),
+    action: entry.action,
+    fromReleaseId: entry.fromReleaseId ? entry.fromReleaseId.toHexString() : null,
+    toReleaseId: entry.toReleaseId ? entry.toReleaseId.toHexString() : null,
+    ...(entry.reason !== undefined ? { reason: entry.reason } : {}),
+    authorUserId: entry.authorUserId.toHexString(),
+    occurredAt: entry.occurredAt.toISOString(),
+  };
+}
 const releaseIdBodySchema = z.object({
   releaseId: z.string().regex(/^[a-f\d]{24}$/i, 'releaseId doit être un ObjectId MongoDB valide'),
 });
@@ -869,21 +890,52 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         deployment: serializeDeployment(deployment),
         acceptsNewTriggers: deploymentAcceptsNewTriggers(deployment),
         runtimeWired: isRuntimeWired(),
-        audit: audit.map((entry) => ({
-          auditId: entry.auditId.toHexString(),
-          action: entry.action,
-          fromReleaseId: entry.fromReleaseId ? entry.fromReleaseId.toHexString() : null,
-          toReleaseId: entry.toReleaseId ? entry.toReleaseId.toHexString() : null,
-          ...(entry.reason !== undefined ? { reason: entry.reason } : {}),
-          authorUserId: entry.authorUserId.toHexString(),
-          occurredAt: entry.occurredAt.toISOString(),
-        })),
+        audit: audit.map(serializeAuditEntry),
       });
     } catch (error) {
       logger.error('[J10DeploymentsRoute] GET .../deployments error', {
         error: error instanceof Error ? error.message : String(error),
       });
       return res.status(500).json({ error: 'Erreur lors de la lecture du déploiement', code: 'DEPLOYMENT_READ_FAILED' });
+    }
+  });
+
+  /**
+   * GET /api/j10/workflows/:workflowId/deployments/audit?limit=50 (US-J10-25)
+   * Lecture bornée du journal d'audit append-only du workflow (actions de
+   * déploiement + triggers + `run_deleted`), tri `occurredAt` desc.
+   * - 200 `{ audits: [...] }` — whitelist de champs sérialisés (jamais de secret) ;
+   * - `limit` optionnel, défaut 50, borné 1..100 (400 sinon) ;
+   * - 404 `WORKFLOW_NOT_FOUND` / 403 `WORKFLOW_FORBIDDEN` (ownership, comme les
+   *   autres routes j10) ; requireAuth + rateLimiter.
+   * Le `GET /deployments` historique expose le journal NON borné — inchangé.
+   */
+  router.get('/workflows/:workflowId/deployments/audit', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      const queryResult = auditLimitQuerySchema.safeParse(req.query);
+      if (!paramsResult.success || !queryResult.success) {
+        return res.status(400).json({
+          error: 'Paramètres invalides',
+          code: 'INVALID_PARAMS',
+          details: [...(paramsResult.success ? [] : paramsResult.error.issues), ...(queryResult.success ? [] : queryResult.error.issues)],
+        });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+      const audit = await store.listDeploymentAudit(workflowId, queryResult.data.limit);
+      return res.status(200).json({ audits: audit.map(serializeAuditEntry) });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] GET .../deployments/audit error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la lecture de l’audit', code: 'AUDIT_READ_FAILED' });
     }
   });
 

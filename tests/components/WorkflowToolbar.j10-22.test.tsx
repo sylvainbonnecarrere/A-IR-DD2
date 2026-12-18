@@ -84,6 +84,8 @@ jest.mock('../../services/j10RuntimeService', () => ({
     listRunArtifacts: jest.fn(),
     deleteRun: jest.fn(),
     getDeployment: jest.fn(),
+    // US-J10-25 : le panneau « Audit » (monté dans la toolbar) lit ce service.
+    getDeploymentAudit: jest.fn(() => Promise.resolve({ ok: true, data: { audits: [] } })),
     listReleases: jest.fn(),
     createRelease: jest.fn(),
     activateDeployment: jest.fn(),

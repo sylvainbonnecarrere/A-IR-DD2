@@ -20,7 +20,11 @@
  *   timezone affichée ;
  * - liste vide : état explicite + CTA « Créer un scheduler` ;
  * - `?edit=<triggerKey>` dans l'URL ouvre le formulaire pré-rempli (bouton
- *   « éditer » du node CRON rouge sur la carte).
+ *   « éditer » du node CRON rouge sur la carte) ;
+ * - US-J10-25 (insight-25 prop. 2) : sélecteur multi-workflow en header quand
+ *   l'utilisateur possède plusieurs workflows — la page scope triggers/runs sur
+ *   le workflow CHOISI (défaut = workflow courant du canvas) ; « ajouter au
+ *   workflow » est désactivé hors workflow canvas (nœuds du store design).
  *
  * L'API garde l'expression CRON + timezone — les presets sont générés côté
  * client uniquement (règle notée, insight 25).
@@ -86,8 +90,16 @@ async function copyText(text: string): Promise<void> {
 export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigateToWorkflow }) => {
   const { t } = useLocalization();
   const storeWorkflowId = useDesignStore((state) => state.currentWorkflowId);
-  const workflowId = storeWorkflowId ?? '';
+  // US-J10-25 (insight-25 prop. 2) : la liste des workflows est chargée au boot
+  // de l'app (`loadUserWorkflows` dans l'orchestrateur d'hydratation) — la page
+  // la lit sans effet de bord et permet de CHOISIR le workflow scopé.
+  const workflows = useDesignStore((state) => state.workflows);
+  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
+  const workflowId = selectedWorkflowId ?? storeWorkflowId ?? '';
   const validId = isValidJ10WorkflowId(workflowId);
+  // Les nœuds du store design appartiennent au workflow du CANVAS : « ajouter au
+  // workflow » n'est possible que si le workflow scopé EST celui du canvas.
+  const isCanvasWorkflow = !selectedWorkflowId || selectedWorkflowId === storeWorkflowId;
 
   const defaultTimezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
 
@@ -321,6 +333,10 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   // nœud lié est absent du graphe.
   const addToWorkflow = async (trigger: J10WorkflowTrigger) => {
     if (!validId || busyKey) return;
+    if (!isCanvasWorkflow) {
+      setNotice({ kind: 'error', text: t('j10_scheduler_add_other_workflow', 'Passez le canvas sur ce workflow pour y ajouter le nœud.') });
+      return;
+    }
     const state = useDesignStore.getState();
     const existing = state.nodes.find((node) => node.id === trigger.nodeId || node.data?.triggerKey === trigger.triggerKey);
     if (existing) {
@@ -392,6 +408,26 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
               <h1 className="text-xl font-bold text-white">{t('tim_scheduling', 'Scheduling')}</h1>
               <p className="text-gray-400 text-sm">{t('tim_scheduling_desc', 'Planifier exécutions récurrentes')}</p>
             </div>
+            {/* US-J10-25 : sélecteur multi-workflow (affiché quand l'utilisateur
+                possède plusieurs workflows) — la page scope triggers/runs sur le
+                workflow choisi, défaut = workflow courant du canvas. */}
+            {workflows.length > 1 && (
+              <select
+                data-testid="j10-scheduling-workflow-select"
+                value={workflowId}
+                onChange={(event) => setSelectedWorkflowId(event.target.value)}
+                aria-label={t('j10_scheduling_workflow_select', 'Workflow')}
+                className="max-w-56 rounded border border-red-900/60 bg-gray-800 px-2 py-1 text-sm text-red-200"
+              >
+                {workflows
+                  .filter((workflow) => Boolean(workflow._id))
+                  .map((workflow) => (
+                    <option key={workflow._id} value={workflow._id}>
+                      {workflow.name || workflow._id}
+                    </option>
+                  ))}
+              </select>
+            )}
           </div>
           <RobotIndicator color="red" robotId={RobotId.Tim} subtitle={t('temporal_specialist')} />
         </div>
@@ -696,7 +732,12 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                       type="button"
                       data-testid={`j10-scheduler-add-${trigger.triggerKey}`}
                       onClick={() => void addToWorkflow(trigger)}
-                      disabled={Boolean(busyKey)}
+                      disabled={Boolean(busyKey) || !isCanvasWorkflow}
+                      title={
+                        !isCanvasWorkflow
+                          ? t('j10_scheduler_add_other_workflow', 'Passez le canvas sur ce workflow pour y ajouter le nœud.')
+                          : undefined
+                      }
                       className="rounded border border-red-600/60 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60 disabled:opacity-50"
                     >
                       {t('j10_scheduler_add_to_workflow', 'Ajouter au workflow')}

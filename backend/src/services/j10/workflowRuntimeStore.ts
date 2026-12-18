@@ -128,8 +128,11 @@ export class WorkflowRuntimeStore {
     return doc[0];
   }
 
-  async listDeploymentAudit(workflowId: string): Promise<IWorkflowDeploymentAudit[]> {
-    return WorkflowDeploymentAudit.find({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ occurredAt: -1 });
+  async listDeploymentAudit(workflowId: string, limit?: number): Promise<IWorkflowDeploymentAudit[]> {
+    const query = WorkflowDeploymentAudit.find({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ occurredAt: -1 });
+    // US-J10-25 : `limit` borné côté route de lecture dédiée (`/deployments/audit`) ;
+    // les appels sans limit (GET /deployments) conservent le comportement historique.
+    return limit && limit > 0 ? query.limit(limit) : query;
   }
 
   async findRun(runId: string): Promise<IWorkflowRun | null> {

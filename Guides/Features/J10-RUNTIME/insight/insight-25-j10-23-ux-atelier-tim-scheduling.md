@@ -71,11 +71,13 @@
   (aucun précédent dans le repo) — tenter le geste UI en best-effort puis replier de
   façon déterministe sur la route API de persistance (même route que le canvas).
 
-## Propositions d'amélioration (à arbitrer)
+## Propositions d'amélioration (arbitrage @09 — statut)
 
-1. Monaco ESM bundlé pour lever le warning CSP `unsafe-eval` (Report-Only) — US-SEC.
-2. Page Scheduling multi-workflow (actuellement workflow courant uniquement).
-3. Panneau d'audit `run_deleted` lisible depuis l'UI Supervision.
+1. Monaco ESM bundlé pour lever le warning CSP `unsafe-eval` (Report-Only) — US-SEC (hors lot).
+2. ~~Page Scheduling multi-workflow~~ — **LIVRÉ US-J10-25** : sélecteur de workflow en
+   header (défaut = workflow canvas), page scopée sur le workflow choisi.
+3. ~~Panneau d'audit `run_deleted` lisible depuis l'UI Supervision~~ — **LIVRÉ US-J10-25** :
+   route de lecture bornée `GET /deployments/audit` + panneau « Audit » en mode Historique.
 4. Hydratation des nœuds trigger au reload : le snapshot workspace ne recharge que les
    instances d'agents — les nœuds trigger posés sur la carte restent persistés côté
    serveur (graphe V2) mais disparaissent de l'UI après reload. Étendre le snapshot
