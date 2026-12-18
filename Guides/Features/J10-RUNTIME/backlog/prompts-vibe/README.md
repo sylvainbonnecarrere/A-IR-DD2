@@ -53,11 +53,11 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
 - `us-ezim-g1-04.prompt.md` — ✅ **G1-04 livrée : PR #144 mergée `e05665d`** (head `08f0b50`, 35 pass/skipping 0 fail,
   incl. job `j10-e2e-gate1-parcours` avec assert « preuve refusée en mode stub » ; `insight-22`) (lead `@16`).
 - `us-ezim-g1-02.prompt.md` — ✅ **G1-02 livrée : PR #140 mergée `3d1a5e6`** (head `7b31673` après rebase+revue, 35 pass/skipping 0 fail ; insight-23 ; E2E API + composants UI, parcours 100 % UI = G1-05) (lead `@15`).
-- `us-ezim-g1-03.prompt.md` — ▶️ **prompt prêt, DÉBLOQUÉ** (G1-02 #140 mergée `3d1a5e6`) : triggers CRON
+- `us-ezim-g1-03.prompt.md` — ✅ **G1-03 livrée : PR #147 mergée `0b31872`** (head `cc77dcb` rebasé, 35 pass/skipping 0 fail ; insight-24 = `insight-vibe-01`) — le flake CI Monaco était un flake CDN jsdelivr, corrigé test-only par #149 (`c62e722`). : triggers CRON
   configurables + `armed` additif hors hash + URL/test webhook (réalise `insight-vibe-01`), routes
   `j10WorkflowTriggers.routes.ts`, panneau Tim J10, E2E `EZIM.G1.triggers.e2e.spec.ts` (lead `@17` + `@15` + `@03` +
   `@06` + `@18` + `@02` + `@08`).
-- `us-ezim-g1-05.prompt.md` — 🟡 **prompt prêt, lancement bloqué sur G1-01…G1-04 mergées** (il manque #140 + G1-03) :
+- `us-ezim-g1-05.prompt.md` — ▶️ **prompt prêt, DÉBLOQUÉ** (G1-01 #136, G1-02 #140, G1-03 #147, G1-04 #144 toutes mergées) : parcours E2E 100 % UI en CI, puis validation Gate 1 par @09. :
   parcours E2E de vérité 100 % UI en CI sur le job `j10-e2e-gate1-parcours` (spec `EZIM.Gate1.parcours.e2e.spec.ts`),
   seed vault de test + faux provider étiqueté « protocole », `GATE-1-PARCOURS-E2E.md` (lead `@08` + `@18` + `@17` +
   `@16` + `@04` + `@02`).

@@ -21,10 +21,10 @@ Process de livraison de cette session : branche + PR draft dès le 1er push, CI 
 | 1 | `US-EZIM-G0-01-standardiser-trois-modes.md` | 0 | 16 | 04, 10, 08 | ✅ livré #134 (`2e13c72`) — Gate 0 validé ; mode 3 opérationnel réservé au Gate 3 |
 | 2 | `US-EZIM-G1-01-unifier-graphe-canvas-persistance-v2.md` | 1 | 18 | 06, 15, 08 | ✅ **livrée — PR #136 mergée `187f040`** (head `6b190ff`, CI verte sauf FP CodeQL advanced-security en attente de dismissal manuel ; insight-21) — débloque G1-02 + G1-04 |
 | 3 | `US-EZIM-G1-02-cycle-release-activation-desactivation.md` | 1 | 15 | 18, 03, 06, 07 | ✅ **livrée — PR #140 mergée `3d1a5e6`** (head `7b31673`, 35 pass/skipping 0 fail ; insight-23) — **G1-03 débloqué** |
-| 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | 🟡 **implémentée sur branche dédiée** — preuves Node 24 locales 129/129 back, 57/57 front, 9/9 E2E ; CI au head PR requise avant merge ; insight-24 |
+| 4 | `US-EZIM-G1-03-trigger-cron-configurable-ui.md` | 1 | 17 | 18, 07, 15, 03/06 | ✅ **livrée — PR #147 mergée `0b31872`** (head `cc77dcb`, 35 pass/skipping 0 fail ; insight-24 = insight-vibe-01) — **G1-05 débloqué** |
 | 5 | `US-EZIM-G1-04-runtime-reel-installable.md` | 1 | 16 | 04, 10, 08 | ✅ **livrée — PR #144 mergée `e05665d`** (head `08f0b50`, 35 pass/skipping 0 fail, job `j10-e2e-gate1-parcours` assert wired ; insight-22) |
 | 6 | `US-EZIM-G1-06-contrat-artefacts-commun.md` | 1 | 15 | 16, 11 | ✅ **livrée — PR #137 mergée `d8aa2f1`** (head `b6ab055`, 34 pass/skipping 0 fail ; ADR-001 + insight-20) — ne valide pas le Gate 1 à elle seule |
-| 7 | `US-EZIM-G1-05-parcours-e2e-verite-ci.md` | 1 | 08 | 18, 17, 16 | Bloquée par G1-01…G1-04 |
+| 7 | `US-EZIM-G1-05-parcours-e2e-verite-ci.md` | 1 | 08 | 18, 17, 16 | ▶️ **débloquée** (G1-01…G1-04 mergées) — prompt `us-ezim-g1-05.prompt.md` prêt |
 
 **Gate 0 VALIDÉ** : modes 1–2 exécutés ; mode 3 défini, diagnostiqué et fail-closed.
 La preuve staging/egress reste un critère Gate 3.
