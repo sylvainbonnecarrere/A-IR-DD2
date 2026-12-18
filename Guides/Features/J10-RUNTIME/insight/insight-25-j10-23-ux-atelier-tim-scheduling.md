@@ -56,9 +56,27 @@
   serveur, et lire le `workflowId` AFFICHÉ par l'UI (`data-workflow-id` sur la
   page / la toolbar) plutôt que de le déduire de `GET /api/workflows` (risque de
   mismatch page ≠ API — cause racine de l'échec E2E initial de la spec J10-23).
+- Taint CodeQL en frontière HTTP : ne JAMAIS passer un `req.params` brut à une couche
+  filesystem/service — passer la valeur ISSUE DU DOCUMENT en base (ownership-vérifié).
+  Les valeurs lues en base ne sont pas des sources de taint CodeQL ; un guard
+  `RegExp.test` en frontière ne coupe PAS le flux interprocédural, et les suppressions
+  inline `codeql[...]` existantes ne couvrent pas un nouveau chemin de taint.
+- Mutations graphe Mongo : toujours le pattern `withGraphTransaction` (commit explicite
+  + repli séquentiel sur Mongo standalone). toute mutation sans ce pattern est un bug
+  latent (transaction jamais commit → avortée par `endSession`, ou 500 sur standalone).
+- Contrats API vs UI : les labels UI (« BOS ») ne sont PAS les ids canoniques d'API
+  (`AR_001…`) ; un champ optionnel zod peut être REQUIRED dans le modèle Mongoose
+  (`systemPrompt`) — vérifier les DEUX niveaux de validation.
+- E2E headless : les drags de connexion React Flow ne sont pas déterministes en CI
+  (aucun précédent dans le repo) — tenter le geste UI en best-effort puis replier de
+  façon déterministe sur la route API de persistance (même route que le canvas).
 
 ## Propositions d'amélioration (à arbitrer)
 
 1. Monaco ESM bundlé pour lever le warning CSP `unsafe-eval` (Report-Only) — US-SEC.
 2. Page Scheduling multi-workflow (actuellement workflow courant uniquement).
 3. Panneau d'audit `run_deleted` lisible depuis l'UI Supervision.
+4. Hydratation des nœuds trigger au reload : le snapshot workspace ne recharge que les
+   instances d'agents — les nœuds trigger posés sur la carte restent persistés côté
+   serveur (graphe V2) mais disparaissent de l'UI après reload. Étendre le snapshot
+   aux nœuds trigger (proposition §2.10 du rapport @09).

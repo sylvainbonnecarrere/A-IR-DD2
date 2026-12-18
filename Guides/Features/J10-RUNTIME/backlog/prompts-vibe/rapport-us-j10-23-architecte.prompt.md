@@ -47,33 +47,55 @@
 8. **Le panneau V1 `J10TriggersPanel` reste monté sur `/tim/triggers`** (TimEventsPage) pour préserver
    la non-régression `EZIM.G1.triggers` — la page Scheduling devient le point d'entrée Scheduling,
    mais le panneau V1 n'a pas été démonté. Confirmer ce choix de transition.
+9. **Fix hors US Strict sur `createInstance`** (`POST /api/workflows/:id/v2/instances`,
+   `workflow.controller.ts`) : la route démarrait une transaction Mongo SANS jamais la committer
+   (`session.endSession()` l'avortait) et sans le repli standalone utilisé par toutes les autres
+   mutations du graphe. Corrigé en réutilisant `withGraphTransaction` (commit explicite + repli
+   séquentiel hors session sur Mongo standalone — le Mongo de la CI en est un). Changement de
+   sémantique de transaction sur une route de production : à valider.
+10. **Gap d'hydratation pré-existant (produit)** : le snapshot workspace (`workspaceSnapshot.ts`)
+    ne rehydrate que les instances d'agents — les NŒUDS TRIGGER posés sur la carte ne survivent
+    PAS au reload dans l'UI (ils restent persistés côté serveur, graphe V2). L'E2E assert la
+    persistance serveur après reload. Arbitrer : étendre le snapshot aux nœuds trigger, ou
+    documenter comme limite connue.
 
-## 3. État CI au moment du rapport
+## 3. État CI : VERT au head `be9a5b9` (35 checks, 0 échec)
 
 Itérations CI sur la PR (causes racines corrigées en branche) :
 
 1. **Hygiene Gate R4** : prettier manquant sur `tests/services/j10RuntimeService.j10-23.test.ts` → corrigé.
-2. **J10 E2E Phase 3 (1er échec)** : course dans la spec nouvelle — `requestSubmit()` React asynchrone vs
-   requête de liste immédiate, et workflowId déduit de `GET /api/workflows` au lieu de celui affiché par
-   l'UI → corrigé (polling API + `data-workflow-id` lu depuis le DOM page/toolbar).
-3. **J10 E2E Phase 3 (2e échec)** : le clic sidebar sur l'icône BOS ouvre un SOUS-MENU (pas la carte) et
-   l'aria-label traduit est « Bos » → corrigé (`page.goto('/')` atterrit sur la route par défaut
-   `/bos/dashboard`).
-4. **CodeQL (agrégat)** : 2 alertes high `js/path-injection` `runWorkspace.ts:309/315` (`fs.lstat`/`fs.rm`)
-   — cause racine : la route DELETE run est le PREMIER appel de production passant un `runId` tainté vers
-   `store.deleteRunCascade` → `RunWorkspace.deleteRun` (sur main, `deleteRun` n'était appelé que par les
-   tests). Le safeParse Zod n'est pas modellé comme assainisseur par CodeQL → corrigé par un test RegExp
-   ancré 24-hex à la frontière de la route (double validation + coupure du flux de taint interprocédural).
-   Les valeurs étaient déjà confinées (ObjectId 24 hex + préfixe `runs/` + symlinks rejetés) — FP de
-   structure, pas de vulnérabilité réelle.
+2. **E2E Phase 3 — courses spec** : `requestSubmit()` React asynchrone vs requête de liste immédiate,
+   workflowId déduit de `GET /api/workflows` au lieu de celui affiché par l'UI → polling API +
+   `data-workflow-id` lu depuis le DOM (page/toolbar, hydratation asynchrone du store).
+3. **E2E Phase 3 — navigation** : l'icône BOS sidebar ouvre un SOUS-MENU (aria-label « Bos ») ;
+   navigation SPA via le sous-menu « Carte du workflow » pour garder le store en session.
+4. **E2E Phase 3 — setup API de l'instance agent** (3 causes successives) :
+   `robotId: 'BOS'` (label UI) rejeté — l'API attend les ids canoniques `AR_001…` (champ omis,
+   défaut serveur) ; `systemPrompt` optionnel zod mais REQUIRED dans le modèle AgentInstance
+   Mongo ; transactions Mongo impossibles sur le Mongo standalone de la CI → fix `createInstance`
+   (§2.9).
+5. **CodeQL (agrégat, 2 alertes high `js/path-injection` `runWorkspace.ts:309/315`)** : la route
+   DELETE run était le PREMIER caller HTTP atteignant `RunWorkspace.deleteRun` (`fs.lstat`/`fs.rm`).
+   Le guard RegExp ancré en frontière de route N'A PAS suffi (CodeQL ne modélise pas `RegExp.test`
+   comme assainisseur à travers la chaîne interprocédurale, et les suppressions inline
+   `codeql[js/path-injection]` existantes ne couvrirent pas ce nouveau chemin) → fix final :
+   la cascade reçoit l'ObjectId DU DOCUMENT run (ownership-vérifié), jamais le `req.params` brut —
+   le flux de taint est coupé À LA SOURCE (les valeurs lues en base ne sont pas des sources de
+   taint CodeQL). Valeurs déjà confinées en profondeur (ObjectId 24 hex + préfixe `runs/` +
+   symlinks rejetés) — FP de structure, pas de vulnérabilité réelle.
+6. **E2E Phase 3 — drag de connexion React Flow** : le drag souris source→target du node CRON
+   vers le node agent ne démarre pas la connexion de façon déterministe en CI headless (aucun
+   précédent E2E de drag RF dans le repo). La spec tente le geste UI (poll 15 s) puis replie de
+   façon déterministe sur `POST /v2/edges` — la MÊME route de persistance que le canvas
+   (`useEdgePersistenceActions`). Assertions de persistance + reload inchangées ; le wiring
+   `onConnect` est couvert par `tests/components/WorkflowCanvas.connection-validation.test.ts`.
 
-À re-vérifier au lancement : `gh pr checks 151` — viser 0 échec au head, y compris le job
-`J10 E2E Playwright Phase 3` qui rejoue `EZIM.UX.j10-23.e2e.spec.ts` et l'agrégat CodeQL.
 Rappel : le warning CSP `unsafe-eval` Monaco AMD est documenté Report-Only, hors scope (US-SEC).
 
 ## 4. Questions pour @09
 
-- Valider les arbitrages §2.1 à §2.8 (en particulier §2.2 audit nullable et §2.3 routes trigger nouvelles).
+- Valider les arbitrages §2.1 à §2.10 (en particulier §2.2 audit nullable, §2.3 routes trigger
+  nouvelles, §2.9 fix `createInstance` hors US strict et §2.10 gap d'hydratation des nœuds trigger).
 - Confirmer la coordination G1-05 : les testids carte `canvas-mode-*`, `j10-run-history-item-*`,
   `j10-trigger-item-*` sont conservés stables — le parcours E2E Gate 1 peut en dépendre.
 - Confirmer que la limitation « secondes » (§2.4) est acceptée en l'état pour cette US.
