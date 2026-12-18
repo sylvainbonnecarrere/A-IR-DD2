@@ -356,6 +356,8 @@ export const j10RuntimeService = {
    */
   getRuntimeStatus(): Promise<J10Result<J10RuntimeStatus>> {
     return get<J10RuntimeStatus>('/api/j10/runtime/status');
+  },
+
   /** US-EZIM-G1-02 — POST .../releases : publie le brouillon courant en release immuable → 201 `{ release }`. */
   createRelease(workflowId: string, body: Record<string, unknown> = {}): Promise<J10Result<{ release: J10ReleaseSummary }>> {
     const idGate = workflowIdGate(workflowId);

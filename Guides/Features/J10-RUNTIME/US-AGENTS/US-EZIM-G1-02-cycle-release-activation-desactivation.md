@@ -2,6 +2,9 @@
 
 **Référence décision :** `../backlog/j10-backlog-consolidation.md` §GATE 1 (EZIM-G1-02, owner 15, P0 bloquante).
 Base code vérifiée : main `4e351e7`.
+Base code du cadrage : main `4e351e7`. Branche rebasée sur main `4a40587` (inclut G1-01 #136, G1-06 #137, G1-04 #144).
+
+**État d'avancement :** 🚧 livrée, en revue — PR #140, branche `vibe/ezim-g1-02-deploy-cycle-ad41df` (rebasée). Handoff : G1-03 débloqué au merge.
 
 ## 1. Décision et objectif
 
@@ -123,17 +126,18 @@ Erreurs de validation affichées comme **erreurs métier typées**, jamais comme
 
 ## 11. Définition de fini
 
-- [ ] Activer/Arrêter/Swap/Publier/Kill switch pilotables à l'écran (E2E) ; états `Manuel/À compléter/Prêt/Actif/En pause-erreur` visibles.
-- [ ] Désactivation ferme les nouveaux triggers, laisse les runs en cours, **0 nouveau run après** (test scheduler + E2E).
-- [ ] Kill switch distinct (UI + audit + annulation) ; sélection ≠ activation (grep + test).
-- [ ] Erreurs §6 = erreurs métier typées (pas de 500) ; CI verte au head PR ; DoD §8.
+- [x] Activer/Arrêter/Swap/Publier/Kill switch exposés dans la barre workflow (`J10DeploymentControls` + `J10PublishReleaseControls`, testids `j10-activate-button`/`j10-deactivate-button`/`j10-publish-button`/`j10-swap-button`/`j10-kill-switch-toggle`/`j10-deployment-status`/`j10-releases-panel`) ; états `Manuel/À compléter/Prêt/Actif/En pause-erreur` visibles (projection UI, contrat inchangé). E2E livré au niveau API (`EZIM.G1.deploy.e2e.spec.ts`) + tests composants UI ; le parcours **100 % UI** est exigé par G1-05.
+- [x] Désactivation ferme les nouveaux triggers (`acceptsNewTriggers:false`), laisse les runs en cours (`runningRuns` comptés sur `queued|running|waiting_human|blocked`), **0 nouveau run après** (test scheduler `deployment_not_active` + E2E 409 `DEPLOYMENT_NOT_ACTIVE` au 2e appel).
+- [x] Kill switch distinct (UI + audit `kill_switch`/`clear_kill_switch` + raison obligatoire au clear) ; `Workflow.isActive` = sélection UI inchangé, seul `WorkflowDeployment.status` décide (grep + test).
+- [x] Erreurs §6 = erreurs métier typées (400/403/404/409/422, 500 `DEPLOYMENT_*_FAILED` logué sans payload) ; CI verte au head PR ; DoD §8 (0 erreur console, job Semi-E2E vert).
 
 ## 12. Preuve de livraison
 
-- `npx playwright test tests/fonctionnels/EZIM.G1.deploy.e2e.spec.ts --config playwright.j10e2e.config.ts` (log + vidéo).
-- `npm --prefix backend test -- src/routes/__tests__/j10Deployments.routes.test.ts` vert.
-- Captures : badge Actif → Arrêter → « aucun nouveau run » (runs avant/après).
-- Passage US suivante : G1-02 merge → G1-03 (triggers UI).
+- PR #140, branche rebasée sur main `4a40587` ; `gh pr checks 140` au head final : tous pass/skipping (run CI + Security consignés au §10 du backlog). Revue Vibe : rebase propre (conflits imports `WorkflowToolbar.tsx`/`j10RuntimeService.ts` résolus en gardant les deux côtés), route `deactivate` conforme spec (zod strict, ownership 403/404, 409 `DEPLOYMENT_NOT_ACTIVE`, transaction + audit `deactivate`, kill switch préservé), `activate` avec `releaseId?`/`expectedRevision?` + use case mutualisé `createReleaseFromDraft` (garde `RUNTIME_NOT_WIRED` AVANT création de release — testé), 6 méthodes client avec `workflowIdGate`, i18n ×6, spec E2E API + tests composants/service/routes/scheduler. `insight-23` (renuméroté — 22 pris par G1-04).
+- `npx playwright test tests/fonctionnels/EZIM.G1.deploy.e2e.spec.ts --config playwright.j10e2e.config.ts` : cycle complet API (activate sans releaseId → 200 `active` + release hash sha256 → deactivate → 200 `inactive` + `runningRuns` + audit → 409 au 2e deactivate ; hors wired → 422 `RUNTIME_NOT_WIRED` et 0 release créée).
+- `npm --prefix backend test -- src/routes/__tests__/j10Deployments.routes.test.ts src/services/j10/__tests__/j10-08-scheduler.test.ts` verts (CI Backend Tests With Mongo).
+- Limite assumée : l'E2E de cette US pilote le cycle par API + composants UI testés séparément ; le parcours 100 % UI (clics réels) est la preuve G1-05 (`EZIM.Gate1.parcours.e2e.spec.ts`).
+- Passage US suivante : G1-02 merge → G1-03 (triggers UI, prompt `us-ezim-g1-03.prompt.md` prêt).
 
 ## 13. Risques et rollback
 

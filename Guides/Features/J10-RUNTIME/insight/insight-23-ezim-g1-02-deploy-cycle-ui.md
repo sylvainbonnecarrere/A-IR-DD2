@@ -1,4 +1,4 @@
-# Insight-22 — Cycle release → activation → désactivation exposé dans l'UI (US-EZIM-G1-02)
+# Insight-23 — Cycle release → activation → désactivation exposé dans l'UI (US-EZIM-G1-02)
 
 ## Ce qui a été décidé
 
