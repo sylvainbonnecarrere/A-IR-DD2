@@ -247,7 +247,7 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
     const triggerDoc = await WorkflowTrigger.findOne({ triggerKey: 'cron:daily-report' });
     const trigger = toTriggerContract(triggerDoc!);
 
-    // Avant deactivate : le trigger est admis.
+    // Avant deactivate : le trigger est admis (run créé).
     const admitted = await scheduler.admitTriggerRun({
       deployment,
       release,
@@ -256,7 +256,7 @@ describe('US-J10-08 — scheduler Mongo (ticks idempotents, missedRuns, concurre
       fireKey: '2026-12-08T10:00:00.000Z',
       now: NOW,
     });
-    expect(admitted.kind).toBe('admitted');
+    expect(admitted.kind).toBe('created');
 
     // Après deactivate : plus aucun nouveau run (les runs en cours, eux, continuent).
     const deactivated = buildDeploymentDeactivation(deployment, NOW);
