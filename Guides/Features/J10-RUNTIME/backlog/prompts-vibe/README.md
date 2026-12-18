@@ -67,3 +67,11 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
   non validé** jusqu’à G1-05 et la décision `@09`. Dépendabot : ne jamais pusher dans une branche dependabot (lock
   regen sous npm 11 → dual gate rouge) — reprendre le bump sur branche dédiée, lock régénéré sous npm 10
   (cf. #139/#145/#146, §10 2026-12-17).
+
+- `us-j10-23-ux-atelier-tim-scheduling.prompt.md` — ▶️ **prêt (QA 2026-12-18)** : lot UX post-G1-03 — supprimer le bouton
+  doublon « historique des runs » (liste via le mode Historique, taille fixe + scroll + bouton supprimer par ligne avec
+  `DELETE /api/j10/runs/:runId` neuf), retirer « Trigger J10 » de la carte, créer la page TIM **Scheduling** (charte
+  rouge, blocs avec état déployé/infos/activité, header « Créer un scheduler », formulaires avec nom + presets CRON
+  simplifiés), et **node CRON dédié rouge** sur la carte avec handles de connexion (décision @09). Lancer avant G1-05
+  (testids carte). Contrat : `erreurs/2026-12-18-qa-ux-atelier-tim-csp.md` (point CSP/eval Monaco documenté hors scope,
+  fix US-SEC). Lead `@18` + `@07` + `@17` + `@03` + `@15` + `@08`.
