@@ -51,6 +51,11 @@
   `window.location` ; les params de pré-remplissage se consomment après lecture.
 - Testids de carte stables pour ne pas casser les E2E en parallèle (G1-05) :
   `canvas-mode-*`, `j10-run-history-item-*`, `j10-trigger-item-*` conservés.
+- E2E UI asynchrone : un `requestSubmit()` React n'est PAS synchrone avec la
+  persistance — toujours POLLER l'API (`expect.poll`) avant d'affirmer un état
+  serveur, et lire le `workflowId` AFFICHÉ par l'UI (`data-workflow-id` sur la
+  page / la toolbar) plutôt que de le déduire de `GET /api/workflows` (risque de
+  mismatch page ≠ API — cause racine de l'échec E2E initial de la spec J10-23).
 
 ## Propositions d'amélioration (à arbitrer)
 
