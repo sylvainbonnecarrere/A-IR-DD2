@@ -42,10 +42,10 @@ Source : revue QA opérateur après livraison G1-03 (#147). Quatre points + une 
 ## 5. « Gérer vos workflows » : impossible de choisir un autre workflow — `POST /api/workflows/:id/select` → 422
 
 - Cause racine : `SelectWorkflowUseCase` appelait `assertCanActivate(validateActivation(...))` (garde-fous web_fetch US-J9-05 + graphe publiable) alors que `isActive` = **sélection UI** (décision EZIM), pas un déploiement.
-- **Corrigé directement (PR #150)** : select ne bloque plus sur la validation d'activation (`selfHealStaleAgentReferences` conservé ; les gardes de déploiement restent dans les routes `j10/deployments`). Test : select OK même si la validation échoue.
+- **Corrigé et mergé (PR #150 → `74e07ae`, CI head `05b0fb3` : 34 pass / 1 skipping / 0 fail)** : select ne bloque plus sur la validation d'activation (`selfHealStaleAgentReferences` conservé). Précision : les garde-fous web_fetch US-J9-05 restent bloquants côté déploiement — le 422 `WEB_FETCH_GUARDRAILS_MISSING` est désormais rendu par `POST /api/j10/workflows/:id/releases` et `.../deployments/activate` (`assertWebFetchGuardrails`, avant `RUNTIME_NOT_WIRED` donc actif même en stub ; +4 tests dans `j10Deployments.routes.test.ts`). Tests legacy réécrits : select → 200 même avec référence agent invalide. `PUT /api/workflows/:id` (édition) conserve son 422 — inchangé.
 
 ## 6. Bouton « kill switch » illisible + 409 au clic
 
 - Cause racine du 409 : mismatch de forme — contrat/API `killSwitch: boolean`, type front `{ enabled: boolean }` → l'UI lisait `.enabled` sur un boolean (toujours `undefined`) → état OFF affiché même quand ON → clic → `409 KILL_SWITCH_ALREADY_ON`.
 - Libellé : « kill switch » ne parle pas aux testeurs.
-- **Corrigé directement (PR #150)** : type front boolean, `J10DeploymentControls` + `WorkflowAutomationBadge` corrigés, libellés renommés en clair dans les 6 locales : **« Arrêt d'urgence »** + tooltip `j10_deploy_kill_hint` (différence avec « Arrêter l'automatisation »).
+- **Corrigé et mergé (PR #150 → `74e07ae`, CI head `05b0fb3` : 34 pass / 1 skipping / 0 fail)** : type front `boolean` (`services/j10RuntimeService.ts`, `J10DeploymentControls`, `WorkflowAutomationBadge`), libellés renommés en clair dans les 6 locales : **« Arrêt d'urgence »** + tooltip `j10_deploy_kill_hint` (différence avec « Arrêter l'automatisation » = désactivation normale).
