@@ -1,9 +1,10 @@
 /**
- * Tests US-J10-25 — panneau « Audit » (insight-25 prop. 3) :
- * - visible en mode Historique de la carte (à côté de l'historique des runs),
- *   masqué en Atelier ;
- * - liste `j10-audit-item-<auditId>` (action, date, auteur, raison) lue via
- *   `j10RuntimeService.getDeploymentAudit` ;
+ * Tests US-J10-25 — section « Audit » repliable (insight-25 prop. 3) :
+ * - REPLIÉE par défaut (zéro overlay, zéro requête — les overlays absolus dans
+ *   la bande droite interceptent les pointer events des E2E, causes racines
+ *   confirmées Playwright) ;
+ * - dépli au toggle `j10-audit-toggle` → chargement lazy du journal via
+ *   `j10RuntimeService.getDeploymentAudit`, liste `j10-audit-item-<auditId>` ;
  * - filtre par action (toutes + actions présentes).
  */
 import React from 'react';
@@ -11,7 +12,6 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { J10AuditPanel } from '../../components/workflow/J10AuditPanel';
-import { useCanvasViewStore } from '../../stores/useCanvasViewStore';
 import { j10RuntimeService } from '../../services/j10RuntimeService';
 
 jest.mock('../../services/j10RuntimeService', () => ({
@@ -59,28 +59,28 @@ const audits = [
   },
 ];
 
+async function expandPanel() {
+  fireEvent.click(screen.getByTestId('j10-audit-toggle'));
+  await screen.findByTestId('j10-audit-panel');
+}
+
 describe('J10AuditPanel (US-J10-25)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedService.getDeploymentAudit.mockResolvedValue({ ok: true, data: { audits } });
-    // Mode Historique de la carte (segment « Historique » + run actif ou historyRequested).
-    useCanvasViewStore.getState().setViewMode('supervision');
-    useCanvasViewStore.getState().setHistoryRequested(true);
   });
 
-  it('masqué en Atelier (mode atelier), visible en mode Historique', async () => {
-    useCanvasViewStore.getState().setViewMode('atelier');
-    const { container, rerender } = render(<J10AuditPanel />);
-    expect(container).toBeEmptyDOMElement();
-
-    useCanvasViewStore.getState().setViewMode('supervision');
-    useCanvasViewStore.getState().setHistoryRequested(true);
-    rerender(<J10AuditPanel />);
-    expect(await screen.findByTestId('j10-audit-panel')).toBeTruthy();
-  });
-
-  it('liste les entrées d’audit avec testids stables (action, date, auteur, raison)', async () => {
+  it('repliée par défaut : pas de panneau, pas de requête (zéro overlay, zéro interception)', () => {
     render(<J10AuditPanel />);
+
+    expect(screen.getByTestId('j10-audit-toggle')).toBeTruthy();
+    expect(screen.queryByTestId('j10-audit-panel')).toBeNull();
+    expect(mockedService.getDeploymentAudit).not.toHaveBeenCalled();
+  });
+
+  it('dépli au toggle → chargement lazy et liste des entrées (action, date, auteur, raison)', async () => {
+    render(<J10AuditPanel />);
+    await expandPanel();
 
     expect(await screen.findByTestId('j10-audit-item-audit-1')).toBeTruthy();
     expect(screen.getByTestId('j10-audit-item-audit-2')).toBeTruthy();
@@ -91,6 +91,7 @@ describe('J10AuditPanel (US-J10-25)', () => {
 
   it('filtre par action — ne garde que les entrées de l’action choisie', async () => {
     render(<J10AuditPanel />);
+    await expandPanel();
     await screen.findByTestId('j10-audit-item-audit-1');
 
     fireEvent.change(screen.getByTestId('j10-audit-filter'), { target: { value: 'run_deleted' } });
@@ -102,8 +103,9 @@ describe('J10AuditPanel (US-J10-25)', () => {
   it('état vide explicite quand l’audit ne retourne aucune entrée', async () => {
     mockedService.getDeploymentAudit.mockResolvedValue({ ok: true, data: { audits: [] } });
     render(<J10AuditPanel />);
+    await expandPanel();
 
-    expect(await screen.findByTestId('j10-audit-panel')).toBeTruthy();
     expect(screen.queryByTestId('j10-audit-item-audit-1')).toBeNull();
+    expect(screen.getByTestId('j10-audit-panel').textContent).toContain('Aucune entrée');
   });
 });

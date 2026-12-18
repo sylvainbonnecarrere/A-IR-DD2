@@ -11,7 +11,6 @@ import { useLocalization } from '../../hooks/useLocalization';
 import { useWorkflowRunStatus, useWorkflowRunSync } from '../../hooks/useWorkflowRuntimeState';
 
 import { J10AtelierRunControls } from './J10AtelierRunControls';
-import { J10AuditPanel } from './J10AuditPanel';
 
 import { J10RuntimeStatusBadge } from './J10RuntimeStatusBadge';
 import { J10PublishReleaseControls } from './J10PublishReleaseControls';
@@ -199,9 +198,6 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           {/* US-J10-11 : contrôles de run J10 — visibles UNIQUEMENT en Atelier (le composant
               rend null en Supervision read-only via useCanvasViewStore + isCanvasReadOnly). */}
           <J10AtelierRunControls />
-          {/* US-J10-25 : panneau « Audit » lisible à côté de l'historique des runs
-              (mode Historique uniquement, lecture seule). */}
-          <J10AuditPanel />
           {/* US-EZIM-G1-02 : cycle release → activation → désactivation exposé dans la barre
               (Atelier : publier ; Atelier/Supervision : activer/arrêter/swap/kill switch). */}
           <J10PublishReleaseControls />

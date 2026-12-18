@@ -42,12 +42,14 @@
 - Mock de test : `t` de `useLocalization` DOIT être stable entre les renders (fonction
   définie hors du factory du mock) — une `t` recréée à chaque render fait boucler les
   `useCallback`/`useEffect` dépendants (vu en test du panneau d'audit).
-- Panneaux en overlay absolu : ne JAMAIS les positionner sur la bande de la toolbar —
-  un panneau `absolute right-[416px] top-12` a recouvert `j10-deactivate-button` et
-  INTERCEPTÉ les pointer events (E2E Gate 1 Parcours : clic en attente → timeout 10 min,
-  cause racine confirmée par le message Playwright « intercepts pointer events »).
-  Les panneaux overlay se stackent SOUS le panneau historique des runs (même ancre
-  `right-4`, sous sa hauteur constante).
+- Panneaux en overlay absolu : ne JAMAIS en ajouter dans la bande droite de la carte —
+  deux positionnements ont INTERCEPTÉ les pointer events des E2E (cause racines
+  confirmées par le message Playwright « intercepts pointer events ») : d'abord
+  `right-[416px] top-12` (recouvrait `j10-deactivate-button` → timeout Gate 1
+  Parcours), puis `right-4 top-[368px]` (recouvrait un bouton d'artefact US-J10-19
+  en mode run actif). Solution retenue : section **repliable DANS LE FLUX** du
+  panneau historique des runs, **repliée par défaut** (chargement lazy au dépli) —
+  zéro changement d'overlay tant qu'elle n'est pas ouverte.
 
 ## Propositions d'amélioration (à arbitrer)
 
