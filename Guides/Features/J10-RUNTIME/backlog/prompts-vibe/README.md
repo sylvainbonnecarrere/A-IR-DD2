@@ -57,7 +57,7 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
   configurables + `armed` additif hors hash + URL/test webhook (réalise `insight-vibe-01`), routes
   `j10WorkflowTriggers.routes.ts`, panneau Tim J10, E2E `EZIM.G1.triggers.e2e.spec.ts` (lead `@17` + `@15` + `@03` +
   `@06` + `@18` + `@02` + `@08`).
-- `us-ezim-g1-05.prompt.md` — ▶️ **prompt prêt, DÉBLOQUÉ** (G1-01 #136, G1-02 #140, G1-03 #147, G1-04 #144 toutes mergées + US-J10-23 #151 + US-J10-24 #152 (hydratation graphe V2 au reload, prérequis « recharger » du parcours)) : parcours E2E 100 % UI en CI, puis validation Gate 1 par @09. :
+- `us-ezim-g1-05.prompt.md` — ✅ **LIVRÉ ET MERGÉ : PR #153 → `6b981c2`** (CI head `e23592a` : 34 pass/1 skipping/0 fail ; job `j10-e2e-gate1-parcours` PASS run `50379583202` ; insight-27) (G1-01 #136, G1-02 #140, G1-03 #147, G1-04 #144 toutes mergées + US-J10-23 #151 + US-J10-24 #152 (hydratation graphe V2 au reload, prérequis « recharger » du parcours)) : parcours E2E 100 % UI en CI, puis validation Gate 1 par @09. :
   parcours E2E de vérité 100 % UI en CI sur le job `j10-e2e-gate1-parcours` (spec `EZIM.Gate1.parcours.e2e.spec.ts`),
   seed vault de test + faux provider étiqueté « protocole », `GATE-1-PARCOURS-E2E.md` (lead `@08` + `@18` + `@17` +
   `@16` + `@04` + `@02`).
