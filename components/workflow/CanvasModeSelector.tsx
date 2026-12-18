@@ -11,8 +11,11 @@
  *   - `history`   : viewMode 'supervision' AVEC un run sélectionné (clic historique) — gris.
  *
  *   Atelier et En direct sont commutables (setViewMode — passer en Atelier ne touche
- *   jamais à la release active, #19) ; Historique s'atteint en cliquant un run dans
- *   l'historique (indicateur non cliquable ici).
+ *   jamais à la release active, #19). US-J10-23 : le segment « Historique » est
+ *   cliquable — il pose `historyRequested` sur le store de vue et porte la liste
+ *   des runs (un seul point d'entrée par concept, plus de bouton dédié
+ *   `j10-runs-history-toggle`) ; cliquer un run dans la liste reste le chemin
+ *   vers la Supervision d'un run précis.
  */
 
 import React from 'react';
@@ -23,10 +26,19 @@ import { useLocalization } from '../../hooks/useLocalization';
 
 export type CanvasDisplayMode = 'atelier' | 'live' | 'history';
 
-/** Résolveur pur : mode affiché = f(viewMode, activeRunId). */
-export function resolveCanvasDisplayMode(viewMode: CanvasViewMode, activeRunId: string | null): CanvasDisplayMode {
+/**
+ * Résolveur pur : mode affiché = f(viewMode, activeRunId, historyRequested).
+ * US-J10-23 : `historyRequested` (clic sur le segment « Historique ») ouvre le
+ * mode Historique même sans run sélectionné — il porte la liste des runs.
+ * Les appels à 2 arguments conservent le comportement historique.
+ */
+export function resolveCanvasDisplayMode(
+  viewMode: CanvasViewMode,
+  activeRunId: string | null,
+  historyRequested = false,
+): CanvasDisplayMode {
   if (viewMode === 'atelier') return 'atelier';
-  return activeRunId ? 'history' : 'live';
+  return activeRunId || historyRequested ? 'history' : 'live';
 }
 
 const MODE_TONE: Record<CanvasDisplayMode, { bandeau: string; actif: string; inactif: string; pastille: string }> = {
@@ -59,10 +71,12 @@ export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ classNam
   const viewMode = useCanvasViewStore((state) => state.viewMode);
   const activeReleaseId = useCanvasViewStore((state) => state.activeReleaseId);
   const setViewMode = useCanvasViewStore((state) => state.setViewMode);
+  const historyRequested = useCanvasViewStore((state) => state.historyRequested);
+  const setHistoryRequested = useCanvasViewStore((state) => state.setHistoryRequested);
   const activeRunId = useJ10RunOverlayStore((state) => state.activeRunId);
   const setActiveRunId = useJ10RunOverlayStore((state) => state.setActiveRunId);
 
-  const mode = resolveCanvasDisplayMode(viewMode, activeRunId);
+  const mode = resolveCanvasDisplayMode(viewMode, activeRunId, historyRequested);
   const tone = MODE_TONE[mode];
 
   const segments: { key: CanvasDisplayMode; label: string; onClick?: () => void; disabled?: boolean }[] = [
@@ -73,11 +87,22 @@ export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ classNam
       // « En direct » exige une release active à superviser.
       onClick: () => {
         setViewMode('supervision');
+        setHistoryRequested(false);
         if (activeRunId) setActiveRunId(null);
       },
       disabled: !activeReleaseId,
     },
-    { key: 'history', label: t('workflow.viewMode.history') },
+    {
+      key: 'history',
+      label: t('workflow.viewMode.history'),
+      // US-J10-23 : le segment Historique est le point d'entrée unique de la
+      // liste des runs (plus de bouton dédié). Il ouvre la vue Supervision
+      // (read-only) avec la liste ; cliquer un run affine vers CE run.
+      onClick: () => {
+        setViewMode('supervision');
+        setHistoryRequested(true);
+      },
+    },
   ];
 
   return (

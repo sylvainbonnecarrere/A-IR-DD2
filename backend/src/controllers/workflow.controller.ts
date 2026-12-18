@@ -352,8 +352,6 @@ export class WorkflowController {
    * Utilise une transaction MongoDB pour garantir la cohérence.
    */
   static async createInstance(req: AuthenticatedRequest, res: Response): Promise<void> {
-    const session = await mongoose.startSession();
-
     try {
       const workflowId = req.params.id;
       const user = req.user;
@@ -370,8 +368,6 @@ export class WorkflowController {
 
       const body = parseResult.data;
 
-      session.startTransaction();
-
       const workflowRepository = new WorkflowRepository();
       const createWorkflowInstanceUseCase = new CreateWorkflowInstanceUseCase(
         workflowRepository,
@@ -380,8 +376,12 @@ export class WorkflowController {
         AgentJournal,
       );
 
-      try {
-        const result = await createWorkflowInstanceUseCase.execute(
+      // withGraphTransaction (pattern US-J10-15) : commit explicite de la
+      // transaction + repli séquentiel hors session quand Mongo ne supporte
+      // pas les transactions (standalone, ex. CI). L'ancien code laissait la
+      // transaction ouverte jusqu'à session.endSession() qui l'avortait.
+      const result = await withGraphTransaction((session) =>
+        createWorkflowInstanceUseCase.execute(
           {
             workflowId,
             userId: user.id,
@@ -395,45 +395,41 @@ export class WorkflowController {
             },
           },
           session,
-        );
+        ),
+      );
 
-        if (result.kind === 'not_found') {
-          await session.abortTransaction();
-          res.status(404).json({ error: 'Workflow introuvable' });
-          return;
-        }
-
-        const response: CreateInstanceResponse = {
-          instance: {
-            _id: result.instance._id.toString(),
-            name: result.instance.name,
-            role: result.instance.role,
-            status: result.instance.status,
-            persistenceConfig: sanitizePersistenceConfigForInstanceEgress(result.instance.persistenceConfig),
-            configuration_json: {
-              llmProvider: result.instance.llmProvider,
-              llmModel: result.instance.llmModel,
-              systemPrompt: result.instance.systemPrompt,
-              role: result.instance.role,
-              tools: result.instance.tools || [],
-              capabilities: result.instance.capabilities || [],
-              outputConfig: result.instance.outputConfig as Record<string, unknown> | undefined,
-              historyConfig: result.instance.historyConfig as Record<string, unknown> | undefined,
-            },
-          },
-          node: {
-            _id: result.node._id.toString(),
-            instanceId: result.instance._id.toString(),
-            position: result.node.position,
-          },
-        };
-
-        logger.debug(`[WorkflowController] Instance créée: ${result.instance._id} dans workflow ${workflowId}`);
-        res.status(201).json(response);
-      } catch (transactionError) {
-        await session.abortTransaction();
-        throw transactionError;
+      if (result.kind === 'not_found') {
+        res.status(404).json({ error: 'Workflow introuvable' });
+        return;
       }
+
+      const response: CreateInstanceResponse = {
+        instance: {
+          _id: result.instance._id.toString(),
+          name: result.instance.name,
+          role: result.instance.role,
+          status: result.instance.status,
+          persistenceConfig: sanitizePersistenceConfigForInstanceEgress(result.instance.persistenceConfig),
+          configuration_json: {
+            llmProvider: result.instance.llmProvider,
+            llmModel: result.instance.llmModel,
+            systemPrompt: result.instance.systemPrompt,
+            role: result.instance.role,
+            tools: result.instance.tools || [],
+            capabilities: result.instance.capabilities || [],
+            outputConfig: result.instance.outputConfig as Record<string, unknown> | undefined,
+            historyConfig: result.instance.historyConfig as Record<string, unknown> | undefined,
+          },
+        },
+        node: {
+          _id: result.node._id.toString(),
+          instanceId: result.instance._id.toString(),
+          position: result.node.position,
+        },
+      };
+
+      logger.debug(`[WorkflowController] Instance créée: ${result.instance._id} dans workflow ${workflowId}`);
+      res.status(201).json(response);
     } catch (error) {
       logger.error('[WorkflowController] createInstance error:', error);
 
@@ -449,8 +445,6 @@ export class WorkflowController {
         error: 'Erreur création instance',
         message: error instanceof Error ? error.message : 'Unknown error',
       });
-    } finally {
-      session.endSession();
     }
   }
 

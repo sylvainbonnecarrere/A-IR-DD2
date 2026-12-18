@@ -26,4 +26,11 @@ describe('resolveRobotPageRoute', () => {
     expect(resolveRobotPageRoute('/tim/triggers/')).toBe('tim-events');
     expect(resolveRobotPageRoute('/unknown/path')).toBe('fallback');
   });
+
+  it('US-J10-23 : /tim/scheduling résout la page Scheduling dédiée (avant tim-events)', () => {
+    expect(resolveRobotPageRoute('/tim/scheduling')).toBe('tim-scheduling');
+    expect(resolveRobotPageRoute('/tim/scheduling?edit=cron%3Aabc')).toBe('tim-scheduling');
+    expect(resolveRobotPageRoute('/tim/triggers')).toBe('tim-events');
+    expect(resolveRobotPageRoute('/tim/polling')).toBe('tim-events');
+  });
 });

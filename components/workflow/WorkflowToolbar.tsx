@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 
 import { DownloadIcon, CheckCircleIcon, ExclamationTriangleIcon, CogIcon } from '../Icons';
 
@@ -16,7 +16,6 @@ import { J10RuntimeStatusBadge } from './J10RuntimeStatusBadge';
 import { J10PublishReleaseControls } from './J10PublishReleaseControls';
 
 import { J10DeploymentControls } from './J10DeploymentControls';
-import { J10TriggersPanel } from './J10TriggersPanel';
 
 import { CanvasModeSelector } from './CanvasModeSelector';
 
@@ -57,13 +56,15 @@ const STATUS_ICON: Partial<Record<string, React.ReactNode>> = {
  *   seule l'UI de cette barre est nettoyée ;
  * - US-J10-22 (B2) : sélecteur de mode visible (Atelier / En direct / Historique) avec
  *   couleur + bandeau par mode (`CanvasModeSelector`) ;
+ * - US-J10-23 : le bouton « Trigger J10 » (`j10-triggers-toggle`) et son dropdown
+ *   `J10TriggersPanel` sont RETIRÉS de la carte — les schedulers/triggers se gèrent
+ *   depuis la page TIM « Scheduling » (charte rouge) ;
  * - diode de connexion (vert/rouge/ambre) + bulle au survol, placée avant le nom du workflow ;
  * - les commandes J10 restent visibles UNIQUEMENT en Atelier (le composant rend null
  *   en Supervision read-only via `useCanvasViewStore` + `isCanvasReadOnly`).
  */
 export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = '' }) => {
   const { t } = useLocalization();
-  const [triggersOpen, setTriggersOpen] = useState(false);
   const { currentWorkflow, execution, toggleConfigPanel, isConfigPanelOpen } = useWorkflowStore();
   const nodesRaw = useDesignStore((state) => state.nodes);
   const edgesRaw = useDesignStore((state) => state.edges);
@@ -194,15 +195,6 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
 
         {/* Center Section - UN SEUL jeu de commandes : contrôles J10 (US-J10-22 B1) */}
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="j10-triggers-toggle"
-            aria-expanded={triggersOpen}
-            onClick={() => setTriggersOpen((current) => !current)}
-            className="rounded-md border border-amber-600/60 px-2 py-1.5 text-sm text-amber-300 hover:bg-amber-950/60"
-          >
-            {t('j10_trigger_title')}
-          </button>
           {/* US-J10-11 : contrôles de run J10 — visibles UNIQUEMENT en Atelier (le composant
               rend null en Supervision read-only via useCanvasViewStore + isCanvasReadOnly). */}
           <J10AtelierRunControls />
@@ -236,11 +228,6 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           </button>
         </div>
       </div>
-      {triggersOpen && (
-        <div className="absolute left-4 right-4 top-full z-50 mt-2 max-h-[75vh] overflow-auto rounded-lg shadow-2xl">
-          <J10TriggersPanel workflowId={workflowId} />
-        </div>
-      )}
     </div>
   );
 };

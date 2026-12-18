@@ -97,7 +97,8 @@ export class WorkflowRuntimeStore {
    */
   async appendDeploymentAudit(
     entry: {
-      deploymentId: string;
+      /** Null pour `run_deleted` hors déploiement actif (US-J10-23). */
+      deploymentId?: string | null;
       workflowId: string;
       action: WorkflowDeploymentAuditAction;
       fromReleaseId?: string | null;
@@ -112,7 +113,7 @@ export class WorkflowRuntimeStore {
       [
         {
           auditId: new mongoose.Types.ObjectId(),
-          deploymentId: new mongoose.Types.ObjectId(entry.deploymentId),
+          deploymentId: entry.deploymentId ? new mongoose.Types.ObjectId(entry.deploymentId) : null,
           workflowId: new mongoose.Types.ObjectId(entry.workflowId),
           action: entry.action,
           fromReleaseId: entry.fromReleaseId ? new mongoose.Types.ObjectId(entry.fromReleaseId) : null,

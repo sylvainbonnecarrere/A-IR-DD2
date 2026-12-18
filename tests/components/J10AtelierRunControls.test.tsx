@@ -1,11 +1,15 @@
 /**
- * Tests US-J10-11 (partie A) — contrôles de run J10 de l'Atelier :
- * - bouton « Lancer » visible en Atelier uniquement (jamais en Supervision read-only) ;
+ * Tests US-J10-11 (partie A) + US-J10-23 — contrôles de run J10 de l'Atelier :
+ * - bouton « Tester » visible en Atelier uniquement (jamais en Supervision read-only) ;
  * - createRun 201 → overlay bascule sur le run ; retry après erreur réutilise la même
  *   clé d'idempotence → 200 + même runId (idempotent) ;
  * - Annuler 200 / 409 RUN_ALREADY_TERMINAL affiché ; Rejouer 201 (nouveau runId) / 409 affiché ;
- * - badge live `waiting_human` ; historique cliquable → vue Supervision du run (release
- *   portée par le run) + artefacts en lecture seule.
+ * - badge live `waiting_human` ;
+ * - US-J10-23 : AUCUN bouton dédié `j10-runs-history-toggle` — la liste des runs
+ *   s'affiche quand le mode affiché est Historique (segment du sélecteur de mode) ;
+ *   liste à taille fixe + scroller, bouton de suppression par ligne
+ *   (`j10-run-delete-<runId>`, confirmation → deleteRun, 409/404 mappés i18n,
+ *   retour Atelier si le run supprimé était sélectionné).
  */
 import React from 'react';
 
@@ -28,6 +32,7 @@ jest.mock('../../services/j10RuntimeService', () => ({
     listWorkspaceArtifacts: jest.fn(),
     downloadRunArtifact: jest.fn(),
     downloadWorkspaceArtifact: jest.fn(),
+    deleteRun: jest.fn(),
   },
 }));
 
@@ -61,6 +66,7 @@ const mockedService = j10RuntimeService as unknown as {
   listWorkspaceArtifacts: jest.Mock;
   downloadRunArtifact: jest.Mock;
   downloadWorkspaceArtifact: jest.Mock;
+  deleteRun: jest.Mock;
 };
 
 const runEvent = (runId: string, seq: number, payload: Record<string, unknown>): RuntimeEventEnvelope => ({
@@ -93,7 +99,13 @@ const sampleRun = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atelier)", () => {
+/** US-J10-23 : ouvre le mode Historique (segment du sélecteur de mode). */
+function openHistoryMode() {
+  useCanvasViewStore.getState().setViewMode('supervision');
+  useCanvasViewStore.getState().setHistoryRequested(true);
+}
+
+describe('J10AtelierRunControls (US-J10-11 partie A + US-J10-23 historique/suppression)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useCanvasViewStore.getState().reset();
@@ -108,18 +120,26 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
     });
   });
 
-  it('bouton « Lancer » visible en Atelier, absent en Supervision read-only', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('bouton « Tester » visible en Atelier, absent en Supervision read-only ; plus de bouton historique dédié', () => {
     const { unmount } = render(<J10AtelierRunControls />);
     expect(screen.getByTestId('j10-launch-button')).toBeTruthy();
+    // US-J10-23 : le bouton dédié j10-runs-history-toggle est SUPPRIMÉ.
+    expect(screen.queryByTestId('j10-runs-history-toggle')).toBeNull();
     unmount();
 
     useCanvasViewStore.getState().setViewMode('supervision');
     render(<J10AtelierRunControls />);
-    // Supervision read-only : aucun bouton d'action (Lancer/Annuler/Rejouer), historique seul reste.
+    // Supervision read-only : aucun bouton d'action (Lancer/Annuler/Rejouer).
     expect(screen.queryByTestId('j10-launch-button')).toBeNull();
     expect(screen.queryByTestId('j10-cancel-button')).toBeNull();
     expect(screen.queryByTestId('j10-replay-button')).toBeNull();
-    expect(screen.getByTestId('j10-runs-history-toggle')).toBeTruthy();
+    expect(screen.queryByTestId('j10-runs-history-toggle')).toBeNull();
+    // Le panneau runs ne s'affiche QUE en mode Historique.
+    expect(screen.queryByTestId('j10-runs-history-panel')).toBeNull();
   });
 
   it('Lancer → createRun 201 avec idempotencyKey → overlay bascule sur le run actif', async () => {
@@ -224,7 +244,7 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
     await waitFor(() => expect(screen.getByTestId('j10-run-action-error').textContent).toContain('RUN_NOT_TERMINAL'));
   });
 
-  it('historique : liste des runs → clic → vue Supervision du run (release portée) + artefacts relatifs', async () => {
+  it('US-J10-23 : mode Historique ouvre la liste des runs SANS bouton dédié ; clic → vue Supervision du run + artefacts', async () => {
     mockedService.listWorkflowRuns.mockResolvedValue({
       ok: true,
       data: { runs: [sampleRun()], limit: 20, nextCursor: null },
@@ -236,9 +256,15 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
         artifacts: [{ relativePath: 'output/nodes/n-1/result.json', sha256: 'abc', contentType: 'application/json', sizeBytes: 12 }],
       },
     });
+    openHistoryMode();
     render(<J10AtelierRunControls />);
 
-    fireEvent.click(screen.getByTestId('j10-runs-history-toggle'));
+    // Le panneau est visible dès le mode Historique, sans clic sur un toggle.
+    expect(screen.getByTestId('j10-runs-history-panel')).toBeTruthy();
+    // Liste à taille fixe + scroller.
+    const list = screen.getByTestId('j10-runs-history-panel').querySelector('ul');
+    expect(list?.className).toContain('h-64');
+    expect(list?.className).toContain('overflow-y-auto');
     await waitFor(() => expect(mockedService.listWorkflowRuns).toHaveBeenCalledWith(WORKFLOW_ID, { limit: 20 }));
 
     const item = await screen.findByTestId(`j10-run-history-item-${RUN_ID}`);
@@ -290,9 +316,9 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
       status: 409,
       code: 'ARTIFACT_HASH_MISMATCH',
     });
+    openHistoryMode();
     render(<J10AtelierRunControls />);
 
-    fireEvent.click(screen.getByTestId('j10-runs-history-toggle'));
     fireEvent.click(await screen.findByTestId(`j10-run-history-item-${RUN_ID}`));
     const artifacts = await screen.findByTestId('j10-run-artifacts');
     expect(artifacts.textContent).toContain('run');
@@ -317,9 +343,9 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
       status: 404,
       code: 'WORKSPACE_NOT_FOUND',
     });
+    openHistoryMode();
     render(<J10AtelierRunControls />);
 
-    fireEvent.click(screen.getByTestId('j10-runs-history-toggle'));
     fireEvent.click(await screen.findByTestId(`j10-run-history-item-${RUN_ID}`));
 
     await waitFor(() => expect(screen.getByTestId('j10-run-action-error').textContent).toContain('WORKSPACE_NOT_FOUND'));
@@ -327,9 +353,105 @@ describe("J10AtelierRunControls (US-J10-11 — partie A : run manuel dans l'Atel
 
   it('historique : erreur API (401/403) affichée dans le panneau', async () => {
     mockedService.listWorkflowRuns.mockResolvedValue({ ok: false, kind: 'unauthorized', status: 401, code: 'UNAUTHORIZED' });
+    openHistoryMode();
     render(<J10AtelierRunControls />);
 
-    fireEvent.click(screen.getByTestId('j10-runs-history-toggle'));
     await waitFor(() => expect(screen.getByTestId('j10-runs-history-error').textContent).toContain('unauthorized'));
+  });
+
+  it('US-J10-23 : suppression d’un run terminal — confirmation → deleteRun → ligne disparue', async () => {
+    mockedService.listWorkflowRuns.mockResolvedValue({
+      ok: true,
+      data: { runs: [sampleRun()], limit: 20, nextCursor: null },
+    });
+    mockedService.deleteRun.mockResolvedValue({ ok: true, data: { runId: RUN_ID, deleted: true } });
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    openHistoryMode();
+    render(<J10AtelierRunControls />);
+
+    const deleteButton = await screen.findByTestId(`j10-run-delete-${RUN_ID}`);
+    fireEvent.click(deleteButton);
+
+    await waitFor(() => expect(mockedService.deleteRun).toHaveBeenCalledWith(WORKFLOW_ID, RUN_ID));
+    await waitFor(() => expect(screen.queryByTestId(`j10-run-history-item-${RUN_ID}`)).toBeNull());
+    expect(screen.queryByTestId(`j10-run-delete-${RUN_ID}`)).toBeNull();
+  });
+
+  it('US-J10-23 : annulation de la confirmation ne supprime pas le run', async () => {
+    mockedService.listWorkflowRuns.mockResolvedValue({
+      ok: true,
+      data: { runs: [sampleRun()], limit: 20, nextCursor: null },
+    });
+    jest.spyOn(window, 'confirm').mockReturnValue(false);
+    openHistoryMode();
+    render(<J10AtelierRunControls />);
+
+    fireEvent.click(await screen.findByTestId(`j10-run-delete-${RUN_ID}`));
+
+    await waitFor(() => expect(window.confirm).toHaveBeenCalled());
+    expect(mockedService.deleteRun).not.toHaveBeenCalled();
+    expect(screen.getByTestId(`j10-run-history-item-${RUN_ID}`)).toBeTruthy();
+  });
+
+  it('US-J10-23 : 409 RUN_NOT_TERMINAL → message i18n affiché, ligne conservée', async () => {
+    mockedService.listWorkflowRuns.mockResolvedValue({
+      ok: true,
+      data: { runs: [sampleRun({ status: 'running' })], limit: 20, nextCursor: null },
+    });
+    mockedService.deleteRun.mockResolvedValue({
+      ok: false,
+      kind: 'conflict',
+      status: 409,
+      code: 'RUN_NOT_TERMINAL',
+      message: 'run non terminal',
+    });
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    openHistoryMode();
+    render(<J10AtelierRunControls />);
+
+    fireEvent.click(await screen.findByTestId(`j10-run-delete-${RUN_ID}`));
+
+    await waitFor(() => expect(screen.getByTestId('j10-run-action-error').textContent).toContain('Run non terminal'));
+    expect(screen.getByTestId(`j10-run-history-item-${RUN_ID}`)).toBeTruthy();
+  });
+
+  it('US-J10-23 : 404 RUN_NOT_FOUND → message i18n + liste rechargée', async () => {
+    mockedService.listWorkflowRuns.mockResolvedValue({
+      ok: true,
+      data: { runs: [sampleRun()], limit: 20, nextCursor: null },
+    });
+    mockedService.deleteRun.mockResolvedValue({
+      ok: false,
+      kind: 'not-found',
+      status: 404,
+      code: 'RUN_NOT_FOUND',
+      message: 'run introuvable',
+    });
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    openHistoryMode();
+    render(<J10AtelierRunControls />);
+
+    fireEvent.click(await screen.findByTestId(`j10-run-delete-${RUN_ID}`));
+
+    await waitFor(() => expect(screen.getByTestId('j10-run-action-error').textContent).toContain('déjà supprimé'));
+    await waitFor(() => expect(mockedService.listWorkflowRuns).toHaveBeenCalledTimes(2));
+  });
+
+  it('US-J10-23 : le run supprimé était le run sélectionné en Supervision → retour Atelier', async () => {
+    mockedService.listWorkflowRuns.mockResolvedValue({
+      ok: true,
+      data: { runs: [sampleRun()], limit: 20, nextCursor: null },
+    });
+    mockedService.deleteRun.mockResolvedValue({ ok: true, data: { runId: RUN_ID, deleted: true } });
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    useJ10RunOverlayStore.getState().setActiveRunId(RUN_ID);
+    useCanvasViewStore.getState().setViewMode('supervision');
+    useCanvasViewStore.getState().setHistoryRequested(true);
+    render(<J10AtelierRunControls />);
+
+    fireEvent.click(await screen.findByTestId(`j10-run-delete-${RUN_ID}`));
+
+    await waitFor(() => expect(useJ10RunOverlayStore.getState().activeRunId).toBeNull());
+    await waitFor(() => expect(useCanvasViewStore.getState().viewMode).toBe('atelier'));
   });
 });

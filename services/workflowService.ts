@@ -19,7 +19,7 @@ const GUEST_WORKFLOW_KEY = 'guest_workflow_v1';
 const GUEST_NODES_KEY = 'guest_workflow_nodes_v1';
 const GUEST_EDGES_KEY = 'guest_workflow_edges_v1';
 
-interface PersistenceOptions {
+export interface PersistenceOptions {
   token?: string | null;
   isAuthenticated?: boolean;
 }

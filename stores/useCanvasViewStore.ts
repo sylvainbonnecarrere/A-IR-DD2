@@ -46,7 +46,12 @@ interface CanvasViewStoreState {
   activeReleaseId: string | null;
   /** `true` quand l'utilisateur a explicitement choisi l'Atelier alors qu'une release est active (#19). */
   atelierOverride: boolean;
+  /** US-J10-23 : `true` quand l'utilisateur a cliqué le segment « Historique » du
+   *  sélecteur de mode — porte la liste des runs (un seul point d'entrée par
+   *  concept, plus de bouton dédié). Réinitialisé en Atelier / En direct. */
+  historyRequested: boolean;
   setViewMode: (mode: CanvasViewMode) => void;
+  setHistoryRequested: (requested: boolean) => void;
   openForWorkflow: (input: CanvasViewResolutionInput, activeReleaseId: string | null) => void;
   reset: () => void;
 }
@@ -55,11 +60,16 @@ export const useCanvasViewStore = create<CanvasViewStoreState>((set) => ({
   viewMode: 'atelier',
   activeReleaseId: null,
   atelierOverride: false,
+  historyRequested: false,
 
   setViewMode: (mode) => {
     // Passer en Atelier ne touche jamais à la release active : on garde activeReleaseId
     // pour pouvoir rebasculer en Supervision sans re-fetch (#19).
-    set({ viewMode: mode, atelierOverride: mode === 'atelier' });
+    set({ viewMode: mode, atelierOverride: mode === 'atelier', historyRequested: false });
+  },
+
+  setHistoryRequested: (requested) => {
+    set({ historyRequested: requested });
   },
 
   openForWorkflow: (input, activeReleaseId) => {
@@ -67,11 +77,12 @@ export const useCanvasViewStore = create<CanvasViewStoreState>((set) => ({
       viewMode: resolveCanvasViewMode(input),
       activeReleaseId,
       atelierOverride: false,
+      historyRequested: false,
     });
   },
 
   reset: () => {
-    set({ viewMode: 'atelier', activeReleaseId: null, atelierOverride: false });
+    set({ viewMode: 'atelier', activeReleaseId: null, atelierOverride: false, historyRequested: false });
   },
 }));
 

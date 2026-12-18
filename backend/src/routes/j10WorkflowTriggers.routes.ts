@@ -9,7 +9,9 @@ import { j10RunsRateLimiter, j10TriggerTestRateLimiter } from '../middleware/rat
 import type { IUser } from '../models/User.model';
 import { Workflow } from '../models/Workflow.model';
 import { WorkflowDeployment, toDeploymentContract } from '../models/WorkflowDeployment.model';
+import { WorkflowRun } from '../models/WorkflowRun.model';
 import { toReleaseContract } from '../models/WorkflowRelease.model';
+import { WorkflowEdge } from '../models/WorkflowEdge.model';
 import { WorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
 import { WorkflowTrigger, toTriggerContract } from '../models/WorkflowTrigger.model';
 import {
@@ -35,7 +37,7 @@ import { logger } from '../services/logger';
 
 const workflowIdParamSchema = z.string().regex(/^[a-f\d]{24}$/i);
 const triggerKeyParamSchema = z.string().trim().min(1).max(300);
-const nameSchema = z.string().trim().min(1).max(100).optional();
+const nameSchema = z.string().trim().min(1).max(120).optional();
 
 const createTriggerBodySchema = z.discriminatedUnion('kind', [
   z
@@ -54,6 +56,18 @@ const createTriggerBodySchema = z.discriminatedUnion('kind', [
     })
     .strict(),
 ]);
+
+const updateTriggerBodySchema = z
+  .object({
+    name: nameSchema,
+    cronExpression: z.string().trim().min(1).max(120).optional(),
+    timezone: IanaTimezoneSchema.optional(),
+    missedRuns: z.enum(['skip', 'runOnce']).optional(),
+  })
+  .strict()
+  .refine((body) => Object.values(body).some((value) => value !== undefined), {
+    message: 'Au moins un champ à modifier est requis',
+  });
 
 const TEST_DELIVERY_ID_RE = /^test:[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 
@@ -190,10 +204,15 @@ export function createJ10WorkflowTriggersRouter(deps: J10WorkflowTriggersRouterD
       if (!workflow) return ownershipError(res, error);
 
       const workflowObjectId = new mongoose.Types.ObjectId(params.data);
-      const [documents, deploymentDoc, nodes] = await Promise.all([
+      const [documents, deploymentDoc, nodes, runCounts] = await Promise.all([
         WorkflowTrigger.find({ workflowId: workflowObjectId }).sort({ createdAt: 1 }),
         store.findDeployment(params.data),
         WorkflowNodeV2.find({ workflowId: workflowObjectId, nodeType: 'trigger' }).lean(),
+        // US-J10-23 (page Scheduling) : nombre de runs par trigger.
+        WorkflowRun.aggregate<{ _id: string; count: number }>([
+          { $match: { workflowId: workflowObjectId, triggerKey: { $ne: null } } },
+          { $group: { _id: '$triggerKey', count: { $sum: 1 } } },
+        ]),
       ]);
       const deployment = deploymentDoc ? toDeploymentContract(deploymentDoc) : null;
       const release = await deployedRelease(store, deployment);
@@ -203,17 +222,24 @@ export function createJ10WorkflowTriggersRouter(deps: J10WorkflowTriggersRouterD
           typeof node.nodeData?.enabled === 'boolean' ? node.nodeData.enabled : true,
         ]),
       );
+      const runCountByKey = new Map(runCounts.map((row) => [row._id, row.count]));
       const current = now();
       return res.status(200).json({
         triggers: documents.map((document) => {
           const trigger = toTriggerContract(document);
-          return serializeTrigger(trigger, {
-            req,
-            deployment,
-            release,
-            enabled: enabledByKey.get(trigger.triggerKey),
-            now: current,
-          });
+          return {
+            ...serializeTrigger(trigger, {
+              req,
+              deployment,
+              release,
+              enabled: enabledByKey.get(trigger.triggerKey),
+              now: current,
+            }),
+            // US-J10-23 : nombre de runs + release active (« déployé sur … ») ;
+            // absents des autres routes de sérialisation (create/arm/test).
+            runCount: runCountByKey.get(trigger.triggerKey) ?? 0,
+            activeReleaseId: release?.releaseId ?? null,
+          };
         }),
       });
     } catch (error) {
@@ -334,6 +360,190 @@ export function createJ10WorkflowTriggersRouter(deps: J10WorkflowTriggersRouterD
         error: error instanceof Error ? error.message : String(error),
       });
       return res.status(500).json({ error: 'Erreur lors de la création du trigger', code: 'TRIGGER_CREATE_FAILED' });
+    }
+  });
+
+  /**
+   * PATCH /api/j10/workflows/:workflowId/triggers/:triggerKey (US-J10-23 — page
+   * Scheduling « modifier ») : mise à jour du nom et, pour un trigger CRON,
+   * de l'expression/timezone/politique de runs manqués. L'API garde
+   * l'expression CRON + timezone (les presets simplifiés sont générés côté
+   * client). Le nœud V2 lié (`nodeId`) est resynchronisé (label/schedule).
+   * - 200 `{ trigger }` ;
+   * - 400 INVALID_BODY / 404 TRIGGER_NOT_FOUND / 403 WORKFLOW_FORBIDDEN /
+   *   404 WORKFLOW_NOT_FOUND ; 422 INVALID_CRON_EXPRESSION / INVALID_TIMEZONE /
+   *   TRIGGER_KIND_CONFLICT (champs CRON sur un webhook).
+   */
+  router.patch('/workflows/:workflowId/triggers/:triggerKey', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const workflowIdResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      const triggerKeyResult = triggerKeyParamSchema.safeParse(req.params.triggerKey);
+      if (!workflowIdResult.success || !triggerKeyResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS' });
+      }
+      const body = updateTriggerBodySchema.safeParse(req.body ?? {});
+      if (!body.success) {
+        // Même politique que la création : timezone IANA invalide → 422.
+        const invalidTimezone = body.error.issues.some((issue) => issue.path.includes('timezone'));
+        return res.status(invalidTimezone ? 422 : 400).json({
+          error: invalidTimezone ? 'Timezone IANA invalide' : 'Corps de requête invalide',
+          code: invalidTimezone ? 'INVALID_TIMEZONE' : 'INVALID_BODY',
+          details: body.error.issues,
+        });
+      }
+      const user = req.user as IUser;
+      const userId = String(user.id);
+      const workflowId = workflowIdResult.data;
+      const triggerKey = triggerKeyResult.data;
+      const { workflow, error } = await findOwnedWorkflow(workflowId, userId);
+      if (!workflow) return ownershipError(res, error);
+
+      const existing = await WorkflowTrigger.findOne({
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+        triggerKey,
+      });
+      if (!existing) {
+        return res.status(404).json({ error: 'Trigger introuvable', code: 'TRIGGER_NOT_FOUND' });
+      }
+      const currentTrigger = toTriggerContract(existing);
+
+      const { name, cronExpression, timezone, missedRuns } = body.data;
+      if (currentTrigger.kind === 'webhook' && (cronExpression !== undefined || timezone !== undefined || missedRuns !== undefined)) {
+        return res.status(422).json({
+          error: 'Un trigger webhook n’accepte pas les champs CRON',
+          code: 'TRIGGER_KIND_CONFLICT',
+        });
+      }
+      if (cronExpression !== undefined && !isValidCronExpression(cronExpression)) {
+        return res.status(422).json({ error: 'Expression CRON invalide', code: 'INVALID_CRON_EXPRESSION' });
+      }
+      if (timezone !== undefined && !isValidTimezone(timezone)) {
+        return res.status(422).json({ error: 'Timezone IANA invalide', code: 'INVALID_TIMEZONE' });
+      }
+
+      const current = now();
+      const scheduleChanged =
+        (cronExpression !== undefined && cronExpression !== currentTrigger.schedule) ||
+        (timezone !== undefined && timezone !== currentTrigger.timezone);
+      const nextRunAt =
+        scheduleChanged && isTriggerArmed(currentTrigger) && (cronExpression ?? currentTrigger.schedule)
+          ? new Date(nextCronFire(cronExpression ?? (currentTrigger.schedule as string), current, timezone ?? currentTrigger.timezone))
+          : undefined;
+
+      const updated = await withJ10Transaction(async (session) => {
+        const document = await WorkflowTrigger.findByIdAndUpdate(
+          existing._id,
+          {
+            $set: {
+              ...(name !== undefined ? { name } : {}),
+              ...(cronExpression !== undefined ? { schedule: cronExpression } : {}),
+              ...(timezone !== undefined ? { timezone } : {}),
+              ...(missedRuns !== undefined ? { missedRuns } : {}),
+              ...(nextRunAt ? { nextRunAt } : {}),
+              updatedAt: current,
+            },
+          },
+          { returnDocument: 'after', ...(session ? { session } : {}) },
+        );
+        if (document) {
+          await WorkflowNodeV2.updateOne(
+            { _id: new mongoose.Types.ObjectId(currentTrigger.nodeId), workflowId: new mongoose.Types.ObjectId(workflowId) },
+            {
+              $set: {
+                ...(name !== undefined ? { 'nodeData.name': name, 'uiConfig.label': name } : {}),
+                ...(cronExpression !== undefined ? { 'nodeData.schedule': cronExpression } : {}),
+                ...(timezone !== undefined ? { 'nodeData.timezone': timezone } : {}),
+                ...(missedRuns !== undefined ? { 'nodeData.missedRuns': missedRuns } : {}),
+              },
+            },
+            session ? { session } : {},
+          );
+        }
+        return document;
+      });
+      if (!updated) {
+        return res.status(404).json({ error: 'Trigger introuvable', code: 'TRIGGER_NOT_FOUND' });
+      }
+
+      const deploymentDoc = await store.findDeployment(workflowId);
+      const deployment = deploymentDoc ? toDeploymentContract(deploymentDoc) : null;
+      const release = await deployedRelease(store, deployment);
+      const trigger = toTriggerContract(updated);
+      return res.status(200).json({
+        trigger: serializeTrigger(trigger, {
+          req,
+          deployment,
+          release,
+          enabled: releaseTrigger(release, triggerKey)?.enabled,
+          now: current,
+        }),
+      });
+    } catch (error) {
+      logger.error('[J10TriggersRoute] update error', {
+        workflowId: req.params.workflowId,
+        triggerKey: req.params.triggerKey,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la modification du trigger', code: 'TRIGGER_UPDATE_FAILED' });
+    }
+  });
+
+  /**
+   * DELETE /api/j10/workflows/:workflowId/triggers/:triggerKey (US-J10-23 — page
+   * Scheduling « supprimer ») : suppression du trigger ET de son nœud V2 lié
+   * (avec les arêtes connectées). Le scheduler ne fire plus ce trigger (il
+   * scanne la collection `WorkflowTrigger`).
+   * - 200 `{ triggerKey, deleted: true }` ;
+   * - 404 TRIGGER_NOT_FOUND / 403 WORKFLOW_FORBIDDEN / 404 WORKFLOW_NOT_FOUND.
+   */
+  router.delete('/workflows/:workflowId/triggers/:triggerKey', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const workflowIdResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      const triggerKeyResult = triggerKeyParamSchema.safeParse(req.params.triggerKey);
+      if (!workflowIdResult.success || !triggerKeyResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS' });
+      }
+      const user = req.user as IUser;
+      const userId = String(user.id);
+      const workflowId = workflowIdResult.data;
+      const triggerKey = triggerKeyResult.data;
+      const { workflow, error } = await findOwnedWorkflow(workflowId, userId);
+      if (!workflow) return ownershipError(res, error);
+
+      const existing = await WorkflowTrigger.findOne({
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+        triggerKey,
+      });
+      if (!existing) {
+        return res.status(404).json({ error: 'Trigger introuvable', code: 'TRIGGER_NOT_FOUND' });
+      }
+      const trigger = toTriggerContract(existing);
+
+      await withJ10Transaction(async (session) => {
+        const nodeObjectId = new mongoose.Types.ObjectId(trigger.nodeId);
+        await WorkflowTrigger.deleteOne({ _id: existing._id }, session ? { session } : {});
+        await WorkflowNodeV2.deleteOne(
+          { _id: nodeObjectId, workflowId: new mongoose.Types.ObjectId(workflowId) },
+          session ? { session } : {},
+        );
+        await WorkflowEdge.deleteMany(
+          {
+            workflowId: new mongoose.Types.ObjectId(workflowId),
+            $or: [{ sourceNodeId: nodeObjectId }, { targetNodeId: nodeObjectId }],
+          },
+          session ? { session } : {},
+        );
+      });
+
+      logger.info('[J10TriggersRoute] trigger supprimé', { workflowId, triggerKey });
+      return res.status(200).json({ triggerKey, deleted: true });
+    } catch (error) {
+      logger.error('[J10TriggersRoute] delete error', {
+        workflowId: req.params.workflowId,
+        triggerKey: req.params.triggerKey,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la suppression du trigger', code: 'TRIGGER_DELETE_FAILED' });
     }
   });
 

@@ -1,0 +1,228 @@
+/**
+ * Tests US-J10-23 — page TIM « Scheduling » (charte rouge) :
+ * - liste vide + CTA « Créer un scheduler » ;
+ * - blocs schedulers (`j10-scheduler-block-<triggerKey>`) : nom, cron lisible +
+ *   brute, badge déployé, nombre de runs, activité ;
+ * - formulaire (`j10-scheduler-form`) : nom obligatoire (zod 120), presets CRON
+ *   → expression générée + lisible, timezone affichée ;
+ * - modifier (formulaire pré-rempli → updateTrigger), supprimer (confirmation →
+ *   deleteTrigger), armer/désarmer, tester ;
+ * - `?edit=<triggerKey>` (navigation SPA) ouvre le formulaire pré-rempli.
+ */
+import React from 'react';
+
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+import { TimSchedulingPage } from '../../components/TimSchedulingPage';
+import { useAppShellStore } from '../../stores/useAppShellStore';
+import { j10RuntimeService } from '../../services/j10RuntimeService';
+
+const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
+const TRIGGER_KEY = 'cron:11111111-2222-3333-4444-555555555555';
+
+jest.mock('../../services/j10RuntimeService', () => ({
+  j10RuntimeService: {
+    listTriggers: jest.fn(),
+    createTrigger: jest.fn(),
+    updateTrigger: jest.fn(),
+    deleteTrigger: jest.fn(),
+    armTrigger: jest.fn(),
+    disarmTrigger: jest.fn(),
+    testTrigger: jest.fn(),
+  },
+  isValidJ10WorkflowId: (id?: string | null) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id),
+}));
+
+jest.mock('../../hooks/useLocalization', () => {
+  // `t` STABLE entre les renders (comme le service de localisation réel) — une
+  // fonction recréée à chaque render fait boucler les useCallback/useEffect.
+  const t = (key: string, fallback?: string | Record<string, string | number>) => {
+    if (typeof fallback === 'string') return fallback;
+    if (fallback && typeof fallback === 'object' && 'count' in fallback) return `${fallback.count} scheduler(s)`;
+    return key;
+  };
+  return { useLocalization: () => ({ t }) };
+});
+
+jest.mock('../../stores/useDesignStore', () => ({
+  useDesignStore: Object.assign(
+    (selector?: (state: { currentWorkflowId: string | null; nodes: unknown[]; setNodes: jest.Mock }) => unknown) =>
+      selector
+        ? selector({ currentWorkflowId: WORKFLOW_ID, nodes: [], setNodes: jest.fn() })
+        : { currentWorkflowId: WORKFLOW_ID, nodes: [], setNodes: jest.fn() },
+    { getState: () => ({ currentWorkflowId: WORKFLOW_ID, nodes: [], setNodes: jest.fn() }) },
+  ),
+}));
+
+const mockedService = j10RuntimeService as unknown as {
+  listTriggers: jest.Mock;
+  createTrigger: jest.Mock;
+  updateTrigger: jest.Mock;
+  deleteTrigger: jest.Mock;
+  armTrigger: jest.Mock;
+  disarmTrigger: jest.Mock;
+  testTrigger: jest.Mock;
+};
+
+const cronTrigger = {
+  triggerId: '64b2f0c1a2b3c4d5e6f70901',
+  workflowId: WORKFLOW_ID,
+  deploymentId: '64b2f0c1a2b3c4d5e6f70902',
+  nodeId: '64b2f0c1a2b3c4d5e6f70903',
+  triggerKey: TRIGGER_KEY,
+  kind: 'cron' as const,
+  name: 'Rapport de nuit',
+  schedule: '*/15 * * * *',
+  timezone: 'UTC',
+  missedRuns: 'skip' as const,
+  nextRunAt: '2026-12-19T00:15:00.000Z',
+  lastRunAt: '2026-12-18T23:45:00.000Z',
+  consecutiveFailures: 0,
+  armed: true,
+  enabled: true,
+  deployed: true,
+  status: 'armed' as const,
+  runCount: 42,
+  activeReleaseId: '64b2f0c1a2b3c4d5e6f70904',
+  createdAt: '2026-12-18T00:00:00.000Z',
+  updatedAt: '2026-12-18T00:00:00.000Z',
+};
+
+describe('TimSchedulingPage (US-J10-23)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useAppShellStore.getState().setCurrentPath('/tim/scheduling');
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
+  });
+
+  it('liste vide : état explicite + CTA « Créer un scheduler »', async () => {
+    render(<TimSchedulingPage />);
+    expect(await screen.findByTestId('j10-scheduler-empty')).toBeTruthy();
+    expect(screen.getAllByTestId('j10-scheduler-create').length).toBeGreaterThan(0);
+  });
+
+  it('bloc scheduler : nom, cron lisible + brute, badge déployé, nombre de runs, activité', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    render(<TimSchedulingPage />);
+
+    const block = await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
+    expect(block.textContent).toContain('Rapport de nuit');
+    expect(block.textContent).toContain('toutes les 15 minutes');
+    expect(block.textContent).toContain('*/15 * * * *');
+    expect(block.textContent).toContain('42');
+    expect(screen.getByTestId(`j10-scheduler-deployed-${TRIGGER_KEY}`).textContent).toContain('Déployé');
+    expect(screen.getByTestId(`j10-scheduler-status-${TRIGGER_KEY}`)).toBeTruthy();
+    expect(screen.getByTestId(`j10-scheduler-next-run-${TRIGGER_KEY}`)).toBeTruthy();
+    expect(screen.getByTestId(`j10-scheduler-last-run-${TRIGGER_KEY}`)).toBeTruthy();
+  });
+
+  it('formulaire création : nom obligatoire + preset minutes → expression générée + lisible', async () => {
+    mockedService.createTrigger.mockResolvedValue({ ok: true, data: { trigger: cronTrigger } });
+    render(<TimSchedulingPage />);
+    await screen.findByTestId('j10-scheduler-empty');
+
+    fireEvent.click(screen.getAllByTestId('j10-scheduler-create')[0]);
+    const form = await screen.findByTestId('j10-scheduler-form');
+    expect(form).toBeTruthy();
+
+    // Nom vide → erreur, pas de création.
+    fireEvent.submit(screen.getByTestId('j10-scheduler-form'));
+    await waitFor(() => expect(screen.getByTestId('j10-scheduler-form-error')).toBeTruthy());
+    expect(mockedService.createTrigger).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId('j10-scheduler-name'), { target: { value: 'Rapport de nuit' } });
+    fireEvent.change(screen.getByTestId('j10-scheduler-preset'), { target: { value: 'minutes' } });
+    fireEvent.change(screen.getByTestId('j10-scheduler-preset-value'), { target: { value: '15' } });
+
+    // Aperçu : expression générée + libellé lisible + timezone.
+    const preview = screen.getByTestId('j10-scheduler-cron-preview');
+    expect(preview.textContent).toContain('toutes les 15 minutes');
+    expect(preview.textContent).toContain('*/15 * * * *');
+
+    fireEvent.submit(screen.getByTestId('j10-scheduler-form'));
+    await waitFor(() =>
+      expect(mockedService.createTrigger).toHaveBeenCalledWith(WORKFLOW_ID, {
+        kind: 'cron',
+        name: 'Rapport de nuit',
+        cronExpression: '*/15 * * * *',
+        timezone: expect.any(String),
+        missedRuns: 'skip',
+      }),
+    );
+  });
+
+  it('preset secondes non multiple de 60 → erreur inline, pas de création', async () => {
+    render(<TimSchedulingPage />);
+    await screen.findByTestId('j10-scheduler-empty');
+
+    fireEvent.click(screen.getAllByTestId('j10-scheduler-create')[0]);
+    await screen.findByTestId('j10-scheduler-form');
+    fireEvent.change(screen.getByTestId('j10-scheduler-name'), { target: { value: 'Test' } });
+    fireEvent.change(screen.getByTestId('j10-scheduler-preset'), { target: { value: 'secondes' } });
+    fireEvent.change(screen.getByTestId('j10-scheduler-preset-value'), { target: { value: '30' } });
+
+    expect(screen.getByTestId('j10-scheduler-cron-preview').textContent).toContain('seconde');
+    fireEvent.submit(screen.getByTestId('j10-scheduler-form'));
+    await waitFor(() => expect(screen.getByTestId('j10-scheduler-form-error')).toBeTruthy());
+    expect(mockedService.createTrigger).not.toHaveBeenCalled();
+  });
+
+  it('modifier : formulaire pré-rempli → updateTrigger', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    mockedService.updateTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...cronTrigger, name: 'Nouveau nom' } } });
+    render(<TimSchedulingPage />);
+    await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
+
+    fireEvent.click(screen.getByTestId(`j10-scheduler-edit-${TRIGGER_KEY}`));
+    const form = await screen.findByTestId('j10-scheduler-form');
+    expect(form).toBeTruthy();
+    expect((screen.getByTestId('j10-scheduler-name') as HTMLInputElement).value).toBe('Rapport de nuit');
+
+    fireEvent.change(screen.getByTestId('j10-scheduler-name'), { target: { value: 'Nouveau nom' } });
+    fireEvent.submit(screen.getByTestId('j10-scheduler-form'));
+
+    await waitFor(() =>
+      expect(mockedService.updateTrigger).toHaveBeenCalledWith(WORKFLOW_ID, TRIGGER_KEY, expect.objectContaining({ name: 'Nouveau nom' })),
+    );
+  });
+
+  it('supprimer : confirmation → deleteTrigger → bloc retiré', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    mockedService.deleteTrigger.mockResolvedValue({ ok: true, data: { triggerKey: TRIGGER_KEY, deleted: true } });
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<TimSchedulingPage />);
+    await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
+
+    fireEvent.click(screen.getByTestId(`j10-scheduler-delete-${TRIGGER_KEY}`));
+
+    await waitFor(() => expect(mockedService.deleteTrigger).toHaveBeenCalledWith(WORKFLOW_ID, TRIGGER_KEY));
+    await waitFor(() => expect(screen.queryByTestId(`j10-scheduler-block-${TRIGGER_KEY}`)).toBeNull());
+    jest.restoreAllMocks();
+  });
+
+  it('armer/désarmer + tester appellent les routes #147', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    mockedService.disarmTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...cronTrigger, armed: false } } });
+    mockedService.testTrigger.mockResolvedValue({ ok: true, data: { runId: 'run-1', testDeliveryId: 'test:1' } });
+    render(<TimSchedulingPage />);
+    await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
+
+    fireEvent.click(screen.getByTestId(`j10-scheduler-arm-${TRIGGER_KEY}`));
+    await waitFor(() => expect(mockedService.disarmTrigger).toHaveBeenCalledWith(WORKFLOW_ID, TRIGGER_KEY));
+
+    fireEvent.click(screen.getByTestId(`j10-scheduler-test-${TRIGGER_KEY}`));
+    await waitFor(() => expect(mockedService.testTrigger).toHaveBeenCalledWith(WORKFLOW_ID, TRIGGER_KEY));
+  });
+
+  it('?edit=<triggerKey> (navigation SPA) ouvre le formulaire pré-rempli', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    useAppShellStore.getState().setCurrentPath(`/tim/scheduling?edit=${encodeURIComponent(TRIGGER_KEY)}`);
+    render(<TimSchedulingPage />);
+
+    const form = await screen.findByTestId('j10-scheduler-form');
+    expect(form).toBeTruthy();
+    expect((screen.getByTestId('j10-scheduler-name') as HTMLInputElement).value).toBe('Rapport de nuit');
+    // Param consommé : le path redevient /tim/scheduling.
+    await waitFor(() => expect(useAppShellStore.getState().currentPath).toBe('/tim/scheduling'));
+  });
+});

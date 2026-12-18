@@ -68,10 +68,13 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
   regen sous npm 11 → dual gate rouge) — reprendre le bump sur branche dédiée, lock régénéré sous npm 10
   (cf. #139/#145/#146, §10 2026-12-17).
 
-- `us-j10-23-ux-atelier-tim-scheduling.prompt.md` — ▶️ **prêt (QA 2026-12-18)** : lot UX post-G1-03 — supprimer le bouton
+- `us-j10-23-ux-atelier-tim-scheduling.prompt.md` — ✅ **LIVRÉ (PR #151, CI verte au head `be9a5b9`)** — lot UX post-G1-03 — supprimer le bouton
   doublon « historique des runs » (liste via le mode Historique, taille fixe + scroll + bouton supprimer par ligne avec
-  `DELETE /api/j10/runs/:runId` neuf), retirer « Trigger J10 » de la carte, créer la page TIM **Scheduling** (charte
+  `DELETE /api/j10/workflows/:workflowId/runs/:runId` neuf), retirer « Trigger J10 » de la carte, créer la page TIM **Scheduling** (charte
   rouge, blocs avec état déployé/infos/activité, header « Créer un scheduler », formulaires avec nom + presets CRON
-  simplifiés), et **node CRON dédié rouge** sur la carte avec handles de connexion (décision @09). Lancer avant G1-05
-  (testids carte). Contrat : `erreurs/2026-12-18-qa-ux-atelier-tim-csp.md` (point CSP/eval Monaco documenté hors scope,
-  fix US-SEC). Lead `@18` + `@07` + `@17` + `@03` + `@15` + `@08`.
+  simplifiés), et **node CRON dédié rouge** sur la carte avec handles de connexion (décision @09). Branche
+  `vibe/j10-23-ux-2f568d`, PR ready-for-review. Livrable avant G1-05
+  (testids carte conservés stables). Contrat : `erreurs/2026-12-18-qa-ux-atelier-tim-csp.md` (point CSP/eval Monaco documenté hors scope,
+  fix US-SEC). Lead `@18` + `@07` + `@17` + `@03` + `@15` + `@08`. Insight 25.
+  Rapport architecte (@09) : `rapport-us-j10-23-architecte.prompt.md` (arbitrages §2.1–§2.10, dont le fix
+  `createInstance` §2.9 et le gap d'hydratation des nœuds trigger §2.10).

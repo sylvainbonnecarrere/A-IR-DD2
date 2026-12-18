@@ -57,7 +57,7 @@ export const WorkflowTriggerSchema = z
     nodeId: z.string().trim().min(1).max(160),
     triggerKey: z.string().trim().min(1).max(300),
     kind: WorkflowTriggerKindSchema,
-    name: z.string().trim().min(1).max(100).optional(),
+    name: z.string().trim().min(1).max(120).optional(),
     armed: z.boolean().optional(),
     // CRON uniquement : expression 5 champs + timezone explicite + planification.
     schedule: z.string().trim().min(1).max(120).optional(),
