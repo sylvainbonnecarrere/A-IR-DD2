@@ -105,15 +105,51 @@ Aucun broad catch ; le bandeau reflète fidèlement l'indisponibilité.
 
 ## 11. Définition de fini
 
-- [ ] L'écran affiche `Simulation` / `Runtime prêt` / `Runtime bloqué`, rattaché au statut réel backend.
-- [ ] Impossible d'interpréter un runtime stub comme réel (bandeau + 422 fail-closed + assert CI Gate 1).
-- [ ] Une installation documentée atteint l'activation sans lire le code ; aucun secret UI/logs.
-- [ ] CI verte au head PR ; DoD §8.
+- [x] L'écran affiche `Simulation` / `Runtime prêt` / `Runtime bloqué`, rattaché au statut réel backend.
+  Bandeau global `j10-runtime-status-badge` (toolbar canvas, poll 30 s + focus, aria-live) alimenté par
+  `GET /api/j10/runtime/status` ; 4e état « statut inconnu » / suffixe « périmé » si fetch KO ;
+  panneau « Préparer le runtime » `j10-runtime-prepare-panel` (3 modes + `runtime:check` + lien
+  `GATE-0-VALIDATION.md`) ; 30 clés i18n dans les 6 locales réelles (fr/en/de/es/pt/ua — le cadrage
+  disait « 8 locales », écart documenté dans l'insight-22 comme pour G1-06).
+- [x] Impossible d'interpréter un runtime stub comme réel (bandeau + 422 fail-closed + assert CI Gate 1).
+  L'endpoint lit `isJ10EffectHandlersWired()` — même source que le garde 422 et que `runtimeWired`
+  (US-J10-21) ; badge par workflow `automation-badge-not-wired` réconcilié sur le store partagé ;
+  job CI `j10-e2e-gate1-parcours` : assert shell `J10_EFFECT_HANDLERS=wired` (« preuve refusée en mode
+  stub ») + `runtime:check` coherent + spec `j10-gate1-runtime-wired.e2e.spec.ts` (sondes réelles →
+  `runtimeReady === true`). Fail-closed vérifié localement dans les deux sens.
+- [x] Une installation documentée atteint l'activation sans lire le code ; aucun secret UI/logs.
+  Panneau « Préparer le runtime » (3 modes, commandes, lien doc Gate 0) + section dédiée dans
+  `Guides/Features/J10-RUNTIME/README.md` ; contrat de réponse whitelisté (8 clés), `storageRoot`
+  jamais exposé, `causes` en codes courts — test « aucun secret ni chemin absolu » dédié.
+- [x] CI verte au head PR ; DoD §8. — `gh pr checks 144` : **34 pass, 0 fail, 1 skip**
+  (`LLM Contract Live (nightly)`, job nightly hors PR — identique aux autres PRs) ; runs CI
+  `50193939407` + `50193939468`. Inclus : `J10 E2E Gate 1 Parcours (wired requis)` **pass**,
+  `J10 No Raw FS Gate` **pass** (après correctif `2d23d4d`, cf. insight-22 §Retour CI),
+  Backend Tests With Mongo, Hygiene Gate (format:changed), CodeQL ×2, Semi-E2E Playwright.
 
 ## 12. Preuve de livraison
 
-- `curl`/`GET` de l'endpoint dans les 3 configs (captures) ; job CI Gate 1 avec assert wired (log).
-- Passage US suivante : G1-04 merge → G1-05 (parcours E2E) qui s'appuie sur cet indicateur.
+- Endpoint prouvé par tests HTTP (supertest + Mongo réel) dans les 3 configs : stub → `Simulation`,
+  wired OK → `Runtime prêt`, wired + storage/Mongo KO → `Runtime bloqué` + cause (200, jamais 500) ;
+  401 sans token ; assert « aucun secret/chemin absolu + clés whitelistées ». Spec Gate 1 exécutée
+  localement sans `wired` → échec « preuve refusée en mode stub » (fail-closed) ; avec `wired` +
+  storage + Mongo → `runtimeReady === true`, `label 'Runtime prêt'`.
+- Tests : `backend/src/services/j10/__tests__/runtimeStatus.service.test.ts` (8),
+  `backend/src/routes/__tests__/j10RuntimeStatus.routes.test.ts` (6),
+  `backend/src/__tests__/j10-gate1-runtime-wired.e2e.spec.ts` (2) — 16/16 via
+  `npm --prefix backend run test:j10:gate1` ; non-régression backend 29/29 (gate0 guard,
+  deployments, runtime-check-report) ; frontend 13/13 nouveaux (store 5 + badge/panneau 8) et
+  44/44 sur les suites liées existantes.
+- Job CI `j10-e2e-gate1-parcours` créé (mongo:8.0, env wired, mkdir storage, migration 010,
+  runtime:check, jest gate1) + ajouté aux `needs` du job `report` ; spec Gate 1 exclue de la suite
+  par défaut et de `jest.j10e2e.config.js` (vérifié par `--listTests`).
+- PR : draft **#144** (branche `vibe/ezim-g1-04-runtime-status-7a7d77`) — `gh pr checks 144` :
+  **34 pass, 0 fail, 1 skip** (nightly) ; runs `50193939407`/`50193939468`.
+  Premier run `50191948523` : 1 échec `J10 No Raw FS Gate` → corrigé (`2d23d4d`, sonde déplacée dans
+  `runWorkspace.ts`) puis runs verts complets. Insight détaillé (avec retour d'expérience CI) :
+  `../insight/insight-22-ezim-g1-04-runtime-reel-installable.md`.
+- Passage US suivante : G1-04 merge → G1-05 (parcours E2E) qui s'appuie sur cet indicateur et
+  branchera le parcours UI complet sur le job `j10-e2e-gate1-parcours`.
 
 ## 13. Risques et rollback
 

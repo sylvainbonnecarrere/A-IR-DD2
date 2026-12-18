@@ -37,6 +37,7 @@ import j10WorkflowRunsRoutes from './routes/j10WorkflowRuns.routes';
 import j10WorkflowDeploymentsRoutes from './routes/j10WorkflowDeployments.routes';
 import j10WebhooksRoutes from './routes/j10Webhooks.routes';
 import j10AdminRoutes from './routes/j10Admin.routes';
+import j10RuntimeStatusRoutes from './routes/j10RuntimeStatus.routes';
 import mediaRoutes from './routes/media.routes';
 import sandboxRoutes from './routes/sandbox.routes';
 import { initializeDatabase } from './services/databaseInit';
@@ -300,6 +301,10 @@ app.use('/api/runs', runsRoutes);
 // J10-RUNTIME (US-J10-17) : métriques minimales du worker (admin uniquement) —
 // monté AVANT les routers `/api/j10` génériques pour éviter tout shadowing
 app.use('/api/j10/admin', j10AdminRoutes);
+// J10-RUNTIME (US-EZIM-G1-04, Gate 1) : statut global du runtime réel (lecture
+// seule, requireAuth) — monté AVANT les routers `/api/j10` génériques pour éviter
+// tout shadowing de `/runtime/status`
+app.use('/api/j10', j10RuntimeStatusRoutes);
 // J10-RUNTIME (US-J10-04) : artefacts de run — références relatives uniquement
 app.use('/api/j10/runs', j10RunsRoutes);
 app.use('/api/j10/workspaces', j10ArtifactsRoutes);
