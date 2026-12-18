@@ -90,7 +90,12 @@ export const J10AuditPanel: React.FC = () => {
   return (
     <div
       data-testid="j10-audit-panel"
-      className="absolute right-[416px] top-12 z-30 w-96 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(148,163,184,0.25)]"
+      // US-J10-25 : empilé SOUS le panneau historique des runs (même ancre
+      // `right-4`, sous sa hauteur constante ~310 px + top-12) — JAMAIS en
+      // `right-[416px] top-12` : ce positionnement recouvrait les boutons de la
+      // toolbar (ex. `j10-deactivate-button`) et interceptait les pointer events
+      // (E2E Gate 1 Parcours en timeout, cause racine confirmée Playwright).
+      className="absolute right-4 top-[368px] z-30 w-96 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(148,163,184,0.25)]"
     >
       <div className="mb-1 flex items-center justify-between gap-2 px-1">
         <p className="text-[10px] font-semibold text-slate-300">{t('j10_audit_title', 'Audit')}</p>

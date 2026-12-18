@@ -42,6 +42,12 @@
 - Mock de test : `t` de `useLocalization` DOIT être stable entre les renders (fonction
   définie hors du factory du mock) — une `t` recréée à chaque render fait boucler les
   `useCallback`/`useEffect` dépendants (vu en test du panneau d'audit).
+- Panneaux en overlay absolu : ne JAMAIS les positionner sur la bande de la toolbar —
+  un panneau `absolute right-[416px] top-12` a recouvert `j10-deactivate-button` et
+  INTERCEPTÉ les pointer events (E2E Gate 1 Parcours : clic en attente → timeout 10 min,
+  cause racine confirmée par le message Playwright « intercepts pointer events »).
+  Les panneaux overlay se stackent SOUS le panneau historique des runs (même ancre
+  `right-4`, sous sa hauteur constante).
 
 ## Propositions d'amélioration (à arbitrer)
 
