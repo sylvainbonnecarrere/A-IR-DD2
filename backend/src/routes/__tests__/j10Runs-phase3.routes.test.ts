@@ -12,6 +12,7 @@ import { WorkflowRun } from '../../models/WorkflowRun.model';
 import { WorkflowRunEvent } from '../../models/WorkflowRunEvent.model';
 import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 import { AgentTurnTrace } from '../../models/AgentTurnTrace.model';
+import { WorkflowNodeV2 } from '../../models/WorkflowNodeV2.model';
 import { MongoWorkflowQueue } from '../../services/j10/MongoWorkflowQueue.service';
 import { WorkflowRuntimeStore } from '../../services/j10/workflowRuntimeStore';
 import { RunWorkspace } from '../../services/j10/runWorkspace';
@@ -73,10 +74,12 @@ describe('US-J10-06 — Routes phase 3 (trace / cancel / replay — QA HTTP)', (
       WorkflowRunEvent.syncIndexes(),
       WorkflowQueueJob.syncIndexes(),
       AgentTurnTrace.syncIndexes(),
+      WorkflowNodeV2.syncIndexes(),
     ]);
   });
 
   beforeEach(async () => {
+    await WorkflowNodeV2.deleteMany({});
     storageRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'airdd2-j10-p3-'));
     workspace = new RunWorkspace({ storageRoot });
     queue = new MongoWorkflowQueue({ leaseDurationMs: 60_000 });
@@ -296,6 +299,14 @@ describe('US-J10-06 — Routes phase 3 (trace / cancel / replay — QA HTTP)', (
       expect(res.body.code).toBe('INVALID_BODY');
     });
     it('201 avec webFetchAllowedHosts valides → allowlist portée par le job', async () => {
+      // US-J10-26 : graphe vide → 422 RUN_GRAPH_INVALID (Voie A). Seeder un nœud trigger.
+      await WorkflowNodeV2.create({
+        workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
+        ownerId: new mongoose.Types.ObjectId(ownerId),
+        nodeType: 'trigger',
+        position: { x: 0, y: 0 },
+        nodeData: { triggerKey: 'cron:j10-p3-test', schedule: '0 8 * * *' },
+      });
       const res = await request(app)
         .post(`/api/j10/workflows/${WORKFLOW_ID}/runs`)
         .set('Authorization', `Bearer ${token}`)

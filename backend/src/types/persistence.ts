@@ -467,6 +467,9 @@ export interface CreateInstanceRequestBody {
     name: string;
     role: string;
     prototypeId?: string;
+    // US-J10-26 : prototypeVersion résolu côté controller (depuis le prototype
+    // si absent du body) — persisté sur l'instance pour le snapshot de run.
+    prototypeVersion?: string;
     robotId?: string;
     configuration: AgentInstanceConfiguration;
   };

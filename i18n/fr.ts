@@ -37,6 +37,11 @@ export default {
   j10_deploy_action_ok: 'Effectué',
   j10_deploy_runtime_not_wired: 'Runtime non câblé — activation refusée (configurer le mode réel)',
   j10_deploy_error: 'Erreur — état inchangé',
+  // US-J10-26 : erreurs graphe invalide (issues de snapshot bloquantes)
+  j10_graph_cycle: 'Graphe invalide : boucle détectée',
+  j10_graph_invalid_run: 'Graphe invalide — run refusé',
+  j10_graph_invalid_release: 'Graphe invalide — release refusée',
+  j10_graph_issues_label: 'Issues détectées :',
 
   // Header
   header_settings: 'Paramètres',

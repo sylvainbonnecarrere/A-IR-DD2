@@ -246,14 +246,23 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       let draftSnapshotHash: string | undefined;
       if (!body.releaseId) {
         const built = await buildReleaseSnapshotFromGraph(workflowId);
-        // Parité avec la publication (US-J10-16) : une boucle → 422 GRAPH_CYCLE explicite
-        // au lieu d'un run qui partirait en échec opaque côté orchestrateur.
+        // US-J10-26 (insight-27 A2) : TOUTE issue de snapshot est bloquante à la
+        // création de run — jamais de nœud silencieusement exclu (faux-succès).
+        // Parité avec la publication : GRAPH_CYCLE garde son code dédié,
+        // les autres issues → 422 RUN_GRAPH_INVALID avec details.
         const cycleIssues = built.issues.filter((issue) => issue.startsWith('GRAPH_CYCLE'));
         if (cycleIssues.length > 0) {
           return res.status(422).json({
             error: 'Graphe invalide : boucle détectée',
             code: 'GRAPH_CYCLE',
             details: cycleIssues,
+          });
+        }
+        if (built.issues.length > 0) {
+          return res.status(422).json({
+            error: 'Graphe invalide — run refusé',
+            code: 'RUN_GRAPH_INVALID',
+            details: built.issues,
           });
         }
         draftSnapshot = built.snapshot;

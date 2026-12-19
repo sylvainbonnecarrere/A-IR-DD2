@@ -21,7 +21,10 @@ import { CompatibleArtifactRefSchema, getArtifactPath, type CompatibleArtifactRe
 
 export type J10ErrorKind = 'backend-down' | 'guest' | 'unauthorized' | 'forbidden' | 'not-found' | 'conflict' | 'error';
 
-export type J10Result<T> = { ok: true; data: T } | { ok: false; kind: J10ErrorKind; status?: number; code?: string; message?: string };
+// US-J10-26 : `details` porte la liste des issues de snapshot lisibles quand le
+// backend répond 422 RUN_GRAPH_INVALID / RELEASE_GRAPH_INVALID / GRAPH_CYCLE.
+export type J10Result<T> =
+  { ok: true; data: T } | { ok: false; kind: J10ErrorKind; status?: number; code?: string; message?: string; details?: string[] };
 
 export interface J10RunSummary {
   runId: string;
@@ -182,7 +185,7 @@ export interface ListRunsParams {
   cursor?: string;
 }
 
-function isAxiosError(error: unknown): error is AxiosError<{ code?: string; error?: string }> {
+function isAxiosError(error: unknown): error is AxiosError<{ code?: string; error?: string; details?: unknown }> {
   return typeof error === 'object' && error !== null && (error as AxiosError).isAxiosError === true;
 }
 
@@ -191,11 +194,14 @@ function toErrorResult(error: unknown): J10Result<never> {
     const status = error.response?.status;
     const code = error.response?.data?.code;
     const message = error.response?.data?.error;
-    if (status === 401) return { ok: false, kind: 'unauthorized', status, code, message };
-    if (status === 403) return { ok: false, kind: 'forbidden', status, code, message };
-    if (status === 404) return { ok: false, kind: 'not-found', status, code, message };
-    if (status === 409) return { ok: false, kind: 'conflict', status, code, message };
-    return { ok: false, kind: 'error', status, code, message };
+    // US-J10-26 : extraire `details` (issues de snapshot) des réponses 422.
+    const rawDetails = error.response?.data?.details;
+    const details = Array.isArray(rawDetails) ? rawDetails.filter((d): d is string => typeof d === 'string') : undefined;
+    if (status === 401) return { ok: false, kind: 'unauthorized', status, code, message, ...(details ? { details } : {}) };
+    if (status === 403) return { ok: false, kind: 'forbidden', status, code, message, ...(details ? { details } : {}) };
+    if (status === 404) return { ok: false, kind: 'not-found', status, code, message, ...(details ? { details } : {}) };
+    if (status === 409) return { ok: false, kind: 'conflict', status, code, message, ...(details ? { details } : {}) };
+    return { ok: false, kind: 'error', status, code, message, ...(details ? { details } : {}) };
   }
   return { ok: false, kind: 'error', message: error instanceof Error ? error.message : String(error) };
 }

@@ -20,6 +20,8 @@ import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 
 import { AgentTurnTrace } from '../../models/AgentTurnTrace.model';
 
+import { WorkflowNodeV2 } from '../../models/WorkflowNodeV2.model';
+
 import { BUDGET, WORKFLOW_ID } from '../../services/j10/__tests__/j10Persistence.fixtures';
 
 // Auth réelle (comme j10Runs.routes.test.ts US-J10-04) : vrai JWT via generateAccessToken,
@@ -59,6 +61,19 @@ async function seedWorkflow(userId: string = ownerId) {
   });
 }
 
+// US-J10-26 : un graphe vide produit l'issue « no persisted V2 nodes » → 422
+// RUN_GRAPH_INVALID (Voie A bloquante). Les tests qui attendent 201 doivent
+// seeder au moins un nœud V2 valide — le plus simple est un nœud trigger.
+async function seedTriggerNode() {
+  return WorkflowNodeV2.create({
+    workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
+    ownerId: new mongoose.Types.ObjectId(ownerId),
+    nodeType: 'trigger',
+    position: { x: 0, y: 0 },
+    nodeData: { triggerKey: 'cron:j10-05-test', schedule: '0 8 * * *' },
+  });
+}
+
 describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lecture)', () => {
   let queue: MongoWorkflowQueue;
   let store: WorkflowRuntimeStore;
@@ -71,10 +86,12 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
       WorkflowRunEvent.syncIndexes(),
       WorkflowQueueJob.syncIndexes(),
       AgentTurnTrace.syncIndexes(),
+      WorkflowNodeV2.syncIndexes(),
     ]);
   });
 
   beforeEach(async () => {
+    await WorkflowNodeV2.deleteMany({});
     queue = new MongoWorkflowQueue({ leaseDurationMs: 60_000 });
     store = new WorkflowRuntimeStore(queue);
     app = makeApp(store);
@@ -103,6 +120,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
 
     it("201 à la création d'un run interactif avec draftRevision", async () => {
       await seedWorkflow();
+      await seedTriggerNode();
       const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-create-1',
         draftRevision: 'draft-v1',
@@ -116,6 +134,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
 
     it('200 + même runId en cas de rejeu idempotent (même idempotencyKey)', async () => {
       await seedWorkflow();
+      await seedTriggerNode();
       const first = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-idem-1',
         draftRevision: 'draft-v1',
@@ -175,6 +194,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
         canvasState: { zoom: 1, panX: 0, panY: 0 },
         isDirty: false,
       });
+      await seedTriggerNode();
       const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-derive-1',
       });
@@ -199,6 +219,7 @@ describe('US-J10-05 — Routes J10 workflow runs (déclenchement manuel + lectur
   describe('GET /api/j10/runs/:runId', () => {
     it('200 avec statut + events + transcript (sans chemins absolus)', async () => {
       await seedWorkflow();
+      await seedTriggerNode();
       const create = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/runs`).set('Authorization', `Bearer ${token}`).send({
         idempotencyKey: 'test-get-1',
         draftRevision: 'draft-v1',
