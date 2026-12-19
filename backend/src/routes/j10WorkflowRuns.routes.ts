@@ -246,11 +246,13 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
       let draftSnapshotHash: string | undefined;
       if (!body.releaseId) {
         const built = await buildReleaseSnapshotFromGraph(workflowId);
-        // US-J10-26 (insight-27 A2) : TOUTE issue de snapshot est bloquante à la
-        // création de run — jamais de nœud silencieusement exclu (faux-succès).
-        // Parité avec la publication : GRAPH_CYCLE garde son code dédié,
-        // les autres issues → 422 RUN_GRAPH_INVALID avec details.
-        const cycleIssues = built.issues.filter((issue) => issue.startsWith('GRAPH_CYCLE'));
+        // US-J10-26 (insight-27 A2) : les issues de snapshot qui exclusion un nœud
+        // DU graphe sont bloquantes à la création de run — jamais de nœud
+        // silencieusement exclu (faux-succès). L'issue « graphe vide »
+        // (« no persisted V2 nodes ») n'est PAS bloquante : un run sur graphe vide
+        // est un no-op valide (contrairement à la publication d'une release vide).
+        const blockingIssues = built.issues.filter((issue) => !issue.includes('no persisted V2 nodes'));
+        const cycleIssues = blockingIssues.filter((issue) => issue.startsWith('GRAPH_CYCLE'));
         if (cycleIssues.length > 0) {
           return res.status(422).json({
             error: 'Graphe invalide : boucle détectée',
@@ -258,11 +260,11 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
             details: cycleIssues,
           });
         }
-        if (built.issues.length > 0) {
+        if (blockingIssues.length > 0) {
           return res.status(422).json({
             error: 'Graphe invalide — run refusé',
             code: 'RUN_GRAPH_INVALID',
-            details: built.issues,
+            details: blockingIssues,
           });
         }
         draftSnapshot = built.snapshot;

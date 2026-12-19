@@ -25,18 +25,18 @@ l'architecte (@09), avec recommandations. **Preuves locales** : 3 exécutions ve
 
 ### A2 — Instances agent sans prototype exclues silencieusement des snapshots de run/release
 
-> **✅ RÉSOLU PAR US-J10-26** (PR à créer) :
-> - **Voie A** : `POST /api/j10/workflows/:workflowId/runs` retourne maintenant **422
+> **✅ RÉSOLU PAR US-J10-26** (PR #155) :
+> - **Voie A** : `POST /api/j10/workflows/:workflowId/runs` retourne **422
 >   `RUN_GRAPH_INVALID`** avec `details: issues` quand `buildReleaseSnapshotFromGraph` produit
->   des issues (plus seulement `GRAPH_CYCLE`). Aucun run persisté. La route deployments bloque
->   déjà toutes les issues (`RELEASE_GRAPH_INVALID`).
+>   des issues bloquantes (nœud exclu du graphe). L'issue « graphe vide »
+>   (« no persisted V2 nodes ») est filtrée : un run sur graphe vide est un no-op valide.
+>   La route deployments bloque déjà toutes les issues (`RELEASE_GRAPH_INVALID`).
 > - **Voie B** : `POST /api/workflows/:id/v2/instances` exige `prototypeId` (400 sinon, format
 >   ObjectId validé) et résout `prototypeVersion` depuis le prototype (`updatedAt`) si absent du
->   body. Ownership prototype vérifié (404 si introuvable ou autre utilisateur).
+>   body. Ownership prototype vérifié (404). Rate limiter ajouté (CodeQL).
 > - **UI** : composant `J10GraphIssuesError` + i18n ×6 (`j10_graph_cycle`, `j10_graph_invalid_run`,
 >   `j10_graph_invalid_release`, `j10_graph_issues_label`) pour afficher les issues lisibles.
-> - **Note** : un graphe **vide** (0 nœud V2) produit aussi une issue bloquante — cohérent avec la
->   route deployments. Les tests existants ont été mis à jour pour seeder un nœud trigger.
+> - **E2E** : J10-23 corrigé (instance via `from-prototype`). J10-19 non affecté (filtre graphe vide).
 
 - **Fait** : `releaseSnapshotBuilder.buildAgentNode` exige `prototypeId` + `prototypeVersion` +
   `llmProvider`/`llmModel` sur l'`AgentInstance` liée. Une instance créée via

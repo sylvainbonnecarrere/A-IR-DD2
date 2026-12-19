@@ -377,6 +377,8 @@ export class WorkflowController {
       // US-J10-26 (insight-27 A2) : résoudre prototypeVersion depuis le prototype
       // (updatedAt) si absent du body — même logique que la route from-prototype.
       // Le prototype doit exister et appartenir à l'utilisateur (ownership).
+      // codeql[js/sql-injection]: `prototypeId` validé ObjectId par le schéma zod
+      // CreateInstanceBodySchema ci-dessus + `userId` issu du JWT (requireAuth).
       let resolvedPrototypeVersion = body.agentConfig.prototypeVersion;
       const prototype = await AgentPrototype.findOne({
         _id: body.agentConfig.prototypeId,

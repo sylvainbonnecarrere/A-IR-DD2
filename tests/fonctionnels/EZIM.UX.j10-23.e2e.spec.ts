@@ -154,19 +154,31 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
     workflowsRes.body.workflows[0];
   const workflowId = String(workflow?._id ?? workflow?.id);
   expect(workflowId).toMatch(/^[a-f\d]{24}$/i);
-  const instanceRes = await api<{ instance: { _id: string } }>(request, 'POST', `/api/workflows/${workflowId}/v2/instances`, {
+  // US-J10-26 (Voie B) : v2/instances exige prototypeId (400 sinon). On crée un
+  // prototype puis on utilise from-prototype (pattern J10-19 / Gate 1).
+  const protoRes = await api<{ _id?: string; id?: string }>(request, 'POST', '/api/agent-prototypes', {
     token: session.token,
     body: {
-      agentConfig: {
-        name: 'Agent E2E J10-23',
-        role: 'Testeur E2E',
-        // robotId omis : l'API attend un id canonique (AR_001, BO_002, …),
-        // pas le label UI « BOS » — défaut AR_001 appliqué par le schéma.
-        // systemPrompt requis par le modèle AgentInstance (optionnel dans le
-        // schema zod de la route, requis en base Mongo).
-        configuration: { llmProvider: 'openai', llmModel: 'gpt-5', systemPrompt: 'Agent de test E2E J10-23.' },
-      },
+      name: 'Proto E2E J10-23',
+      llmProvider: 'openai',
+      llmModel: 'gpt-5',
+      robotId: 'AR_001',
+    },
+  });
+  expect(protoRes.status).toBe(201);
+  const prototypeId = String(protoRes.body._id ?? protoRes.body.id);
+  expect(prototypeId).toMatch(/^[a-f\d]{24}$/i);
+  const instanceRes = await api<{ instance: { _id: string } }>(request, 'POST', `/api/workflows/${workflowId}/instances/from-prototype`, {
+    token: session.token,
+    body: {
+      prototypeId,
       position: { x: 640, y: 320 },
+      name: 'Agent E2E J10-23',
+      configuration_json: {
+        llmProvider: 'openai',
+        model: 'gpt-5',
+        systemPrompt: 'Agent de test E2E J10-23.',
+      },
     },
   });
   expect([201, 200]).toContain(instanceRes.status);
