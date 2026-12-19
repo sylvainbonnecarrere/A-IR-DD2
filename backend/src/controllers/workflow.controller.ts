@@ -377,12 +377,14 @@ export class WorkflowController {
       // US-J10-26 (insight-27 A2) : résoudre prototypeVersion depuis le prototype
       // (updatedAt) si absent du body — même logique que la route from-prototype.
       // Le prototype doit exister et appartenir à l'utilisateur (ownership).
+      // Validation ObjectId explicite (sanitizer CodeQL) en plus du zod.
+      const prototypeId = body.agentConfig.prototypeId;
+      if (!mongoose.Types.ObjectId.isValid(prototypeId)) {
+        res.status(400).json({ error: 'prototypeId invalide' });
+        return;
+      }
       let resolvedPrototypeVersion = body.agentConfig.prototypeVersion;
-      // codeql[js/sql-injection]: prototypeId validé ObjectId par zod CreateInstanceBodySchema + userId du JWT (requireAuth)
-      const prototype = await AgentPrototype.findOne({
-        _id: body.agentConfig.prototypeId,
-        userId: user.id,
-      });
+      const prototype = await AgentPrototype.findOne({ _id: prototypeId, userId: user.id });
       if (!prototype) {
         res.status(404).json({ error: 'Prototype introuvable' });
         return;
