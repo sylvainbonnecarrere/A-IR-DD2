@@ -56,6 +56,10 @@ export class CreateWorkflowInstanceUseCase {
       workflowId: new mongoose.Types.ObjectId(input.workflowId),
       userId: new mongoose.Types.ObjectId(input.userId),
       prototypeId: agentConfig.prototypeId ? new mongoose.Types.ObjectId(agentConfig.prototypeId) : undefined,
+      // US-J10-26 (insight-27 A2) : prototypeVersion résolu côté controller
+      // (depuis le prototype si absent du body) — requis par buildAgentNode
+      // pour inclure le nœud dans le snapshot de run/release.
+      prototypeVersion: agentConfig.prototypeVersion,
       executionId: `exec-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`,
       name: agentConfig.name,
       role: agentConfig.role,

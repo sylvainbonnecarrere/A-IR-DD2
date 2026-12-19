@@ -16,6 +16,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import { Workflow } from '../models/Workflow.model';
 import { AgentInstance } from '../models/AgentInstance.model';
+import { AgentPrototype } from '../models/AgentPrototype.model';
 import { WorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
 import type { IWorkflowNodeUIConfig, IWorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
 import { AgentJournal } from '../models/AgentJournal.model';
@@ -84,7 +85,12 @@ const CreateInstanceBodySchema = z.object({
   agentConfig: z.object({
     name: z.string().min(1).max(100),
     role: z.string().min(1).max(200),
-    prototypeId: z.string().optional(),
+    // US-J10-26 (insight-27 A2) : prototypeId REQUIRED — jamais d'instance persistée
+    // sans prototype (sinon le nœud est silencieusement exclu du snapshot de run).
+    prototypeId: z.string().regex(/^[a-f\d]{24}$/i, 'prototypeId must be a valid MongoDB ObjectId'),
+    // US-J10-26 : prototypeVersion optionnel au body — résolu depuis le prototype
+    // (updatedAt) si absent, comme la route from-prototype.
+    prototypeVersion: z.string().optional(),
     robotId: CanonicalRobotIdEnum.default(DEFAULT_ROBOT_ID),
     configuration: AgentConfigurationSchema,
   }),
@@ -368,6 +374,25 @@ export class WorkflowController {
 
       const body = parseResult.data;
 
+      // US-J10-26 (insight-27 A2) : résoudre prototypeVersion depuis le prototype
+      // (updatedAt) si absent du body — même logique que la route from-prototype.
+      // Le prototype doit exister et appartenir à l'utilisateur (ownership).
+      // Validation ObjectId explicite (sanitizer CodeQL) en plus du zod.
+      const prototypeId = body.agentConfig.prototypeId;
+      if (!mongoose.Types.ObjectId.isValid(prototypeId)) {
+        res.status(400).json({ error: 'prototypeId invalide' });
+        return;
+      }
+      let resolvedPrototypeVersion = body.agentConfig.prototypeVersion;
+      const prototype = await AgentPrototype.findOne({ _id: prototypeId, userId: user.id });
+      if (!prototype) {
+        res.status(404).json({ error: 'Prototype introuvable' });
+        return;
+      }
+      if (!resolvedPrototypeVersion) {
+        resolvedPrototypeVersion = prototype.updatedAt?.toISOString();
+      }
+
       const workflowRepository = new WorkflowRepository();
       const createWorkflowInstanceUseCase = new CreateWorkflowInstanceUseCase(
         workflowRepository,
@@ -388,6 +413,7 @@ export class WorkflowController {
             body: {
               agentConfig: {
                 ...body.agentConfig,
+                prototypeVersion: resolvedPrototypeVersion,
                 robotId: body.agentConfig.robotId || DEFAULT_ROBOT_ID,
               },
               persistenceOptions: body.persistenceOptions,

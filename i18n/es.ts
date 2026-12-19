@@ -37,6 +37,11 @@ export default {
   j10_deploy_action_ok: 'Hecho',
   j10_deploy_runtime_not_wired: 'Runtime no cableado — activación rechazada (configurar modo real)',
   j10_deploy_error: 'Error — estado sin cambios',
+  // US-J10-26 : errores de grafo inválido (issues de snapshot bloqueantes)
+  j10_graph_cycle: 'Grafo inválido: ciclo detectado',
+  j10_graph_invalid_run: 'Grafo inválido — ejecución rechazada',
+  j10_graph_invalid_release: 'Grafo inválido — release rechazada',
+  j10_graph_issues_label: 'Problemas detectados:',
 
   // Header
   header_settings: 'Configuración',

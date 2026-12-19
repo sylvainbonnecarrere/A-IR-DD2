@@ -37,6 +37,11 @@ export default {
   j10_deploy_action_ok: 'Erledigt',
   j10_deploy_runtime_not_wired: 'Runtime nicht verkabelt — Aktivierung verweigert (Realmodus konfigurieren)',
   j10_deploy_error: 'Fehler — Zustand unverändert',
+  // US-J10-26 : Graph-Ungültig-Fehler (blockierende Snapshot-Probleme)
+  j10_graph_cycle: 'Ungültiger Graph: Zyklus erkannt',
+  j10_graph_invalid_run: 'Ungültiger Graph — Lauf abgelehnt',
+  j10_graph_invalid_release: 'Ungültiger Graph — Release abgelehnt',
+  j10_graph_issues_label: 'Erkannte Probleme:',
 
   // Header
   header_settings: 'Einstellungen',

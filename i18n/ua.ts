@@ -37,6 +37,11 @@ export default {
   j10_deploy_action_ok: 'Готово',
   j10_deploy_runtime_not_wired: 'Runtime не підключено — активацію відхилено (налаштуйте реальний режим)',
   j10_deploy_error: 'Помилка — стан не змінено',
+  // US-J10-26 : помилки недійсного графа (блокуючі issues snapshot)
+  j10_graph_cycle: 'Недійсний граф: виявлено цикл',
+  j10_graph_invalid_run: 'Недійсний граф — запуск відхилено',
+  j10_graph_invalid_release: 'Недійсний граф — реліз відхилено',
+  j10_graph_issues_label: 'Виявлені проблеми:',
 
   // Header
   header_settings: 'Параметри',

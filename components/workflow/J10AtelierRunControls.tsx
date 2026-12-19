@@ -41,6 +41,7 @@ import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { useLocalization } from '../../hooks/useLocalization';
 import { resolveCanvasDisplayMode } from './CanvasModeSelector';
 import { J10AuditPanel } from './J10AuditPanel';
+import { J10GraphIssuesError } from './J10GraphIssuesError';
 import { useNotificationsOptional } from '../../contexts/NotificationContext';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'timed_out', 'quarantined']);
@@ -81,6 +82,9 @@ function formatError(kind: J10ErrorKind, code?: string, message?: string): strin
   return cleanText(`${kind}${code ? ` (${code})` : ''}${message ? `: ${message}` : ''}`) ?? 'Erreur';
 }
 
+// US-J10-26 : codes d'erreur graphe invalide → affichage via J10GraphIssuesError.
+const GRAPH_ERROR_CODES: ReadonlySet<string> = new Set(['GRAPH_CYCLE', 'RUN_GRAPH_INVALID', 'RELEASE_GRAPH_INVALID']);
+
 function newIdempotencyKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -103,6 +107,8 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
 
   const [launching, setLaunching] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  // US-J10-26 : erreur graphe invalide avec issues détaillées (422).
+  const [actionGraphError, setActionGraphError] = useState<{ code?: string; message?: string; details?: string[] } | null>(null);
   const [runs, setRuns] = useState<J10RunSummary[]>([]);
   const [runsError, setRunsError] = useState<string | null>(null);
   const [runsLoading, setRunsLoading] = useState(false);
@@ -117,6 +123,23 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   // Clé d'idempotence conservée tant que le lancement n'a pas abouti : un retry
   // (double-clic, réseau) réutilise la même clé → 200 + même runId côté serveur.
   const launchKeyRef = useRef<string | null>(null);
+
+  // US-J10-26 : route une failure J10Result vers l'état d'erreur approprié —
+  // graphe invalide (422 avec issues) → J10GraphIssuesError, sinon message formaté.
+  const handleActionFailure = useCallback((failure: { kind: J10ErrorKind; code?: string; message?: string; details?: string[] }) => {
+    if (failure.code && GRAPH_ERROR_CODES.has(failure.code)) {
+      setActionError(null);
+      setActionGraphError({ code: failure.code, message: failure.message, details: failure.details });
+    } else {
+      setActionGraphError(null);
+      setActionError(formatError(failure.kind, failure.code, failure.message));
+    }
+  }, []);
+
+  const clearActionError = useCallback(() => {
+    setActionError(null);
+    setActionGraphError(null);
+  }, []);
 
   const refreshRunOverlay = useCallback(async (runId: string) => {
     const refreshed = await j10RuntimeService.getRun(runId);
@@ -149,7 +172,7 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   const handleLaunch = useCallback(async () => {
     if (!workflowId || launching) return;
     setLaunching(true);
-    setActionError(null);
+    clearActionError();
     const idempotencyKey = launchKeyRef.current ?? newIdempotencyKey();
     launchKeyRef.current = idempotencyKey;
     const result = await j10RuntimeService.createRun(workflowId, { idempotencyKey });
@@ -160,14 +183,14 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       await loadRuns();
     } else {
       const failure = result as Extract<typeof result, { ok: false }>;
-      setActionError(formatError(failure.kind, failure.code, failure.message));
+      handleActionFailure(failure);
     }
     setLaunching(false);
-  }, [workflowId, launching, refreshRunOverlay, loadRuns]);
+  }, [workflowId, launching, refreshRunOverlay, loadRuns, handleActionFailure, clearActionError]);
 
   const handleCancel = useCallback(async () => {
     if (!activeRunId) return;
-    setActionError(null);
+    clearActionError();
     const result = await j10RuntimeService.cancelRun(activeRunId);
     if (result.ok) {
       await refreshRunOverlay(activeRunId);
@@ -175,13 +198,13 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
     } else {
       // 409 RUN_ALREADY_TERMINAL / 403 / 404 — affichés tels quels (whitelistés serveur).
       const failure = result as Extract<typeof result, { ok: false }>;
-      setActionError(formatError(failure.kind, failure.code, failure.message));
+      handleActionFailure(failure);
     }
-  }, [activeRunId, refreshRunOverlay, loadRuns]);
+  }, [activeRunId, refreshRunOverlay, loadRuns, handleActionFailure, clearActionError]);
 
   const handleReplay = useCallback(async () => {
     if (!activeRunId) return;
-    setActionError(null);
+    clearActionError();
     const result = await j10RuntimeService.replayRun(activeRunId);
     if (result.ok) {
       useJ10RunOverlayStore.getState().setActiveRunId(result.data.runId);
@@ -190,9 +213,9 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
     } else {
       // 409 RUN_NOT_TERMINAL / 403 / 404 — affichés tels quels.
       const failure = result as Extract<typeof result, { ok: false }>;
-      setActionError(formatError(failure.kind, failure.code, failure.message));
+      handleActionFailure(failure);
     }
-  }, [activeRunId, refreshRunOverlay, loadRuns]);
+  }, [activeRunId, refreshRunOverlay, loadRuns, handleActionFailure, clearActionError]);
 
   const handleSelectRun = useCallback(
     async (run: J10RunSummary) => {
@@ -215,12 +238,12 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       for (const result of [runArtifacts, workspaceArtifacts, catalogArtifacts]) {
         if (!result.ok) {
           const failure = result as Extract<typeof result, { ok: false }>;
-          setActionError(formatError(failure.kind, failure.code, failure.message));
+          handleActionFailure(failure);
           break;
         }
       }
     },
-    [refreshRunOverlay],
+    [refreshRunOverlay, handleActionFailure],
   );
 
   // US-J10-23 : suppression d'un run terminal depuis l'historique.
@@ -228,7 +251,7 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   const handleDeleteRun = useCallback(
     async (run: J10RunSummary) => {
       if (!workflowId) return;
-      setActionError(null);
+      clearActionError();
       const confirmed = window.confirm(t('workflow.j10.deleteRunConfirm', `Supprimer le run ${run.runId} ?`));
       if (!confirmed) return;
       const result = await j10RuntimeService.deleteRun(workflowId, run.runId);
@@ -252,29 +275,31 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       } else {
         const failure = result as Extract<typeof result, { ok: false }>;
         if (failure.code === 'RUN_NOT_TERMINAL') {
+          setActionGraphError(null);
           setActionError(t('workflow.j10.deleteRunNotTerminal', 'Run non terminal — annulez-le d’abord (409).'));
         } else if (failure.code === 'RUN_NOT_FOUND') {
+          setActionGraphError(null);
           setActionError(t('workflow.j10.deleteRunNotFound', 'Run introuvable — déjà supprimé (404).'));
           await loadRuns();
         } else {
-          setActionError(formatError(failure.kind, failure.code, failure.message));
+          handleActionFailure(failure);
         }
       }
     },
-    [workflowId, t, notify, selectedRun, activeRunId, loadRuns],
+    [workflowId, t, notify, selectedRun, activeRunId, loadRuns, handleActionFailure, clearActionError],
   );
 
   const handleDownloadArtifact = useCallback(
     async (artifact: J10RunArtifact) => {
       if (!selectedRun) return;
-      setActionError(null);
+      clearActionError();
       const result =
         artifact.destination === 'workspace' || artifact.destination === 'catalog'
           ? await j10RuntimeService.downloadWorkspaceArtifact(selectedRun.workflowId, artifact)
           : await j10RuntimeService.downloadRunArtifact(selectedRun.runId, artifact);
       if (!result.ok) {
         const failure = result as Extract<typeof result, { ok: false }>;
-        setActionError(formatError(failure.kind, failure.code, failure.message));
+        handleActionFailure(failure);
         return;
       }
       const objectUrl = URL.createObjectURL(result.data);
@@ -286,7 +311,7 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       link.remove();
       URL.revokeObjectURL(objectUrl);
     },
-    [selectedRun],
+    [selectedRun, handleActionFailure, clearActionError],
   );
 
   // Supervision read-only (#20) : JAMAIS de bouton Lancer/Annuler/Rejouer —
@@ -355,11 +380,19 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
         </span>
       )}
 
-      {actionError && (
+      {actionGraphError ? (
+        <J10GraphIssuesError
+          code={actionGraphError.code}
+          message={actionGraphError.message}
+          details={actionGraphError.details}
+          testId="j10-run-action-error"
+          className="max-w-64"
+        />
+      ) : actionError ? (
         <span data-testid="j10-run-action-error" className="text-xs text-red-300 max-w-64 truncate" title={actionError}>
           {actionError}
         </span>
-      )}
+      ) : null}
 
       {/* US-J10-23 : la liste des runs s'affiche UNIQUEMENT en mode Historique
           (segment « Historique » du sélecteur de mode — point d'entrée unique). */}

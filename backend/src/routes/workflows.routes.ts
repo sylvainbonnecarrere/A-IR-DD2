@@ -625,8 +625,13 @@ router.get('/:id/v2/graph', requireAuth, requireOwnershipAsync(resolveWorkflowOw
  *   node: { _id, instanceId, position }
  * }
  */
-router.post('/:id/v2/instances', requireAuth, requireOwnershipAsync(resolveWorkflowOwnershipByRequest), (req: Request, res: Response) =>
-  createInstance(req as Request & { user: IUser }, res),
+router.post(
+  '/:id/v2/instances',
+  requireAuth,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  // US-J10-26 : rate limiter aligné sur les autres mutations V2 (CodeQL).
+  workflowGraphMutationRateLimiter,
+  (req: Request, res: Response) => createInstance(req as Request & { user: IUser }, res),
 );
 
 /**
