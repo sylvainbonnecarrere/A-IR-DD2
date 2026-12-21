@@ -63,7 +63,7 @@ async function seedPrototype(userId: string = ownerId) {
     systemPrompt: 'You are a test agent.',
     llmProvider: 'openai',
     llmModel: 'gpt-4',
-    robotId: 'archi',
+    robotId: 'AR_001',
   });
 }
 
