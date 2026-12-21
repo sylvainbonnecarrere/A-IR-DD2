@@ -69,6 +69,24 @@ Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **
 **Reportés hors Gate 2** (comme prévu) : pinned/injected/breakpoint nœud.
 **Interdits** (rappel) : 2e source de vérité ; logique runtime dans `V2AgentNode` ; payloads complets dans les logs.
 
+### Livraisons
+
+- **G2-01 ✅ livrée : PR #156** (branche `vibe/g2-01-supervision-39c389`) :
+  - Backend : `GET /api/j10/runs/:runId` expose `release` figée (hash + snapshot whitelisté,
+    `webhookSecretRef`/`vault://` retirés) ; `release: null` explicite pour run interactif.
+    `GET /api/j10/runs/:runId/trace` agrège `nodes[]` par nœud (statut, durée, tokens/coût, erreur).
+  - Front : `J10RunSupervisionPanel` — badge « release active » vs « release <hash> (historique) »
+    vs « brouillon », section « Détail par nœud » repliable dans le flux (règle A2),
+    artefacts `ArtifactRef` par nœud. i18n ×6.
+  - Insight : `insight-31-ezim-g2-01-supervision-run-historique.md`.
+  - Tests : routes backend (`j10-g2-01-supervision.routes.test.ts`) + composant
+    (`J10RunSupervisionPanel.test.tsx`, 6 tests). E2E Gate 2 reporté à G2-05.
+  - **Correctif infra CI inclus** : `playwright.j10e2e.config.ts` respectait pas
+    `MONGODB_URI`/`J10_STORAGE_ROOT` de la CI (URI avec credentials hardcodés + chemin
+    Windows) → E2E en échec pré-existant sur main. Fix : priorité env CI > défaut local,
+    suppression du mot de passe hardcodé. Insight-32. `J10 E2E Gate 1 Parcours` ✅ pass.
+    Phase 3 : échecs fonctionnels restants (images Docker Python, expectations specs) — hors scope.
+
 ## Hors Gate 2 mais débloqués en parallèle (ne touchent pas le parcours Gate 1)
 
 - **US-J10-27** — migration « orphaned » des instances legacy sans prototype (insight-30 A4) : migration idempotente additive + nœuds orphelins affichés cassés, puis `required` Mongoose après migration explicite. Prompt : `backlog/prompts-vibe/us-j10-27-migration-orphaned.prompt.md`.
