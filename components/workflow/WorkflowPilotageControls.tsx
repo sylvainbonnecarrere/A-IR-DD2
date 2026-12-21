@@ -130,7 +130,7 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
       }
       return { ok: true };
     });
-  }, [run, workflowId]);
+  }, [run, t, workflowId]);
 
   const killClear = useCallback(() => {
     const reason = typeof window !== 'undefined' ? window.prompt(t('j10_deploy_reason_prompt')) : null;
