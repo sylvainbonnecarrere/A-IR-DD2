@@ -115,6 +115,12 @@ export interface IAgentInstance extends Document {
   // ⬆ J9-LLM / US-J9-09 : detach-on-edit (champs optionnels, rétrocompatibles —
   // absents sur les anciens documents = comportement actuel)
   prototypeVersion?: string; // Version du prototype (updated_at ISO) à l'instanciation / synchro
+  // ⬆ US-J10-27 (insight-30 A4) : marqueur additif d'instance orpheline — 'orphaned'
+  // quand prototypeId est absent/invalide (legacy d'avant US-J10-26). Absent = intact.
+  // La migration 015 marque les docs legacy ; prototypeId reste OPTIONNEL en base
+  // (la migration marque au lieu d'inventer une référence — pas de required Mongoose
+  // qui casserait la lecture des docs legacy).
+  snapshotStatus?: 'ok' | 'orphaned';
   customizedFields?: string[]; // Champs personnalisés sur l'instance vs prototype
   llmExecutionConfig?: object; // Config LLM complète et autonome (copy-on-write)
   // ⬆ J9-LLM / US-J9-16 : plafond de coût (USD) par instance, optionnel et
@@ -202,6 +208,13 @@ const AgentInstanceSchema = new Schema<IAgentInstance>(
     // anciens documents = comportement actuel ; default: undefined pour ne pas polluer les legacy)
     prototypeVersion: {
       type: String,
+    },
+    // ⬆ US-J10-27 : marqueur additif (défaut undefined pour ne pas polluer les
+    // documents legacy). Alimenté par la migration 015 sur les instances orphelines.
+    snapshotStatus: {
+      type: String,
+      enum: ['ok', 'orphaned'],
+      default: undefined,
     },
     customizedFields: {
       type: [String],

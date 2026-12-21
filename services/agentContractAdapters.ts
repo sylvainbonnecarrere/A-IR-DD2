@@ -303,6 +303,11 @@ export function buildCanonicalAgentInstanceConfiguration(instance: unknown, prot
   };
 }
 
+/** US-J10-27 : marqueur orphelin additif — toute autre valeur que 'ok'/'orphaned' est ignorée. */
+function readSnapshotStatus(value: unknown): AgentInstance['snapshotStatus'] {
+  return value === 'ok' || value === 'orphaned' ? value : undefined;
+}
+
 export function mapPersistedInstanceToAgentInstance(instance: unknown, workflowId?: string, prototype?: Agent): AgentInstance {
   const record = readRecord(instance);
   const configuration = buildCanonicalAgentInstanceConfiguration(record, prototype);
@@ -315,6 +320,9 @@ export function mapPersistedInstanceToAgentInstance(instance: unknown, workflowI
   return {
     id,
     prototypeId: readString(record.prototypeId) ?? prototype?.id ?? id,
+    // US-J10-27 : conservation au reload — l'état orphelin survivant à l'hydratation
+    // (US-J10-24) conditionne l'affichage cassé du nœud canvas.
+    snapshotStatus: readSnapshotStatus(record.snapshotStatus),
     name: readString(record.name) ?? prototype?.name ?? '',
     position: readPosition(record.position, configuration.position),
     isMinimized: readBoolean(record.isMinimized) ?? false,

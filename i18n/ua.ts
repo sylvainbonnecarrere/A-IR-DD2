@@ -42,6 +42,13 @@ export default {
   j10_graph_invalid_run: 'Недійсний граф — запуск відхилено',
   j10_graph_invalid_release: 'Недійсний граф — реліз відхилено',
   j10_graph_issues_label: 'Виявлені проблеми:',
+  // US-J10-27 : сирітська інстанція агента (зламаний вузол + CTA прив’язки)
+  j10_agent_orphaned_badge: 'Сирітська інстанція',
+  j10_agent_orphaned_description: 'Прототип відсутній — запуски та релізи заблоковані.',
+  j10_agent_orphaned_cta: 'Прив’язати прототип',
+  j10_agent_orphaned_picker_title: 'Вибрати прототип для інстанціювання',
+  j10_agent_orphaned_picker_empty: 'Прототипів немає — спочатку створіть один.',
+  j10_agent_orphaned_picker_cancel: 'Скасувати',
 
   // Header
   header_settings: 'Параметри',

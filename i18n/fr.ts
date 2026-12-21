@@ -42,6 +42,13 @@ export default {
   j10_graph_invalid_run: 'Graphe invalide — run refusé',
   j10_graph_invalid_release: 'Graphe invalide — release refusée',
   j10_graph_issues_label: 'Issues détectées :',
+  // US-J10-27 : instance agent orpheline (nœud cassé + CTA de rattachement)
+  j10_agent_orphaned_badge: 'Instance orpheline',
+  j10_agent_orphaned_description: 'Prototype manquant — runs et releases bloqués.',
+  j10_agent_orphaned_cta: 'Rattacher un prototype',
+  j10_agent_orphaned_picker_title: 'Choisir le prototype à instancier',
+  j10_agent_orphaned_picker_empty: 'Aucun prototype disponible — crées-en un d’abord.',
+  j10_agent_orphaned_picker_cancel: 'Annuler',
 
   // Header
   header_settings: 'Paramètres',
