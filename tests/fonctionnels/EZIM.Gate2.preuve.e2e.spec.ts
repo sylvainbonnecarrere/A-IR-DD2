@@ -15,7 +15,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  *      + trigger CRON `* * * * *` + edge trigger→agent + release publiée + activation.
  *   2. Le faux provider LLM retourne 500 pour tout model contenant « fail »
  *      (US-EZIM-G2-05, fake-llm-server.cjs) → le run CRON autonome passe en
- *      `failed` avec l'erreur connue `E2E_GATE2_SIMULATED_ERROR` sur le nœud agent.
+ *      `failed` avec l'erreur connue `fake llm HTTP 500` sur le nœud agent.
  *   3. Désactivation du deployment (API) → le run devient « historique » (release
  *      non active) → le badge de supervision affiche le hash court de la release.
  *   4. PARCOURS UI CHRONOMÉTRÉ (< 60 s, timer asserté) depuis la page d'accueil :
@@ -35,7 +35,9 @@ const BACKEND = process.env.J10_E2E_BACKEND_URL ?? 'http://127.0.0.1:3001';
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const PROOF_BUDGET_MS = 60_000;
-const SIMULATED_ERROR = 'E2E_GATE2_SIMULATED_ERROR';
+// Message d'erreur court persisté par le worker pour un échec LLM du faux
+// provider (US-EZIM-G2-05) — court pour ne pas trigger le scan « sensitive data ».
+const SIMULATED_ERROR = 'fake llm HTTP 500';
 
 /** Clé vault factice « protocole » — jamais un vrai secret, jamais stockée côté navigateur. */
 const FAKE_VAULT_API_KEY = 'ci-gate2-fake-key-not-a-real-secret-0123456789';

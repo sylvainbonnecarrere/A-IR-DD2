@@ -634,8 +634,11 @@ export class GenericWorkflowWorker {
           await appendStepEvent('step:completed', node.nodeId, { message: outcome.message });
           return { status: 'completed', data: { answer: outcome.answer ?? outcome.message, inputs }, artifacts: [] };
         }
-        const errorClass = outcome.errorClass ?? 'unknown';
-        await appendStepEvent('step:failed', node.nodeId, { message: outcome.message, errorClass: errorClass as never });
+        // US-EZIM-G2-05 (fix) : mapper l'errorClass du turn vers l'enum du contrat
+        // run event (même mapping que run:failed) — 'provider'/'tool' ne sont PAS
+        // dans l'enum et faisaient throw la validation zod du step:failed.
+        const errorClass = JOB_ERROR_CLASS_BY_TURN_ERROR[outcome.errorClass ?? 'protocol'] ?? 'unknown';
+        await appendStepEvent('step:failed', node.nodeId, { message: outcome.message, errorClass });
         return { status: 'failed', data: {}, artifacts: [], errorClass, message: outcome.message };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

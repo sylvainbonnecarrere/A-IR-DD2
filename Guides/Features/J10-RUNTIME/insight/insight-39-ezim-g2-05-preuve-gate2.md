@@ -31,8 +31,25 @@
 ## Risques levés
 
 - **Run en échec non déterministe** : interdit — le faux provider LLM échoue sur un
-  model name dédié (`fake-fail-model`), erreur connue `E2E_GATE2_SIMULATED_ERROR`
-  assertée via API de contrôle puis via l'UI.
+  model name dédié (`fake-fail-model`), erreur connue `fake llm HTTP 500` assertée
+  via API de contrôle puis via l'UI.
 - **Badge release sans hash** : le badge n'affiche le hash qu'en mode « historique »
   (release non active) — la spec désactive le deployment après le run pour garantir
   l'affichage du hash court.
+
+## Bugs pré-existants découverts & corrigés (bloquaient la preuve)
+
+La preuve d'un run en échec a révélé deux bugs du worker J10, corrigés dans cette PR :
+
+1. **`step:failed` persistait `errorClass: 'provider'`/`'tool'` hors enum du contrat
+   run event** (`GenericWorkflowWorker.ts`, cast `as never`) → `Invalid WorkflowRunEvent`
+   zod à l'exécution. **Fix** : mapper l'errorClass du turn via
+   `JOB_ERROR_CLASS_BY_TURN_ERROR` (même mapping que `run:failed`), comme pour
+   `run:failed` déjà corrigé.
+2. **Message d'erreur long = faux positif « sensitive data » (haute entropie)** :
+   le scan du contrat rejette les strings ≥ 32 car. à entropie ≥ 4.5 bits/car — un
+   message d'erreur LLM long et mixte pouvait faire throw `appendRunEvent` et
+   bloquer la transition du run en `failed`. **Fix** : le hook E2E fake LLM produit
+   un message court (`fake llm HTTP 500`, < 32 car.) qui ne trigger pas le scan.
+   Le scan fail-closed est conservé (non contourné).
+

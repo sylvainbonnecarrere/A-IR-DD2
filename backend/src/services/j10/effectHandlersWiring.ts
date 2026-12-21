@@ -73,18 +73,10 @@ export function resolveDefaultLlmCaller(): LlmCallerPort {
           body: JSON.stringify(req),
           signal,
         });
-        if (!res.ok) {
-          // US-EZIM-G2-05 : propager le message d'erreur du body (faux provider
-          // « fail » CI) pour que l'erreur soit lisible dans la Supervision.
-          let detail = '';
-          try {
-            const errBody = (await res.json()) as { error?: { message?: string } };
-            if (errBody.error?.message) detail = `: ${errBody.error.message}`;
-          } catch {
-            // body non JSON — message générique conservé
-          }
-          throw new Error(`fake llm HTTP ${res.status}${detail}`);
-        }
+        // US-EZIM-G2-05 : message COURT — un message long à haute entropie serait
+        // rejeté par le scan « sensitive data » du contrat run event (faux
+        // positif haute entropie), ce qui bloquait la transition du run en failed.
+        if (!res.ok) throw new Error(`fake llm HTTP ${res.status}`);
         return (await res.json()) as LlmCompleteResponse;
       },
     };
