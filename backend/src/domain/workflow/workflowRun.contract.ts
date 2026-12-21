@@ -407,6 +407,10 @@ export const AgentHumanInputSchema = z
       .max(64)
       .regex(AGENT_HUMAN_TOOL_CALL_ID_RE, 'toolCallId doit être un ObjectId 24-hex ou un UUID')
       .optional(),
+    // US-EZIM-G2-03 : stepId additif (optionnel, sans default zod) pour tracer la
+    // décision sur la bonne étape `run:waiting_human`. Si fourni, doit correspondre
+    // à une attente en cours (409 sinon — vérifié dans la route).
+    stepId: z.string().trim().min(1).max(160).optional(),
     input: z.string().max(4000, 'input trop long (max 4000 caractères)').optional(),
   })
   .strict();
