@@ -54,7 +54,7 @@ export const J10RuntimeStatusBadge: React.FC = () => {
   const [prepareOpen, setPrepareOpen] = useState(false);
 
   // Mode invité : aucun badge (aucune route j10 en invité) — même règle que
-  // `WorkflowAutomationBadge`.
+  // `WorkflowPilotageControls`.
   if (!readStoredAuthDataForSession()?.accessToken) {
     return null;
   }
