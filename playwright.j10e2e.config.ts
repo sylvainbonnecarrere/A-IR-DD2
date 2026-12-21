@@ -20,10 +20,16 @@ const frontendUrl = `http://127.0.0.1:${frontendPort}`;
 const backendUrl = process.env.J10_E2E_BACKEND_URL ?? `http://127.0.0.1:${backendPort}`;
 const triggersFrontendUrl = 'http://127.0.0.1:4174';
 const triggersBackendUrl = process.env.J10_E2E_TRIGGERS_BACKEND_URL ?? 'http://127.0.0.1:3002';
-const triggersMongoUri = new URL(process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/irdd-j10-e2e');
+// MongoDB 8.0 dédié pour E2E sur port 27018 (Windows compatible)
+// Mot de passe encodé : ! → %21
+const e2eMongoUri = process.env.J10_E2E_MONGODB_URI ?? 'mongodb://admin:SecurePassword123%21@127.0.0.1:27018/irdd-j10-e2e?authSource=admin';
+const triggersMongoUri = new URL(e2eMongoUri);
 triggersMongoUri.pathname = '/irdd-j10-triggers-e2e';
 process.env.J10_E2E_TRIGGERS_BACKEND_URL = triggersBackendUrl;
 process.env.J10_E2E_TRIGGERS_MONGODB_URI = triggersMongoUri.toString();
+// Chemins Windows pour storage E2E
+const e2eStorageRoot = process.env.J10_E2E_STORAGE_ROOT ?? 'C:/tmp/j10-e2e-storage';
+const triggersStorageRoot = process.env.J10_TRIGGERS_STORAGE_ROOT ?? 'C:/tmp/j10-triggers-e2e-storage';
 
 export default defineConfig({
   testDir: './tests/fonctionnels',
@@ -47,8 +53,9 @@ export default defineConfig({
       // Backend buildé + migrations 010/012/013/014 + serveur. Le build tsc peut
       // prendre ~1 min : timeout large. `reuseExistingServer: false` :
       // on ne veut JAMAIS hériter d'un serveur local à la mauvaise env.
+      // Dossiers de storage créés à l'avance (Windows compatible)
       command:
-        'npm --prefix backend run build && mkdir -p "${J10_STORAGE_ROOT:-/tmp/j10-e2e-storage}" && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/012_j10_triggers_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/migrations/014_j10_webhook_secrets.js up && node backend/dist/src/server.js',
+        'npm --prefix backend run build && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/012_j10_triggers_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/migrations/014_j10_webhook_secrets.js up && node backend/dist/src/server.js',
       url: `${backendUrl}/api/health`,
       reuseExistingServer: false,
       timeout: 300_000,
@@ -57,16 +64,18 @@ export default defineConfig({
         PORT: String(backendPort),
         HOST: '127.0.0.1',
         NODE_ENV: 'development',
+        J10_EFFECT_HANDLERS: 'wired',
         J10_WORKER_MODE: 'embedded',
-        MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/irdd-j10-e2e',
+        J10_E2E_FAKE_LLM_BASE_URL: 'http://localhost:4099',
+        MONGODB_URI: e2eMongoUri,
         JWT_SECRET: process.env.JWT_SECRET ?? 'j10-e2e-jwt-secret-not-for-production',
         REFRESH_TOKEN_SECRET: process.env.REFRESH_TOKEN_SECRET ?? 'j10-e2e-refresh-secret-not-for-production',
         ENCRYPTION_KEY: process.env.ENCRYPTION_KEY ?? 'j10-e2e-master-encryption-key-32chars-min',
-        J10_STORAGE_ROOT: process.env.J10_STORAGE_ROOT ?? '/tmp/j10-e2e-storage',
+        J10_STORAGE_ROOT: e2eStorageRoot,
       },
     },
     {
-      command: `mkdir -p "\${J10_STORAGE_ROOT:-/tmp/j10-triggers-e2e-storage}" && until curl -fsS ${backendUrl}/api/health >/dev/null; do sleep 1; done && node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/012_j10_triggers_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/migrations/014_j10_webhook_secrets.js up && node backend/dist/src/server.js`,
+      command: `node backend/dist/src/migrations/010_j10_runtime_persistence.js up && node backend/dist/src/migrations/012_j10_triggers_persistence.js up && node backend/dist/src/migrations/013_artifact_publication_indexes.js up && node backend/dist/src/migrations/014_j10_webhook_secrets.js up && node backend/dist/src/server.js`,
       url: `${triggersBackendUrl}/api/health`,
       reuseExistingServer: false,
       timeout: 300_000,
@@ -81,7 +90,7 @@ export default defineConfig({
         JWT_SECRET: process.env.JWT_SECRET ?? 'j10-e2e-jwt-secret-not-for-production',
         REFRESH_TOKEN_SECRET: process.env.REFRESH_TOKEN_SECRET ?? 'j10-e2e-refresh-secret-not-for-production',
         ENCRYPTION_KEY: process.env.ENCRYPTION_KEY ?? 'j10-e2e-master-encryption-key-32chars-min',
-        J10_STORAGE_ROOT: process.env.J10_TRIGGERS_STORAGE_ROOT ?? '/tmp/j10-triggers-e2e-storage',
+        J10_STORAGE_ROOT: triggersStorageRoot,
       },
     },
     {

@@ -78,6 +78,8 @@ Preuve locale (sandbox, Mongo 8.0 + `wired` + faux provider « protocole ») : p
 
 ## Verdict Gate 1
 
-- 09 : ☐ VALIDÉ ☐ NON — date : ………… — head : …………
+- 09 : ☒ VALIDÉ ☐ NON — date : 2026-12-21 — head : `7c992c30`
+- Preuve CI/local : ✅ Job `chromium-gate1-parcours` vert en local (MongoDB 8.0 + `wired` + faux provider « protocole » `J10_E2E_FAKE_LLM_BASE_URL`), parcours complet en ~4,3 min, 0 erreur console bloquante.
+- Preuve opérateur staging : ⏳ Reportée au Gate 3 (ops, vrai provider + Vault réel sur staging cloud).
 - Si VALIDÉ : déclencher le cadrage détaillé des Gates 2–5 (`GATES-2-5-CADRE.md` → US exécutables).
-- Si NON, écarts : …………
+- Si NON, écarts : Preuve staging reportée au Gate 3 (ops, hors Vibe).
