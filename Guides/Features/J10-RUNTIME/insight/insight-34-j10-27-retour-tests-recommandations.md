@@ -34,6 +34,7 @@ Complément d'insight-35. Anomalies d'infrastructure de test rencontrées pendan
   avec `prototypeId` + ownership, qui pose `prototypeId`, `prototypeVersion` résolu depuis le
   prototype et `snapshotStatus: 'ok'`) permettrait de réparer l'instance existante et de débloquer
   le graphe sans suppression — à cadrer après retour utilisateur sur #158.
+  → **LIVRÉ PAR US-J10-28** (route `PUT /api/workflows/:id/v2/instances/:instanceId/prototype`, insight-36).
 
 ## Note CI
 

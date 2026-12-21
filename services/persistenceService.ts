@@ -738,6 +738,54 @@ export function createImageContent(mediaId: string, prompt: string, url: string,
 }
 
 // ============================================
+/**
+ * US-J10-28 — Reattach-in-place d'une instance orpheline.
+ * PUT /api/workflows/:workflowId/v2/instances/:instanceId/prototype
+ * Body: { prototypeId } → 200 { instance } avec snapshotStatus:'ok'.
+ * - 404 prototype/instance/workflow introuvable
+ * - 409 INSTANCE_NOT_ORPHANED si déjà réparée
+ */
+export async function reattachInstancePrototype(
+  workflowId: string,
+  instanceId: string,
+  prototypeId: string,
+  options: PersistenceOptions,
+): Promise<{
+  success: boolean;
+  instance?: { _id: string; prototypeId?: string; prototypeVersion?: string; snapshotStatus?: string };
+  error?: string;
+  code?: string;
+}> {
+  try {
+    if (!options.isAuthenticated || !options.accessToken) {
+      return { success: false, error: 'Authentication required' };
+    }
+    if (!isValidWorkflowId(workflowId)) {
+      return { success: false, error: `Invalid workflowId: ${workflowId}` };
+    }
+
+    const response = await fetch(`${API_BASE_URL}/api/workflows/${workflowId}/v2/instances/${instanceId}/prototype`, {
+      method: 'PUT',
+      headers: buildGovernanceHeaders(options.accessToken, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ prototypeId }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      return {
+        success: false,
+        error: errorData.error || errorData.message || `HTTP ${response.status}`,
+        code: errorData.code,
+      };
+    }
+
+    const responseData = await response.json();
+    return { success: true, instance: responseData.instance };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : 'Unknown error' };
+  }
+}
+
 // EXPORT SERVICE OBJECT
 // ============================================
 
@@ -745,6 +793,7 @@ export const PersistenceService = {
   saveWorkflow,
   saveCanvasState,
   createAgentInstance, // ⭐ NEW: Auto-save on creation
+  reattachInstancePrototype, // US-J10-28: reattach-in-place orphaned instance
   saveAgentInstance,
   addAgentInstanceContent,
   createChatContent,

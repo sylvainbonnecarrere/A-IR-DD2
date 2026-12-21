@@ -46,6 +46,7 @@ export default {
   j10_agent_orphaned_badge: 'Instancia huérfana',
   j10_agent_orphaned_description: 'Prototipo ausente — ejecuciones y releases bloqueados.',
   j10_agent_orphaned_cta: 'Vincular un prototipo',
+  j10_agent_orphaned_reattaching: 'Vinculando…',
   j10_agent_orphaned_picker_title: 'Elegir el prototipo a instanciar',
   j10_agent_orphaned_picker_empty: 'No hay prototipos disponibles — crea uno primero.',
   j10_agent_orphaned_picker_cancel: 'Cancelar',

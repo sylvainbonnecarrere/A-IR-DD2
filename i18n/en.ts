@@ -46,6 +46,7 @@ export default {
   j10_agent_orphaned_badge: 'Orphaned instance',
   j10_agent_orphaned_description: 'Missing prototype — runs and releases blocked.',
   j10_agent_orphaned_cta: 'Reattach a prototype',
+  j10_agent_orphaned_reattaching: 'Attaching…',
   j10_agent_orphaned_picker_title: 'Choose the prototype to instantiate',
   j10_agent_orphaned_picker_empty: 'No prototype available — create one first.',
   j10_agent_orphaned_picker_cancel: 'Cancel',

@@ -65,7 +65,7 @@ import NodeHandleSphere from './workflow/NodeHandleSphere';
 import { getRobotColor } from './workflow/BaseWorkflowNode';
 import { prepareConversationHistoryForAPI } from '../services/historySynthesisService';
 import { J10OrphanedAgentNode } from './workflow/J10OrphanedAgentNode';
-import { useAgentInstanceCreation } from '../hooks/useAgentInstanceCreation';
+import { PersistenceService } from '../services/persistenceService';
 
 // ⭐ J4.5: Global counter to ensure unique message IDs even if Date.now() returns same value
 let messageIdCounter = 0;
@@ -503,19 +503,40 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   // C1 FIX: Auth token pour les appels sandbox (requireAuth)
   const { accessToken, isAuthenticated } = useAuth();
 
-  // US-J10-27 : CTA « rattacher un prototype » — réutilise le flow from-prototype
-  // existant (création d'instance + node V2) ; le nœud orphelin reste en place
-  // jusqu'à suppression explicite par l'utilisateur.
-  const { addAgentToWorkflow } = useAgentInstanceCreation({
-    isAuthenticated,
-    accessToken,
-    resolveCurrentWorkflowId: () => effectiveWorkflowId ?? null,
-  });
+  // US-J10-28 : CTA « rattacher un prototype » → reattach-in-place sur l'instance
+  // EXISTANTE (PUT /v2/instances/:instanceId/prototype). Le nœud redevient normal
+  // (snapshotStatus:'ok') sans suppression/recréation. L'ancien flow from-prototype
+  // (nouvelle instance) n'est plus le seul chemin.
+  const updateAgentInstance = useDesignStore((state) => state.updateAgentInstance);
+  const [reattaching, setReattaching] = useState(false);
+  const [reattachError, setReattachError] = useState<string | null>(null);
   const handleReattachPrototype = useCallback(
     async (prototype: Agent) => {
-      await addAgentToWorkflow(prototype);
+      const instanceId = agentInstance?.id ?? agentInstanceProp?.id;
+      const workflowId = effectiveWorkflowId;
+      if (!instanceId || !workflowId || !isAuthenticated || !accessToken) {
+        setReattachError('Reattachement impossible (instance ou workflow introuvable)');
+        return;
+      }
+      setReattaching(true);
+      setReattachError(null);
+      const result = await PersistenceService.reattachInstancePrototype(workflowId, instanceId, prototype.id, {
+        isAuthenticated,
+        accessToken,
+      });
+      setReattaching(false);
+      if (!result.success) {
+        setReattachError(result.error ?? 'Erreur de reattachement');
+        return;
+      }
+      // Mise à jour locale : le nœud redevient normal (snapshotStatus:'ok').
+      updateAgentInstance(instanceId, {
+        prototypeId: prototype.id,
+        prototypeVersion: result.instance?.prototypeVersion,
+        snapshotStatus: 'ok',
+      } as Partial<typeof agentInstance>);
     },
-    [addAgentToWorkflow],
+    [agentInstance, agentInstanceProp, effectiveWorkflowId, isAuthenticated, accessToken, updateAgentInstance],
   );
 
   // Local states
@@ -1923,7 +1944,15 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
       </div>
 
       {/* US-J10-27 : instance orpheline — état cassé explicite + CTA de rattachement */}
-      {isOrphanedInstance && <J10OrphanedAgentNode nodeId={id} prototypes={designAgents} onReattach={handleReattachPrototype} />}
+      {isOrphanedInstance && (
+        <J10OrphanedAgentNode
+          nodeId={id}
+          prototypes={designAgents}
+          onReattach={handleReattachPrototype}
+          reattaching={reattaching}
+          reattachError={reattachError}
+        />
+      )}
 
       {/* Content - Chat area without drag handle to allow text selection */}
       <div

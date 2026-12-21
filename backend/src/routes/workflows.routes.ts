@@ -29,6 +29,7 @@ import { buildWorkflowOwnershipResolver } from './workflowAccess';
 // ⭐ V2 IMPORTS - Nouvelle architecture de persistance (Jalon 1-2)
 import {
   createInstance,
+  reattachInstancePrototype,
   deleteNode,
   getWorkflowGraph,
   updateNode,
@@ -632,6 +633,23 @@ router.post(
   // US-J10-26 : rate limiter aligné sur les autres mutations V2 (CodeQL).
   workflowGraphMutationRateLimiter,
   (req: Request, res: Response) => createInstance(req as Request & { user: IUser }, res),
+);
+
+/**
+ * US-J10-28 — PUT /api/workflows/:id/v2/instances/:instanceId/prototype
+ *
+ * Reattach-in-place d'une instance ORPHELINE : pose prototypeId + prototypeVersion
+ * + snapshotStatus:'ok' sur l'instance EXISTANTE. Débloque le graphe (run/release
+ * repasse à 201). Jamais de suppression/recréation de nœud.
+ * - 200 { instance } ; 400 ObjectId invalide ; 404 prototype/instance/workflow ;
+ *   403 ownership ; 409 INSTANCE_NOT_ORPHANED si déjà réparée.
+ */
+router.put(
+  '/:id/v2/instances/:instanceId/prototype',
+  requireAuth,
+  requireOwnershipAsync(resolveWorkflowOwnershipByRequest),
+  workflowGraphMutationRateLimiter,
+  (req: Request, res: Response) => reattachInstancePrototype(req as Request & { user: IUser }, res),
 );
 
 /**

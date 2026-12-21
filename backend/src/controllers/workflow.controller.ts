@@ -475,6 +475,104 @@ export class WorkflowController {
   }
 
   /**
+   * PUT /api/workflows/:id/v2/instances/:instanceId/prototype
+   *
+   * US-J10-28 — Reattach-in-place d'une instance ORPHELINE (snapshotStatus='orphaned') :
+   * pose prototypeId + prototypeVersion (résolu depuis prototype.updatedAt) +
+   * snapshotStatus:'ok' sur l'instance EXISTANTE. Jamais de suppression/recréation.
+   * Après reattach, buildAgentNode ne produit plus d'issue → run/release repasse à 201.
+   *
+   * Body: { prototypeId } (ObjectId zod)
+   * Response: 200 { instance } sérialisée (whitelist existante)
+   * - 400 prototypeId invalide (sanitizer CodeQL explicite)
+   * - 404 prototype inconnu/autre utilisateur, instance introuvable, workflow introuvable
+   * - 403 ownership workflow/instance
+   * - 409 INSTANCE_NOT_ORPHANED si l'instance est déjà réparée (snapshotStatus != 'orphaned')
+   */
+  static async reattachInstancePrototype(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const workflowId = req.params.id;
+      const instanceId = req.params.instanceId;
+      const user = req.user;
+
+      // Validation des params ObjectId (sanitizer CodeQL explicite).
+      if (!mongoose.Types.ObjectId.isValid(workflowId) || !mongoose.Types.ObjectId.isValid(instanceId)) {
+        res.status(400).json({ error: 'workflowId ou instanceId invalide' });
+        return;
+      }
+
+      // Validation du body.
+      const bodySchema = z.object({ prototypeId: z.string().regex(/^[a-f\d]{24}$/i, 'prototypeId doit être un ObjectId valide') }).strict();
+      const parseResult = bodySchema.safeParse(req.body);
+      if (!parseResult.success) {
+        res.status(400).json({ error: 'Validation error', details: parseResult.error.flatten() });
+        return;
+      }
+      const { prototypeId } = parseResult.data;
+
+      // Ownership workflow + instance.
+      const workflow = await Workflow.findOne({ _id: workflowId, userId: user.id });
+      if (!workflow) {
+        res.status(404).json({ error: 'Workflow introuvable' });
+        return;
+      }
+      const instance = await AgentInstance.findOne({ _id: instanceId, workflowId, userId: user.id });
+      if (!instance) {
+        res.status(404).json({ error: 'Instance introuvable' });
+        return;
+      }
+
+      // US-J10-28 : l'instance doit être orpheline (déjà réparée → 409 explicite).
+      if (instance.snapshotStatus !== 'orphaned') {
+        res.status(409).json({ error: "Instance déjà rattachée (snapshotStatus != 'orphaned')", code: 'INSTANCE_NOT_ORPHANED' });
+        return;
+      }
+
+      // Le prototype doit exister et appartenir à l'utilisateur.
+      if (!mongoose.Types.ObjectId.isValid(prototypeId)) {
+        res.status(400).json({ error: 'prototypeId invalide' });
+        return;
+      }
+      const prototype = await AgentPrototype.findOne({ _id: prototypeId, userId: user.id });
+      if (!prototype) {
+        res.status(404).json({ error: 'Prototype introuvable' });
+        return;
+      }
+      const resolvedPrototypeVersion = prototype.updatedAt?.toISOString();
+
+      // Reattach-in-place : $set sur l'instance EXISTANTE (jamais de suppression/recréation).
+      instance.prototypeId = new mongoose.Types.ObjectId(prototypeId);
+      instance.prototypeVersion = resolvedPrototypeVersion;
+      instance.snapshotStatus = 'ok';
+      await instance.save();
+
+      logger.info('[WorkflowController] Instance réattachée in-place', {
+        instanceId: instance._id.toString(),
+        workflowId,
+        prototypeId,
+      });
+
+      res.status(200).json({
+        instance: {
+          _id: instance._id.toString(),
+          name: instance.name,
+          role: instance.role,
+          status: instance.status,
+          prototypeId: instance.prototypeId?.toString(),
+          prototypeVersion: instance.prototypeVersion,
+          snapshotStatus: instance.snapshotStatus,
+        },
+      });
+    } catch (error) {
+      logger.error('[WorkflowController] reattachInstancePrototype error:', error);
+      res.status(500).json({
+        error: 'Erreur reattachement instance',
+        message: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  }
+
+  /**
    * DELETE /api/workflows/:id/nodes/:nodeId
    *
    * Suppression en cascade transactionnelle :
@@ -1217,6 +1315,7 @@ export class WorkflowController {
 // ============================================
 
 export const createInstance = WorkflowController.createInstance;
+export const reattachInstancePrototype = WorkflowController.reattachInstancePrototype;
 export const deleteNode = WorkflowController.deleteNode;
 export const getWorkflowGraph = WorkflowController.getWorkflowGraph;
 export const updateNode = WorkflowController.updateNode;
