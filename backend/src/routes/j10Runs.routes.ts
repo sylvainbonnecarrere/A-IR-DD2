@@ -22,6 +22,7 @@ import { ArtifactResolver } from '../services/artifacts/artifactResolver';
 import { ARTIFACT_ERROR_STATUS, isArtifactError } from '../services/artifacts/artifactErrors';
 import { toCompatibleArtifactRef } from '../domain/workflow/artifactRef.contract';
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
+import { findRunEventsByCorrelation, findHumanInputByCorrelation } from '../services/j10/runEventCorrelation';
 import { effectKeyOf } from '../services/j10/stubAgentTurnEffectHandlers';
 import { resolveRunAllowedHosts } from '../services/j10/webFetchGuard';
 import { logger } from '../services/logger';
@@ -239,11 +240,55 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
   }
 
   /**
+   * US-EZIM-G2-03 : étapes en attente d'une décision humaine (`run:waiting_human`
+   * non encore résolues par un `run:human_input` avec le même stepId/toolCallId).
+   * Whitelist sérialisée — jamais de secret, jamais de payload complet.
+   */
+  interface PendingHumanStep {
+    stepId?: string;
+    nodeId?: string;
+    toolCallId?: string;
+    occurredAt: string;
+    message?: string;
+  }
+
+  function extractPendingHumanSteps(
+    events: Array<{ type: string; seq: number; stepId?: string; nodeId?: string; occurredAt: Date; payload: Record<string, unknown> }>,
+  ): PendingHumanStep[] {
+    const waitingEvents = events.filter((e) => e.type === 'run:waiting_human');
+    const humanInputEvents = events.filter((e) => e.type === 'run:human_input');
+    const resolvedKeys = new Set<string>();
+    for (const input of humanInputEvents) {
+      const payload = input.payload ?? {};
+      const toolCallId = typeof payload.toolCallId === 'string' ? payload.toolCallId : undefined;
+      if (input.stepId) resolvedKeys.add(`step:${input.stepId}`);
+      if (toolCallId) resolvedKeys.add(`tool:${toolCallId}`);
+    }
+    const pending: PendingHumanStep[] = [];
+    for (const event of waitingEvents) {
+      const payload = event.payload ?? {};
+      const toolCallId = typeof payload.toolCallId === 'string' ? payload.toolCallId : undefined;
+      const isResolved =
+        (event.stepId && resolvedKeys.has(`step:${event.stepId}`)) || (toolCallId && resolvedKeys.has(`tool:${toolCallId}`));
+      if (isResolved) continue;
+      pending.push({
+        ...(event.stepId ? { stepId: event.stepId } : {}),
+        ...(event.nodeId ? { nodeId: event.nodeId } : {}),
+        ...(toolCallId ? { toolCallId } : {}),
+        occurredAt: event.occurredAt.toISOString(),
+        ...(typeof payload.message === 'string' ? { message: payload.message.slice(0, 500) } : {}),
+      });
+    }
+    return pending.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+  }
+
+  /**
    * GET /api/j10/runs/:runId/trace (US-J10-06)
    * Trace rejouable du run : `seq` monotone, events, transcript aplati et clés
    * d'idempotence des effets — LECTURE SEULE, aucune ré-exécution d'effet.
-   * - 200 `{ runId, status, seq, trace[], events[], transcript[], nodes[] }`
-   *   (`nodes[]` = agrégation par nœud, US-EZIM-G2-01, additif optionnel)
+   * - 200 `{ runId, status, seq, trace[], events[], transcript[], nodes[], pendingHumanSteps[] }`
+   *   (`nodes[]` = agrégation par nœud, US-EZIM-G2-01 ; `pendingHumanSteps[]` =
+   *   étapes `run:waiting_human` non résolues, US-EZIM-G2-03 — tous additifs optionnels)
    * - 400 INVALID_PARAMS / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND
    */
   router.get('/:runId/trace', requireAuth, rateLimiter, async (req, res) => {
@@ -260,10 +305,22 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
         .filter((m) => typeof m === 'object' && m !== null);
       // US-EZIM-G2-01 : agrégation par nœud (additif, whitelist métrique).
       const nodes = aggregateNodesFromEvents(events.map((e) => ({ nodeId: e.nodeId, type: e.type, seq: e.seq, payload: e.payload ?? {} })));
+      // US-EZIM-G2-03 : étapes en attente d'une décision humaine (additif).
+      const pendingHumanSteps = extractPendingHumanSteps(
+        events.map((e) => ({
+          type: e.type,
+          seq: e.seq,
+          stepId: e.stepId,
+          nodeId: e.nodeId,
+          occurredAt: e.occurredAt,
+          payload: e.payload ?? {},
+        })),
+      );
       return res.status(200).json({
         runId: loaded.runId,
         status: loaded.run.status,
         seq: loaded.run.seq,
+        pendingHumanSteps,
         trace: trace.map((t) => ({
           seq: t.seq,
           event: t.event,
@@ -467,12 +524,15 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
    * POST /api/j10/runs/:runId/human-input (US-J10-10)
    * Décision humaine d'un run en `waiting_human`, typée par `toolCallId`
    * (contrat `AgentHumanInput` US-J10-13, validé par `AgentHumanInputSchema`).
-   * - body strict `{ decision: 'approve'|'reject', toolCallId?, input? }` → 422 si invalide
+   * US-EZIM-G2-03 : `stepId?` additif — si fourni, doit correspondre à une attente
+   * `run:waiting_human` en cours (409 `STEP_NOT_WAITING_HUMAN` sinon).
+   * - body strict `{ decision: 'approve'|'reject', toolCallId?, stepId?, input? }` → 422 si invalide
    * - 200 `{ runId, status: 'running', seq, replayed: false }` : event `run:human_input`
-   *   persisté (payload whitelisté : decision + toolCallId, JAMAIS le texte libre),
+   *   persisté (payload whitelisté : decision + toolCallId + stepId, JAMAIS le texte libre),
    *   transition `waiting_human→running`, job de reprise re-dispatché au worker ;
    * - 200 `{ replayed: true, seq }` (idempotent) si une décision existe déjà pour ce `toolCallId` ;
    * - 409 `RUN_NOT_WAITING_HUMAN` si le run n'est pas en `waiting_human` ;
+   * - 409 `STEP_NOT_WAITING_HUMAN` si stepId ne correspond à aucune attente en cours ;
    * - 400 INVALID_PARAMS / 401 sans token / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND.
    */
   router.post('/:runId/human-input', requireAuth, rateLimiter, async (req, res) => {
@@ -520,13 +580,29 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
           .json({ error: `Le run n'est pas en attente humaine (statut actuel: ${currentStatus})`, code: 'RUN_NOT_WAITING_HUMAN' });
       }
 
+      // US-EZIM-G2-03 : si stepId fourni, vérifier qu'il correspond à une attente
+      // `run:waiting_human` en cours (409 sinon — jamais de décision orpheline).
+      // Helper CodeQL-safe : requête sur clés sûres uniquement, comparaison en JS.
+      if (input.stepId !== undefined) {
+        const waitingEvents = await findRunEventsByCorrelation(runId, 'run:waiting_human', (event) => event.stepId === input.stepId);
+        const alreadyResolved = await findHumanInputByCorrelation(runId, { stepId: input.stepId });
+        if (waitingEvents.length === 0 || alreadyResolved) {
+          return res.status(409).json({
+            error: `stepId '${input.stepId}' ne correspond à aucune attente humaine en cours`,
+            code: 'STEP_NOT_WAITING_HUMAN',
+          });
+        }
+      }
+
       const now = new Date();
-      // Event persisté avec payload whitelisté (decision + toolCallId) — le texte
-      // libre `input` ne part QUE dans le payload du job re-dispatché (serveur).
+      // Event persisté : stepId en top-level (schéma event), payload whitelisté
+      // (decision + toolCallId) — le texte libre `input` ne part QUE dans le
+      // payload du job re-dispatché (serveur).
       const event = await store.appendRunEvent(
         { runId, workflowId: run.workflowId.toHexString(), seq: run.seq },
         {
           type: 'run:human_input',
+          stepId: input.stepId,
           payload: {
             decision: input.decision,
             ...(input.toolCallId !== undefined ? { toolCallId: input.toolCallId } : {}),
@@ -561,6 +637,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
         humanInput: {
           decision: input.decision,
           ...(input.toolCallId !== undefined ? { toolCallId: input.toolCallId } : {}),
+          ...(input.stepId !== undefined ? { stepId: input.stepId } : {}),
           ...(input.input !== undefined ? { input: input.input } : {}),
         },
       });

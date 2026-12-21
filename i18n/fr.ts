@@ -242,6 +242,13 @@ export default {
       supervisionReplayIdenticalDone: 'Run rejoué',
       supervisionReplayIdenticalDoneMessage: 'Le run a été rejoué à l’identique depuis la release figée.',
       supervisionReplayedFrom: 'rejoué de {runId}',
+      // US-EZIM-G2-03 : attente humaine par stepId dans la Supervision
+      humanWaitingTitle: 'Attente humaine',
+      humanInputPlaceholder: 'Instruction optionnelle…',
+      humanApprove: 'Approuver',
+      humanReject: 'Rejeter',
+      humanInputDone: 'Décision enregistrée',
+      humanInputDoneMessage: 'Le run a repris (waiting_human → running).',
     },
     current: 'Workflow Actuel',
     noWorkflow: 'Aucun workflow sélectionné',

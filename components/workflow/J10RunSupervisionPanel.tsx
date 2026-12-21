@@ -18,7 +18,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCwIcon } from '../Icons';
 
 import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
-import { j10RuntimeService, type J10FrozenRelease, type J10RunNodeTrace, type J10RunArtifact } from '../../services/j10RuntimeService';
+import {
+  j10RuntimeService,
+  type J10FrozenRelease,
+  type J10RunNodeTrace,
+  type J10RunArtifact,
+  type J10PendingHumanStep,
+} from '../../services/j10RuntimeService';
 import { getArtifactMimeType, getArtifactPath, getArtifactSize } from '../../types/workflow/artifactRef.contract';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { useLocalization } from '../../hooks/useLocalization';
@@ -51,9 +57,12 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
   const [activeReleaseId, setActiveReleaseId] = useState<string | null>(null);
   const [nodes, setNodes] = useState<J10RunNodeTrace[]>([]);
   const [artifacts, setArtifacts] = useState<J10RunArtifact[]>([]);
+  const [pendingHumanSteps, setPendingHumanSteps] = useState<J10PendingHumanStep[]>([]);
+  const [runStatus, setRunStatus] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nodesExpanded, setNodesExpanded] = useState(false);
+  const [humanExpanded, setHumanExpanded] = useState(false);
   const [replaying, setReplaying] = useState(false);
   const [replayedFrom, setReplayedFrom] = useState<{ runId: string; hash?: string } | null>(null);
 
@@ -74,11 +83,18 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
     }
     setRelease(runResult.data.release ?? null);
     setReleaseId(runResult.data.releaseId ?? null);
+    setRunStatus(runResult.data.status ?? null);
     if (deploymentResult.ok && deploymentResult.data.deployment) {
       setActiveReleaseId(deploymentResult.data.deployment.activeReleaseId);
     }
-    if (traceResult.ok && Array.isArray(traceResult.data.nodes)) {
-      setNodes(traceResult.data.nodes);
+    if (traceResult.ok) {
+      if (Array.isArray(traceResult.data.nodes)) {
+        setNodes(traceResult.data.nodes);
+      }
+      // US-EZIM-G2-03 : étapes en attente d'une décision humaine.
+      if (Array.isArray(traceResult.data.pendingHumanSteps)) {
+        setPendingHumanSteps(traceResult.data.pendingHumanSteps);
+      }
     }
     if (artifactsResult.ok) {
       setArtifacts(artifactsResult.data.artifacts);
@@ -89,6 +105,43 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // US-EZIM-G2-03 : soumission d'une décision humaine pour une étape en attente.
+  const [submittingStep, setSubmittingStep] = useState<string | null>(null);
+  const [humanInputs, setHumanInputs] = useState<Record<string, string>>({});
+  const handleSubmitHumanInput = useCallback(
+    async (step: J10PendingHumanStep, decision: 'approve' | 'reject') => {
+      const stepKey = step.stepId ?? step.toolCallId ?? step.occurredAt;
+      if (submittingStep) return;
+      setSubmittingStep(stepKey);
+      setError(null);
+      const trimmed = (humanInputs[stepKey] ?? '').trim();
+      const result = await j10RuntimeService.submitHumanInput(runId, {
+        decision,
+        ...(step.toolCallId ? { toolCallId: step.toolCallId } : {}),
+        ...(step.stepId ? { stepId: step.stepId } : {}),
+        ...(trimmed.length > 0 ? { input: trimmed.slice(0, 4000) } : {}),
+      });
+      setSubmittingStep(null);
+      if (!result.ok) {
+        const failure = result as Extract<typeof result, { ok: false }>;
+        setError(
+          cleanText(`${failure.kind}${failure.code ? ` (${failure.code})` : ''}${failure.message ? `: ${failure.message}` : ''}`) ??
+            'Erreur',
+        );
+        return;
+      }
+      notify?.addNotification({
+        type: 'success',
+        title: t('workflow.j10.humanInputDone', 'Décision enregistrée'),
+        message: t('workflow.j10.humanInputDoneMessage', 'Le run a repris (waiting_human → running).'),
+        duration: 3000,
+      });
+      // Recharger pour mettre à jour les étapes en attente.
+      await load();
+    },
+    [runId, submittingStep, humanInputs, t, notify, load],
+  );
 
   // US-EZIM-G2-02 : « Rejouer à l'identique » sur un run historique (release non active).
   // → replayRun → nouveau run ouvert en Supervision, badge « rejoué de <runId> ».
@@ -226,6 +279,80 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
               {t('workflow.j10.supervisionReplayedFrom', 'rejoué de {runId}', { runId: replayedFrom.runId.slice(-8) })}
               {replayedFrom.hash && ` (release ${replayedFrom.hash})`}
             </span>
+          )}
+        </div>
+      )}
+
+      {/* US-EZIM-G2-03 : section « Attente humaine » — visible quand le run est
+          waiting_human ET qu'il y a des étapes en attente. Repliable dans le flux
+          (règle A2 — pas d'overlay absolu). */}
+      {runStatus === 'waiting_human' && pendingHumanSteps.length > 0 && (
+        <div data-testid="j10-run-human-section" className="mt-1 border-t border-slate-800 pt-1">
+          <button
+            type="button"
+            data-testid="j10-run-human-toggle"
+            aria-expanded={humanExpanded}
+            onClick={() => setHumanExpanded((current) => !current)}
+            className="flex w-full items-center justify-between rounded px-1 py-0.5 text-left text-[10px] font-semibold text-amber-300 hover:bg-slate-800"
+          >
+            <span>
+              {t('workflow.j10.humanWaitingTitle', 'Attente humaine')} ({pendingHumanSteps.length})
+            </span>
+            <span aria-hidden="true">{humanExpanded ? '▲' : '▼'}</span>
+          </button>
+          {humanExpanded && (
+            <div data-testid="j10-run-human-panel" className="mt-1">
+              <ul className="max-h-48 overflow-y-auto">
+                {pendingHumanSteps.map((step) => {
+                  const stepKey = step.stepId ?? step.toolCallId ?? step.occurredAt;
+                  const inputValue = humanInputs[stepKey] ?? '';
+                  const isSubmitting = submittingStep === stepKey;
+                  return (
+                    <li
+                      key={stepKey}
+                      data-testid={`j10-human-step-${step.stepId ?? step.toolCallId ?? step.occurredAt}`}
+                      className="rounded px-2 py-1 text-xs hover:bg-slate-800"
+                    >
+                      <div className="flex items-center gap-2">
+                        {step.stepId && <span className="font-mono text-[10px] text-slate-400">{step.stepId}</span>}
+                        {step.nodeId && <span className="text-[10px] text-slate-500">{step.nodeId}</span>}
+                        <span className="text-[10px] text-slate-500">{new Date(step.occurredAt).toLocaleString()}</span>
+                      </div>
+                      {step.message && <p className="mt-0.5 text-[10px] text-slate-400">{cleanText(step.message)}</p>}
+                      <textarea
+                        data-testid={`j10-human-input-${stepKey}`}
+                        className="mt-1 h-10 w-full resize-none rounded border border-slate-700 bg-slate-900 p-1 text-[10px] text-slate-200"
+                        placeholder={t('workflow.j10.humanInputPlaceholder', 'Instruction optionnelle…')}
+                        value={inputValue}
+                        onChange={(e) => setHumanInputs((prev) => ({ ...prev, [stepKey]: e.target.value }))}
+                        maxLength={4000}
+                        disabled={isSubmitting}
+                      />
+                      <div className="mt-1 flex gap-1">
+                        <button
+                          type="button"
+                          data-testid={`j10-human-approve-${stepKey}`}
+                          disabled={isSubmitting}
+                          onClick={() => void handleSubmitHumanInput(step, 'approve')}
+                          className="flex-1 rounded bg-emerald-500/80 px-1 py-0.5 text-[10px] font-semibold text-emerald-950 hover:bg-emerald-400 disabled:opacity-50"
+                        >
+                          {isSubmitting ? '…' : t('workflow.j10.humanApprove', 'Approuver')}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`j10-human-reject-${stepKey}`}
+                          disabled={isSubmitting}
+                          onClick={() => void handleSubmitHumanInput(step, 'reject')}
+                          className="flex-1 rounded bg-red-500/80 px-1 py-0.5 text-[10px] font-semibold text-red-950 hover:bg-red-400 disabled:opacity-50"
+                        >
+                          {isSubmitting ? '…' : t('workflow.j10.humanReject', 'Rejeter')}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </div>
       )}

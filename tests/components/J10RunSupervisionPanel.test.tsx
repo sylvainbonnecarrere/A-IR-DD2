@@ -20,6 +20,7 @@ jest.mock('../../services/j10RuntimeService', () => ({
     getDeployment: jest.fn(),
     listRunArtifacts: jest.fn(),
     replayRun: jest.fn(),
+    submitHumanInput: jest.fn(),
   },
 }));
 
@@ -58,6 +59,7 @@ const mockedService = j10RuntimeService as unknown as {
   getDeployment: jest.Mock;
   listRunArtifacts: jest.Mock;
   replayRun: jest.Mock;
+  submitHumanInput: jest.Mock;
 };
 
 const RUN_ID = '64b2f0c1a2b3c4d5e6f70111';
@@ -357,6 +359,187 @@ describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('j10-run-supervision-panel')).toHaveTextContent('RELEASE_NOT_FOUND');
+      });
+    });
+  });
+
+  describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
+    const STEP_ID = 'step-validate-001';
+    const TOOL_CALL_ID = '64b2f0c1a2b3c4d5e6f70999';
+
+    function mockTraceWithPendingHuman(steps: unknown[] = []) {
+      mockedService.getRunTrace.mockResolvedValue({
+        ok: true,
+        data: {
+          runId: RUN_ID,
+          status: 'waiting_human',
+          seq: 5,
+          trace: [],
+          events: [],
+          transcript: [],
+          nodes: [],
+          pendingHumanSteps: steps,
+        },
+      });
+    }
+
+    beforeEach(() => {
+      mockedService.submitHumanInput = jest.fn().mockResolvedValue({
+        ok: true,
+        data: { runId: RUN_ID, status: 'running', seq: 6, replayed: false },
+      });
+    });
+
+    it('section « Attente humaine » visible quand run.status = waiting_human et pendingHumanSteps présent', async () => {
+      mockRunDetail({ status: 'waiting_human' });
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-human-section')).toBeInTheDocument();
+      });
+      expect(screen.getByTestId('j10-run-human-toggle')).toBeInTheDocument();
+    });
+
+    it('section absente quand run.status ≠ waiting_human', async () => {
+      mockRunDetail({ status: 'completed' });
+      mockTraceWithPendingHuman([]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-supervision-panel')).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('j10-run-human-section')).not.toBeInTheDocument();
+    });
+
+    it('section absente quand pendingHumanSteps est vide', async () => {
+      mockRunDetail({ status: 'waiting_human' });
+      mockTraceWithPendingHuman([]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-supervision-panel')).toBeInTheDocument();
+      });
+      expect(screen.queryByTestId('j10-run-human-section')).not.toBeInTheDocument();
+    });
+
+    it('dépli → formulaire par stepId avec textarea + boutons Approuver/Rejeter', async () => {
+      mockRunDetail({ status: 'waiting_human' });
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-human-toggle')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId('j10-run-human-toggle'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-human-panel')).toBeInTheDocument();
+      });
+      expect(screen.getByTestId(`j10-human-step-${STEP_ID}`)).toBeInTheDocument();
+      expect(screen.getByTestId(`j10-human-input-${STEP_ID}`)).toBeInTheDocument();
+      expect(screen.getByTestId(`j10-human-approve-${STEP_ID}`)).toBeInTheDocument();
+      expect(screen.getByTestId(`j10-human-reject-${STEP_ID}`)).toBeInTheDocument();
+    });
+
+    it('clic Approuver → submitHumanInput avec stepId + decision approve', async () => {
+      mockRunDetail({ status: 'waiting_human' });
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-human-toggle')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId('j10-run-human-toggle'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId(`j10-human-approve-${STEP_ID}`)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId(`j10-human-approve-${STEP_ID}`));
+
+      await waitFor(() => {
+        expect(mockedService.submitHumanInput).toHaveBeenCalledWith(RUN_ID, {
+          decision: 'approve',
+          stepId: STEP_ID,
+          toolCallId: TOOL_CALL_ID,
+        });
+      });
+    });
+
+    it('clic Rejeter → submitHumanInput avec stepId + decision reject', async () => {
+      mockRunDetail({ status: 'waiting_human' });
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-human-toggle')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId('j10-run-human-toggle'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId(`j10-human-reject-${STEP_ID}`)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId(`j10-human-reject-${STEP_ID}`));
+
+      await waitFor(() => {
+        expect(mockedService.submitHumanInput).toHaveBeenCalledWith(RUN_ID, {
+          decision: 'reject',
+          stepId: STEP_ID,
+          toolCallId: TOOL_CALL_ID,
+        });
+      });
+    });
+
+    it('saisie dans textarea → input passé à submitHumanInput', async () => {
+      mockRunDetail({ status: 'waiting_human' });
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-human-toggle')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId('j10-run-human-toggle'));
+
+      await waitFor(() => {
+        expect(screen.getByTestId(`j10-human-input-${STEP_ID}`)).toBeInTheDocument();
+      });
+
+      fireEvent.change(screen.getByTestId(`j10-human-input-${STEP_ID}`), {
+        target: { value: 'Mon commentaire humain' },
+      });
+      fireEvent.click(screen.getByTestId(`j10-human-approve-${STEP_ID}`));
+
+      await waitFor(() => {
+        expect(mockedService.submitHumanInput).toHaveBeenCalledWith(RUN_ID, {
+          decision: 'approve',
+          stepId: STEP_ID,
+          toolCallId: TOOL_CALL_ID,
+          input: 'Mon commentaire humain',
+        });
       });
     });
   });

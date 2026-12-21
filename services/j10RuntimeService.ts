@@ -91,6 +91,15 @@ export interface J10RunNodeTrace {
   lastSeq: number;
 }
 
+/** US-EZIM-G2-03 : étape en attente d'une décision humaine. */
+export interface J10PendingHumanStep {
+  stepId?: string;
+  nodeId?: string;
+  toolCallId?: string;
+  occurredAt: string;
+  message?: string;
+}
+
 export interface J10RunTraceResponse {
   runId: string;
   status: string;
@@ -100,6 +109,8 @@ export interface J10RunTraceResponse {
   transcript: unknown[];
   /** US-EZIM-G2-01 : agrégation par nœud (additif). */
   nodes?: J10RunNodeTrace[];
+  /** US-EZIM-G2-03 : étapes `run:waiting_human` non résolues (additif). */
+  pendingHumanSteps?: J10PendingHumanStep[];
 }
 
 export interface J10RunDetail {
@@ -648,7 +659,7 @@ export const j10RuntimeService = {
    */
   submitHumanInput(
     runId: string,
-    body: { decision: 'approve' | 'reject'; toolCallId?: string; input?: string },
+    body: { decision: 'approve' | 'reject'; toolCallId?: string; stepId?: string; input?: string },
   ): Promise<J10Result<{ runId: string; status: string; seq: number; replayed?: boolean }>> {
     return post<{ runId: string; status: string; seq: number; replayed?: boolean }>(`/api/j10/runs/${runId}/human-input`, body);
   },

@@ -397,6 +397,11 @@ const RunLifecycleEventPayloadSchema = z
  */
 export const AGENT_HUMAN_TOOL_CALL_ID_RE = /^([a-f\d]{24}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
+// US-EZIM-G2-03 : stepId — caractères sûrs uniquement (alphanumériques, tirets,
+// underscores, points, deux-points) pour éviter toute injection NoSQL dans les
+// requêtes Mongo (CodeQL : database query built from user-controlled sources).
+export const AGENT_HUMAN_STEP_ID_RE = /^[a-zA-Z0-9_.:-]{1,160}$/;
+
 export const AgentHumanInputSchema = z
   .object({
     decision: z.enum(['approve', 'reject']),
@@ -407,6 +412,10 @@ export const AgentHumanInputSchema = z
       .max(64)
       .regex(AGENT_HUMAN_TOOL_CALL_ID_RE, 'toolCallId doit être un ObjectId 24-hex ou un UUID')
       .optional(),
+    // US-EZIM-G2-03 : stepId additif (optionnel, sans default zod) pour tracer la
+    // décision sur la bonne étape `run:waiting_human`. Si fourni, doit correspondre
+    // à une attente en cours (409 sinon — vérifié dans la route).
+    stepId: z.string().trim().min(1).max(160).regex(AGENT_HUMAN_STEP_ID_RE, 'stepId contient des caractères invalides').optional(),
     input: z.string().max(4000, 'input trop long (max 4000 caractères)').optional(),
   })
   .strict();
@@ -472,7 +481,7 @@ function buildRunEventVariant<T extends WorkflowRunEventType, P extends z.ZodTyp
       workflowId: ReleaseObjectIdSchema,
       seq: z.number().int().min(1),
       type: z.literal(type),
-      stepId: z.string().trim().min(1).max(160).optional(),
+      stepId: z.string().trim().min(1).max(160).regex(AGENT_HUMAN_STEP_ID_RE, 'stepId contient des caractères invalides').optional(),
       nodeId: z.string().trim().min(1).max(160).optional(),
       occurredAt: z.string().datetime(),
       payload,
