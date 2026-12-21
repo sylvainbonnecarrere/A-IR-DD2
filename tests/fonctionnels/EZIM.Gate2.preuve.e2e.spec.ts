@@ -96,11 +96,22 @@ async function registerUser(request: APIRequestContext): Promise<Session> {
   };
 }
 
-async function createWorkflow(request: APIRequestContext, token: string, name: string): Promise<string> {
-  const res = await api(request, 'POST', '/api/workflows', { token, body: { name } });
-  expect(res.status).toBe(201);
-  const workflow = res.body as { _id?: string; id?: string };
-  const id = String(workflow._id ?? workflow.id);
+interface WorkflowSummary {
+  _id?: string;
+  id?: string;
+  isActive?: boolean;
+  isDefault?: boolean;
+}
+
+/** Workflow viser par l'UI : même priorité que le self-healing serveur (isDefault → isActive → premier). */
+async function defaultWorkflowId(request: APIRequestContext, session: Session): Promise<string> {
+  const res = await api<{ workflows: WorkflowSummary[] }>(request, 'GET', '/api/workflows', { token: session.token });
+  expect(res.status).toBe(200);
+  const workflow =
+    res.body.workflows.find((candidate) => candidate.isDefault) ??
+    res.body.workflows.find((candidate) => candidate.isActive) ??
+    res.body.workflows[0];
+  const id = String(workflow?._id ?? workflow?.id);
   expect(id).toMatch(OBJECT_ID_RE);
   return id;
 }
@@ -157,7 +168,7 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
 
   // --- Setup API déterministe (autorisé §1 de l'US) ---
   const session = await registerUser(request);
-  const workflowId = await createWorkflow(request, session.token, 'WF EZIM G2-05 preuve');
+  const workflowId = await defaultWorkflowId(request, session);
 
   const prototypeRes = await api<{ _id?: string; id?: string }>(request, 'POST', '/api/agent-prototypes', {
     token: session.token,
