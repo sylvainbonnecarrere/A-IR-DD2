@@ -42,6 +42,7 @@ import { useLocalization } from '../../hooks/useLocalization';
 import { resolveCanvasDisplayMode } from './CanvasModeSelector';
 import { J10AuditPanel } from './J10AuditPanel';
 import { J10GraphIssuesError } from './J10GraphIssuesError';
+import { J10RunSupervisionPanel } from './J10RunSupervisionPanel';
 import { useNotificationsOptional } from '../../contexts/NotificationContext';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'timed_out', 'quarantined']);
@@ -440,6 +441,9 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
               </li>
             ))}
           </ul>
+          {/* US-EZIM-G2-01 : supervision fidèle du run sélectionné — badge release
+              exacte (active vs historique) + détail par nœud repliable dans le flux. */}
+          {selectedRun && <J10RunSupervisionPanel runId={selectedRun.runId} workflowId={selectedRun.workflowId} />}
           {selectedArtifacts && selectedArtifacts.length > 0 && (
             <div data-testid="j10-run-artifacts" className="mt-1 border-t border-slate-800 px-1 pt-1">
               <p className="text-[10px] font-semibold text-slate-300">

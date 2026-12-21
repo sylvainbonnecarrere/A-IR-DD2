@@ -1,0 +1,259 @@
+/**
+ * Tests US-EZIM-G2-01 — panneau de supervision fidèle d'un run historique :
+ * - badge release : « active » quand run.releaseId = deployment.activeReleaseId,
+ *   « historique » avec hash court sinon, « brouillon » pour un run interactif ;
+ * - section repliable « Détail par nœud » (règle A2 — dans le flux, pas d'overlay) ;
+ * - bloc par nœud : nom, état, durée, tokens/coût, erreur lisible ;
+ * - artefacts par nœud affichés avec chemin relatif + hash court.
+ */
+import React from 'react';
+
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
+import { J10RunSupervisionPanel } from '../../components/workflow/J10RunSupervisionPanel';
+import { j10RuntimeService } from '../../services/j10RuntimeService';
+
+jest.mock('../../services/j10RuntimeService', () => ({
+  j10RuntimeService: {
+    getRun: jest.fn(),
+    getRunTrace: jest.fn(),
+    getDeployment: jest.fn(),
+    listRunArtifacts: jest.fn(),
+  },
+}));
+
+jest.mock('../../hooks/useLocalization', () => {
+  const t = (key: string, fallbackOrParams?: string | Record<string, string | number>, params?: Record<string, string | number>) => {
+    let fallback: string | undefined;
+    let interp: Record<string, string | number> = {};
+    if (typeof fallbackOrParams === 'string') {
+      fallback = fallbackOrParams;
+      interp = params ?? {};
+    } else if (fallbackOrParams && typeof fallbackOrParams === 'object') {
+      interp = fallbackOrParams;
+    }
+    let result = fallback ?? key;
+    for (const [k, v] of Object.entries(interp)) {
+      result = result.replace(`{${k}}`, String(v));
+    }
+    return result;
+  };
+  return { useLocalization: () => ({ t }) };
+});
+
+const mockedService = j10RuntimeService as unknown as {
+  getRun: jest.Mock;
+  getRunTrace: jest.Mock;
+  getDeployment: jest.Mock;
+  listRunArtifacts: jest.Mock;
+};
+
+const RUN_ID = '64b2f0c1a2b3c4d5e6f70111';
+const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
+const RELEASE_ID = '64b2f0c1a2b3c4d5e6f70833';
+const ACTIVE_RELEASE_ID = '64b2f0c1a2b3c4d5e6f70844';
+
+const frozenRelease = {
+  releaseId: RELEASE_ID,
+  workflowId: WORKFLOW_ID,
+  version: 3,
+  contentHash: 'a'.repeat(64),
+  createdAt: '2026-12-18T10:00:00.000Z',
+  snapshot: {
+    nodes: [
+      { nodeId: 'node-1', name: 'Mon Nœud Agent', kind: 'agent' },
+      { nodeId: 'node-2', name: 'Trigger CRON', kind: 'trigger' },
+    ],
+    edges: [],
+  },
+};
+
+function mockRunDetail(overrides: Record<string, unknown> = {}) {
+  mockedService.getRun.mockResolvedValue({
+    ok: true,
+    data: {
+      runId: RUN_ID,
+      workflowId: WORKFLOW_ID,
+      status: 'failed',
+      mode: 'production',
+      origin: 'cron',
+      seq: 5,
+      releaseId: RELEASE_ID,
+      release: frozenRelease,
+      events: [],
+      transcript: [],
+      trace: [],
+      ...overrides,
+    },
+  });
+}
+
+function mockTrace(nodes: unknown[] = []) {
+  mockedService.getRunTrace.mockResolvedValue({
+    ok: true,
+    data: { runId: RUN_ID, status: 'failed', seq: 5, trace: [], events: [], transcript: [], nodes },
+  });
+}
+
+function mockDeployment(activeReleaseId: string | null = ACTIVE_RELEASE_ID) {
+  mockedService.getDeployment.mockResolvedValue({
+    ok: true,
+    data: {
+      deployment: {
+        deploymentId: 'dep-1',
+        workflowId: WORKFLOW_ID,
+        status: 'active',
+        activeReleaseId,
+        maxConcurrentRuns: 3,
+        killSwitch: false,
+        updatedAt: '2026-12-18T10:00:00.000Z',
+      },
+      acceptsNewTriggers: true,
+      audit: [],
+    },
+  });
+}
+
+function mockArtifacts(artifacts: unknown[] = []) {
+  mockedService.listRunArtifacts.mockResolvedValue({ ok: true, data: { runId: RUN_ID, artifacts } });
+}
+
+describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('badge « release active » quand run.releaseId = deployment.activeReleaseId', async () => {
+    mockRunDetail({ releaseId: ACTIVE_RELEASE_ID, release: { ...frozenRelease, releaseId: ACTIVE_RELEASE_ID } });
+    mockTrace([]);
+    mockDeployment(ACTIVE_RELEASE_ID);
+    mockArtifacts([]);
+
+    render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('j10-run-release-badge')).toHaveTextContent('release active');
+    });
+    expect(screen.getByTestId('j10-run-release-badge')).toHaveAttribute('data-release-tone', 'cyan');
+  });
+
+  it('badge « release <hash> (historique) » quand run.releaseId ≠ activeReleaseId', async () => {
+    mockRunDetail();
+    mockTrace([]);
+    mockDeployment(ACTIVE_RELEASE_ID); // différent de RELEASE_ID
+    mockArtifacts([]);
+
+    render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+    await waitFor(() => {
+      const badge = screen.getByTestId('j10-run-release-badge');
+      expect(badge).toHaveTextContent('release aaaaaaaa (historique)');
+    });
+    expect(screen.getByTestId('j10-run-release-badge')).toHaveAttribute('data-release-tone', 'amber');
+  });
+
+  it('badge « brouillon » pour un run interactif sans release', async () => {
+    mockRunDetail({ releaseId: null, release: null });
+    mockTrace([]);
+    mockDeployment(null);
+    mockArtifacts([]);
+
+    render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('j10-run-release-badge')).toHaveTextContent('Run interactif (brouillon)');
+    });
+    expect(screen.getByTestId('j10-run-release-badge')).toHaveAttribute('data-release-tone', 'slate');
+  });
+
+  it('section nœuds repliable : dépli → bloc par nœud avec état, durée, erreur', async () => {
+    mockRunDetail();
+    mockTrace([
+      {
+        nodeId: 'node-1',
+        status: 'failed',
+        durationMs: 2000,
+        tokensIn: 100,
+        tokensOut: 50,
+        costUsd: 0.001,
+        error: { message: 'échec du nœud', errorClass: 'unknown' },
+        lastSeq: 5,
+      },
+    ]);
+    mockDeployment(ACTIVE_RELEASE_ID);
+    mockArtifacts([]);
+
+    render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+    // Attendre la fin du chargement.
+    await waitFor(() => {
+      expect(screen.getByTestId('j10-run-nodes-toggle')).toBeInTheDocument();
+    });
+
+    // Section repliée par défaut.
+    expect(screen.queryByTestId('j10-run-nodes-panel')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('j10-run-nodes-toggle'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('j10-run-nodes-panel')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('j10-run-node-node-1')).toBeInTheDocument();
+    expect(screen.getByTestId('j10-run-node-status-node-1')).toHaveTextContent('échoué');
+    expect(screen.getByTestId('j10-run-node-error-node-1')).toHaveTextContent('échec du nœud');
+    expect(screen.getByText('Mon Nœud Agent')).toBeInTheDocument();
+  });
+
+  it('artefacts par nœud affichés avec chemin relatif + hash court', async () => {
+    mockRunDetail();
+    mockTrace([
+      {
+        nodeId: 'node-1',
+        status: 'completed',
+        durationMs: 1500,
+        tokensIn: 0,
+        tokensOut: 0,
+        costUsd: 0,
+        error: null,
+        lastSeq: 3,
+      },
+    ]);
+    mockDeployment(ACTIVE_RELEASE_ID);
+    mockArtifacts([
+      {
+        path: 'output/nodes/node-1/result.json',
+        sha256: 'b'.repeat(64),
+        mimeType: 'application/json',
+        kind: 'json',
+        size: 1024,
+      },
+    ]);
+
+    render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+    // Attendre la fin du chargement.
+    await waitFor(() => {
+      expect(screen.getByTestId('j10-run-nodes-toggle')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('j10-run-nodes-toggle'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('j10-run-node-artifact-node-1-bbbbbbbb')).toBeInTheDocument();
+    });
+    expect(screen.getByText('output/nodes/node-1/result.json')).toBeInTheDocument();
+  });
+
+  it('affiche une erreur lisible si getRun échoue', async () => {
+    mockedService.getRun.mockResolvedValue({ ok: false, kind: 'not-found', code: 'RUN_NOT_FOUND' });
+    mockTrace([]);
+    mockDeployment(null);
+    mockArtifacts([]);
+
+    render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('j10-run-supervision-panel')).toHaveTextContent('not-found');
+    });
+  });
+});

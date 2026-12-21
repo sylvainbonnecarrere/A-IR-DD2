@@ -180,10 +180,70 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
   });
 
   /**
+   * US-EZIM-G2-01 : agrégation par nœud des events de run (lecture additive).
+   * Consomme les events typés (`step:*`, `llm:turn`, `tool:*`) avec `nodeId` top-level
+   * et produit un résumé par nœud : statut, durée, tokens/coût, erreur.
+   * Champs optionnels, jamais de payload complet — whitelist métrique uniquement.
+   */
+  interface RunNodeTraceSummary {
+    nodeId: string;
+    status: string | null;
+    durationMs: number;
+    tokensIn: number;
+    tokensOut: number;
+    costUsd: number;
+    error: { message: string; errorClass?: string } | null;
+    lastSeq: number;
+  }
+
+  function aggregateNodesFromEvents(
+    events: Array<{ nodeId?: string; type: string; seq: number; payload: Record<string, unknown> }>,
+  ): RunNodeTraceSummary[] {
+    const byNode = new Map<string, RunNodeTraceSummary>();
+    for (const event of events) {
+      const nodeId = event.nodeId;
+      if (!nodeId) continue;
+      const payload = event.payload ?? {};
+      let entry = byNode.get(nodeId);
+      if (!entry) {
+        entry = { nodeId, status: null, durationMs: 0, tokensIn: 0, tokensOut: 0, costUsd: 0, error: null, lastSeq: 0 };
+        byNode.set(nodeId, entry);
+      }
+      entry.lastSeq = Math.max(entry.lastSeq, event.seq);
+      if (typeof payload.durationMs === 'number' && payload.durationMs >= 0) {
+        entry.durationMs += payload.durationMs;
+      }
+      if (typeof payload.tokensIn === 'number' && payload.tokensIn >= 0) {
+        entry.tokensIn += payload.tokensIn;
+      }
+      if (typeof payload.tokensOut === 'number' && payload.tokensOut >= 0) {
+        entry.tokensOut += payload.tokensOut;
+      }
+      if (typeof payload.costUsd === 'number' && payload.costUsd >= 0) {
+        entry.costUsd += payload.costUsd;
+      }
+      if (event.type === 'step:started') {
+        entry.status = 'running';
+      } else if (event.type === 'step:completed') {
+        entry.status = 'completed';
+      } else if (event.type === 'step:failed') {
+        entry.status = 'failed';
+        const message = typeof payload.message === 'string' ? payload.message : null;
+        const errorClass = typeof payload.errorClass === 'string' ? payload.errorClass : undefined;
+        if (message || errorClass) {
+          entry.error = { message: message ?? 'step failed', ...(errorClass ? { errorClass } : {}) };
+        }
+      }
+    }
+    return [...byNode.values()].sort((a, b) => a.nodeId.localeCompare(b.nodeId));
+  }
+
+  /**
    * GET /api/j10/runs/:runId/trace (US-J10-06)
    * Trace rejouable du run : `seq` monotone, events, transcript aplati et clés
    * d'idempotence des effets — LECTURE SEULE, aucune ré-exécution d'effet.
-   * - 200 `{ runId, status, seq, trace[], events[], transcript[] }`
+   * - 200 `{ runId, status, seq, trace[], events[], transcript[], nodes[] }`
+   *   (`nodes[]` = agrégation par nœud, US-EZIM-G2-01, additif optionnel)
    * - 400 INVALID_PARAMS / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND
    */
   router.get('/:runId/trace', requireAuth, rateLimiter, async (req, res) => {
@@ -198,6 +258,8 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
           return snapshot?.transcript ?? [];
         })
         .filter((m) => typeof m === 'object' && m !== null);
+      // US-EZIM-G2-01 : agrégation par nœud (additif, whitelist métrique).
+      const nodes = aggregateNodesFromEvents(events.map((e) => ({ nodeId: e.nodeId, type: e.type, seq: e.seq, payload: e.payload ?? {} })));
       return res.status(200).json({
         runId: loaded.runId,
         status: loaded.run.status,
@@ -212,6 +274,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
         })),
         events: events.map((e) => ({ seq: e.seq, type: e.type, payload: e.payload })),
         transcript,
+        nodes,
       });
     } catch (error) {
       logger.error('[J10RunsRoute] GET /:runId/trace error', { error: error instanceof Error ? error.message : String(error) });

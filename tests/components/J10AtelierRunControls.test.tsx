@@ -28,6 +28,8 @@ jest.mock('../../services/j10RuntimeService', () => ({
     replayRun: jest.fn(),
     listWorkflowRuns: jest.fn(),
     getRun: jest.fn(),
+    getRunTrace: jest.fn(),
+    getDeployment: jest.fn(),
     listRunArtifacts: jest.fn(),
     listWorkspaceArtifacts: jest.fn(),
     downloadRunArtifact: jest.fn(),
@@ -62,6 +64,8 @@ const mockedService = j10RuntimeService as unknown as {
   replayRun: jest.Mock;
   listWorkflowRuns: jest.Mock;
   getRun: jest.Mock;
+  getRunTrace: jest.Mock;
+  getDeployment: jest.Mock;
   listRunArtifacts: jest.Mock;
   listWorkspaceArtifacts: jest.Mock;
   downloadRunArtifact: jest.Mock;
@@ -112,6 +116,11 @@ describe('J10AtelierRunControls (US-J10-11 partie A + US-J10-23 historique/suppr
     useJ10RunOverlayStore.getState().resetAll();
     useCanvasViewStore.getState().setViewMode('atelier');
     mockedService.getRun.mockResolvedValue({ ok: true, data: { events: [] } });
+    mockedService.getRunTrace.mockResolvedValue({
+      ok: true,
+      data: { runId: RUN_ID, status: 'queued', seq: 0, trace: [], events: [], transcript: [], nodes: [] },
+    });
+    mockedService.getDeployment.mockResolvedValue({ ok: true, data: { deployment: null, acceptsNewTriggers: false, audit: [] } });
     mockedService.listWorkflowRuns.mockResolvedValue({ ok: true, data: { runs: [], limit: 20, nextCursor: null } });
     mockedService.listRunArtifacts.mockResolvedValue({ ok: true, data: { runId: RUN_ID, artifacts: [] } });
     mockedService.listWorkspaceArtifacts.mockResolvedValue({

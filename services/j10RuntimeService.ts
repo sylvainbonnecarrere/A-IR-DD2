@@ -65,6 +65,43 @@ export interface J10RunEvent {
 export type J10RunArtifact = CompatibleArtifactRef;
 export type J10ArtifactDestination = 'run' | 'workspace' | 'catalog';
 
+/** US-EZIM-G2-01 : release figée portée par un run (snapshot whitelisté, sans secret). */
+export interface J10FrozenRelease {
+  releaseId: string;
+  workflowId: string;
+  version: number;
+  contentHash: string;
+  createdAt: string;
+  snapshot: {
+    nodes: Array<Record<string, unknown>>;
+    edges: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  };
+}
+
+/** US-EZIM-G2-01 : résumé par nœud aggregé depuis la trace (whitelist métrique). */
+export interface J10RunNodeTrace {
+  nodeId: string;
+  status: string | null;
+  durationMs: number;
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number;
+  error: { message: string; errorClass?: string } | null;
+  lastSeq: number;
+}
+
+export interface J10RunTraceResponse {
+  runId: string;
+  status: string;
+  seq: number;
+  trace: Array<{ seq: number; event: string; from: string; to: string; effects?: unknown; effectIdempotencyKeys?: string[] }>;
+  events: J10RunEvent[];
+  transcript: unknown[];
+  /** US-EZIM-G2-01 : agrégation par nœud (additif). */
+  nodes?: J10RunNodeTrace[];
+}
+
 export interface J10RunDetail {
   runId: string;
   status: string;
@@ -72,6 +109,8 @@ export interface J10RunDetail {
   origin: string;
   seq: number;
   releaseId?: string | null;
+  /** US-EZIM-G2-01 : release figée complète (null si run interactif sans release). */
+  release?: J10FrozenRelease | null;
   events: J10RunEvent[];
   transcript: unknown[];
   trace: { seq: number; event: string; from: string; to: string }[];
@@ -335,9 +374,9 @@ export const j10RuntimeService = {
     return get<J10RunDetail>(`/api/j10/runs/${runId}`);
   },
 
-  /** GET /api/j10/runs/:runId/trace */
-  getRunTrace(runId: string): Promise<J10Result<unknown>> {
-    return get<unknown>(`/api/j10/runs/${runId}/trace`);
+  /** GET /api/j10/runs/:runId/trace — trace + agrégation par nœud (US-EZIM-G2-01). */
+  getRunTrace(runId: string): Promise<J10Result<J10RunTraceResponse>> {
+    return get<J10RunTraceResponse>(`/api/j10/runs/${runId}/trace`);
   },
 
   /**
