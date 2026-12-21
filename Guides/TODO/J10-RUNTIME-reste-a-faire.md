@@ -66,3 +66,9 @@ concis (scan entropie = faux positifs possibles).
 - **A5 — dette d'API** : `GET /deployments` expose le journal d'audit NON borné tandis que `GET /deployments/audit?limit=` est borné. Décision : les deux conservées (compat) ; déprécier l'exposé non borné au profit de la route dédiée = candidat ultérieur (non cassant).
 - **Règle entérinée (A2)** : aucun nouvel overlay absolu dans la bande droite de la carte ; panneaux secondaires = sections repliables dans le flux, repliées par défaut (2 interceptions de pointer events confirmées en E2E pendant US-J10-25).
 - insight-28 prop. restantes : pagination réelle du journal d'audit (curseur `occurredAt`) ; panneau audit aussi en mode « En direct » — candidats si besoin.
+
+## 📌 Post-G2-01 (PR #156 `0e884b7`) — actions @09 + insight-32
+
+- **GitGuardian (action @09, dashboard)** : incident « Generic High Entropy Secret » — mot de passe E2E local `SecurePassword123!` commité sur main en `d0a17fe`, supprimé au head (`31fb6ce`). À marquer résolu/révoqué dans le dashboard GitGuardian (secret jetable local, plus présent au head ; pas de réécriture d'historique). Tant que non résolu, le check GitGuardian reste rouge sur les PR/main.
+- **insight-32 recommandations** : (1) image Docker `airdd2-python-provisioning` à builder/pousser pour la CI ou mocker le provisioning Python en Phase 3 (= insight-27 A4) ; (2) split specs stub/wired (les attentes `RUNTIME_NOT_WIRED` supposent un env stub) ; (3) revue des autres configs Playwright (`playwright.config.ts`, `playwright.live.config.ts`) pour le même pattern d'override d'env hardcodé ; (4) scan repo des secrets hardcodés restants (fallbacks JWT/encryption `not-for-production` à documenter).
+- **Règle retenue (insight-32)** : dans une config Playwright partagée, JAMAIS d'override hardcodé d'env sensibles (handlers/LLM/Mongo/storage) — pass-through `...process.env`, les jobs CI fournissent leurs valeurs.
