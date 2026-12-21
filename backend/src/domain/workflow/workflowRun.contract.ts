@@ -367,7 +367,13 @@ export function looksLikeHighEntropySecret(value: string): boolean {
 /** Scan récursif des VALEURS string d'un payload (tableaux et objets inclus). */
 export function containsSensitiveRunEventValue(value: unknown): boolean {
   if (typeof value === 'string') {
-    return RUN_EVENT_SENSITIVE_VALUE_PATTERNS.some((pattern) => pattern.test(value)) || looksLikeHighEntropySecret(value);
+    const matched = RUN_EVENT_SENSITIVE_VALUE_PATTERNS.some((pattern) => pattern.test(value)) || looksLikeHighEntropySecret(value);
+    if (matched) {
+      // TEMP G2-05 DEBUG — identifier la valeur fautive (à retirer).
+      // eslint-disable-next-line no-console
+      console.log(`[SENSITIVE-DETECT] value=${JSON.stringify(value)}`);
+    }
+    return matched;
   }
   if (Array.isArray(value)) return value.some((item) => containsSensitiveRunEventValue(item));
   if (value !== null && typeof value === 'object') {
