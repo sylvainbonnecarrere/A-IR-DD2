@@ -73,9 +73,6 @@ export function resolveDefaultLlmCaller(): LlmCallerPort {
           body: JSON.stringify(req),
           signal,
         });
-        // US-EZIM-G2-05 : message COURT — un message long à haute entropie serait
-        // rejeté par le scan « sensitive data » du contrat run event (faux
-        // positif haute entropie), ce qui bloquait la transition du run en failed.
         if (!res.ok) throw new Error(`fake llm HTTP ${res.status}`);
         return (await res.json()) as LlmCompleteResponse;
       },

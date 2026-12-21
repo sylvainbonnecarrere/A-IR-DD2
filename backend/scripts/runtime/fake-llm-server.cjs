@@ -17,8 +17,6 @@
  *
  * Routes :
  *   POST /complete  → 200 LlmCompleteResponse (finishReason « stop », texte fixed)
- *                     → 500 si `model` contient « fail » (US-EZIM-G2-05 : run en
- *                       échec déterministe pour la preuve Gate 2 — erreur connue)
  *   GET  /health    → 200 { ok: true } (sonde de démarrage CI)
  *   GET  /calls     → 200 { calls: n } (preuve que le run a réellement appelé le faux provider)
  */
@@ -60,31 +58,15 @@ const server = http.createServer((req, res) => {
       } catch {
         parsed = {};
       }
-      // US-EZIM-G2-05 : model contenant « fail » → 500 avec erreur connue,
-      // pour créer un run autonome EN ÉCHEC déterministe (preuve Gate 2).
-      const model = parsed.model ?? 'fake-protocol-model';
-      if (typeof model === 'string' && model.toLowerCase().includes('fail')) {
-        res.statusCode = 500;
-        res.setHeader('content-type', 'application/json');
-        res.end(
-          JSON.stringify({
-            error: {
-              message: `E2E_GATE2_SIMULATED_ERROR — faux provider LLM en échec simulé (model=${model})`,
-              type: 'fake_protocol_error',
-            },
-          }),
-        );
-        return;
-      }
       res.setHeader('content-type', 'application/json');
       res.end(
         JSON.stringify({
           provider: parsed.provider ?? 'fake-protocol',
-          model,
+          model: parsed.model ?? 'fake-protocol-model',
           finishReason: 'stop',
           text: REPLY_TEXT,
           toolCalls: [],
-          usage: { provider: 'fake-protocol', model, tokensIn: 0, tokensOut: 0 },
+          usage: { provider: 'fake-protocol', model: parsed.model ?? 'fake-protocol-model', tokensIn: 0, tokensOut: 0 },
         }),
       );
     });

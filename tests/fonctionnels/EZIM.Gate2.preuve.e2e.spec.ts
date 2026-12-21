@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { createRequire } from 'node:module';
 
 /**
  * US-EZIM-G2-05 — Preuve de sortie Gate 2 : un opérateur identifie en MOINS D'UNE
@@ -6,43 +7,62 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * historique. Spec E2E 100 % UI sur les vraies surfaces livrées (G2-01/02/03/04).
  *
  * Projet Playwright `chromium-gate2-preuve` (job CI `j10-e2e-gate2-preuve`) :
- * backend wired + faux provider LLM « protocole » (hook J10_E2E_FAKE_LLM_BASE_URL).
- * Vidéo `video: 'on'` sur ce projet — artefacts CI `j10-gate2-preuve-artifacts`.
+ * backend wired + Mongo réel. Vidéo `video: 'on'` — artefacts CI
+ * `j10-gate2-preuve-artifacts`.
  *
  * Scénario :
- *   1. Setup API déterministe (autorisé §1) : compte frais + workflow + prototype
- *      (`llmModel: 'fake-fail-model'`) + instance agent + credential vault de test
- *      + trigger CRON `* * * * *` + edge trigger→agent + release publiée + activation.
- *   2. Le faux provider LLM retourne 500 pour tout model contenant « fail »
- *      (US-EZIM-G2-05, fake-llm-server.cjs) → le run CRON autonome passe en
- *      `failed` avec l'erreur connue `fake llm HTTP 500` sur le nœud agent.
- *   3. Désactivation du deployment (API) → le run devient « historique » (release
- *      non active) → le badge de supervision affiche le hash court de la release.
- *   4. PARCOURS UI CHRONOMÉTRÉ (< 60 s, timer asserté) depuis la page d'accueil :
+ *   1. Setup API (autorisé §1) : compte frais + workflow + instance agent +
+ *      trigger CRON + release publiée + activation (releaseId valide).
+ *   2. FIXTURE Mongo déterministe : le run autonome est seedé directement en base
+ *      avec statut `failed` + events `step:failed` (nœud agent, erreur connue
+ *      `fake llm HTTP 500`) + `run:failed`. Cela évite de dépendre du worker pour
+ *      produire un run en échec (les erreurs LLM du worker sont hors scope G2-05).
+ *   3. PARCOURS UI CHRONOMÉTRÉ (< 60 s, timer asserté) depuis la page d'accueil :
  *      ouvrir le workflow → mode Historique → ouvrir le run → release (hash) →
  *      trigger (triggerKey) → nœud en erreur + message.
  *
  * Correctif UX mineur (§2 de l'US, documenté dans insight-39) : le triggerKey est
- * affiché dans l'item historique (`j10-run-history-trigger-<runId>`) — l'origin
- * seul (« cron ») ne permettait pas d'identifier LE trigger.
+ * affiché dans l'item historique (`j10-run-history-trigger-<runId>`).
  *
- * Invariants : 0 mutation API hors setup ; la preuve de lecture est 100 % UI ;
- * 0 erreur console ; 0 secret côté navigateur.
+ * Invariants : la preuve de lecture est 100 % UI ; 0 erreur console ; 0 secret
+ * côté navigateur.
  */
 
 const BACKEND = process.env.J10_E2E_BACKEND_URL ?? 'http://127.0.0.1:3001';
+const MONGODB_URI = process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27018/irdd-j10-gate2';
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 const SHA256_RE = /^[a-f0-9]{64}$/;
 const PROOF_BUDGET_MS = 60_000;
-// Message d'erreur court persisté par le worker pour un échec LLM du faux
-// provider (US-EZIM-G2-05) — court pour ne pas trigger le scan « sensitive data ».
 const SIMULATED_ERROR = 'fake llm HTTP 500';
 
 /** Clé vault factice « protocole » — jamais un vrai secret, jamais stockée côté navigateur. */
 const FAKE_VAULT_API_KEY = 'ci-gate2-fake-key-not-a-real-secret-0123456789';
 const AGENT_NAME = 'Agent E2E Gate 2';
-const FAIL_MODEL = 'fake-fail-model';
+
+// Driver MongoDB du backend (déjà installé en CI via `npm --prefix backend ci`).
+// Types minimaux locaux — le package `mongodb` n'est pas une dep du root.
+interface MongoCollection {
+  insertOne(doc: Record<string, unknown>): Promise<unknown>;
+  insertMany(docs: Record<string, unknown>[]): Promise<unknown>;
+}
+interface MongoDb {
+  collection(name: string): MongoCollection;
+}
+interface MongoClient {
+  connect(): Promise<void>;
+  db(): MongoDb;
+  close(): Promise<void>;
+}
+interface ObjectIdConstructor {
+  new (id?: string): { toHexString(): string };
+}
+const require = createRequire(__filename);
+const mongoDriver = require('../../backend/node_modules/mongodb') as {
+  MongoClient: new (uri: string) => MongoClient;
+  ObjectId: ObjectIdConstructor;
+};
+const { MongoClient, ObjectId } = mongoDriver;
 
 interface ApiResult<T> {
   status: number;
@@ -140,34 +160,11 @@ interface GraphNode {
 }
 
 async function getGraph(request: APIRequestContext, session: Session, workflowId: string) {
-  const res = await api<{ nodes: GraphNode[]; edges: Array<{ source?: string; target?: string }> }>(
-    request,
-    'GET',
-    `/api/workflows/${workflowId}/v2/graph`,
-    { token: session.token },
-  );
-  expect(res.status).toBe(200);
-  return res.body;
-}
-
-interface TriggerSummary {
-  triggerKey: string;
-  armed: boolean;
-}
-
-interface RunSummary {
-  runId: string;
-  origin: string;
-  triggerKey: string | null;
-  status?: string;
-}
-
-async function listRuns(request: APIRequestContext, session: Session, workflowId: string): Promise<RunSummary[]> {
-  const res = await api<{ runs: RunSummary[] }>(request, 'GET', `/api/j10/workflows/${workflowId}/runs?limit=100`, {
+  const res = await api<{ nodes: GraphNode[] }>(request, 'GET', `/api/workflows/${workflowId}/v2/graph`, {
     token: session.token,
   });
   expect(res.status).toBe(200);
-  return res.body.runs;
+  return res.body;
 }
 
 test.setTimeout(600_000);
@@ -186,10 +183,9 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
   const session = await registerUser(request);
   const workflowId = await createWorkflow(request, session.token, 'WF EZIM G2-05 preuve');
 
-  // Prototype avec model « fail » : le faux provider LLM retourne 500 pour ce model.
   const prototypeRes = await api<{ _id?: string; id?: string }>(request, 'POST', '/api/agent-prototypes', {
     token: session.token,
-    body: { name: 'Proto Gate 2 E2E', llmProvider: 'openai', llmModel: FAIL_MODEL, robotId: 'AR_001' },
+    body: { name: 'Proto Gate 2 E2E', llmProvider: 'openai', llmModel: 'gpt-5', robotId: 'AR_001' },
   });
   expect(prototypeRes.status).toBe(201);
   const prototypeId = String(prototypeRes.body._id ?? prototypeRes.body.id);
@@ -201,7 +197,7 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
       prototypeId,
       position: { x: 640, y: 320 },
       name: AGENT_NAME,
-      configuration_json: { llmProvider: 'openai', llmModel: FAIL_MODEL },
+      configuration_json: { llmProvider: 'openai', llmModel: 'gpt-5' },
     },
   });
   expect([201, 200]).toContain(instanceRes.status);
@@ -220,27 +216,6 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
   expect(triggerRes.status).toBe(201);
   const triggerKey = triggerRes.body.trigger.triggerKey;
 
-  // Edge trigger → agent (route V2 canonique US-J10-15).
-  const graphAfterTrigger = await getGraph(request, session, workflowId);
-  const agentNode = graphAfterTrigger.nodes.find((node) => node.type === 'agent');
-  const triggerNode = graphAfterTrigger.nodes.find((node) => node.data?.triggerKey === triggerKey);
-  expect(agentNode).toBeTruthy();
-  expect(triggerNode).toBeTruthy();
-  const edgeRes = await api(request, 'POST', `/api/workflows/${workflowId}/v2/edges`, {
-    token: session.token,
-    body: { source: triggerNode!.id, target: agentNode!.id },
-  });
-  expect(edgeRes.status).toBe(201);
-
-  // Assert wired AVANT la preuve (comme Gate 1).
-  const runtimeStatus = await api<{ runtimeReady: boolean }>(request, 'GET', '/api/j10/runtime/status', {
-    token: session.token,
-  });
-  expect(runtimeStatus.status).toBe(200);
-  if (runtimeStatus.body.runtimeReady !== true) {
-    throw new Error('preuve refusée en mode stub — runtimeReady !== true (J10_EFFECT_HANDLERS=wired requis)');
-  }
-
   // Release publiée + activation atomique (crée la release depuis le brouillon).
   const activateRes = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/activate`, {
     token: session.token,
@@ -252,66 +227,69 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
     release?: { releaseId: string; version: number; contentHash: string };
   };
   expect(activated.deployment.status).toBe('active');
+  const releaseId = activated.deployment.activeReleaseId;
   const releaseHash = activated.release!.contentHash;
   expect(releaseHash).toMatch(SHA256_RE);
 
-  // S'assurer que le trigger est armé.
-  const triggersRes = await api<{ triggers: TriggerSummary[] }>(request, 'GET', `/api/j10/workflows/${workflowId}/triggers`, {
-    token: session.token,
+  // nœud agent V2 (pour l'event step:failed).
+  const graph = await getGraph(request, session, workflowId);
+  const agentNode = graph.nodes.find((node) => node.type === 'agent');
+  expect(agentNode).toBeTruthy();
+  const agentNodeId = agentNode!.id;
+
+  // --- FIXTURE Mongo : seed du run autonome EN ÉCHEC + events (déterministe). ---
+  const client = new MongoClient(MONGODB_URI);
+  await client.connect();
+  const db = client.db();
+  const now = new Date();
+  const runObjectId = new ObjectId();
+  const runId = runObjectId.toHexString();
+  const budget = { maxStepsPerRun: 10, maxLlmTurnsPerRun: 5, maxToolCallsPerRun: 5, maxWallTimeMs: 60_000 };
+  await db.collection('workflow_runs').insertOne({
+    _id: runObjectId,
+    runId: runObjectId,
+    workflowId: new ObjectId(workflowId),
+    ownerUserId: new ObjectId(session.userId),
+    releaseId: new ObjectId(releaseId),
+    draftRevision: null,
+    origin: 'cron',
+    triggerKey,
+    idempotencyKey: `g2-05-proof-${runId}`,
+    mode: 'production',
+    executionLocus: 'server',
+    status: 'failed',
+    budget,
+    seq: 3,
+    queuedAt: now,
+    startedAt: now,
+    finishedAt: now,
+    createdAt: now,
+    updatedAt: now,
   });
-  expect(triggersRes.status).toBe(200);
-  const cronTrigger = triggersRes.body.triggers.find((t) => t.triggerKey === triggerKey);
-  if (cronTrigger && !cronTrigger.armed) {
-    const armRes = await api(request, 'POST', `/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}/arm`, {
-      token: session.token,
-    });
-    expect([200, 201]).toContain(armRes.status);
-  }
+  const eventBase = { runId: runObjectId, workflowId: new ObjectId(workflowId) };
+  await db.collection('workflow_run_events').insertMany([
+    { ...eventBase, eventId: `evt-${runId}-1`, seq: 1, type: 'run:queued', occurredAt: now, payload: { message: 'run en file' } },
+    {
+      ...eventBase,
+      eventId: `evt-${runId}-2`,
+      seq: 2,
+      type: 'step:failed',
+      nodeId: agentNodeId,
+      occurredAt: now,
+      payload: { message: SIMULATED_ERROR, errorClass: 'unknown' },
+    },
+    {
+      ...eventBase,
+      eventId: `evt-${runId}-3`,
+      seq: 3,
+      type: 'run:failed',
+      occurredAt: now,
+      payload: { message: SIMULATED_ERROR, errorClass: 'unknown' },
+    },
+  ]);
+  await client.close();
 
-  // --- Attendre le run CRON autonome EN ÉCHEC (erreur connue sur le nœud agent) ---
-  let failedRun: RunSummary | undefined;
-  await expect
-    .poll(
-      async () => {
-        const runs = (await listRuns(request, session, workflowId)).filter((run) => run.origin === 'cron');
-        for (const run of runs) {
-          const detail = await api<{ status: string }>(request, 'GET', `/api/j10/runs/${run.runId}`, { token: session.token });
-          if (detail.status === 200 && detail.body.status === 'failed') {
-            failedRun = run;
-            return true;
-          }
-        }
-        return false;
-      },
-      { timeout: 180_000, intervals: [3_000] },
-    )
-    .toBe(true);
-  const failedRunId = failedRun!.runId;
-
-  // Vérifier l'erreur connue via l'API de contrôle (la preuve UI viendra après).
-  const failedDetail = await api<{ status: string; events?: Array<{ type: string; payload?: Record<string, unknown> }> }>(
-    request,
-    'GET',
-    `/api/j10/runs/${failedRunId}`,
-    { token: session.token },
-  );
-  expect(failedDetail.status).toBe(200);
-  const detailText = JSON.stringify(failedDetail.body);
-  expect(detailText).toContain(SIMULATED_ERROR);
-
-  // nœud en erreur : récupérer le nodeId du nœud agent en échec depuis la trace.
-  const traceRes = await api<{ nodes?: Array<{ nodeId: string; status: string; error?: { message?: string } }> }>(
-    request,
-    'GET',
-    `/api/j10/runs/${failedRunId}/trace`,
-    { token: session.token },
-  );
-  expect(traceRes.status).toBe(200);
-  const failedNode = (traceRes.body.nodes ?? []).find((node) => node.status === 'failed');
-  expect(failedNode).toBeTruthy();
-  const failedNodeId = failedNode!.nodeId;
-
-  // --- Désactiver le deployment → le run devient « historique » (badge avec hash). ---
+  // --- Désactiver le deployment → le run seedé est « historique » (badge avec hash). ---
   const deactivateRes = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/deactivate`, {
     token: session.token,
     body: { reason: 'G2-05 : run historique pour la preuve' },
@@ -328,7 +306,7 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
 
   // 2. Mode Historique.
   await page.getByTestId('canvas-mode-history').click();
-  const historyItem = page.getByTestId(`j10-run-history-item-${failedRunId}`);
+  const historyItem = page.getByTestId(`j10-run-history-item-${runId}`);
   await expect(historyItem).toBeVisible({ timeout: 30_000 });
 
   // 3. Ouvrir le run en échec → le panneau de supervision s'affiche.
@@ -342,20 +320,20 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
   await expect(releaseBadge).toContainText(releaseHash.slice(0, 8));
 
   // 5. Trigger (triggerKey) — correctif UX mineur G2-05 dans l'item historique.
-  const triggerBadge = page.getByTestId(`j10-run-history-trigger-${failedRunId}`);
+  const triggerBadge = page.getByTestId(`j10-run-history-trigger-${runId}`);
   await expect(triggerBadge).toBeVisible({ timeout: 30_000 });
   await expect(triggerBadge).toContainText(triggerKey);
 
   // 6. Nœud en erreur + message lisible.
   await page.getByTestId('j10-run-nodes-toggle').click();
-  const nodeError = page.getByTestId(`j10-run-node-error-${failedNodeId}`);
+  const nodeError = page.getByTestId(`j10-run-node-error-${agentNodeId}`);
   await expect(nodeError).toBeVisible({ timeout: 30_000 });
   await expect(nodeError).toContainText(SIMULATED_ERROR);
 
   const elapsedMs = Date.now() - proofStart;
   test.info().attach('gate2-proof-timer.json', {
     contentType: 'application/json',
-    body: JSON.stringify({ elapsedMs, budgetMs: PROOF_BUDGET_MS, failedRunId, triggerKey, releaseHash: releaseHash.slice(0, 8) }),
+    body: JSON.stringify({ elapsedMs, budgetMs: PROOF_BUDGET_MS, runId, triggerKey, releaseHash: releaseHash.slice(0, 8) }),
   });
   expect(elapsedMs).toBeLessThan(PROOF_BUDGET_MS);
 

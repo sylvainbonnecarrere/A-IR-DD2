@@ -9,47 +9,35 @@
   et le message d'erreur d'un run historique — 100 % UI sur les vraies surfaces.
 - **Vidéo `video: 'on'`** sur le projet `chromium-gate2-preuve` — artefacts CI
   `j10-gate2-preuve-artifacts` (vidéo + captures + timer).
-- **Run en échec déterministe** : le faux provider LLM « protocole»
-  (`fake-llm-server.cjs`) retourne **500** pour tout `model` contenant « fail » ;
-  le hook `effectHandlersWiring.ts` propage le message d'erreur du body
-  (`fake llm HTTP 500: E2E_GATE2_SIMULATED_ERROR…`). La spec seed un prototype avec
-  `llmModel: 'fake-fail-model'` → run CRON autonome en `failed` avec erreur connue.
+- **Fixture Mongo déterministe** (§1 « API test ou fixtures ») : le run autonome en
+  échec est seedé directement en base (`workflow_runs` + `workflow_run_events` via
+  le driver Mongo du backend) avec statut `failed` et events `step:failed` /
+  `run:failed` (erreur connue `fake llm HTTP 500` sur le nœud agent). Le setup
+  workflow + release + trigger passe par l'API (routes existantes).
 - **Correctif UX mineur autorisé (§2 de l'US)** : le `triggerKey` est affiché dans
   l'item historique (`j10-run-history-trigger-<runId>`, `J10AtelierRunControls`) —
-  l'origin seul (« cron ») ne permettait pas d'identifier LE trigger. Documenté ici.
-- **Setup 100 % API** (autorisé §1) : user + workflow + prototype + instance
-  from-prototype + credential vault + trigger CRON + edge V2 (`POST /v2/edges`) +
-  activation atomique (crée la release) + désactivation pour rendre le run
-  « historique » (badge avec hash).
+  l'origin seul (« cron ») ne permettait pas d'identifier LE trigger.
 
 ## Règle architecturale (à retenir)
 
 > **La preuve < 1 min se mesure par un timer asserté dans la spec E2E, pas à l'œil.**
 > Le timer démarre au `page.goto('/')` et s'arrête à la dernière assertion UI ; il
-> est attaché en artefact JSON pour la revue @09. Le setup (seed) est hors timer.
+> est attaché en artefact JSON pour la revue @09. Le setup/fixture est hors timer.
 
-## Risques levés
+## Anomalies découvertes hors scope (à traiter en US dédiée)
 
-- **Run en échec non déterministe** : interdit — le faux provider LLM échoue sur un
-  model name dédié (`fake-fail-model`), erreur connue `fake llm HTTP 500` assertée
-  via API de contrôle puis via l'UI.
-- **Badge release sans hash** : le badge n'affiche le hash qu'en mode « historique »
-  (release non active) — la spec désactive le deployment après le run pour garantir
-  l'affichage du hash court.
-
-## Bugs pré-existants découverts & corrigés (bloquaient la preuve)
-
-La preuve d'un run en échec a révélé deux bugs du worker J10, corrigés dans cette PR :
+La tentative de produire un run en échec via le worker (faux provider LLM en 500)
+a révélé deux bugs pré-existants du runtime J10, NON corrigés dans cette PR
+(hors scope G2-05 — preuve de sortie) :
 
 1. **`step:failed` persistait `errorClass: 'provider'`/`'tool'` hors enum du contrat
    run event** (`GenericWorkflowWorker.ts`, cast `as never`) → `Invalid WorkflowRunEvent`
-   zod à l'exécution. **Fix** : mapper l'errorClass du turn via
-   `JOB_ERROR_CLASS_BY_TURN_ERROR` (même mapping que `run:failed`), comme pour
-   `run:failed` déjà corrigé.
+   zod à l'exécution. Tout run en erreur LLM du worker échoue ainsi au lieu de
+   passer proprement en `failed`.
 2. **Message d'erreur long = faux positif « sensitive data » (haute entropie)** :
-   le scan du contrat rejette les strings ≥ 32 car. à entropie ≥ 4.5 bits/car — un
-   message d'erreur LLM long et mixte pouvait faire throw `appendRunEvent` et
-   bloquer la transition du run en `failed`. **Fix** : le hook E2E fake LLM produit
-   un message court (`fake llm HTTP 500`, < 32 car.) qui ne trigger pas le scan.
-   Le scan fail-closed est conservé (non contourné).
+   le scan du contrat (`looksLikeHighEntropySecret`, ≥ 32 car. à entropie ≥ 4.5
+   bits/car) peut rejeter des messages d'erreur système longs et faire throw
+   `appendRunEvent`, bloquant la transition du run en `failed`.
 
+**Recommandation** : US dédiée de durcissement du worker J10 (mapping errorClass
+uniqué + revue des faux positifs du scan sensitive data sur les messages système).
