@@ -225,6 +225,13 @@ export default {
       nodeStatus_failed: 'помилка',
       nodeDuration: '{ms} мс',
       nodeErrorGeneric: 'Помилка вузла',
+      // US-EZIM-G2-02 : повтор ідентично з Супервізії
+      supervisionReplayIdentical: 'Повторити ідентично',
+      supervisionReplaying: 'Повторення…',
+      supervisionReplayIdenticalTitle: 'Повторити ідентично: той самий заморожений реліз, новий runId',
+      supervisionReplayIdenticalDone: 'Запуск повторено',
+      supervisionReplayIdenticalDoneMessage: 'Запуск повторено ідентично із замороженого релізу.',
+      supervisionReplayedFrom: 'повторено з {runId}',
     },
     current: 'Поточний Workflow',
     noWorkflow: 'Workflow не вибраний',

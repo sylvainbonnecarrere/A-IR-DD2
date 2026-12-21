@@ -226,6 +226,13 @@ export default {
       nodeStatus_failed: 'failed',
       nodeDuration: '{ms} ms',
       nodeErrorGeneric: 'Node error',
+      // US-EZIM-G2-02 : replay identical from Supervision
+      supervisionReplayIdentical: 'Replay identical',
+      supervisionReplaying: 'Replaying…',
+      supervisionReplayIdenticalTitle: 'Replay identical: same frozen release, new runId',
+      supervisionReplayIdenticalDone: 'Run replayed',
+      supervisionReplayIdenticalDoneMessage: 'The run was replayed identically from the frozen release.',
+      supervisionReplayedFrom: 'replayed from {runId}',
     },
     current: 'Current Workflow',
     noWorkflow: 'No workflow selected',

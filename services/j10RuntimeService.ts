@@ -632,8 +632,12 @@ export const j10RuntimeService = {
   },
 
   /** POST /api/j10/runs/:runId/replay */
-  replayRun(runId: string): Promise<J10Result<{ runId: string; status: string }>> {
-    return post<{ runId: string; status: string }>(`/api/j10/runs/${runId}/replay`);
+  replayRun(
+    runId: string,
+  ): Promise<J10Result<{ runId: string; replayOf: string; releaseId: string | null; status: string; replayed?: boolean }>> {
+    return post<{ runId: string; replayOf: string; releaseId: string | null; status: string; replayed?: boolean }>(
+      `/api/j10/runs/${runId}/replay`,
+    );
   },
 
   /**

@@ -227,6 +227,13 @@ export default {
       nodeStatus_failed: 'échoué',
       nodeDuration: '{ms} ms',
       nodeErrorGeneric: 'Erreur nœud',
+      // US-EZIM-G2-02 : replay à l'identique depuis la Supervision
+      supervisionReplayIdentical: "Rejouer à l'identique",
+      supervisionReplaying: 'Rejeu…',
+      supervisionReplayIdenticalTitle: "Rejouer à l'identique : même release figée, nouveau runId",
+      supervisionReplayIdenticalDone: 'Run rejoué',
+      supervisionReplayIdenticalDoneMessage: 'Le run a été rejoué à l’identique depuis la release figée.',
+      supervisionReplayedFrom: 'rejoué de {runId}',
     },
     current: 'Workflow Actuel',
     noWorkflow: 'Aucun workflow sélectionné',
