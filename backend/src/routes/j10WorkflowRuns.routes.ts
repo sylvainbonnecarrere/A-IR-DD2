@@ -38,6 +38,8 @@ import {
   type WorkflowRunStatus,
 } from '../domain/workflow/workflowRun.contract';
 
+import type { WorkflowRelease as WorkflowReleaseContract } from '../domain/workflow/workflowRelease.contract';
+
 import { isIpAddress } from '../services/urlValidator';
 
 import { logger } from '../services/logger';
@@ -127,6 +129,29 @@ const listRunsQuerySchema = z.object({
 
 /** Champs de l'event exposé au front (whitelist — aucun chemin absolu, aucun secret, pas le payload brut). */
 const LAST_EVENT_WHITELIST = ['seq', 'type', 'nodeId', 'stage', 'occurredAt'] as const;
+
+/**
+ * US-EZIM-G2-01 : sérialisation WHITELIST de la release figée portée par un run.
+ * Identique au sanitizer de `j10WorkflowDeployments.routes.ts` — `webhookSecretRef`
+ * (référence `vault://`) est retiré des nœuds, jamais de secret exposé au navigateur.
+ */
+function serializeRunRelease(release: WorkflowReleaseContract) {
+  return {
+    releaseId: release.releaseId,
+    workflowId: release.workflowId,
+    version: release.version,
+    contentHash: release.contentHash,
+    createdAt: release.createdAt,
+    snapshot: {
+      ...release.snapshot,
+      nodes: release.snapshot.nodes.map((node) => {
+        const sanitized = { ...node };
+        delete sanitized.webhookSecretRef;
+        return sanitized;
+      }),
+    },
+  };
+}
 
 function whitelistLastEvent(event: Record<string, unknown> | null): Record<string, unknown> | null {
   if (!event) {
@@ -571,11 +596,23 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         })
         .filter((m) => typeof m === 'object' && m !== null);
 
+      // US-EZIM-G2-01 : release FIGÉE du run (snapshot immuable + hash), sanitizée.
+      // `null` explicite pour un run interactif sans release (champ toujours présent).
+      let frozenRelease: ReturnType<typeof serializeRunRelease> | null = null;
+      if (run.releaseId) {
+        const releaseDoc = await WorkflowRelease.findOne({ releaseId: run.releaseId });
+        if (releaseDoc) {
+          frozenRelease = serializeRunRelease(toReleaseContract(releaseDoc));
+        }
+      }
+
       return res.status(200).json({
         runId,
         workflowId: run.workflowId.toHexString(),
         // US-J10-09 (#26) : la release portée par le run fait autorité pour l'historique.
         releaseId: run.releaseId ? run.releaseId.toHexString() : null,
+        // US-EZIM-G2-01 : release figée complète (hash + snapshot whitelisté, sans secret).
+        release: frozenRelease,
         ...(run.draftSnapshotHash !== undefined ? { draftSnapshotHash: run.draftSnapshotHash } : {}),
         status: run.status,
         mode: run.mode,
