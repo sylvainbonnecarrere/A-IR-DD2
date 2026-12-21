@@ -96,8 +96,15 @@ async function buildAgentNode(node: IWorkflowNodeV2, issues: string[]): Promise<
     issues.push(`node '${nodeId}' (agent) references a missing AgentInstance ${node.instanceId.toHexString()}`);
     return null;
   }
-  if (!instance.prototypeId) {
-    issues.push(`node '${nodeId}' (agent): AgentInstance has no prototypeId`);
+  const prototypeId = instance.prototypeId;
+  if (!prototypeId || !(prototypeId instanceof mongoose.Types.ObjectId)) {
+    // US-J10-27 : libellé explicite pour les instances marquées orphelines par la
+    // migration 015 — le nœud reste exclu du snapshot (issue bloquante depuis #155).
+    issues.push(
+      instance.snapshotStatus === 'orphaned'
+        ? `node '${nodeId}' (agent): AgentInstance ${instance._id.toHexString()} is orphaned (snapshotStatus='orphaned') — no valid prototypeId, reattach a prototype`
+        : `node '${nodeId}' (agent): AgentInstance has no prototypeId`,
+    );
     return null;
   }
   const prototypeVersion = instance.prototypeVersion?.trim();
@@ -129,7 +136,7 @@ async function buildAgentNode(node: IWorkflowNodeV2, issues: string[]): Promise<
   return {
     nodeId,
     kind: 'agent',
-    prototypeId: instance.prototypeId.toHexString(),
+    prototypeId: prototypeId.toHexString(),
     prototypeVersion,
     llm: {
       provider: instance.llmProvider,

@@ -42,6 +42,13 @@ export default {
   j10_graph_invalid_run: 'Grafo inválido — execução recusada',
   j10_graph_invalid_release: 'Grafo inválido — release recusada',
   j10_graph_issues_label: 'Problemas detectados:',
+  // US-J10-27 : instância de agente órfã (nó quebrado + CTA de religação)
+  j10_agent_orphaned_badge: 'Instância órfã',
+  j10_agent_orphaned_description: 'Protótipo em falta — execuções e releases bloqueados.',
+  j10_agent_orphaned_cta: 'Religar um protótipo',
+  j10_agent_orphaned_picker_title: 'Escolher o protótipo a instanciar',
+  j10_agent_orphaned_picker_empty: 'Nenhum protótipo disponível — crie um primeiro.',
+  j10_agent_orphaned_picker_cancel: 'Cancelar',
 
   // Header
   header_settings: 'Configurações',

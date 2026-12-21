@@ -42,6 +42,13 @@ export default {
   j10_graph_invalid_run: 'Grafo inválido — ejecución rechazada',
   j10_graph_invalid_release: 'Grafo inválido — release rechazada',
   j10_graph_issues_label: 'Problemas detectados:',
+  // US-J10-27 : instancia de agente huérfana (nodo roto + CTA de reconexión)
+  j10_agent_orphaned_badge: 'Instancia huérfana',
+  j10_agent_orphaned_description: 'Prototipo ausente — ejecuciones y releases bloqueados.',
+  j10_agent_orphaned_cta: 'Vincular un prototipo',
+  j10_agent_orphaned_picker_title: 'Elegir el prototipo a instanciar',
+  j10_agent_orphaned_picker_empty: 'No hay prototipos disponibles — crea uno primero.',
+  j10_agent_orphaned_picker_cancel: 'Cancelar',
 
   // Header
   header_settings: 'Configuración',

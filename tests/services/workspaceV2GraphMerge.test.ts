@@ -158,4 +158,27 @@ describe('mergeV2GraphWithSnapshot (US-J10-24)', () => {
 
     expect(result.nodes).toHaveLength(0);
   });
+
+  it('US-J10-27 : conserve l’état orphelin de l’instance au reload (nœud cassé, position graphe V2)', () => {
+    const orphanedSnapshotNode: V2WorkflowNode = {
+      id: 'node-inst-orphan-1',
+      type: 'agent',
+      position: { x: 100, y: 100 },
+      data: {
+        robotId: RobotId.Bos,
+        label: 'Agent orphelin',
+        agentInstance: { id: 'inst-orphan-1', snapshotStatus: 'orphaned' } as V2WorkflowNode['data']['agentInstance'],
+      },
+    };
+
+    const result = mergeV2GraphWithSnapshot({
+      snapshotNodes: [orphanedSnapshotNode],
+      graphNodes: [agentGraphNode('nodeV2-agent-1', 'inst-orphan-1', { x: 500, y: 320 })],
+      graphEdges: [],
+    });
+
+    expect(result.nodes).toHaveLength(1);
+    expect(result.nodes[0].data.agentInstance?.snapshotStatus).toBe('orphaned');
+    expect(result.nodes[0].position).toEqual({ x: 500, y: 320 });
+  });
 });

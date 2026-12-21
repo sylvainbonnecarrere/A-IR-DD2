@@ -56,6 +56,13 @@ US-J10-26 résout insight-27 §A2 (priorité haute) : les instances agent créé
 
 ### A4 — Mongoose model `AgentInstance` : `prototypeId`/`prototypeVersion` toujours optionnels
 
+> **✅ RÉSOLU PAR US-J10-27 (PR #158)** : migration 015 additive + idempotente
+> (`snapshotStatus: 'orphaned'` sur les instances sans `prototypeId` valide), nœud canvas
+> orphelin affiché cassé + CTA « rattacher un prototype » (flow from-prototype),
+> libellé d'issue snapshot explicite. `prototypeId` reste **optionnel en base** (garantie
+> portée par la zod de la route) : la migration marque au lieu d'inventer une référence —
+> le `required: true` Mongoose n'est pas activé. Règles : insight-35.
+
 - **Fait** : le schéma Mongoose garde `prototypeId` et `prototypeVersion` optionnels (pour ne
   pas casser les instances existantes sans migration). La garantie est portée par la validation
   zod de la route (`CreateInstanceBodySchema`).

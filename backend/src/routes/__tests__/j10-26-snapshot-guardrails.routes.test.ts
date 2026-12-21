@@ -71,13 +71,17 @@ async function seedPrototype(overrides: Record<string, unknown> = {}) {
   });
 }
 
-async function seedAgentNodeWithInstance(options: { withPrototype?: boolean; withPrototypeVersion?: boolean } = {}) {
-  const { withPrototype = true, withPrototypeVersion = true } = options;
+async function seedAgentNodeWithInstance(
+  options: { withPrototype?: boolean; withPrototypeVersion?: boolean; snapshotStatus?: 'ok' | 'orphaned' } = {},
+) {
+  const { withPrototype = true, withPrototypeVersion = true, snapshotStatus } = options;
   const instance = await AgentInstance.create({
     workflowId: new mongoose.Types.ObjectId(WORKFLOW_ID),
     userId: new mongoose.Types.ObjectId(ownerId),
     ...(withPrototype ? { prototypeId: new mongoose.Types.ObjectId(PROTOTYPE_ID) } : {}),
     ...(withPrototypeVersion ? { prototypeVersion: 'v1' } : {}),
+    // US-J10-27 : marqueur orphelin (migration 015) — additif, optionnel
+    ...(snapshotStatus ? { snapshotStatus } : {}),
     executionId: `exec-j1026-${Date.now()}`,
     status: 'stopped',
     name: 'Agent J10-26',
@@ -198,6 +202,21 @@ describe('US-J10-26 — Guardrails snapshot bloquants + prototypeId garanti', ()
 
       expect(res.status).toBe(422);
       expect(res.body.code).toBe('GRAPH_CYCLE');
+      expect(await WorkflowRun.countDocuments({ workflowId: WORKFLOW_ID })).toBe(0);
+    });
+
+    it('US-J10-27 — 422 RUN_GRAPH_INVALID — instance orpheline : libellé explicite (non-régression #155)', async () => {
+      await seedAgentNodeWithInstance({ withPrototype: false, snapshotStatus: 'orphaned' });
+
+      const res = await request(app)
+        .post(`/api/j10/workflows/${WORKFLOW_ID}/runs`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ idempotencyKey: 'j1027-orphaned-1', draftRevision: 'draft-v1' });
+
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('RUN_GRAPH_INVALID');
+      expect(JSON.stringify(res.body.details)).toContain('orphaned');
+      expect(JSON.stringify(res.body.details)).toContain('prototypeId');
       expect(await WorkflowRun.countDocuments({ workflowId: WORKFLOW_ID })).toBe(0);
     });
 

@@ -42,6 +42,13 @@ export default {
   j10_graph_invalid_run: 'Ungültiger Graph — Lauf abgelehnt',
   j10_graph_invalid_release: 'Ungültiger Graph — Release abgelehnt',
   j10_graph_issues_label: 'Erkannte Probleme:',
+  // US-J10-27 : verwaiste Agent-Instanz (defekter Knoten + Verknüpfungs-CTA)
+  j10_agent_orphaned_badge: 'Verwaiste Instanz',
+  j10_agent_orphaned_description: 'Prototype fehlt — Runs und Releases blockiert.',
+  j10_agent_orphaned_cta: 'Prototype verknüpfen',
+  j10_agent_orphaned_picker_title: 'Zu instanziierendes Prototype auswählen',
+  j10_agent_orphaned_picker_empty: 'Keine Prototypen verfügbar — erst einen erstellen.',
+  j10_agent_orphaned_picker_cancel: 'Abbrechen',
 
   // Header
   header_settings: 'Einstellungen',

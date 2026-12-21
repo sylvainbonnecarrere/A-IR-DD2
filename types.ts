@@ -563,6 +563,10 @@ export interface AgentInstance {
   prototypeId: string; // Référence vers l'Agent prototype
   // J9-LLM / US-J9-09 : detach-on-edit (champs optionnels, rétrocompatibles)
   prototypeVersion?: string; // Version du prototype (updated_at) à l'instanciation / dernière synchro
+  // US-J10-27 (insight-30 A4) : 'orphaned' = instance legacy sans prototypeId valide
+  // (marquée par la migration 015 back). Le nœud canvas s'affiche cassé avec CTA
+  // « rattacher un prototype » — jamais supprimé silencieusement à l'hydratation.
+  snapshotStatus?: 'ok' | 'orphaned';
   customizedFields?: string[]; // Champs personnalisés sur l'instance vs prototype (ex. 'model', 'llmExecutionConfig.temperature')
   workflowId?: string; // Workflow ID containing this instance (for journal persistence)
   name: string; // Peut être différent du prototype (personnalisation)

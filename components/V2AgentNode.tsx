@@ -64,6 +64,8 @@ import { AGENT_NODE_HANDLES } from './workflow/connectionContracts';
 import NodeHandleSphere from './workflow/NodeHandleSphere';
 import { getRobotColor } from './workflow/BaseWorkflowNode';
 import { prepareConversationHistoryForAPI } from '../services/historySynthesisService';
+import { J10OrphanedAgentNode } from './workflow/J10OrphanedAgentNode';
+import { useAgentInstanceCreation } from '../hooks/useAgentInstanceCreation';
 
 // ⭐ J4.5: Global counter to ensure unique message IDs even if Date.now() returns same value
 let messageIdCounter = 0;
@@ -454,6 +456,11 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   // Use instance name if available, otherwise use prototype name with null safety
   const displayName = agentInstance?.name || agent?.name || 'Unknown Agent';
 
+  // US-J10-27 (insight-30 A4) : instance orpheline (legacy sans prototypeId valide,
+  // marquée `snapshotStatus: 'orphaned'` par la migration 015) — le nœud s'affiche
+  // cassé avec CTA de rattachement, jamais supprimé silencieusement à l'hydratation.
+  const isOrphanedInstance = agentInstance?.snapshotStatus === 'orphaned' || agentInstanceProp?.snapshotStatus === 'orphaned';
+
   // ⭐ US-J7-13: badge de statut du run de l'instance (présent dans les 3 représentations :
   // le header du nœud reste visible quand le nœud est minimisé, compact si minimisé).
   const runInstanceId = agentInstance?.id ?? agentInstanceProp?.id ?? id.replace(/^node-/, '');
@@ -494,7 +501,22 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
   }, [allFunctions.length, configuredToolIds.length, effectiveWorkflowId, hasWebSearchPyTool, loadFunctions]);
 
   // C1 FIX: Auth token pour les appels sandbox (requireAuth)
-  const { accessToken } = useAuth();
+  const { accessToken, isAuthenticated } = useAuth();
+
+  // US-J10-27 : CTA « rattacher un prototype » — réutilise le flow from-prototype
+  // existant (création d'instance + node V2) ; le nœud orphelin reste en place
+  // jusqu'à suppression explicite par l'utilisateur.
+  const { addAgentToWorkflow } = useAgentInstanceCreation({
+    isAuthenticated,
+    accessToken,
+    resolveCurrentWorkflowId: () => effectiveWorkflowId ?? null,
+  });
+  const handleReattachPrototype = useCallback(
+    async (prototype: Agent) => {
+      await addAgentToWorkflow(prototype);
+    },
+    [addAgentToWorkflow],
+  );
 
   // Local states
   const [userInput, setUserInput] = useState('');
@@ -1780,7 +1802,7 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
       border border-gray-600 rounded-lg shadow-lg 
       transition-all duration-300 ease-out
       relative overflow-visible
-      ${selected ? 'border-cyan-400 shadow-cyan-400/40 shadow-2xl' : 'border-gray-600 hover:border-gray-500'}
+      ${isOrphanedInstance ? 'border-red-500 border-dashed' : selected ? 'border-cyan-400 shadow-cyan-400/40 shadow-2xl' : 'border-gray-600 hover:border-gray-500'}
               ${isMinimized ? 'w-64' : 'w-96'}
       group
       hover:shadow-2xl hover:shadow-cyan-500/20
@@ -1899,6 +1921,9 @@ export const V2AgentNode = memo(function V2AgentNode({ data, id, selected }: Nod
           </Button>
         </div>
       </div>
+
+      {/* US-J10-27 : instance orpheline — état cassé explicite + CTA de rattachement */}
+      {isOrphanedInstance && <J10OrphanedAgentNode nodeId={id} prototypes={designAgents} onReattach={handleReattachPrototype} />}
 
       {/* Content - Chat area without drag handle to allow text selection */}
       <div
