@@ -568,6 +568,9 @@ export function buildWorkflowRunEvent(
   };
   const parsed = WorkflowRunEventSchema.safeParse(event);
   if (!parsed.success) {
+    // TEMP G2-05 DEBUG — logger l'event complet en échec (à retirer).
+    // eslint-disable-next-line no-console
+    console.log(`[EVENT-INVALID] type=${input.type} event=${JSON.stringify(event)}`);
     throw new Error(`Invalid WorkflowRunEvent: ${parsed.error.message}`);
   }
   return parsed.data;
