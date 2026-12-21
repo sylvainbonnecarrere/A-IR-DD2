@@ -29,10 +29,6 @@ jest.mock('../../stores/useJ10RunOverlayStore', () => ({
   },
 }));
 
-jest.mock('../../stores/useCanvasViewStore', () => ({
-  useCanvasViewStore: jest.fn(),
-}));
-
 jest.mock('../../contexts/NotificationContext', () => ({
   useNotificationsOptional: () => ({ addNotification: jest.fn() }),
 }));

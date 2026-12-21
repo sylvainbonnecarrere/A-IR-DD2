@@ -205,7 +205,7 @@ describe("US-EZIM-G2-02 — Replay à l'identique (Gate 2)", () => {
 
     it("409 RUN_NOT_TERMINAL si le run source n'est pas terminal", async () => {
       await seedWorkflow();
-      const { release } = await seedAutonomousRunWithRelease();
+      await seedAutonomousRunWithRelease();
       // Remet le run en running.
       await WorkflowRun.updateOne({ runId: new mongoose.Types.ObjectId(RUN_AUTONOMOUS_ID) }, { status: 'running', finishedAt: undefined });
 

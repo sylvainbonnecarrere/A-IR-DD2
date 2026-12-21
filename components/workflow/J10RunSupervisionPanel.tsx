@@ -18,7 +18,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCwIcon } from '../Icons';
 
 import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
-import { useCanvasViewStore } from '../../stores/useCanvasViewStore';
 import { j10RuntimeService, type J10FrozenRelease, type J10RunNodeTrace, type J10RunArtifact } from '../../services/j10RuntimeService';
 import { getArtifactMimeType, getArtifactPath, getArtifactSize } from '../../types/workflow/artifactRef.contract';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
