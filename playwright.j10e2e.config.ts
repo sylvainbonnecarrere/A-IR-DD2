@@ -66,9 +66,13 @@ export default defineConfig({
         PORT: String(backendPort),
         HOST: '127.0.0.1',
         NODE_ENV: 'development',
-        J10_EFFECT_HANDLERS: 'wired',
+        // US-EZIM-G2-01 (revue @09) : J10_EFFECT_HANDLERS / J10_E2E_FAKE_LLM_BASE_URL
+        // ne sont PAS hardcodés ici — ils passent par `...process.env` : le job
+        // `j10-e2e-gate1-parcours` les fournit (wired + faux provider démarré dans le
+        // job), le job Phase 3 ne les fournit pas → env stub (comportement 7c992c3,
+        // Phase 3 verte). Hardcoder 'wired' ici cassait Phase 3 (pas de faux serveur
+        // LLM dans ce job → runs bloqués en `running` + attentes RUNTIME_NOT_WIRED).
         J10_WORKER_MODE: 'embedded',
-        J10_E2E_FAKE_LLM_BASE_URL: 'http://localhost:4099',
         MONGODB_URI: e2eMongoUri,
         JWT_SECRET: process.env.JWT_SECRET ?? 'j10-e2e-jwt-secret-not-for-production',
         REFRESH_TOKEN_SECRET: process.env.REFRESH_TOKEN_SECRET ?? 'j10-e2e-refresh-secret-not-for-production',
