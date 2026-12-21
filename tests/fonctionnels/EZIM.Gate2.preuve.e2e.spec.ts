@@ -11,8 +11,9 @@ import { MongoClient, ObjectId } from 'mongodb';
  * `j10-gate2-preuve-artifacts`.
  *
  * Scénario :
- *   1. Setup API (autorisé §1) : compte frais + workflow + instance agent +
- *      trigger CRON + release publiée + activation (releaseId valide).
+ *   1. Setup API (autorisé §1) : compte frais + workflow par défaut + instance
+ *      agent + trigger CRON + release publiée (SANS activation — activeReleaseId
+ *      reste null pour que le badge du run seedé affiche le hash, règle G2-01).
  *   2. FIXTURE Mongo déterministe : le run autonome est seedé directement en base
  *      avec statut `failed` + events `step:failed` (nœud agent, erreur connue
  *      `fake llm HTTP 500`) + `run:failed`. Cela évite de dépendre du worker pour
@@ -203,19 +204,18 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
   expect(triggerRes.status).toBe(201);
   const triggerKey = triggerRes.body.trigger.triggerKey;
 
-  // Release publiée + activation atomique (crée la release depuis le brouillon).
-  const activateRes = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/activate`, {
-    token: session.token,
-    body: {},
-  });
-  expect(activateRes.status).toBe(200);
-  const activated = activateRes.body as {
-    deployment: { status: string; activeReleaseId: string };
-    release?: { releaseId: string; version: number; contentHash: string };
-  };
-  expect(activated.deployment.status).toBe('active');
-  const releaseId = activated.deployment.activeReleaseId;
-  const releaseHash = activated.release!.contentHash;
+  // Release publiée SANS activation — activeReleaseId reste null, donc le run
+  // seedé (releaseId = cette release) est « historique » : le badge affiche le
+  // hash court (règle du badge G2-01 : hash seulement si release non active).
+  const publishRes = await api<{ release: { releaseId: string; version: number; contentHash: string } }>(
+    request,
+    'POST',
+    `/api/j10/workflows/${workflowId}/releases`,
+    { token: session.token, body: {} },
+  );
+  expect(publishRes.status).toBe(201);
+  const releaseId = publishRes.body.release.releaseId;
+  const releaseHash = publishRes.body.release.contentHash;
   expect(releaseHash).toMatch(SHA256_RE);
 
   // nœud agent V2 (pour l'event step:failed).
@@ -275,13 +275,6 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
     },
   ]);
   await client.close();
-
-  // --- Désactiver le deployment → le run seedé est « historique » (badge avec hash). ---
-  const deactivateRes = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/deactivate`, {
-    token: session.token,
-    body: { reason: 'G2-05 : run historique pour la preuve' },
-  });
-  expect(deactivateRes.status).toBe(200);
 
   // --- PARCOURS UI CHRONOMÉTRÉ (< 60 s) depuis la page d'accueil ---
   await initAuth(page, session);
