@@ -86,14 +86,15 @@ async function seedWaitingHumanRun() {
   await store.transitionRun(RUN_WAITING_ID, 'queued', 'running');
   await store.transitionRun(RUN_WAITING_ID, 'running', 'waiting_human');
 
-  // Event run:waiting_human avec stepId
+  // Event run:waiting_human avec stepId (top-level) + payload minimal
+  // (RunLifecycleEventPayloadSchema est strict : pas de toolCallId dans le payload).
   const event = buildWorkflowRunEvent(
     { runId: RUN_WAITING_ID, workflowId: WORKFLOW_ID, seq: 2 },
     {
       type: 'run:waiting_human',
       stepId: STEP_ID,
       nodeId: 'node-1',
-      payload: { toolCallId: TOOL_CALL_ID },
+      payload: { message: 'Validation humaine requise' },
     },
   );
   await WorkflowRunEvent.fromContract(event).save();
@@ -167,7 +168,6 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
       expect(res.body.pendingHumanSteps[0]).toMatchObject({
         stepId: STEP_ID,
         nodeId: 'node-1',
-        toolCallId: TOOL_CALL_ID,
       });
       expect(res.body.pendingHumanSteps[0].occurredAt).toBeDefined();
     });
@@ -184,7 +184,7 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
     it('ne liste pas un stepId déjà résolu par run:human_input', async () => {
       await seedWaitingHumanRun();
 
-      // Résoudre le step avec human-input
+      // Résoudre le step avec human-input (stepId en top-level, payload whitelisté)
       const resolveEvent = buildWorkflowRunEvent(
         { runId: RUN_WAITING_ID, workflowId: WORKFLOW_ID, seq: 3 },
         {
@@ -234,7 +234,8 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
         type: 'run:human_input',
       }).lean();
       expect(event).not.toBeNull();
-      expect(event!.payload).toMatchObject({ decision: 'approve', stepId: STEP_ID, toolCallId: TOOL_CALL_ID });
+      expect(event!.stepId).toBe(STEP_ID);
+      expect(event!.payload).toMatchObject({ decision: 'approve', toolCallId: TOOL_CALL_ID });
 
       // stepId persisté dans le job de reprise
       const job = await WorkflowQueueJob.findOne({

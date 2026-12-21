@@ -609,8 +609,9 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
       }
 
       const now = new Date();
-      // Event persisté avec payload whitelisté (decision + toolCallId + stepId) — le texte
-      // libre `input` ne part QUE dans le payload du job re-dispatché (serveur).
+      // Event persisté : stepId en top-level (schéma event), payload whitelisté
+      // (decision + toolCallId) — le texte libre `input` ne part QUE dans le
+      // payload du job re-dispatché (serveur).
       const event = await store.appendRunEvent(
         { runId, workflowId: run.workflowId.toHexString(), seq: run.seq },
         {
