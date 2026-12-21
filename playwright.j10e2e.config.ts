@@ -20,16 +20,18 @@ const frontendUrl = `http://127.0.0.1:${frontendPort}`;
 const backendUrl = process.env.J10_E2E_BACKEND_URL ?? `http://127.0.0.1:${backendPort}`;
 const triggersFrontendUrl = 'http://127.0.0.1:4174';
 const triggersBackendUrl = process.env.J10_E2E_TRIGGERS_BACKEND_URL ?? 'http://127.0.0.1:3002';
-// MongoDB 8.0 dédié pour E2E sur port 27018 (Windows compatible)
-// Mot de passe encodé : ! → %21
-const e2eMongoUri = process.env.J10_E2E_MONGODB_URI ?? 'mongodb://admin:SecurePassword123%21@127.0.0.1:27018/irdd-j10-e2e?authSource=admin';
+// MongoDB 8.0 dédié pour E2E sur port 27018.
+// Priorité : MONGODB_URI (fourni par la CI, sans auth) > J10_E2E_MONGODB_URI > défaut local sans auth.
+// Les credentials sont fournis VIA ENV VARS uniquement — jamais hardcodés (GitGuardian).
+const e2eMongoUri = process.env.MONGODB_URI ?? process.env.J10_E2E_MONGODB_URI ?? 'mongodb://127.0.0.1:27018/irdd-j10-e2e';
 const triggersMongoUri = new URL(e2eMongoUri);
 triggersMongoUri.pathname = '/irdd-j10-triggers-e2e';
 process.env.J10_E2E_TRIGGERS_BACKEND_URL = triggersBackendUrl;
 process.env.J10_E2E_TRIGGERS_MONGODB_URI = triggersMongoUri.toString();
-// Chemins Windows pour storage E2E
-const e2eStorageRoot = process.env.J10_E2E_STORAGE_ROOT ?? 'C:/tmp/j10-e2e-storage';
-const triggersStorageRoot = process.env.J10_TRIGGERS_STORAGE_ROOT ?? 'C:/tmp/j10-triggers-e2e-storage';
+// Chemins de storage E2E. Priorité : J10_STORAGE_ROOT (fourni par la CI, chemin Linux)
+// > J10_E2E_STORAGE_ROOT > défaut Windows local.
+const e2eStorageRoot = process.env.J10_STORAGE_ROOT ?? process.env.J10_E2E_STORAGE_ROOT ?? 'C:/tmp/j10-e2e-storage';
+const triggersStorageRoot = process.env.J10_TRIGGERS_STORAGE_ROOT ?? process.env.J10_STORAGE_ROOT ?? 'C:/tmp/j10-triggers-e2e-storage';
 
 export default defineConfig({
   testDir: './tests/fonctionnels',
