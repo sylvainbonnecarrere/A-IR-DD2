@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { createRequire } from 'node:module';
+import { MongoClient, ObjectId } from 'mongodb';
 
 /**
  * US-EZIM-G2-05 — Preuve de sortie Gate 2 : un opérateur identifie en MOINS D'UNE
@@ -39,30 +39,6 @@ const SIMULATED_ERROR = 'fake llm HTTP 500';
 /** Clé vault factice « protocole » — jamais un vrai secret, jamais stockée côté navigateur. */
 const FAKE_VAULT_API_KEY = 'ci-gate2-fake-key-not-a-real-secret-0123456789';
 const AGENT_NAME = 'Agent E2E Gate 2';
-
-// Driver MongoDB du backend (déjà installé en CI via `npm --prefix backend ci`).
-// Types minimaux locaux — le package `mongodb` n'est pas une dep du root.
-interface MongoCollection {
-  insertOne(doc: Record<string, unknown>): Promise<unknown>;
-  insertMany(docs: Record<string, unknown>[]): Promise<unknown>;
-}
-interface MongoDb {
-  collection(name: string): MongoCollection;
-}
-interface MongoClient {
-  connect(): Promise<void>;
-  db(): MongoDb;
-  close(): Promise<void>;
-}
-interface ObjectIdConstructor {
-  new (id?: string): { toHexString(): string };
-}
-const require = createRequire(__filename);
-const mongoDriver = require('../../backend/node_modules/mongodb') as {
-  MongoClient: new (uri: string) => MongoClient;
-  ObjectId: ObjectIdConstructor;
-};
-const { MongoClient, ObjectId } = mongoDriver;
 
 interface ApiResult<T> {
   status: number;
