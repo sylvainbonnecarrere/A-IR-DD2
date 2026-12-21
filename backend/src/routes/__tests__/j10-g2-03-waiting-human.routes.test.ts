@@ -20,7 +20,7 @@ import { generateAccessToken } from '../../utils/jwt';
 
 import { BUDGET, WORKFLOW_ID } from '../../services/j10/__tests__/j10Persistence.fixtures';
 
-import { buildWorkflowRun } from '../../domain/workflow/workflowRun.contract';
+import { buildWorkflowRun, buildWorkflowRunEvent } from '../../domain/workflow/workflowRun.contract';
 
 /**
  * US-EZIM-G2-03 — waiting_human utilisable par stepId dans la Supervision.
@@ -46,7 +46,11 @@ function makeApp(runtimeStore: WorkflowRuntimeStore) {
   app.use(express.json());
   app.use(
     '/api/j10/runs',
-    createJ10RunsRouter({ workspace: { rootPath: '/tmp/j10-g2-03-test' } as never, store: runtimeStore, rateLimiter: (_req, _res, next) => next() }),
+    createJ10RunsRouter({
+      workspace: { rootPath: '/tmp/j10-g2-03-test' } as never,
+      store: runtimeStore,
+      rateLimiter: (_req, _res, next) => next(),
+    }),
   );
   return app;
 }
@@ -83,12 +87,17 @@ async function seedWaitingHumanRun() {
   await store.transitionRun(RUN_WAITING_ID, 'running', 'waiting_human');
 
   // Event run:waiting_human avec stepId
-  await WorkflowRunEvent.create({
-    runId: new mongoose.Types.ObjectId(RUN_WAITING_ID),
-    type: 'run:waiting_human',
-    seq: 3,
-    payload: { stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID },
-  });
+  const event = buildWorkflowRunEvent(
+    { runId: RUN_WAITING_ID, workflowId: WORKFLOW_ID, seq: 2 },
+    {
+      type: 'run:waiting_human',
+      stepId: STEP_ID,
+      nodeId: 'node-1',
+      payload: { toolCallId: TOOL_CALL_ID },
+    },
+  );
+  await WorkflowRunEvent.fromContract(event).save();
+  await WorkflowRun.updateOne({ runId: new mongoose.Types.ObjectId(RUN_WAITING_ID) }, { seq: 3 });
 }
 
 async function seedRunningRun() {
@@ -149,9 +158,7 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
     it('retourne pendingHumanSteps[] avec le stepId en attente', async () => {
       await seedWaitingHumanRun();
 
-      const res = await request(app)
-        .get(`/api/j10/runs/${RUN_WAITING_ID}/trace`)
-        .set('Authorization', `Bearer ${token}`);
+      const res = await request(app).get(`/api/j10/runs/${RUN_WAITING_ID}/trace`).set('Authorization', `Bearer ${token}`);
 
       expect(res.status).toBe(200);
       expect(res.body.pendingHumanSteps).toBeDefined();
@@ -168,9 +175,7 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
     it('retourne pendingHumanSteps[] vide si aucun waiting_human', async () => {
       await seedRunningRun();
 
-      const res = await request(app)
-        .get(`/api/j10/runs/${RUN_RUNNING_ID}/trace`)
-        .set('Authorization', `Bearer ${token}`);
+      const res = await request(app).get(`/api/j10/runs/${RUN_RUNNING_ID}/trace`).set('Authorization', `Bearer ${token}`);
 
       expect(res.status).toBe(200);
       expect(res.body.pendingHumanSteps).toEqual([]);
@@ -180,35 +185,33 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
       await seedWaitingHumanRun();
 
       // Résoudre le step avec human-input
-      await WorkflowRunEvent.create({
-        runId: new mongoose.Types.ObjectId(RUN_WAITING_ID),
-        type: 'run:human_input',
-        seq: 4,
-        payload: { decision: 'approve', stepId: STEP_ID, toolCallId: TOOL_CALL_ID },
-      });
+      const resolveEvent = buildWorkflowRunEvent(
+        { runId: RUN_WAITING_ID, workflowId: WORKFLOW_ID, seq: 3 },
+        {
+          type: 'run:human_input',
+          stepId: STEP_ID,
+          payload: { decision: 'approve', toolCallId: TOOL_CALL_ID },
+        },
+      );
+      await WorkflowRunEvent.fromContract(resolveEvent).save();
+      await WorkflowRun.updateOne({ runId: new mongoose.Types.ObjectId(RUN_WAITING_ID) }, { seq: 4 });
       await store.transitionRun(RUN_WAITING_ID, 'waiting_human', 'running');
 
-      const res = await request(app)
-        .get(`/api/j10/runs/${RUN_WAITING_ID}/trace`)
-        .set('Authorization', `Bearer ${token}`);
+      const res = await request(app).get(`/api/j10/runs/${RUN_WAITING_ID}/trace`).set('Authorization', `Bearer ${token}`);
 
       expect(res.status).toBe(200);
       expect(res.body.pendingHumanSteps).toEqual([]);
     });
 
     it('404 RUN_NOT_FOUND si run inconnu', async () => {
-      const res = await request(app)
-        .get('/api/j10/runs/64b2f0c1a2b3c4d5e6f70899/trace')
-        .set('Authorization', `Bearer ${token}`);
+      const res = await request(app).get('/api/j10/runs/64b2f0c1a2b3c4d5e6f70899/trace').set('Authorization', `Bearer ${token}`);
       expect(res.status).toBe(404);
     });
 
     it('403 RUN_FORBIDDEN si le run appartient à un autre utilisateur', async () => {
       await seedWaitingHumanRun();
 
-      const res = await request(app)
-        .get(`/api/j10/runs/${RUN_WAITING_ID}/trace`)
-        .set('Authorization', `Bearer ${otherToken}`);
+      const res = await request(app).get(`/api/j10/runs/${RUN_WAITING_ID}/trace`).set('Authorization', `Bearer ${otherToken}`);
       expect(res.status).toBe(403);
     });
   });
@@ -279,7 +282,7 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
       expect(res.body.status).toBe('running');
     });
 
-    it('409 RUN_NOT_WAITING_HUMAN si le run n\'est pas en waiting_human', async () => {
+    it("409 RUN_NOT_WAITING_HUMAN si le run n'est pas en waiting_human", async () => {
       await seedRunningRun();
 
       const res = await request(app)

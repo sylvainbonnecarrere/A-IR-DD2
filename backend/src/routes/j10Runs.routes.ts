@@ -267,7 +267,8 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
     for (const event of waitingEvents) {
       const payload = event.payload ?? {};
       const toolCallId = typeof payload.toolCallId === 'string' ? payload.toolCallId : undefined;
-      const isResolved = (event.stepId && resolvedKeys.has(`step:${event.stepId}`)) || (toolCallId && resolvedKeys.has(`tool:${toolCallId}`));
+      const isResolved =
+        (event.stepId && resolvedKeys.has(`step:${event.stepId}`)) || (toolCallId && resolvedKeys.has(`tool:${toolCallId}`));
       if (isResolved) continue;
       pending.push({
         ...(event.stepId ? { stepId: event.stepId } : {}),
@@ -580,22 +581,25 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
 
       // US-EZIM-G2-03 : si stepId fourni, vérifier qu'il correspond à une attente
       // `run:waiting_human` en cours (409 sinon — jamais de décision orpheline).
+      // Pattern CodeQL (idem toolCallId) : requête sur clés sûres uniquement
+      // (runId + type), la valeur user `stepId` est comparée en JS — jamais
+      // injectée dans l'objet de requête Mongo.
       if (input.stepId !== undefined) {
-        const waitingEvents = await WorkflowRunEvent.find({
+        const waitingCandidates = await WorkflowRunEvent.find({
           runId: new mongoose.Types.ObjectId(runId),
           type: 'run:waiting_human',
-          stepId: input.stepId,
         })
           .sort({ seq: -1 })
           .lean();
+        const waitingEvents = waitingCandidates.filter((event) => event.stepId === input.stepId);
         // Vérifier qu'il n'y a pas déjà une décision pour ce stepId.
-        const alreadyResolved = await WorkflowRunEvent.findOne({
+        const resolvedCandidates = await WorkflowRunEvent.find({
           runId: new mongoose.Types.ObjectId(runId),
           type: 'run:human_input',
-          stepId: input.stepId,
         })
           .sort({ seq: -1 })
           .lean();
+        const alreadyResolved = resolvedCandidates.find((event) => event.stepId === input.stepId);
         if (waitingEvents.length === 0 || alreadyResolved) {
           return res.status(409).json({
             error: `stepId '${input.stepId}' ne correspond à aucune attente humaine en cours`,

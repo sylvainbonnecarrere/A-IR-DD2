@@ -392,9 +392,7 @@ describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
 
     it('section « Attente humaine » visible quand run.status = waiting_human et pendingHumanSteps présent', async () => {
       mockRunDetail({ status: 'waiting_human' });
-      mockTraceWithPendingHuman([
-        { stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' },
-      ]);
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
       mockDeployment(ACTIVE_RELEASE_ID);
       mockArtifacts([]);
 
@@ -436,9 +434,7 @@ describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
 
     it('dépli → formulaire par stepId avec textarea + boutons Approuver/Rejeter', async () => {
       mockRunDetail({ status: 'waiting_human' });
-      mockTraceWithPendingHuman([
-        { stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' },
-      ]);
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
       mockDeployment(ACTIVE_RELEASE_ID);
       mockArtifacts([]);
 
@@ -461,9 +457,7 @@ describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
 
     it('clic Approuver → submitHumanInput avec stepId + decision approve', async () => {
       mockRunDetail({ status: 'waiting_human' });
-      mockTraceWithPendingHuman([
-        { stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' },
-      ]);
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
       mockDeployment(ACTIVE_RELEASE_ID);
       mockArtifacts([]);
 
@@ -491,9 +485,7 @@ describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
 
     it('clic Rejeter → submitHumanInput avec stepId + decision reject', async () => {
       mockRunDetail({ status: 'waiting_human' });
-      mockTraceWithPendingHuman([
-        { stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' },
-      ]);
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
       mockDeployment(ACTIVE_RELEASE_ID);
       mockArtifacts([]);
 
@@ -521,9 +513,7 @@ describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
 
     it('saisie dans textarea → input passé à submitHumanInput', async () => {
       mockRunDetail({ status: 'waiting_human' });
-      mockTraceWithPendingHuman([
-        { stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' },
-      ]);
+      mockTraceWithPendingHuman([{ stepId: STEP_ID, nodeId: 'node-1', toolCallId: TOOL_CALL_ID, occurredAt: '2026-12-18T10:00:00.000Z' }]);
       mockDeployment(ACTIVE_RELEASE_ID);
       mockArtifacts([]);
 

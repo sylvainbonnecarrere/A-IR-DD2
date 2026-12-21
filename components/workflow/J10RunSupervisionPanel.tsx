@@ -18,7 +18,13 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCwIcon } from '../Icons';
 
 import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
-import { j10RuntimeService, type J10FrozenRelease, type J10RunNodeTrace, type J10RunArtifact, type J10PendingHumanStep } from '../../services/j10RuntimeService';
+import {
+  j10RuntimeService,
+  type J10FrozenRelease,
+  type J10RunNodeTrace,
+  type J10RunArtifact,
+  type J10PendingHumanStep,
+} from '../../services/j10RuntimeService';
 import { getArtifactMimeType, getArtifactPath, getArtifactSize } from '../../types/workflow/artifactRef.contract';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { useLocalization } from '../../hooks/useLocalization';
@@ -119,7 +125,10 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
       setSubmittingStep(null);
       if (!result.ok) {
         const failure = result as Extract<typeof result, { ok: false }>;
-        setError(cleanText(`${failure.kind}${failure.code ? ` (${failure.code})` : ''}${failure.message ? `: ${failure.message}` : ''}`) ?? 'Erreur');
+        setError(
+          cleanText(`${failure.kind}${failure.code ? ` (${failure.code})` : ''}${failure.message ? `: ${failure.message}` : ''}`) ??
+            'Erreur',
+        );
         return;
       }
       notify?.addNotification({
