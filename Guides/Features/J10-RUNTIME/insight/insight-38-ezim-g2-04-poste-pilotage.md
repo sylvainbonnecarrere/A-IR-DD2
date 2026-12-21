@@ -65,3 +65,12 @@ Le warning `react-hooks/exhaustive-deps` (dep `t` manquante dans un `useCallback
 a fait échouer le Hygiene Gate en CI. **Règle** : lancer `npx eslint` sur les
 nouveaux fichiers modifiés avant chaque push (en plus de `format:staged`).
 
+### Anomalie hors périmètre : Root Audit en échec (vulnérabilités npm jsdom)
+
+Le check `Root Audit` échoue sur `@types/jsdom`, `jest-environment-jsdom`,
+`jsdom`, `parse5` (advisories high) — **`package-lock.json` inchangé dans la PR** :
+ce sont de nouvelles advisories npm publiées récemment, présentes aussi sur
+`main`. Non causé par G2-04 ni par le cleanup. **Recommandation** : chantier ops
+séparé — `npm audit fix` sur les deps jsdom (ou allowlistaccepted-risk si le
+risque est accepté), à traiter hors US fonctionnelles.
+
