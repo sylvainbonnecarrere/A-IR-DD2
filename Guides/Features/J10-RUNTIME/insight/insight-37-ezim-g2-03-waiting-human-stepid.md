@@ -35,3 +35,64 @@
 - **Payload complet en log** : interdit — seul `decision`/`stepId`/`toolCallId` sont
   persistés dans l'event whitelisté ; le texte libre `input` reste côté serveur
   (job de reprise uniquement), jamais dans l'event.
+
+## Retours CI & recommandations (PR #160, 3 itérations)
+
+### 1. CodeQL — requêtes Mongo avec valeurs user-controlled
+
+**Problème** : `WorkflowRunEvent.find({ ..., stepId: input.stepId })` → alerte
+"Database query built from user-controlled sources" (2 alertes high).
+
+**Solution** (pattern établi par le code `toolCallId` existant) : interroger avec
+des **clés sûres uniquement** (`runId` + `type`), puis **filtrer en JS** :
+
+```typescript
+// ❌ Évite — valeur user dans la requête Mongo
+const events = await WorkflowRunEvent.find({ runId, type: 'run:waiting_human', stepId: input.stepId });
+
+// ✅ Pattern CodeQL-safe
+const candidates = await WorkflowRunEvent.find({ runId, type: 'run:waiting_human' }).lean();
+const events = candidates.filter((e) => e.stepId === input.stepId);
+```
+
+**Recommandation** : pour tout nouveau champ user-controlled dans une requête Mongo,
+suite ce pattern (clés sûres en requête + comparaison en JS). Et ajouter une
+validation regex zod en défense en profondeur (`AGENT_HUMAN_STEP_ID_RE`).
+
+### 2. Schémas zod stricts des payloads d'events
+
+**Problème** : `RunLifecycleEventPayloadSchema` est `.strict()` et ne connaît pas
+`toolCallId` → `ValidationError: unrecognized_keys: ["toolCallId"]` dans les tests.
+
+**Leçon** : les champs d'event comme `stepId`, `nodeId` vont en **top-level** de
+l'event (via `buildRunEventVariant`), PAS dans le `payload`. Le payload suit son
+propre schéma strict (`RunLifecycleEventPayloadSchema` = `{ message, reason,
+errorClass, progress, stage }` ; `HumanInputEventPayloadSchema` = `{ decision,
+toolCallId, message }`).
+
+**Recommandation** : avant d'ajouter un champ à un payload d'event, vérifier le
+schéma zod correspondant. Si le champ doit être corrélé entre events, le mettre
+en top-level (comme `stepId`).
+
+### 3. Tests backend — utiliser les builders du contrat
+
+**Problème** : `WorkflowRunEvent.create({ ... })` direct → `ValidationError` car
+champs requis (`eventId`, `workflowId`, `occurredAt`) manquants.
+
+**Solution** : utiliser `buildWorkflowRunEvent({ runId, workflowId, seq }, { type, ... })`
+puis `WorkflowRunEvent.fromContract(event).save()` — le builder remplit les champs
+requis et valide via le schéma zod.
+
+**Recommandation** : ne jamais appeler `Model.create()` directement pour les
+entités du contrat J10 — toujours passer par les builders (`buildWorkflowRun`,
+`buildWorkflowRunEvent`) + `fromContract().save()`.
+
+### 4. Hygiene Gate — Prettier bloquant
+
+**Problème** : 4 fichiers non formatés → Hygiene Gate en échec.
+
+**Solution** : `npx prettier --write <fichiers>` avant chaque push.
+
+**Recommandation** : lancer `npx prettier --write` sur les fichiers modifiés
+avant de committer (ou configurer un pre-commit hook).
+
