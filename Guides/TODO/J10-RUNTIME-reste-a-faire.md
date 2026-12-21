@@ -75,7 +75,7 @@ concis (scan entropie = faux positifs possibles).
 
 ## 📌 Recommandations des agents #157/#158 — à solder avant les prochaines US (re-solliciter les mêmes agents si besoin)
 
-- **US « reattach-in-place » LIVRÉE (US-J10-28)** (insight-34 soldé) : `PUT /api/workflows/:id/v2/instances/:instanceId/prototype` (ownership, `prototypeId` + `prototypeVersion` résolu + `snapshotStatus:'ok'`) répare une instance orpheline SANS supprimer son nœud — débloque le graphe (run/release repasse à 201). 409 `INSTANCE_NOT_ORPHANED` si déjà réparée. Insight-36.
+- **US « reattach-in-place » LIVRÉE — PR #159 `9d0341b` (US-J10-28)** (insight-34 soldé) : `PUT /api/workflows/:id/v2/instances/:instanceId/prototype` (ownership, `prototypeId` + `prototypeVersion` résolu + `snapshotStatus:'ok'`) répare une instance orpheline SANS supprimer son nœud — débloque le graphe (run/release repasse à 201). 409 `INSTANCE_NOT_ORPHANED` si déjà réparée. Insight-36.
 - **Règles infra tests backend** (insight-34) : seed via driver raw ⇒ cleanup `deleteMany({})` explicite en `beforeEach` (le setup global ne voit que les collections enregistrées par Mongoose) ; seeds raw legacy ⇒ `executionId` explicites uniques (index unique sinon E11000) ; pas d'`import()` dynamique sous Jest CJS (imports statiques).
 - **Règle G2-02 (insight-33)** : run autonome = replay depuis sa release figée (`releaseId`), 409 `RELEASE_NOT_FOUND` si indisponible, jamais de repli brouillon ; `draftSnapshot` réservé aux runs interactifs.
 - **Règle J10-27 (insight-35)** : migration = additive + idempotente + testée standalone, jamais silencieuse ; marquage `snapshotStatus` plutôt que fabrication de `prototypeId`.
