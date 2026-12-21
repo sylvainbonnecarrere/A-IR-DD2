@@ -19,7 +19,22 @@ jest.mock('../../services/j10RuntimeService', () => ({
     getRunTrace: jest.fn(),
     getDeployment: jest.fn(),
     listRunArtifacts: jest.fn(),
+    replayRun: jest.fn(),
   },
+}));
+
+jest.mock('../../stores/useJ10RunOverlayStore', () => ({
+  useJ10RunOverlayStore: {
+    getState: () => ({ setActiveRunId: jest.fn() }),
+  },
+}));
+
+jest.mock('../../stores/useCanvasViewStore', () => ({
+  useCanvasViewStore: jest.fn(),
+}));
+
+jest.mock('../../contexts/NotificationContext', () => ({
+  useNotificationsOptional: () => ({ addNotification: jest.fn() }),
 }));
 
 jest.mock('../../hooks/useLocalization', () => {
@@ -46,6 +61,7 @@ const mockedService = j10RuntimeService as unknown as {
   getRunTrace: jest.Mock;
   getDeployment: jest.Mock;
   listRunArtifacts: jest.Mock;
+  replayRun: jest.Mock;
 };
 
 const RUN_ID = '64b2f0c1a2b3c4d5e6f70111';
@@ -254,6 +270,98 @@ describe('US-EZIM-G2-01 — J10RunSupervisionPanel', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('j10-run-supervision-panel')).toHaveTextContent('not-found');
+    });
+  });
+
+  describe("US-EZIM-G2-02 — bouton « Rejouer à l'identique »", () => {
+    beforeEach(() => {
+      mockedService.replayRun.mockResolvedValue({
+        ok: true,
+        data: { runId: '64b2f0c1a2b3c4d5e6f70999', replayOf: RUN_ID, releaseId: RELEASE_ID, status: 'queued', replayed: false },
+      });
+    });
+
+    it('bouton présent sur un run historique (release non active)', async () => {
+      mockRunDetail(); // releaseId = RELEASE_ID
+      mockTrace([]);
+      mockDeployment(ACTIVE_RELEASE_ID); // différent → run historique
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId(`j10-run-replay-identical-${RUN_ID}`)).toBeInTheDocument();
+      });
+    });
+
+    it('bouton absent sur un run avec la release active', async () => {
+      mockRunDetail({ releaseId: ACTIVE_RELEASE_ID, release: { ...frozenRelease, releaseId: ACTIVE_RELEASE_ID } });
+      mockTrace([]);
+      mockDeployment(ACTIVE_RELEASE_ID); // même → run avec release active
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-release-badge')).toHaveTextContent('release active');
+      });
+      expect(screen.queryByTestId(`j10-run-replay-identical-${RUN_ID}`)).not.toBeInTheDocument();
+    });
+
+    it('bouton absent pour un run interactif (pas de release)', async () => {
+      mockRunDetail({ releaseId: null, release: null });
+      mockTrace([]);
+      mockDeployment(null);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-release-badge')).toHaveTextContent('Run interactif (brouillon)');
+      });
+      expect(screen.queryByTestId(`j10-run-replay-identical-${RUN_ID}`)).not.toBeInTheDocument();
+    });
+
+    it('clic → replayRun → badge « rejoué de » affiché', async () => {
+      mockRunDetail();
+      mockTrace([]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId(`j10-run-replay-identical-${RUN_ID}`)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId(`j10-run-replay-identical-${RUN_ID}`));
+
+      await waitFor(() => {
+        expect(mockedService.replayRun).toHaveBeenCalledWith(RUN_ID);
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-replayed-from-badge')).toBeInTheDocument();
+      });
+    });
+
+    it('erreur replay affichée lisiblement', async () => {
+      mockedService.replayRun.mockResolvedValue({ ok: false, kind: 'conflict', code: 'RELEASE_NOT_FOUND' });
+      mockRunDetail();
+      mockTrace([]);
+      mockDeployment(ACTIVE_RELEASE_ID);
+      mockArtifacts([]);
+
+      render(<J10RunSupervisionPanel runId={RUN_ID} workflowId={WORKFLOW_ID} />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId(`j10-run-replay-identical-${RUN_ID}`)).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId(`j10-run-replay-identical-${RUN_ID}`));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('j10-run-supervision-panel')).toHaveTextContent('RELEASE_NOT_FOUND');
+      });
     });
   });
 });

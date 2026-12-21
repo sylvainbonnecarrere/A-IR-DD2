@@ -15,10 +15,15 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { RefreshCwIcon } from '../Icons';
+
+import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
+import { useCanvasViewStore } from '../../stores/useCanvasViewStore';
 import { j10RuntimeService, type J10FrozenRelease, type J10RunNodeTrace, type J10RunArtifact } from '../../services/j10RuntimeService';
 import { getArtifactMimeType, getArtifactPath, getArtifactSize } from '../../types/workflow/artifactRef.contract';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { useLocalization } from '../../hooks/useLocalization';
+import { useNotificationsOptional } from '../../contexts/NotificationContext';
 
 /** Tout payload affiché passe par le wrapper DOMPurify (texte sans balise). */
 function cleanText(value: string | null | undefined): string | null {
@@ -40,6 +45,7 @@ interface J10RunSupervisionPanelProps {
 
 export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ runId, workflowId }) => {
   const { t } = useLocalization();
+  const notify = useNotificationsOptional();
 
   const [release, setRelease] = useState<J10FrozenRelease | null>(null);
   const [releaseId, setReleaseId] = useState<string | null>(null);
@@ -49,6 +55,8 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [nodesExpanded, setNodesExpanded] = useState(false);
+  const [replaying, setReplaying] = useState(false);
+  const [replayedFrom, setReplayedFrom] = useState<{ runId: string; hash?: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -82,6 +90,32 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // US-EZIM-G2-02 : « Rejouer à l'identique » sur un run historique (release non active).
+  // → replayRun → nouveau run ouvert en Supervision, badge « rejoué de <runId> ».
+  const handleReplay = useCallback(async () => {
+    if (replaying) return;
+    setReplaying(true);
+    setError(null);
+    const result = await j10RuntimeService.replayRun(runId);
+    setReplaying(false);
+    if (!result.ok) {
+      const failure = result as Extract<typeof result, { ok: false }>;
+      setError(
+        cleanText(`${failure.kind}${failure.code ? ` (${failure.code})` : ''}${failure.message ? `: ${failure.message}` : ''}`) ?? 'Erreur',
+      );
+      return;
+    }
+    const shortHash = release?.contentHash?.slice(0, 8);
+    setReplayedFrom({ runId: result.data.replayOf, ...(shortHash ? { hash: shortHash } : {}) });
+    useJ10RunOverlayStore.getState().setActiveRunId(result.data.runId);
+    notify?.addNotification({
+      type: 'success',
+      title: t('workflow.j10.supervisionReplayIdenticalDone', 'Run rejoué'),
+      message: t('workflow.j10.supervisionReplayIdenticalDoneMessage', 'Le run a été rejoué à l’identique depuis la release figée.'),
+      duration: 3000,
+    });
+  }, [runId, replaying, release, t, notify]);
 
   // Badge release : active vs historique vs brouillon.
   const releaseBadge = useMemo(() => {
@@ -167,6 +201,35 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
           </span>
         )}
       </div>
+
+      {/* US-EZIM-G2-02 : bouton « Rejouer à l'identique » sur un run historique
+          (release non active). Action de run dans le flux — pas d'overlay. */}
+      {releaseId && activeReleaseId !== releaseId && (
+        <div className="mb-1 flex items-center gap-2">
+          <button
+            type="button"
+            data-testid={`j10-run-replay-identical-${runId}`}
+            onClick={() => void handleReplay()}
+            disabled={replaying}
+            className="flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
+            title={t('workflow.j10.supervisionReplayIdenticalTitle', "Rejouer à l'identique : même release figée, nouveau runId")}
+          >
+            <RefreshCwIcon className="w-3 h-3" />
+            {replaying
+              ? t('workflow.j10.supervisionReplaying', 'Rejeu…')
+              : t('workflow.j10.supervisionReplayIdentical', "Rejouer à l'identique")}
+          </button>
+          {replayedFrom && (
+            <span
+              data-testid="j10-run-replayed-from-badge"
+              className="inline-block rounded-full border border-indigo-400/40 bg-indigo-950/70 px-2 py-0.5 text-[10px] text-indigo-200"
+            >
+              {t('workflow.j10.supervisionReplayedFrom', 'rejoué de {runId}', { runId: replayedFrom.runId.slice(-8) })}
+              {replayedFrom.hash && ` (release ${replayedFrom.hash})`}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Section repliable : détail par nœud (règle A2 — dans le flux, pas d'overlay) */}
       <div data-testid="j10-run-nodes-section" className="mt-1">

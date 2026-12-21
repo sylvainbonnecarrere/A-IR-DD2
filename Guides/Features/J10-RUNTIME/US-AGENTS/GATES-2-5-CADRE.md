@@ -61,7 +61,7 @@ Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **
 | US | Titre | Contenu | Lead | Entrée/Sortie |
 |---|---|---|---|---|
 | **G2-01** ✅ livrée PR #156 `0e884b7` | Run historique fidèle : release exacte + I/O par nœud | Depuis `WorkflowRun.releaseId`, afficher la release figée (hash) du run sélectionné ; par nœud : entrées, sorties, artefacts (`ArtifactRef` G1-06), coût/tokens, durée, erreur — lu depuis `GET /api/j10/runs/:runId/trace` (events/transcript existants) ; badge « release active » vs « release historique » | `@18` + `@15` + `@08` | Sortie : E2E + composant — un run historique montre sa release exacte et le détail par nœud |
-| **G2-02** ▶️ prompt prêt (`us-ezim-g2-02-replay-identique-release.prompt.md`) | Rejouer à l'identique depuis la Supervision | Bouton « Rejouer à l'identique » sur un run historique = nouveau run depuis le **snapshot de la release** (jamais le brouillon) ; idempotencyKey tracée ; contrat additif | `@15` + `@03` + `@08` | Sortie : 201 avec `releaseId` = release du run rejoué ; preuve E2E |
+| **G2-02** ✅ livrée (PR à créer) | Rejouer à l'identique depuis la Supervision | Bouton « Rejouer à l'identique » sur un run historique = nouveau run depuis le **snapshot de la release** (jamais le brouillon) ; idempotencyKey tracée ; contrat additif | `@15` + `@03` + `@08` | Sortie : 201 avec `releaseId` = release du run rejoué ; preuve E2E |
 | **G2-03** | `waiting_human` utilisable par `stepId` | Dans la Supervision d'un run en attente, formulaire de réponse humaine scopé au `stepId` (contrat existant), soumission → reprise du run | `@03` + `@18` + `@08` | Sortie : E2E — run `waiting_human` → réponse → run repris |
 | **G2-04** | Page Gestion = poste de pilotage (sélection ≠ activation) | Rendre explicite dans l'UI : `Workflow.isActive` = sélection, `WorkflowDeployment.status` = automatisation ; kill switch bien libellé (« Arrêt d'urgence », #150) ; aucun kill switch implicite | `@07` + `@18` | Sortie : revue UX + tests composants |
 | **G2-05** | Preuve de sortie Gate 2 | Film/E2E : identifier en **< 1 min** workflow, release, trigger, nœud et erreur d'un run historique | `@08` | Sortie : spec E2E + vidéo ; verdict Gate 2 = @09 |
@@ -86,6 +86,14 @@ Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **
     Windows) → E2E en échec pré-existant sur main. Fix : priorité env CI > défaut local,
     suppression du mot de passe hardcodé. Insight-32. `J10 E2E Gate 1 Parcours` ✅ pass.
     Phase 3 : échecs fonctionnels restants (images Docker Python, expectations specs) — hors scope.
+- **G2-02 ✅ livrée** (branche `vibe/g2-02-replay-identique-39c389`) :
+  - Backend : `POST /api/j10/runs/:runId/replay` — run autonome (releaseId) → 201 avec
+    `releaseId` identique + `replayOf`, SANS `draftSnapshot` (le worker résout la release
+    via `releaseId`) ; release indisponible → 409 `RELEASE_NOT_FOUND` (jamais de repli
+    silencieux sur le brouillon) ; run interactif → comportement US-J10-06 inchangé.
+  - Front : bouton « Rejouer à l'identique » dans `J10RunSupervisionPanel` sur run
+    historique (release non active) → `replayRun` → toast + badge « rejoué de <runId> ».
+  - i18n ×6 (clés `supervisionReplay*`). Insight-33.
 
 ## Hors Gate 2 mais débloqués en parallèle (ne touchent pas le parcours Gate 1)
 

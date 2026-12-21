@@ -670,6 +670,13 @@ export default {
       nodeStatus_failed: 'fallido',
       nodeDuration: '{ms} ms',
       nodeErrorGeneric: 'Error de nodo',
+      // US-EZIM-G2-02 : repetición idéntica desde la Supervision
+      supervisionReplayIdentical: 'Repetir idéntico',
+      supervisionReplaying: 'Repitiendo…',
+      supervisionReplayIdenticalTitle: 'Repetir idéntico: misma release congelada, nuevo runId',
+      supervisionReplayIdenticalDone: 'Run repetido',
+      supervisionReplayIdenticalDoneMessage: 'El run se repitió idénticamente desde la release congelada.',
+      supervisionReplayedFrom: 'repetido de {runId}',
     },
     current: 'Flujo de trabajo actual',
     noWorkflow: 'Ningún flujo seleccionado',

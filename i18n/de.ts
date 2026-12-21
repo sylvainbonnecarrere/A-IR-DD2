@@ -671,6 +671,13 @@ export default {
       nodeStatus_failed: 'fehlgeschlagen',
       nodeDuration: '{ms} ms',
       nodeErrorGeneric: 'Knotenfehler',
+      // US-EZIM-G2-02 : identisches Replay aus der Supervision
+      supervisionReplayIdentical: 'Identisch wiederholen',
+      supervisionReplaying: 'Wiederhole…',
+      supervisionReplayIdenticalTitle: 'Identisch wiederholen: gleiche eingefrorene Release, neue runId',
+      supervisionReplayIdenticalDone: 'Run wiederholt',
+      supervisionReplayIdenticalDoneMessage: 'Der Run wurde identisch von der eingefrorenen Release wiederholt.',
+      supervisionReplayedFrom: 'wiederholt von {runId}',
     },
     current: 'Aktueller Workflow',
     noWorkflow: 'Kein Workflow ausgewählt',

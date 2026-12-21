@@ -349,9 +349,15 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
    * Nouveau run depuis la trace du run source (`planReplayFromTrace` ; les effets
    * déjà persistés dans la trace source sont sautés par le worker — jamais de
    * ré-exécution d'effet externe).
-   * - 201 `{ runId (nouveau), replayOf, status: 'queued', plan: { skipped, execute } }`
+   * US-EZIM-G2-02 : run autonome (releaseId non null) → le nouveau run porte le
+   * MÊME releaseId et s'exécute depuis le snapshot de cette release figée (jamais
+   * le brouillon courant). Release indisponible → 409 RELEASE_NOT_FOUND.
+   * Run interactif (releaseId null) → comportement US-J10-06 inchangé (trace + draftSnapshot).
+   * - 201 `{ runId (nouveau), replayOf, releaseId, status: 'queued', plan: { skipped, execute } }`
+   * - 200 `{ runId, replayOf, releaseId, status, replayed: true }` (idempotent)
    * - 400 INVALID_PARAMS / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND
    * - 409 RUN_NOT_TERMINAL si le run source n'est pas terminal
+   * - 409 RELEASE_NOT_FOUND si le run autonome référence une release supprimée
    * - 422 WEB_FETCH_NOT_ALLOWED si la trace source contient des effets `web_fetch`
    *   et que l'allowlist résolue pour le run replayé est vide
    */
@@ -375,6 +381,14 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
         ? sourcePayload.allowedHosts.filter((h): h is string => typeof h === 'string')
         : [];
       const release = source.releaseId ? await store.findRelease(source.releaseId) : null;
+      // US-EZIM-G2-02 : run autonome (releaseId non null) → la release figée doit
+      // être disponible. Jamais de repli silencieux sur le brouillon.
+      if (source.releaseId !== null && !release) {
+        return res.status(409).json({
+          error: `Release ${source.releaseId} introuvable — impossible de rejouer à l'identique depuis la release figée`,
+          code: 'RELEASE_NOT_FOUND',
+        });
+      }
       const allowedHosts = resolveRunAllowedHosts(
         release ? release.snapshot.networkPolicy.webFetchAllowlist : null,
         runConfigAllowlist,
@@ -417,22 +431,31 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
           releaseId: source.releaseId,
           draftRevision: source.draftRevision,
           triggerKey: source.triggerKey,
-          // US-J10-21 (C4) : « rejouer » rejoue exactement le MÊME graphe figé.
-          ...(source.draftSnapshot !== undefined ? { draftSnapshot: source.draftSnapshot } : {}),
-          ...(source.draftSnapshotHash !== undefined ? { draftSnapshotHash: source.draftSnapshotHash } : {}),
+          // US-EZIM-G2-02 : run autonome (releaseId) → le worker résout le snapshot
+          // de la release via releaseId, JAMAIS le draftSnapshot. Run interactif
+          // (releaseId null) → comportement US-J10-21 (C4) inchangé.
+          ...(source.releaseId === null && source.draftSnapshot !== undefined ? { draftSnapshot: source.draftSnapshot } : {}),
+          ...(source.releaseId === null && source.draftSnapshotHash !== undefined ? { draftSnapshotHash: source.draftSnapshotHash } : {}),
         },
         { jobPayload: { replayOf: runId, allowedHosts } },
       );
       if (resolution.kind === 'replayed') {
-        return res.status(200).json({ runId: resolution.run.runId, replayOf: runId, status: resolution.run.status, replayed: true });
+        return res.status(200).json({
+          runId: resolution.run.runId,
+          replayOf: runId,
+          releaseId: resolution.run.releaseId,
+          status: resolution.run.status,
+          replayed: true,
+        });
       }
       return res.status(201).json({
         runId: newRunId,
         replayOf: runId,
+        releaseId: source.releaseId,
         status: resolution.run.status,
         replayed: false,
         plan: { skipped: plan.skipped.length, execute: plan.execute.length },
-        ...(source.draftSnapshotHash !== undefined ? { draftSnapshotHash: source.draftSnapshotHash } : {}),
+        ...(source.releaseId === null && source.draftSnapshotHash !== undefined ? { draftSnapshotHash: source.draftSnapshotHash } : {}),
       });
     } catch (error) {
       logger.error('[J10RunsRoute] POST /:runId/replay error', { error: error instanceof Error ? error.message : String(error) });
