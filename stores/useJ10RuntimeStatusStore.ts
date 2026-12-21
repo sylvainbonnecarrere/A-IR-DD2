@@ -10,7 +10,7 @@
  *   connu CONSERVÉ mais `freshness: 'stale'` (le bandeau le marque « périmé ») ; sans
  *   statut connu → `freshness: 'unknown'` (bandeau « statut inconnu ») ;
  * - invité/backend-down → `status: null`, `freshness: 'unknown'` (aucun badge en invité,
- *   cf. `WorkflowAutomationBadge`) ;
+ *   cf. `WorkflowPilotageControls`) ;
  * - le polling (30 s + focus + retour backend) vit dans `hooks/useJ10RuntimeStatus.ts`
  *   pour garder ce store pur (pas de React ici).
  */

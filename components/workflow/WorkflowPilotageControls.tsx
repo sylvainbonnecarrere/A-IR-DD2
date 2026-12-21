@@ -13,7 +13,7 @@
  *
  * Un seul chargement par card : `getDeployment` + `listReleases` (hash court
  * de la release active, si activeReleaseId présent). Pas de route summary —
- * N appels acceptés (pattern existant de WorkflowAutomationBadge).
+ * N appels acceptés (page Gestion non paginée pour l'instant).
  * Testids stables : `j10-pilotage-<workflowId>-badge`, `-activate`, `-deactivate`,
  * `-kill-on`, `-kill-clear`.
  */
@@ -62,7 +62,7 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
   }, [validId, workflowId]);
 
   useEffect(() => {
-    // Gating backend-down / invité : zéro requête j10 (pattern WorkflowAutomationBadge).
+    // Gating backend-down / invité : zéro requête j10 (règle commune aux badges j10).
     if (isBackendDown() || !readStoredAuthDataForSession()?.accessToken) {
       setState(null);
       return;

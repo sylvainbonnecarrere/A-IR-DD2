@@ -37,13 +37,13 @@
 
 ## Anomalies rencontrées & recommandations (retour d'expérience G2-04)
 
-### Dette créée : `WorkflowAutomationBadge` orphelin
+### Dette créée : `WorkflowAutomationBadge` orphelin — ✅ SOLDÉE (cleanup livrée dans cette PR)
 
-Le composant `components/workflow/WorkflowAutomationBadge.tsx` n'est plus importé
-par aucun composant actif après G2-04 (remplacé par `WorkflowPilotageControls`
-dans `WorkflowCard`). Plus que des commentaires le mentionnent. **Recommandation** :
-le supprimer dans une US de cleanup, ou le déprécier avec redirection vers
-`WorkflowPilotageControls`.
+Le composant `components/workflow/WorkflowAutomationBadge.tsx` était orphelin après
+G2-04 (remplacé par `WorkflowPilotageControls` dans `WorkflowCard`). **Cleanup livrée
+dans la PR #161** : fichier supprimé, commentaires résiduels nettoyés
+(`useJ10RuntimeStatusStore`, `J10RuntimeStatusBadge`, `WorkflowPilotageControls`).
+Non-régression : 58 suites / 297 tests front verts, tsc + eslint OK.
 
 ### Recommandation : route summary deployments (N×2 appels)
 
