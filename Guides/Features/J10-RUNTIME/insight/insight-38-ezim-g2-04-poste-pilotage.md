@@ -34,3 +34,34 @@
 
 - Composant `WorkflowPilotageControls.test.tsx` : 12 tests (badges ×4, actions ×6,
   erreurs, invité/backend-down). Non-régression : 58 suites / 297 tests front verts.
+
+## Anomalies rencontrées & recommandations (retour d'expérience G2-04)
+
+### Dette créée : `WorkflowAutomationBadge` orphelin
+
+Le composant `components/workflow/WorkflowAutomationBadge.tsx` n'est plus importé
+par aucun composant actif après G2-04 (remplacé par `WorkflowPilotageControls`
+dans `WorkflowCard`). Plus que des commentaires le mentionnent. **Recommandation** :
+le supprimer dans une US de cleanup, ou le déprécier avec redirection vers
+`WorkflowPilotageControls`.
+
+### Recommandation : route summary deployments (N×2 appels)
+
+Chaque card fait `getDeployment` + conditionnellement `listReleases` (hash) →
+N×2 appels sur la page Gestion. Si la page grossit (pagination), créer
+`GET /api/j10/workflows/deployments/summary` (liste bornée, whitelist) pour
+réduire à 1 appel global. Reporté — voir « Simplifications assumées » ci-dessus.
+
+### Leçon i18n : les fallbacks de `t()` doivent porter les placeholders
+
+Bug rencontré : `t('j10_pilotage_active', 'Automatisation active', { hash })` —
+le fallback sans `{hash}` fait que l'interpolation ne produit rien (badge affiché
+sans hash). **Règle** : tout fallback string passé à `t()` doit contenir les
+mêmes placeholders `{...}` que la clé i18n correspondante.
+
+### Leçon Hygiene ratchet R2 : eslint avant push
+
+Le warning `react-hooks/exhaustive-deps` (dep `t` manquante dans un `useCallback`)
+a fait échouer le Hygiene Gate en CI. **Règle** : lancer `npx eslint` sur les
+nouveaux fichiers modifiés avant chaque push (en plus de `format:staged`).
+
