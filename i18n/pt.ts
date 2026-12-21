@@ -46,6 +46,7 @@ export default {
   j10_agent_orphaned_badge: 'Instância órfã',
   j10_agent_orphaned_description: 'Protótipo em falta — execuções e releases bloqueados.',
   j10_agent_orphaned_cta: 'Religar um protótipo',
+  j10_agent_orphaned_reattaching: 'Religando…',
   j10_agent_orphaned_picker_title: 'Escolher o protótipo a instanciar',
   j10_agent_orphaned_picker_empty: 'Nenhum protótipo disponível — crie um primeiro.',
   j10_agent_orphaned_picker_cancel: 'Cancelar',

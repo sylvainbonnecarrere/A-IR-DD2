@@ -46,6 +46,7 @@ export default {
   j10_agent_orphaned_badge: 'Verwaiste Instanz',
   j10_agent_orphaned_description: 'Prototype fehlt — Runs und Releases blockiert.',
   j10_agent_orphaned_cta: 'Prototype verknüpfen',
+  j10_agent_orphaned_reattaching: 'Verknüpfe…',
   j10_agent_orphaned_picker_title: 'Zu instanziierendes Prototype auswählen',
   j10_agent_orphaned_picker_empty: 'Keine Prototypen verfügbar — erst einen erstellen.',
   j10_agent_orphaned_picker_cancel: 'Abbrechen',

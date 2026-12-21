@@ -17,9 +17,12 @@ export interface J10OrphanedAgentNodeProps {
   nodeId: string;
   prototypes: Agent[];
   onReattach: (prototype: Agent) => void | Promise<void>;
+  /** US-J10-28 : état du reattach-in-place (spinner + erreur). */
+  reattaching?: boolean;
+  reattachError?: string | null;
 }
 
-export function J10OrphanedAgentNode({ nodeId, prototypes, onReattach }: J10OrphanedAgentNodeProps) {
+export function J10OrphanedAgentNode({ nodeId, prototypes, onReattach, reattaching, reattachError }: J10OrphanedAgentNodeProps) {
   const { t } = useLocalization();
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [pendingPrototypeId, setPendingPrototypeId] = useState<string | null>(null);
@@ -52,11 +55,17 @@ export function J10OrphanedAgentNode({ nodeId, prototypes, onReattach }: J10Orph
       <button
         type="button"
         data-testid={`j10-agent-node-orphaned-cta-${nodeId}`}
-        className="mt-2 rounded-md border border-red-400/60 px-2 py-1 text-xs font-medium text-red-100 transition-colors hover:bg-red-500/20"
+        disabled={reattaching}
+        className="mt-2 rounded-md border border-red-400/60 px-2 py-1 text-xs font-medium text-red-100 transition-colors hover:bg-red-500/20 disabled:opacity-50"
         onClick={() => setIsPickerOpen(true)}
       >
-        {t('j10_agent_orphaned_cta', 'Rattacher un prototype')}
+        {reattaching ? t('j10_agent_orphaned_reattaching', 'Rattachement…') : t('j10_agent_orphaned_cta', 'Rattacher un prototype')}
       </button>
+      {reattachError && (
+        <p data-testid={`j10-agent-node-orphaned-error-${nodeId}`} className="mt-1 text-xs text-red-300">
+          {reattachError}
+        </p>
+      )}
 
       {isPickerOpen && (
         <div
