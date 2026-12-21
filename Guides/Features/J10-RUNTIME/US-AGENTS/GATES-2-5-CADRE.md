@@ -49,3 +49,27 @@ Source : `../backlog/j10-backlog-consolidation.md` §GATE 2…5 + `../audit-livr
 
 Migration React Flow 11→12 (lot dédié après Gate 1) · Firecracker (tant que le gateway Docker répond aux contraintes) ·
 Mongoose 9 + majors Jest/ESLint (jalon infra séparé) · Nango/OAuth/MCP global (après Gate 4).
+
+---
+
+# Cadrage en US exécutables — débloqué le 2026-12-18 (Gate 1 VALIDÉ, `b65d6d7`)
+
+Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **Gate 2 est donc cadrable maintenant** ; Gates 3-5 restent en objectifs contraints ci-dessus.
+
+## GATE 2 — Supervision fidèle : découpage en US
+
+| US | Titre | Contenu | Lead | Entrée/Sortie |
+|---|---|---|---|---|
+| **G2-01** | Run historique fidèle : release exacte + I/O par nœud | Depuis `WorkflowRun.releaseId`, afficher la release figée (hash) du run sélectionné ; par nœud : entrées, sorties, artefacts (`ArtifactRef` G1-06), coût/tokens, durée, erreur — lu depuis `GET /api/j10/runs/:runId/trace` (events/transcript existants) ; badge « release active » vs « release historique » | `@18` + `@15` + `@08` | Sortie : E2E + composant — un run historique montre sa release exacte et le détail par nœud |
+| **G2-02** | Rejouer à l'identique depuis la Supervision | Bouton « Rejouer à l'identique » sur un run historique = nouveau run depuis le **snapshot de la release** (jamais le brouillon) ; idempotencyKey tracée ; contrat additif | `@15` + `@03` + `@08` | Sortie : 201 avec `releaseId` = release du run rejoué ; preuve E2E |
+| **G2-03** | `waiting_human` utilisable par `stepId` | Dans la Supervision d'un run en attente, formulaire de réponse humaine scopé au `stepId` (contrat existant), soumission → reprise du run | `@03` + `@18` + `@08` | Sortie : E2E — run `waiting_human` → réponse → run repris |
+| **G2-04** | Page Gestion = poste de pilotage (sélection ≠ activation) | Rendre explicite dans l'UI : `Workflow.isActive` = sélection, `WorkflowDeployment.status` = automatisation ; kill switch bien libellé (« Arrêt d'urgence », #150) ; aucun kill switch implicite | `@07` + `@18` | Sortie : revue UX + tests composants |
+| **G2-05** | Preuve de sortie Gate 2 | Film/E2E : identifier en **< 1 min** workflow, release, trigger, nœud et erreur d'un run historique | `@08` | Sortie : spec E2E + vidéo ; verdict Gate 2 = @09 |
+
+**Reportés hors Gate 2** (comme prévu) : pinned/injected/breakpoint nœud.
+**Interdits** (rappel) : 2e source de vérité ; logique runtime dans `V2AgentNode` ; payloads complets dans les logs.
+
+## Hors Gate 2 mais débloqués en parallèle (ne touchent pas le parcours Gate 1)
+
+- **US-J10-27** — migration « orphaned » des instances legacy sans prototype (insight-30 A4) : migration idempotente additive + nœuds orphelins affichés cassés, puis `required` Mongoose après migration explicite. Prompt : `backlog/prompts-vibe/us-j10-27-migration-orphaned.prompt.md`.
+- Preuve staging Gate 3 (ops, hors Vibe) : egress deux commandes, vrai provider + Vault réel, QA L3.
