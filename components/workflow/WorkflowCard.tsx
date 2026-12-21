@@ -3,7 +3,7 @@ import { useDesignStore } from '@/stores/useDesignStore';
 import { useLocalization } from '@/hooks/useLocalization';
 import { Button, Card } from '@/components/UI';
 import { EditIcon, TrashIcon } from '@/components/Icons';
-import WorkflowAutomationBadge from '@/components/workflow/WorkflowAutomationBadge';
+import WorkflowPilotageControls from '@/components/workflow/WorkflowPilotageControls';
 
 /**
  * Workflow Interface for type safety
@@ -158,10 +158,10 @@ const WorkflowCard: React.FC<WorkflowCardProps> = ({
         {isActive ? t('workflow_card_active') : t('workflow_card_select')}
       </Button>
 
-      {/* US-J10-09 (#22) : « Automatisation active » (déploiement j10) distinct de « Sélectionné » */}
-      <div className="mt-2 flex justify-center">
-        <WorkflowAutomationBadge workflowId={workflow._id} />
-      </div>
+      {/* US-EZIM-G2-04 : poste de pilotage — badge « automatisation » (statut, hash release,
+          arrêt d'urgence) + actions, DISTINCT de la sélection (bouton ci-dessus).
+          Sélection ≠ activation : deux états indépendants, jamais confondus. */}
+      <WorkflowPilotageControls workflowId={workflow._id} />
 
       {/* Default Badge */}
       {workflow.isDefault && (

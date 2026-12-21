@@ -37,6 +37,9 @@ export default {
   j10_deploy_action_ok: 'Готово',
   j10_deploy_runtime_not_wired: 'Runtime не підключено — активацію відхилено (налаштуйте реальний режим)',
   j10_deploy_error: 'Помилка — стан не змінено',
+  j10_pilotage_inactive: 'Автоматизація неактивна',
+  j10_pilotage_active: 'Автоматизація активна ({hash})',
+  j10_pilotage_emergency_stop: 'Аварійна зупинка активна',
   // US-J10-26 : помилки недійсного графа (блокуючі issues snapshot)
   j10_graph_cycle: 'Недійсний граф: виявлено цикл',
   j10_graph_invalid_run: 'Недійсний граф — запуск відхилено',

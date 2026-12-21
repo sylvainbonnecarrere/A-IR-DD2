@@ -37,6 +37,9 @@ export default {
   j10_deploy_action_ok: 'Concluído',
   j10_deploy_runtime_not_wired: 'Runtime não cabeado — ativação recusada (configurar modo real)',
   j10_deploy_error: 'Erro — estado inalterado',
+  j10_pilotage_inactive: 'Automação inativa',
+  j10_pilotage_active: 'Automação ativa ({hash})',
+  j10_pilotage_emergency_stop: 'Parada de emergência ativa',
   // US-J10-26 : erros de grafo inválido (issues de snapshot bloqueantes)
   j10_graph_cycle: 'Grafo inválido: ciclo detectado',
   j10_graph_invalid_run: 'Grafo inválido — execução recusada',

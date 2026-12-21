@@ -63,7 +63,7 @@ Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **
 | **G2-01** ✅ livrée PR #156 `0e884b7` | Run historique fidèle : release exacte + I/O par nœud | Depuis `WorkflowRun.releaseId`, afficher la release figée (hash) du run sélectionné ; par nœud : entrées, sorties, artefacts (`ArtifactRef` G1-06), coût/tokens, durée, erreur — lu depuis `GET /api/j10/runs/:runId/trace` (events/transcript existants) ; badge « release active » vs « release historique » | `@18` + `@15` + `@08` | Sortie : E2E + composant — un run historique montre sa release exacte et le détail par nœud |
 | **G2-02** ✅ livrée PR #157 `a4e9f3d` | Rejouer à l'identique depuis la Supervision | Bouton « Rejouer à l'identique » sur un run historique = nouveau run depuis le **snapshot de la release** (jamais le brouillon) ; idempotencyKey tracée ; contrat additif | `@15` + `@03` + `@08` | Sortie : 201 avec `releaseId` = release du run rejoué ; preuve E2E |
 | **G2-03** ✅ livrée PR #160 | `waiting_human` utilisable par `stepId` | Dans la Supervision d'un run en attente, formulaire de réponse humaine scopé au `stepId` (contrat existant), soumission → reprise du run | `@03` + `@18` + `@08` | Sortie : E2E — run `waiting_human` → réponse → run repris |
-| **G2-04** ▶️ prompt prêt (`us-ezim-g2-04-poste-de-pilotage-gestion.prompt.md`) | Page Gestion = poste de pilotage (sélection ≠ activation) | Rendre explicite dans l'UI : `Workflow.isActive` = sélection, `WorkflowDeployment.status` = automatisation ; kill switch bien libellé (« Arrêt d'urgence », #150) ; aucun kill switch implicite | `@07` + `@18` | Sortie : revue UX + tests composants |
+| **G2-04** ✅ livrée PR #N | Page Gestion = poste de pilotage (sélection ≠ activation) | Rendre explicite dans l'UI : `Workflow.isActive` = sélection, `WorkflowDeployment.status` = automatisation ; kill switch bien libellé (« Arrêt d'urgence », #150) ; aucun kill switch implicite | `@07` + `@18` | Sortie : revue UX + tests composants |
 | **G2-05** ▶️ prompt prêt (`us-ezim-g2-05-preuve-sortie-gate2.prompt.md`) | Preuve de sortie Gate 2 | Film/E2E : identifier en **< 1 min** workflow, release, trigger, nœud et erreur d'un run historique | `@08` | Sortie : spec E2E + vidéo ; verdict Gate 2 = @09 |
 
 **Reportés hors Gate 2** (comme prévu) : pinned/injected/breakpoint nœud.
@@ -104,6 +104,14 @@ Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **
   - i18n ×6 (clés `human*`). Insight-37.
   - Tests : routes backend (`j10-g2-03-waiting-human.routes.test.ts`) + composant
     (`J10RunSupervisionPanel.test.tsx`, 7 tests G2-03).
+- **G2-04 ✅ livrée PR #N** (branche `vibe/g2-04-pilotage-39c389`) :
+  - Front : composant `WorkflowPilotageControls` dans `WorkflowCard` (page Gestion) —
+    badge « automatisation » DISTINCT de la sélection : statut + hash release courte +
+    kill switch « Arrêt d'urgence » (#150) ; actions Activer/Désactiver + arrêt d'urgence
+    on/clear (raison obligatoire). Jamais de kill switch implicite.
+  - i18n ×6 (clés `j10_pilotage_*`). Insight-38.
+  - Tests : composant `WorkflowPilotageControls.test.tsx` (12 tests). Non-régression
+    front 58 suites / 297 tests verts.
 
 ## Hors Gate 2 mais débloqués en parallèle (ne touchent pas le parcours Gate 1)
 
