@@ -65,12 +65,15 @@ Le warning `react-hooks/exhaustive-deps` (dep `t` manquante dans un `useCallback
 a fait échouer le Hygiene Gate en CI. **Règle** : lancer `npx eslint` sur les
 nouveaux fichiers modifiés avant chaque push (en plus de `format:staged`).
 
-### Anomalie hors périmètre : Root Audit en échec (vulnérabilités npm jsdom)
+### Anomalie hors périmètre : Root Audit en échec (vulnérabilités npm jsdom) — ✅ CORRIGÉE
 
-Le check `Root Audit` échoue sur `@types/jsdom`, `jest-environment-jsdom`,
-`jsdom`, `parse5` (advisories high) — **`package-lock.json` inchangé dans la PR** :
-ce sont de nouvelles advisories npm publiées récemment, présentes aussi sur
-`main`. Non causé par G2-04 ni par le cleanup. **Recommandation** : chantier ops
-séparé — `npm audit fix` sur les deps jsdom (ou allowlistaccepted-risk si le
-risque est accepté), à traiter hors US fonctionnelles.
+Le check `Root Audit` échouait sur `@types/jsdom`, `jest-environment-jsdom`,
+`jsdom`, `parse5` (advisories high) + `semver` (moderate ReDoS) — advisories npm
+publiées récemment, présentes aussi sur `main`. **Correction livrée dans cette PR** :
+- Root `package.json` : overrides `jsdom@^27.4.0`, `parse5@^8.1.1`,
+  `@types/jsdom@^28.0.3`, `semver@6→6.3.2`, `semver@7→7.8.6` ;
+- Backend `package.json` : override `semver@6→6.3.2` (le `semver@7.8.5→7.8.6`
+  existait déjà).
+- `npm audit` : **0 vulnerability** sur root ET backend ; Root Audit gate PASS
+  (level=high) ; non-régression 297 tests front verts avec jsdom 27.
 
