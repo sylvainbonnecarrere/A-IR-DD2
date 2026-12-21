@@ -1,5 +1,5 @@
 import { buildWorkflowRelease, type ReleaseSnapshot, type WorkflowRelease } from '../../../domain/workflow/workflowRelease.contract';
-import { buildWorkflowRun, type RunBudget, type WorkflowRun } from '../../../domain/workflow/workflowRun.contract';
+import { buildWorkflowRun, buildWorkflowRunEvent, type RunBudget, type WorkflowRun } from '../../../domain/workflow/workflowRun.contract';
 import { buildDeployment } from '../../../domain/workflow/workflowDeployment.contract';
 
 export const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
@@ -84,4 +84,24 @@ export function goldenDeployment() {
     status: 'not_configured',
     updatedAt: '2026-12-08T10:00:00.000Z',
   });
+}
+
+/**
+ * Helper de test — construit un event de run via le builder du contrat
+ * (remplit eventId/workflowId/occurredAt requis, valide via zod).
+ * À persister avec `WorkflowRunEvent.fromContract(event).save()`.
+ *
+ * Règle (insight-37) : ne JAMAIS appeler `WorkflowRunEvent.create()` direct
+ * dans les tests — toujours passer par ce builder.
+ */
+export function buildRunEventForTest(
+  run: { runId: string; workflowId: string; seq: number },
+  input: {
+    type: Parameters<typeof buildWorkflowRunEvent>[1]['type'];
+    stepId?: string;
+    nodeId?: string;
+    payload?: Record<string, unknown>;
+  },
+) {
+  return buildWorkflowRunEvent(run, input);
 }

@@ -38,7 +38,18 @@
 
 ## Retours CI & recommandations (PR #160, 3 itérations)
 
-### 1. CodeQL — requêtes Mongo avec valeurs user-controlled
+### Statut : ✅ les 4 recommandations sont IMPLÉMENTÉES (commit de suivi)
+
+| # | Recommandation | Implémentation |
+|---|---|---|
+| 1 | CodeQL — requêtes Mongo safe | Helper `findRunEventsByCorrelation` / `findHumanInputByCorrelation` dans `backend/src/services/j10/runEventCorrelation.ts`, utilisé par la route G2-03 |
+| 2 | Schémas zod stricts des payloads | Documenté ci-dessous — les champs de corrélation (`stepId`) vont en top-level de l'event, jamais dans le payload strict |
+| 3 | Tests via les builders du contrat | Helper `buildRunEventForTest` ajouté dans `j10Persistence.fixtures.ts`, utilisé par les tests G2-03 |
+| 4 | Prettier avant commit | Script `npm run format:staged` (`scripts/ci/format-staged.mjs`) — formate + re-stage les fichiers stagés, sans nouvelle dependency |
+
+### Détail des recommandations
+
+#### 1. CodeQL — requêtes Mongo avec valeurs user-controlled
 
 **Problème** : `WorkflowRunEvent.find({ ..., stepId: input.stepId })` → alerte
 "Database query built from user-controlled sources" (2 alertes high).
@@ -50,16 +61,15 @@ des **clés sûres uniquement** (`runId` + `type`), puis **filtrer en JS** :
 // ❌ Évite — valeur user dans la requête Mongo
 const events = await WorkflowRunEvent.find({ runId, type: 'run:waiting_human', stepId: input.stepId });
 
-// ✅ Pattern CodeQL-safe
-const candidates = await WorkflowRunEvent.find({ runId, type: 'run:waiting_human' }).lean();
-const events = candidates.filter((e) => e.stepId === input.stepId);
+// ✅ Pattern safe (helper partagé)
+const events = await findRunEventsByCorrelation(runId, 'run:waiting_human', (e) => e.stepId === input.stepId);
 ```
 
-**Recommandation** : pour tout nouveau champ user-controlled dans une requête Mongo,
-suite ce pattern (clés sûres en requête + comparaison en JS). Et ajouter une
-validation regex zod en défense en profondeur (`AGENT_HUMAN_STEP_ID_RE`).
+**Implémenté** : `backend/src/services/j10/runEventCorrelation.ts` expose
+`findRunEventsByCorrelation()` et `findHumanInputByCorrelation()` — réutilisables
+pour tout futur besoin de correlation d'events.
 
-### 2. Schémas zod stricts des payloads d'events
+#### 2. Schémas zod stricts des payloads d'events
 
 **Problème** : `RunLifecycleEventPayloadSchema` est `.strict()` et ne connaît pas
 `toolCallId` → `ValidationError: unrecognized_keys: ["toolCallId"]` dans les tests.
@@ -74,7 +84,7 @@ toolCallId, message }`).
 schéma zod correspondant. Si le champ doit être corrélé entre events, le mettre
 en top-level (comme `stepId`).
 
-### 3. Tests backend — utiliser les builders du contrat
+#### 3. Tests backend — utiliser les builders du contrat
 
 **Problème** : `WorkflowRunEvent.create({ ... })` direct → `ValidationError` car
 champs requis (`eventId`, `workflowId`, `occurredAt`) manquants.
@@ -83,16 +93,23 @@ champs requis (`eventId`, `workflowId`, `occurredAt`) manquants.
 puis `WorkflowRunEvent.fromContract(event).save()` — le builder remplit les champs
 requis et valide via le schéma zod.
 
-**Recommandation** : ne jamais appeler `Model.create()` directement pour les
-entités du contrat J10 — toujours passer par les builders (`buildWorkflowRun`,
-`buildWorkflowRunEvent`) + `fromContract().save()`.
+**Implémenté** : helper `buildRunEventForTest()` dans
+`backend/src/services/j10/__tests__/j10Persistence.fixtures.ts`.
 
-### 4. Hygiene Gate — Prettier bloquant
+#### 4. Hygiene Gate — Prettier bloquant
 
 **Problème** : 4 fichiers non formatés → Hygiene Gate en échec.
 
-**Solution** : `npx prettier --write <fichiers>` avant chaque push.
+**Implémenté** : script `npm run format:staged` — formate les fichiers stagés avec
+`prettier --write` puis les re-stage. À lancer avant `git commit` :
 
-**Recommandation** : lancer `npx prettier --write` sur les fichiers modifiés
-avant de committer (ou configurer un pre-commit hook).
+```bash
+npm run format:staged && git commit -m "..."
+```
+
+Pour l'automatiser localement (sans husky) :
+```bash
+git config core.hooksPath .githooks
+# .githooks/pre-commit : npm run format:staged && git add -u
+```
 

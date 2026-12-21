@@ -20,6 +20,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "format:changed": "node scripts/ci/format-changed.mjs",
+    "format:staged": "node scripts/ci/format-staged.mjs",
     "hygiene": "node scripts/ci/hygiene-ratchet.mjs",
     "hygiene:update-baseline": "node scripts/ci/hygiene-ratchet.mjs --update",
     "hygiene:self-test": "node scripts/ci/hygiene-ratchet.mjs --self-test",

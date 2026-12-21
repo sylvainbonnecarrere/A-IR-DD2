@@ -22,6 +22,7 @@ import { ArtifactResolver } from '../services/artifacts/artifactResolver';
 import { ARTIFACT_ERROR_STATUS, isArtifactError } from '../services/artifacts/artifactErrors';
 import { toCompatibleArtifactRef } from '../domain/workflow/artifactRef.contract';
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
+import { findRunEventsByCorrelation, findHumanInputByCorrelation } from '../services/j10/runEventCorrelation';
 import { effectKeyOf } from '../services/j10/stubAgentTurnEffectHandlers';
 import { resolveRunAllowedHosts } from '../services/j10/webFetchGuard';
 import { logger } from '../services/logger';
@@ -581,25 +582,10 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
 
       // US-EZIM-G2-03 : si stepId fourni, vérifier qu'il correspond à une attente
       // `run:waiting_human` en cours (409 sinon — jamais de décision orpheline).
-      // Pattern CodeQL (idem toolCallId) : requête sur clés sûres uniquement
-      // (runId + type), la valeur user `stepId` est comparée en JS — jamais
-      // injectée dans l'objet de requête Mongo.
+      // Helper CodeQL-safe : requête sur clés sûres uniquement, comparaison en JS.
       if (input.stepId !== undefined) {
-        const waitingCandidates = await WorkflowRunEvent.find({
-          runId: new mongoose.Types.ObjectId(runId),
-          type: 'run:waiting_human',
-        })
-          .sort({ seq: -1 })
-          .lean();
-        const waitingEvents = waitingCandidates.filter((event) => event.stepId === input.stepId);
-        // Vérifier qu'il n'y a pas déjà une décision pour ce stepId.
-        const resolvedCandidates = await WorkflowRunEvent.find({
-          runId: new mongoose.Types.ObjectId(runId),
-          type: 'run:human_input',
-        })
-          .sort({ seq: -1 })
-          .lean();
-        const alreadyResolved = resolvedCandidates.find((event) => event.stepId === input.stepId);
+        const waitingEvents = await findRunEventsByCorrelation(runId, 'run:waiting_human', (event) => event.stepId === input.stepId);
+        const alreadyResolved = await findHumanInputByCorrelation(runId, { stepId: input.stepId });
         if (waitingEvents.length === 0 || alreadyResolved) {
           return res.status(409).json({
             error: `stepId '${input.stepId}' ne correspond à aucune attente humaine en cours`,

@@ -18,9 +18,9 @@ import { WorkflowQueueJob } from '../../models/WorkflowQueueJob.model';
 import { User } from '../../models/User.model';
 import { generateAccessToken } from '../../utils/jwt';
 
-import { BUDGET, WORKFLOW_ID } from '../../services/j10/__tests__/j10Persistence.fixtures';
+import { BUDGET, WORKFLOW_ID, buildRunEventForTest } from '../../services/j10/__tests__/j10Persistence.fixtures';
 
-import { buildWorkflowRun, buildWorkflowRunEvent } from '../../domain/workflow/workflowRun.contract';
+import { buildWorkflowRun } from '../../domain/workflow/workflowRun.contract';
 
 /**
  * US-EZIM-G2-03 — waiting_human utilisable par stepId dans la Supervision.
@@ -88,7 +88,7 @@ async function seedWaitingHumanRun() {
 
   // Event run:waiting_human avec stepId (top-level) + payload minimal
   // (RunLifecycleEventPayloadSchema est strict : pas de toolCallId dans le payload).
-  const event = buildWorkflowRunEvent(
+  const event = buildRunEventForTest(
     { runId: RUN_WAITING_ID, workflowId: WORKFLOW_ID, seq: 2 },
     {
       type: 'run:waiting_human',
@@ -185,7 +185,7 @@ describe('US-EZIM-G2-03 — waiting_human par stepId', () => {
       await seedWaitingHumanRun();
 
       // Résoudre le step avec human-input (stepId en top-level, payload whitelisté)
-      const resolveEvent = buildWorkflowRunEvent(
+      const resolveEvent = buildRunEventForTest(
         { runId: RUN_WAITING_ID, workflowId: WORKFLOW_ID, seq: 3 },
         {
           type: 'run:human_input',
