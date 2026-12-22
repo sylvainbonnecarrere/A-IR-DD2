@@ -16,8 +16,11 @@ import {
   isWorkflowRunTerminalStatus,
   planReplayFromTrace,
   runEffectIdempotencyKey,
+  sanitizeRuntimeSystemMessage,
+  type RunEventErrorClass,
   type WorkflowRunStatus,
 } from '../../domain/workflow/workflowRun.contract';
+import { sha256Hex } from '../../domain/workflow/releaseHash';
 import {
   ReleaseNodeOutputSchema,
   ReleaseSnapshotSchema,
@@ -53,7 +56,6 @@ export interface EffectHandlersBundle {
 import { createRunWorkspace, type RunWorkspace } from './runWorkspace';
 import { j10WorkerMetrics, type J10WorkerMetrics } from './workerMetrics';
 import { logger } from '../logger';
-import type { WorkflowQueueJobErrorClass } from '../../models/WorkflowQueueJob.model';
 
 /**
  * Contexte d'effets d'un run (US-J10-06) : `allowedHosts` = allowlist web_fetch
@@ -132,11 +134,39 @@ const RUN_STATUS_BY_TURN_STATE: Record<string, WorkflowRunStatus> = {
   blocked: 'blocked',
 };
 
-const JOB_ERROR_CLASS_BY_TURN_ERROR: Record<string, WorkflowQueueJobErrorClass> = {
+/**
+ * US-J10-29 (insight-39 anomalies) : mapping UNIQUE turn error class -> enum contrat
+ * des events de run. `provider`/`tool` sont HORS enum contrat (`runEventErrorClassSchema`)
+ * — ils sont mappés `'unknown'`, sémantique déjà en place pour `run:failed`.
+ * Partagé par `step:failed`, `run:failed` ET `queue.fail` (mêmes valeurs d'enum que
+ * `WORKFLOW_QUEUE_JOB_ERROR_CLASS_VALUES`) : errorClass TOUJOURS dans l'enum,
+ * plus aucun cast `as never`.
+ */
+const ERROR_CLASS_BY_TURN_ERROR: Record<string, RunEventErrorClass> = {
   provider: 'unknown',
   protocol: 'protocol',
   tool: 'unknown',
 };
+
+function toRunEventErrorClass(turnErrorClass: string | undefined): RunEventErrorClass {
+  return ERROR_CLASS_BY_TURN_ERROR[turnErrorClass ?? 'protocol'] ?? 'unknown';
+}
+
+/**
+ * Message système runtime assaini avant persistence d'un event (jamais rejeté par le
+ * scan « sensitive data ») ; si la haute entropie déclenche un faux positif, le message
+ * est masqué et SON HASH est loggé (traçabilité, insight-39).
+ */
+function sanitizeWorkerSystemMessage(message: string | undefined, context: Record<string, unknown>): string {
+  const { message: sanitized, masked } = sanitizeRuntimeSystemMessage(message);
+  if (masked) {
+    logger.warn('[J10 worker] message système masqué (faux positif haute entropie)', {
+      ...context,
+      sha256: sha256Hex(message ?? ''),
+    });
+  }
+  return sanitized;
+}
 
 export class GenericWorkflowWorker {
   private readonly workerId: string;
@@ -389,10 +419,16 @@ export class GenericWorkflowWorker {
         this.metrics.jobCompleted();
         await this.onRunSettled?.(runId, 'completed');
       } else if (outcome.state === 'error') {
-        const errorClass = JOB_ERROR_CLASS_BY_TURN_ERROR[outcome.errorClass ?? 'protocol'] ?? 'unknown';
+        const errorClass = toRunEventErrorClass(outcome.errorClass);
         await this.store.appendRunEvent(
           { runId, workflowId: run.workflowId.toHexString(), seq: currentSeq },
-          { type: 'run:failed', payload: { errorClass, message: outcome.message } },
+          {
+            type: 'run:failed',
+            payload: {
+              errorClass,
+              message: sanitizeWorkerSystemMessage(outcome.message, { workerId: this.workerId, runId }),
+            },
+          },
         );
         await this.store.transitionRun(runId, 'running', 'failed', { finishedAt: this.now() }, this.now());
         await this.queue.fail(job.jobId, this.workerId, errorClass, outcome.message, { now: this.now() });
@@ -634,8 +670,11 @@ export class GenericWorkflowWorker {
           await appendStepEvent('step:completed', node.nodeId, { message: outcome.message });
           return { status: 'completed', data: { answer: outcome.answer ?? outcome.message, inputs }, artifacts: [] };
         }
-        const errorClass = outcome.errorClass ?? 'unknown';
-        await appendStepEvent('step:failed', node.nodeId, { message: outcome.message, errorClass: errorClass as never });
+        const errorClass = toRunEventErrorClass(outcome.errorClass);
+        await appendStepEvent('step:failed', node.nodeId, {
+          message: sanitizeWorkerSystemMessage(outcome.message, { workerId: this.workerId, runId, nodeId: node.nodeId }),
+          errorClass,
+        });
         return { status: 'failed', data: {}, artifacts: [], errorClass, message: outcome.message };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
