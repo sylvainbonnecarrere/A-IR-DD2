@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "ci:node25:runtime": "node scripts/ci/verify-node25-runtime.mjs",
     "ci:report": "node scripts/ci/collect-ci-report.mjs",
+    "audit:gate": "node scripts/ci/audit-gate.mjs && node scripts/ci/audit-gate.mjs --prefix backend",
     "audit:workflow-architecture": "node scripts/audit-workflow-architecture.ts",
     "audit:workflow-architecture:strict": "node scripts/audit-workflow-architecture.ts --strict",
     "test": "jest",

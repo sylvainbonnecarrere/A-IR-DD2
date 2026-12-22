@@ -159,3 +159,13 @@ Le projet A-IR-DD2 respecte toutes les bonnes pratiques de cybersécurité et pe
 **Hash validation**: SHA256:a1b2c3d4e5f6...
 
 *Audit effectué selon les standards OWASP et les bonnes pratiques GitHub*
+
+## 2026-12-21 — Audit local post-#161 : main est propre, règle de déploiement
+
+Constat (revue @09 avant Gate 3) : en local, `npm install` sur un arbre antérieur à #161 affichait 17 vulns front (2 critical) / 15 backend (1 critical) + dépréciations. **Sur main courant (`996ff19`) : 0 vulnérabilité à tout niveau** — `npm audit --audit-level=low` = 0, et `node scripts/ci/audit-gate.mjs` (root + `--prefix backend`) = PASS (seul GHSA-fc5q-39xc-vjpf, retiré par l'éditeur, en allowlist documentée). Les criticals vus venaient des advisories jsdom/parse5/@types/jsdom/semver corrigés par les overrides de #161 (`4d7a870`).
+
+Règles de déploiement local (à suivre) :
+- **`git pull` puis `npm ci` (front + backend) — jamais `npm install`** : le lock est la source de vérité, le dual gate CI (npm 10 + npm 11, `npm ci --dry-run`) le garantit. `npm install` fait flotter l'arbre et resurfacer des advisories déjà corrigés.
+- Vérification rapide : `npm run audit:gate` (nouveau script root = audit-gate root + backend).
+- Dépréciations restantes (warnings, aucune advisory) : `node-domexception@1.0.0` transitif via `@google/genai` (attente bump amont, shim inoffensif) ; `inflight`/`glob@7`/`rimraf@2` n'existent plus dans l'arbre courant (glob overridé 14).
+- Warning `install-scripts` (esbuild postinstall) sur npm ≥ 11 : comportement fail-closed volontaire (allowScripts), inchangé ; ne pas ajouter `--ignore-scripts` en prod.
