@@ -19,12 +19,17 @@ import {
   assertWorkflowRunTransition,
   buildWorkflowRunEvent,
   resolveRunCreation,
+  RUN_EVENT_ERROR_CLASS_VALUES,
+  RUN_EVENT_SENSITIVE_VALUE_PATTERNS,
+  sanitizeRuntimeSystemMessage,
   type BuildWorkflowRunInput,
   type RunCreationResolution,
+  type RunEventErrorClass,
   type WorkflowRun as WorkflowRunContract,
   type WorkflowRunEvent as WorkflowRunEventContract,
   type WorkflowRunStatus,
 } from '../../domain/workflow/workflowRun.contract';
+import { logger } from '../logger';
 import type {
   ReleaseEdgeCondition,
   ReleaseSnapshotEdge,
@@ -51,6 +56,38 @@ import type { AgentTurnTraceEntry, AgentTurnMachine } from '../../domain/agentTu
 
 function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: number }).code === 11000;
+}
+
+type RunEventInput = Parameters<typeof buildWorkflowRunEvent>[1];
+
+/**
+ * US-J10-29 (insight-39) : construit l'input de fallback d'un event interne invalide,
+ * ou `null` si le rejet doit être PROPAGÉ (vrai secret détecté par pattern, ou rien à
+ * corriger). Ne maquille JAMAIS un vrai secret : seules l'enum errorClass et les faux
+ * positifs d'entropie/troncature des messages système sont corrigés.
+ */
+function fallbackInternalRunEventInput(input: RunEventInput): RunEventInput | null {
+  const payload: Record<string, unknown> = { ...(input.payload ?? {}) };
+  let changed = false;
+
+  if (typeof payload.errorClass === 'string' && !RUN_EVENT_ERROR_CLASS_VALUES.includes(payload.errorClass as RunEventErrorClass)) {
+    payload.errorClass = 'unknown';
+    changed = true;
+  }
+
+  for (const key of ['message', 'reason'] as const) {
+    const value = payload[key];
+    if (typeof value !== 'string') continue;
+    // Vrai secret (pattern) -> rejet préservé, pas de fallback.
+    if (RUN_EVENT_SENSITIVE_VALUE_PATTERNS.some((pattern) => pattern.test(value))) return null;
+    const { message } = sanitizeRuntimeSystemMessage(value);
+    if (message !== value) {
+      payload[key] = message;
+      changed = true;
+    }
+  }
+
+  return changed ? { ...input, payload } : null;
 }
 
 export class WorkflowRuntimeStore {
@@ -256,7 +293,26 @@ export class WorkflowRuntimeStore {
     run: Pick<WorkflowRunContract, 'runId' | 'workflowId' | 'seq'>,
     input: Parameters<typeof buildWorkflowRunEvent>[1],
   ): Promise<IWorkflowRunEvent> {
-    const event = buildWorkflowRunEvent(run, input);
+    let event: WorkflowRunEventContract;
+    try {
+      event = buildWorkflowRunEvent(run, input);
+    } catch (error) {
+      // US-J10-29 (insight-39) : GARDE-FOU — un event INTERNE ne doit JAMAIS bloquer
+      // la transition du run. Fallback VALIDÉ avant persistance : errorClass hors enum
+      // -> 'unknown', message système à entropie (faux positif) -> masqué/tronqué.
+      // Un VRAI secret (pattern) n'est JAMAIS maquillé ici : le rejet est préservé
+      // (non-régression US-J10-14). Log structuré, jamais de run bloqué en `running`.
+      const fallback = fallbackInternalRunEventInput(input);
+      if (fallback === null) {
+        throw error;
+      }
+      logger.warn('[J10 store] appendRunEvent — event interne invalide, fallback validé', {
+        runId: run.runId,
+        type: input.type,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      event = buildWorkflowRunEvent(run, fallback);
+    }
     const doc = await WorkflowRunEvent.fromContract(event).save();
     const advanced = await WorkflowRun.findOneAndUpdate(
       { runId: new mongoose.Types.ObjectId(run.runId), seq: run.seq },

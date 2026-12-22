@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AgentHumanInput } from '../agentTurn/agentTurnStateMachine';
 
 import { ReleaseBudgetSchema, ReleaseObjectIdSchema, type ReleaseBudget } from './workflowRelease.contract';
+import { sha256Hex } from './releaseHash';
 
 /**
  * Contrat domaine pur (US-J10-01, Phase 1) : `WorkflowRun` + `WorkflowRunEvent`
@@ -376,8 +377,51 @@ export function containsSensitiveRunEventValue(value: unknown): boolean {
   return false;
 }
 
+const RUN_EVENT_SYSTEM_MESSAGE_MAX_LENGTH = 2000;
+
+/**
+ * US-J10-29 (insight-39 anomalies) : assainit un MESSAGE SYSTÈME runtime avant
+ * persistence dans un event de run. Garantit qu'il passera le scan « sensitive data »
+ * des DEUX niveaux (zod du contrat + validateur Mongoose) sans jamais rejeter la
+ * transition du run :
+ *   1. rédaction des VRAIS patterns secrets (`RUN_EVENT_SENSITIVE_VALUE_PATTERNS`) sur la
+ *      chaîne COMPLÈTE — un secret ne doit jamais être persisté, même tronqué en partie ;
+ *   2. troncature à 2000 caractères (borne du contrat `runEventMessageField`) ;
+ *   3. si l'heuristique haute entropie déclenche encore un FAUX POSITIF (stack trace
+ *      longue, JSON provider), le message est MASQUÉ avec une empreinte sha256
+ *      (traçabilité : le worker log le hash de l'original) — l'original n'est jamais
+ *      persisté. Le placeholder ne contient pas de majuscule → ne peut pas ré-trigger
+ *      l'heuristique.
+ * Fonction PURE (package domaine) : logs/hash complet fait par l'appelant.
+ */
+export function sanitizeRuntimeSystemMessage(value: unknown): { message: string; masked: boolean } {
+  const raw = typeof value === 'string' ? value : String(value ?? '');
+  let message = raw;
+  for (const pattern of RUN_EVENT_SENSITIVE_VALUE_PATTERNS) {
+    const globalPattern = new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`);
+    message = message.replace(globalPattern, '[redacted]');
+  }
+  message = message.slice(0, RUN_EVENT_SYSTEM_MESSAGE_MAX_LENGTH);
+  if (message.trim().length === 0) {
+    return { message: 'erreur runtime sans message', masked: false };
+  }
+  if (looksLikeHighEntropySecret(message)) {
+    return { message: `[message runtime masqué — haute entropie — sha256:${sha256Hex(raw).slice(0, 12)}]`, masked: true };
+  }
+  return { message, masked: false };
+}
+
 const runEventMessageField = z.string().trim().min(1).max(2000).optional();
-const runEventErrorClassSchema = z.enum(['protocol', 'budget', 'timeout', 'worker_lost', 'security', 'unknown']).optional();
+
+/**
+ * US-J10-29 (insight-39) : valeurs de l'enum contrat des classes d'erreur d'event,
+ * exportées pour le mapping UNIQUE turn error -> event du worker (GenericWorkflowWorker)
+ * — `errorClass` est TOUJOURS dans cet enum à la persistence (step:failed comme run:failed).
+ * Valeurs identiques à `WORKFLOW_QUEUE_JOB_ERROR_CLASS_VALUES` (queue job).
+ */
+export const RUN_EVENT_ERROR_CLASS_VALUES = ['protocol', 'budget', 'timeout', 'worker_lost', 'security', 'unknown'] as const;
+export type RunEventErrorClass = (typeof RUN_EVENT_ERROR_CLASS_VALUES)[number];
+export const runEventErrorClassSchema = z.enum(RUN_EVENT_ERROR_CLASS_VALUES).optional();
 
 const RunLifecycleEventPayloadSchema = z
   .object({
