@@ -79,3 +79,9 @@ concis (scan entropie = faux positifs possibles).
 - **Règles infra tests backend** (insight-34) : seed via driver raw ⇒ cleanup `deleteMany({})` explicite en `beforeEach` (le setup global ne voit que les collections enregistrées par Mongoose) ; seeds raw legacy ⇒ `executionId` explicites uniques (index unique sinon E11000) ; pas d'`import()` dynamique sous Jest CJS (imports statiques).
 - **Règle G2-02 (insight-33)** : run autonome = replay depuis sa release figée (`releaseId`), 409 `RELEASE_NOT_FOUND` si indisponible, jamais de repli brouillon ; `draftSnapshot` réservé aux runs interactifs.
 - **Règle J10-27 (insight-35)** : migration = additive + idempotente + testée standalone, jamais silencieuse ; marquage `snapshotStatus` plutôt que fabrication de `prototypeId`.
+
+## 📌 Post-G2-05 (PR #162 squash `d09b31b`, insight-39) — anomalies vérifiées en revue
+
+- **US-J10-29 prête** (`us-j10-29-worker-durcissement-errorclass-sensitive.prompt.md`) : (1) `step:failed` persiste `errorClass` « provider »/« tool » hors enum zod (`GenericWorkflowWorker.ts:638`, cast `as never`) → `Invalid WorkflowRunEvent`, run bloqué au lieu de `failed` — mapper via `JOB_ERROR_CLASS_BY_TURN_ERROR` comme `run:failed` ; (2) scan haute entropie (≥ 32 car, ≥ 4,5 bits/car) rejette les longs messages d'erreur système → chemin runtime tronqué+hashé jamais rejeté, vrais secrets toujours bloqués (ne pas affaiblir le scan globalement).
+- **Flaky** : `minimize-restore.semi-e2e.spec.ts:171` — assertion géométrique sur drag React Flow (~10 px, flottants) ; 8/9 runs verts. Piste : `settleBox` plus robuste ou retry du drag. Aucun lien avec G2-05.
+- **Règle merge** : branche avec commits de debug revertés dans l'arbre final → merge en **squash** + fermeture manuelle de la PR avec commentaire (fait pour #162).
