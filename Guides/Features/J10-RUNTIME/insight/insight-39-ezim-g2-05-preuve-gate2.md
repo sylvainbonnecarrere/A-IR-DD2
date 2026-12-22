@@ -26,6 +26,11 @@
 
 ## Anomalies découvertes hors scope (à traiter en US dédiée)
 
+> **✅ ANOMALIES SOLDÉES PAR US-J10-29 (PR #163)** : mapping unique errorClass vers
+> l'enum contrat (plus de cast `as never`) + `sanitizeRuntimeSystemMessage` (messages
+> runtime jamais rejetés, vrais secrets toujours bloqués) + garde-fou `appendRunEvent`.
+> Règles : insight-40. Bout en bout prouvé : faux provider HTTP 500 → run `failed`.
+
 La tentative de produire un run en échec via le worker (faux provider LLM en 500)
 a révélé deux bugs pré-existants du runtime J10, NON corrigés dans cette PR
 (hors scope G2-05 — preuve de sortie) :
