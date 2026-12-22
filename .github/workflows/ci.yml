@@ -796,6 +796,109 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
+  j10-e2e-gate2-preuve:
+    # US-EZIM-G2-05 (Gate 2) : preuve de sortie — un opérateur identifie en MOINS
+    # D'UNE MINUTE le workflow, la release, le trigger, le nœud et l'erreur d'un
+    # run historique. Spec `EZIM.Gate2.preuve.e2e.spec.ts` (projet Playwright
+    # `chromium-gate2-preuve`, video: 'on') avec timer asserté < 60 s. Même infra
+    # que Gate 1 : backend wired + faux provider LLM « protocole » ; le faux
+    # provider retourne 500 pour le model « fake-fail-model » → run CRON en
+    # échec déterministe avec erreur connue E2E_GATE2_SIMULATED_ERROR.
+    name: J10 E2E Gate 2 Preuve (< 60 s — US-EZIM-G2-05)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval \"db.runCommand({ ping: 1 }).ok\""
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27018/irdd-j10-gate2
+      JWT_SECRET: ci-jwt-secret-not-for-production
+      REFRESH_TOKEN_SECRET: ci-refresh-secret-not-for-production
+      ENCRYPTION_KEY: ci-master-encryption-key-32-chars-minimum-length-required
+      J10_STORAGE_ROOT: /tmp/j10-gate2-storage
+      J10_EFFECT_HANDLERS: wired
+      J10_WORKER_MODE: embedded
+      J10_E2E_FAKE_LLM_BASE_URL: http://127.0.0.1:4099
+      FAKE_LLM_PORT: '4099'
+      J10_RUNS_RATE_LIMIT_PER_MIN: '600'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Install Playwright chromium (+ deps système)
+        run: npx playwright install --with-deps chromium
+
+      - name: Assert câblage wired — preuve refusée en mode stub
+        run: |
+          if [ "${J10_EFFECT_HANDLERS:-stub}" != "wired" ]; then
+            echo "::error::preuve refusée en mode stub — J10_EFFECT_HANDLERS=${J10_EFFECT_HANDLERS:-stub} (wired requis pour le Gate 2)"
+            exit 1
+          fi
+          echo "Runtime câblé (wired) — preuve Gate 2 autorisée"
+
+      - name: Prepare storage root (writable)
+        run: mkdir -p "${J10_STORAGE_ROOT}"
+
+      - name: Migration 010 (persistance J10-RUNTIME)
+        working-directory: backend
+        run: npx tsx src/migrations/010_j10_runtime_persistence.ts up
+
+      - name: runtime:check wired — configuration documentée cohérente
+        run: |
+          set -e
+          node backend/scripts/runtime/check-runtime.cjs --json > /tmp/gate2-runtime.json
+          node -e "
+            const p = require('/tmp/gate2-runtime.json');
+            if (p.app.effectHandlers !== 'wired') { console.error('preuve refusée en mode stub', p.app.effectHandlers); process.exit(1); }
+            if (p.app.coherent !== true) { console.error('config runtime incohérente', p.app.problems); process.exit(1); }
+          "
+
+      - name: Faux provider LLM « PROTOCOLE » (US-EZIM-G2-05 — test CI uniquement, mode fail sur model « fake-fail-model »)
+        run: |
+          node backend/scripts/runtime/fake-llm-server.cjs > /tmp/fake-llm.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4099/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4099/health
+          echo
+          cat /tmp/fake-llm.log
+
+      - name: Preuve Gate 2 — identifier en < 60 s (US-EZIM-G2-05, timer asserté)
+        run: npx playwright test -c playwright.j10e2e.config.ts --project=chromium-gate2-preuve
+
+      - name: Archivage artefacts Gate 2 Preuve (vidéo + captures + timer — grep secrets @02)
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: j10-gate2-preuve-artifacts
+          path: test-results/
+          if-no-files-found: ignore
+
   report:
     name: CI Run Report
     needs:
@@ -812,6 +915,7 @@ jobs:
       - j10-env-example-gate
       - j10-gate0-validation
       - j10-e2e-gate1-parcours
+      - j10-e2e-gate2-preuve
       - hygiene-gate
       - j10-terminology-gate
       - j10-agent-turn-gate

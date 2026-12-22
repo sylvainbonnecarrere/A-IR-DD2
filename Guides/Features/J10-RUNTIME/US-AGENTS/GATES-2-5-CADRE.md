@@ -64,7 +64,7 @@ Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **
 | **G2-02** ✅ livrée PR #157 `a4e9f3d` | Rejouer à l'identique depuis la Supervision | Bouton « Rejouer à l'identique » sur un run historique = nouveau run depuis le **snapshot de la release** (jamais le brouillon) ; idempotencyKey tracée ; contrat additif | `@15` + `@03` + `@08` | Sortie : 201 avec `releaseId` = release du run rejoué ; preuve E2E |
 | **G2-03** ✅ livrée PR #160 | `waiting_human` utilisable par `stepId` | Dans la Supervision d'un run en attente, formulaire de réponse humaine scopé au `stepId` (contrat existant), soumission → reprise du run | `@03` + `@18` + `@08` | Sortie : E2E — run `waiting_human` → réponse → run repris |
 | **G2-04** ✅ livrée PR #161 | Page Gestion = poste de pilotage (sélection ≠ activation) | Rendre explicite dans l'UI : `Workflow.isActive` = sélection, `WorkflowDeployment.status` = automatisation ; kill switch bien libellé (« Arrêt d'urgence », #150) ; aucun kill switch implicite | `@07` + `@18` | Sortie : revue UX + tests composants |
-| **G2-05** ▶️ prompt prêt (`us-ezim-g2-05-preuve-sortie-gate2.prompt.md`) | Preuve de sortie Gate 2 | Film/E2E : identifier en **< 1 min** workflow, release, trigger, nœud et erreur d'un run historique | `@08` | Sortie : spec E2E + vidéo ; verdict Gate 2 = @09 |
+| **G2-05** ✅ livrée PR #162 | Preuve de sortie Gate 2 | Film/E2E : identifier en **< 1 min** workflow, release, trigger, nœud et erreur d'un run historique | `@08` | Sortie : spec E2E + vidéo ; verdict Gate 2 = @09 |
 
 **Reportés hors Gate 2** (comme prévu) : pinned/injected/breakpoint nœud.
 **Interdits** (rappel) : 2e source de vérité ; logique runtime dans `V2AgentNode` ; payloads complets dans les logs.
@@ -112,6 +112,15 @@ Règle maintenue : on ne détaille le gate N+1 qu'une fois le gate N prouvé. **
   - i18n ×6 (clés `j10_pilotage_*`). Insight-38.
   - Tests : composant `WorkflowPilotageControls.test.tsx` (12 tests). Non-régression
     front 58 suites / 297 tests verts.
+- **G2-05 ✅ livrée PR #162** (branche `vibe/g2-05-preuve-gate2-39c389`) :
+  - E2E : spec `EZIM.Gate2.preuve.e2e.spec.ts` (projet `chromium-gate2-preuve`,
+    job CI `j10-e2e-gate2-preuve`, `video: 'on'`, artefacts `j10-gate2-preuve-artifacts`)
+    — identifier en **< 60 s** (timer asserté) workflow + release (hash) + trigger
+    (triggerKey) + nœud en erreur + message, 100 % UI.
+  - Run en échec déterministe : faux provider LLM en 500 sur model `fake-fail-model`
+    (erreur connue `E2E_GATE2_SIMULATED_ERROR`, propagée lisiblement par le hook).
+  - Correctif UX mineur (§2) : triggerKey affiché dans l'item historique
+    (`j10-run-history-trigger-<runId>`). Insight-39. Verdict Gate 2 proposé à @09.
 
 ## Hors Gate 2 mais débloqués en parallèle (ne touchent pas le parcours Gate 1)
 

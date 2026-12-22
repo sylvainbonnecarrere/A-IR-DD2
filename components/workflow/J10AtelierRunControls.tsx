@@ -426,6 +426,13 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
                     {STATUS_LABELS[run.status] ?? run.status}
                   </span>
                   <span className="ml-2 text-slate-400">{cleanText(run.origin) ?? run.origin}</span>
+                  {/* US-EZIM-G2-05 : correctif UX mineur — identifier LE trigger du run
+                      (triggerKey) dans l'historique, pas seulement l'origin. */}
+                  {run.triggerKey && (
+                    <span data-testid={`j10-run-history-trigger-${run.runId}`} className="ml-2 text-slate-500">
+                      {cleanText(run.triggerKey) ?? run.triggerKey}
+                    </span>
+                  )}
                   <span className="ml-2 text-slate-500">{cleanText(run.createdAt) ?? ''}</span>
                 </button>
                 <button

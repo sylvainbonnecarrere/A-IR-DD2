@@ -244,7 +244,7 @@ export const J10RunSupervisionPanel: React.FC<J10RunSupervisionPanelProps> = ({ 
           className={`inline-block rounded-full border px-2 py-0.5 text-[10px] ${toneClasses[releaseBadge.tone]}`}
         >
           {releaseBadge.hash
-            ? t('workflow.j10.releaseBadgeHistorical', `release ${releaseBadge.hash} (historique)`)
+            ? t('workflow.j10.releaseBadgeHistorical', `release ${releaseBadge.hash} (historique)`, { hash: releaseBadge.hash })
             : t(releaseBadge.key, releaseBadge.fallback)}
         </span>
         {release && (

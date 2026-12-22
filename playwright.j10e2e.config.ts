@@ -117,7 +117,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: ['**/EZIM.G1.triggers.e2e.spec.ts', '**/EZIM.Gate1.parcours.e2e.spec.ts'],
+      testIgnore: ['**/EZIM.G1.triggers.e2e.spec.ts', '**/EZIM.Gate1.parcours.e2e.spec.ts', '**/EZIM.Gate2.preuve.e2e.spec.ts'],
       use: {
         ...devices['Desktop Chrome'],
       },
@@ -140,6 +140,18 @@ export default defineConfig({
       testMatch: '**/EZIM.Gate1.parcours.e2e.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
+      },
+    },
+    {
+      // US-EZIM-G2-05 : preuve de sortie Gate 2 (< 60 s, timer asserté), UNIQUEMENT
+      // dans le job CI `j10-e2e-gate2-preuve` (backend wired + faux provider LLM
+      // « protocole » en mode fail sur model « fake-fail-model »). `video: 'on'`
+      // pour la preuve filmée — artefacts CI `j10-gate2-preuve-artifacts`.
+      name: 'chromium-gate2-preuve',
+      testMatch: '**/EZIM.Gate2.preuve.e2e.spec.ts',
+      use: {
+        ...devices['Desktop Chrome'],
+        video: 'on',
       },
     },
   ],
