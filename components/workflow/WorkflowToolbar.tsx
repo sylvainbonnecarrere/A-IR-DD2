@@ -12,8 +12,6 @@ import { useWorkflowRunSync } from '../../hooks/useWorkflowRuntimeState';
 
 import { resolveActiveWorkflowId } from '../../services/workflowIdResolver';
 
-import { J10AtelierRunControls } from './J10AtelierRunControls';
-
 import { CanvasModeSelector } from './CanvasModeSelector';
 
 interface WorkflowToolbarProps {
@@ -181,10 +179,9 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           <CanvasModeSelector className="ml-1" />
         </div>
       </div>
-
-      {/* US-J10-E09 : panneau Historique monté HORS dropdown — piloté par le mode
-          affiché (clic « Historique » → supervision + historyRequested). */}
-      <J10AtelierRunControls variant="historyPanel" />
+      {/* US-J10-E12 (P10) : le panneau Historique n'est PLUS monté dans le
+          toolbar — il est en colonne latérale flex à droite du canevas
+          (RobotPageRouter), dans le flux, sans recouvrir le bouton `S`. */}
     </div>
   );
 };
