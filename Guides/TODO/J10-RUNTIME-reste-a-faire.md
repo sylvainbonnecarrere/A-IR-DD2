@@ -85,3 +85,10 @@ concis (scan entropie = faux positifs possibles).
 - **US-J10-29 RÉSOLUE (PR #163, en revue)** — anomalies insight-39 soldées : mapping unique errorClass enum + sanitizer messages système + garde-fou store (insight-40). Initialement : **US-J10-29 LIVRÉE — PR #163 `78a8241` (anomalies soldées, insight-40)** — était : (`us-j10-29-worker-durcissement-errorclass-sensitive.prompt.md`) : (1) `step:failed` persiste `errorClass` « provider »/« tool » hors enum zod (`GenericWorkflowWorker.ts:638`, cast `as never`) → `Invalid WorkflowRunEvent`, run bloqué au lieu de `failed` — mapper via `JOB_ERROR_CLASS_BY_TURN_ERROR` comme `run:failed` ; (2) scan haute entropie (≥ 32 car, ≥ 4,5 bits/car) rejette les longs messages d'erreur système → chemin runtime tronqué+hashé jamais rejeté, vrais secrets toujours bloqués (ne pas affaiblir le scan globalement).
 - **Flaky** : `minimize-restore.semi-e2e.spec.ts:171` — assertion géométrique sur drag React Flow (~10 px, flottants) ; 8/9 runs verts. Piste : `settleBox` plus robuste ou retry du drag. Aucun lien avec G2-05.
 - **Règle merge** : branche avec commits de debug revertés dans l'arbre final → merge en **squash** + fermeture manuelle de la PR avec commentaire (fait pour #162).
+
+## 📌 Clôture J10 — conditions et points ouverts (rapport doc PR #175, 2026-12-29)
+
+- **Condition non négociable (§4.3 du rapport)** : aucune US « persistance backend COM » ni MCP tant que les lots sécurité **L1–L4** ne sont pas soldés (@02 owner) : L1 = apiKey `llm-configs` + local-llm/lmstudio `optionalAuth` ; L2 = JWT `localStorage` → cookie HttpOnly ; L3 = CSP bloquante ; L4 = pare-feu egress staging (ops).
+- **H6 web_fetch** : US « nouvelles installations » (capability sans `webSearchParams`, 422 actionnable UI, scoping du garde-fou) — **revue @02-sécurité requise avant cadrage** ; garde-fou non affaibli.
+- **Arbitrage L (Jalon 3)** : purge différée des snapshots `run` par le worker de clôture de run — à confirmer avec @16 (masquage `hiddenFromHistory` déjà en place, non bloquant pour WF-10).
+- PR #175 (docs J1-docs + analyse gains partie 1) : revue VALIDÉE, CI verte head `7c23829` — **à merger sur autorisation @09**.
