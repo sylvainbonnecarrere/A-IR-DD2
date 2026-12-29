@@ -84,3 +84,24 @@ Les composants communs viennent de `Guides/UX/ELEMENTS.md` (ne pas les réinvent
 
 **Organisation** : cette matrice est maintenue par `@14-designer-blur` (avec `@07-designer-ux` en revue
 croisée). Toute nouvelle page ou tout nouveau composant partagé y ajoute UNE ligne avant merge.
+
+## 8. Règles UX — page « Gérer vos workflows » (lot G1-G3, 2026-12-29)
+
+- **G1 — Triggers/webhooks gérés UNIQUEMENT par TIM.** Le bloc « Triggers J10 »
+  (`J10TriggersPanel`) ne doit JAMAIS être rendu sur la page Bos « Gérer vos
+  workflows ». Les triggers sont gérés par Tim dans `TimEventsPage` /
+  `TimSchedulingPage`. Ne pas supprimer `J10TriggersPanel` (encore utilisé par
+  `TimEventsPage.tsx`).
+- **G2 — Onglets sous le header.** Les pages de gestion à contenu multiple
+  strukturent en onglets sous le header (modèle `PhilFunctionsPage`) :
+  onglet par défaut + onglets secondaires avec **montage conditionnel** du
+  contenu (la requête n'est lancée que si l'onglet est ouvert). Page Bos :
+  « Mes workflows » (défaut, grille `WorkflowCard`) | « Supervision »
+  (`LlmUsagePanel` — Usage LLM 30 jours).
+- **G3 — Conformité des cartes aux états de publication.** Les cartes de la
+  page Gestion affichent l'**état de cycle de vie** (diode discrète + libellé,
+  `types/workflow/lifecycle.contract.ts` `LIFECYCLE_UI`) aligné sur la carte
+  workflow, et un bouton **« Publier » ou « Désactiver » selon l'état** —
+  jamais le bouton legacy « Activer l'automatisation ». Publier ≠ Activer
+  (G1-02) : l'activation des triggers reste une étape distincte sur la carte
+  canvas.

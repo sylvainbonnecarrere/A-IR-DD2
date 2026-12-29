@@ -24,6 +24,13 @@ jest.mock('../../components/modals/EditWorkflowDialog', () => ({
   __esModule: true,
   default: () => <div data-testid="edit-dialog">EditDialog</div>,
 }));
+jest.mock('../../components/bos/LlmUsagePanel', () => ({
+  __esModule: true,
+  default: () => <div data-testid="llm-usage-panel">LlmUsagePanel</div>,
+}));
+jest.mock('../../components/workflow/J10TriggersPanel', () => ({
+  J10TriggersPanel: () => <div data-testid="j10-triggers-panel">J10TriggersPanel</div>,
+}));
 
 const mockWorkflow = {
   _id: 'wf-1',
@@ -107,6 +114,33 @@ describe('BosWorkflowManagementPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('workflow-card')).toBeInTheDocument();
     });
+  });
+
+  it('G1 — ne rend PAS le panneau Triggers J10 (gérés uniquement par TIM)', async () => {
+    (useAuth as unknown as jest.Mock).mockReturnValue({
+      isAuthenticated: true,
+    });
+
+    (useDesignStore as unknown as jest.Mock).mockReturnValue({
+      workflows: [mockWorkflow],
+      currentWorkflowId: 'wf-1',
+      isLoadingWorkflows: false,
+      workflowLoadError: null,
+      loadUserWorkflows: jest.fn().mockResolvedValue(undefined),
+      selectWorkflow: jest.fn(),
+      createWorkflow: jest.fn(),
+      updateWorkflow: jest.fn(),
+      deleteWorkflow: jest.fn(),
+    });
+
+    render(<BosWorkflowManagementPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workflow-card')).toBeInTheDocument();
+    });
+    // G1 : le bloc « Triggers J10 » est retiré de la page Gestion.
+    expect(screen.queryByTestId('j10-management-triggers')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('j10-triggers-panel')).not.toBeInTheDocument();
   });
 
   it('opens create dialog on button click', async () => {
