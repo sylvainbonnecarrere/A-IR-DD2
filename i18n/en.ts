@@ -79,6 +79,9 @@ export default {
   j10_snapshot_create: 'Snapshot',
   j10_snapshot_created: 'Snapshot created: v{version}',
   j10_history_open_panel: 'Open Historique panel',
+  // UX corrections C7 : trigger edit modal
+  j10_trigger_edit_modal_title: 'Edit trigger',
+  j10_trigger_key: 'Key',
   // US-J10-26 : graph invalid errors (blocking snapshot issues)
   j10_graph_cycle: 'Invalid graph: cycle detected',
   j10_graph_invalid_run: 'Invalid graph — run refused',

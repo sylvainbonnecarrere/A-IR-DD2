@@ -7,12 +7,13 @@
  *
  * Affiche : nom du trigger (repli triggerKey pour les graphes existants sans
  * nom), cron lisible + expression brute, badge armé/désarmé, prochain lancement.
- * Boutons (nodrag) : éditer → page TIM « Scheduling » pré-remplie
- * (`/tim/scheduling?edit=<triggerKey>`), armer/désarmer, tester.
+ * Header complet (C7) : badge + actions (minimize/restore, éditer → modale,
+ * supprimer) comme V2AgentNode. Boutons (nodrag) : armer/désarmer, tester.
  *
  * Testids : `j10-trigger-node-<key>` (stable), `j10-trigger-node-enabled-<key>`
  * (badge, stable), `j10-trigger-node-edit-<key>`, `j10-trigger-node-arm-<key>`,
- * `j10-trigger-node-test-<key>`.
+ * `j10-trigger-node-test-<key>`, `j10-trigger-node-delete-<key>`,
+ * `j10-trigger-node-minimize-<key>`.
  */
 
 import React, { memo, useCallback, useEffect, useState } from 'react';
@@ -20,20 +21,51 @@ import { Handle, Position, type NodeProps } from 'reactflow';
 import type { ReactFlowAgentNodeData } from '../../services/workflowNodeReactFlowAdapter';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useDesignStore } from '../../stores/useDesignStore';
-import { useAppShellStore } from '../../stores/useAppShellStore';
+import { useRuntimeStore } from '../../stores/useRuntimeStore';
 import { j10RuntimeService, type J10WorkflowTrigger } from '../../services/j10RuntimeService';
 import { describeCronExpression } from '../../utils/j10CronPresets';
+import { ConfirmationModal } from '../modals/ConfirmationModal';
 import NodeHandleSphere from './NodeHandleSphere';
+import { TriggerEditModal } from './TriggerEditModal';
 
 /** Rouge TIM (charte TimSubMenu : #ef4444). */
 const TIM_RED = '#ef4444';
 
-const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, selected }) => {
+const MinimizeIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+    <path d="M5 12h14" />
+  </svg>
+);
+
+const MaximizeIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+  </svg>
+);
+
+const CloseIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </svg>
+);
+
+const EditIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+  </svg>
+);
+
+const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, selected, id }) => {
   const { t } = useLocalization();
   const triggerKey = data.triggerKey ?? data.label;
   const enabled = data.enabled ?? true;
   const workflowId = useDesignStore((state) => state.currentWorkflowId);
+  const isMinimized = useRuntimeStore((state) => state.getIsNodeMinimized(id));
+  const toggleNodeMinimized = useRuntimeStore((state) => state.toggleNodeMinimized);
   const [trigger, setTrigger] = useState<J10WorkflowTrigger | null>(null);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
 
   // État runtime du trigger (armé/désarmé, prochain lancement) — la donnée du
   // graphe ne porte que la config ; l'état vit dans `WorkflowTrigger`.
@@ -56,10 +88,31 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
   const timezone = data.timezone ?? trigger?.timezone;
   const nextRunAt = trigger?.nextRunAt;
 
-  // « éditer » → page TIM « Scheduling » avec le formulaire pré-rempli.
+  // C7 : « éditer » → modale TriggerEditModal (pas de navigation).
   const handleEdit = useCallback(() => {
-    useAppShellStore.getState().setCurrentPath(`/tim/scheduling?edit=${encodeURIComponent(triggerKey)}`);
-  }, [triggerKey]);
+    setEditModalOpen(true);
+  }, []);
+
+  // C7 : minimize/restore du node (comme V2AgentNode).
+  const handleToggleMinimize = useCallback(() => {
+    toggleNodeMinimized(id);
+  }, [id, toggleNodeMinimized]);
+
+  // C7 : suppression du trigger (avec confirmation).
+  const handleDeleteClick = useCallback(() => {
+    setDeleteConfirmOpen(true);
+  }, []);
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (!workflowId) return;
+    const result = await j10RuntimeService.deleteTrigger(workflowId, triggerKey);
+    if (result.ok) {
+      setDeleteConfirmOpen(false);
+      // Supprimer le node du graphe via le design store
+      const { deleteNode } = useDesignStore.getState();
+      deleteNode(id);
+    }
+  }, [workflowId, triggerKey, id]);
 
   const handleArmToggle = useCallback(async () => {
     if (!workflowId) return;
@@ -80,7 +133,7 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
       data-testid={`j10-trigger-node-${triggerKey}`}
       className={`min-w-[220px] max-w-[280px] rounded-lg border-2 bg-red-950/30 p-4 text-gray-100 shadow-lg ${
         armed ? 'border-red-500' : 'border-red-900/60 opacity-80'
-      } ${selected ? 'ring-2 ring-red-400' : ''}`}
+      } ${selected ? 'ring-2 ring-red-400' : ''} ${isMinimized ? 'max-h-12 overflow-hidden' : ''}`}
     >
       {/* C6 : handles alignés sur les agents (top: -8, comme connectionContracts.ts).
           IDs trigger-input/trigger-output CONSERVÉS (edges persistés). */}
@@ -91,8 +144,8 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
         <NodeHandleSphere color={TIM_RED} />
       </Handle>
 
-      {/* C7 : header complet — badge + actions (edit/supprimer) dans le header,
-          comme V2AgentNode. Le bouton éditer ouvre une modale (pas de navigation). */}
+      {/* C7 : header complet — badge + actions (minimize/edit/supprimer) comme V2AgentNode.
+          Le bouton éditer ouvre une modale (pas de navigation). */}
       <div data-arc-agent-node="header-controls" className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-red-400">Tim · Scheduler</span>
         <div className="flex items-center gap-1">
@@ -104,55 +157,102 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
           </span>
           <button
             type="button"
+            data-testid={`j10-trigger-node-minimize-${triggerKey}`}
+            onClick={handleToggleMinimize}
+            className="nodrag rounded p-1 text-[10px] text-red-300 hover:bg-red-950/60"
+            title={isMinimized ? t('restore_size', 'Restaurer') : t('minimize', 'Réduire')}
+            aria-label={isMinimized ? t('restore_size', 'Restaurer') : t('minimize', 'Réduire')}
+          >
+            {isMinimized ? <MaximizeIcon /> : <MinimizeIcon />}
+          </button>
+          <button
+            type="button"
             data-testid={`j10-trigger-node-edit-${triggerKey}`}
             onClick={handleEdit}
             className="nodrag rounded p-1 text-[10px] text-red-300 hover:bg-red-950/60"
             title={t('j10_scheduler_edit', 'Modifier')}
             aria-label={t('j10_scheduler_edit', 'Modifier')}
           >
-            ✏️
+            <EditIcon />
+          </button>
+          <button
+            type="button"
+            data-testid={`j10-trigger-node-delete-${triggerKey}`}
+            onClick={handleDeleteClick}
+            className="nodrag rounded p-1 text-[10px] text-red-300 hover:bg-red-950/60"
+            title={t('confirm_delete', 'Supprimer')}
+            aria-label={t('confirm_delete', 'Supprimer')}
+          >
+            <CloseIcon />
           </button>
         </div>
       </div>
       <div className="font-medium text-white">{displayName}</div>
       <div className="mt-1 break-all font-mono text-[10px] text-gray-500">{triggerKey}</div>
-      {schedule ? (
-        <div className="mt-3 rounded bg-red-950/40 px-2 py-1">
-          <div className="text-xs text-red-300">{describeCronExpression(schedule)}</div>
-          <div className="font-mono text-[10px] text-gray-500">
-            {schedule}
-            <span className="ml-2 font-sans">{timezone ?? 'UTC'}</span>
+      {!isMinimized && (
+        <>
+          {schedule ? (
+            <div className="mt-3 rounded bg-red-950/40 px-2 py-1">
+              <div className="text-xs text-red-300">{describeCronExpression(schedule)}</div>
+              <div className="font-mono text-[10px] text-gray-500">
+                {schedule}
+                <span className="ml-2 font-sans">{timezone ?? 'UTC'}</span>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-3 rounded bg-red-950/40 px-2 py-1 text-xs text-red-200">{t('j10_trigger_kind_webhook')}</div>
+          )}
+          {nextRunAt && (
+            <div data-testid={`j10-trigger-node-next-run-${triggerKey}`} className="mt-2 text-[10px] text-gray-400">
+              {t('j10_trigger_next_run')}: {new Date(nextRunAt).toLocaleString()}
+            </div>
+          )}
+          <div className="nodrag mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              data-testid={`j10-trigger-node-arm-${triggerKey}`}
+              aria-pressed={armed}
+              onClick={() => void handleArmToggle()}
+              className={`rounded px-2 py-1 text-[10px] ${
+                armed ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
+              }`}
+            >
+              {armed ? t('j10_trigger_disarm') : t('j10_trigger_arm')}
+            </button>
+            <button
+              type="button"
+              data-testid={`j10-trigger-node-test-${triggerKey}`}
+              onClick={() => void handleTest()}
+              className="rounded bg-red-700 px-2 py-1 text-[10px] text-red-100 hover:bg-red-600"
+            >
+              {t('j10_trigger_test')}
+            </button>
           </div>
-        </div>
-      ) : (
-        <div className="mt-3 rounded bg-red-950/40 px-2 py-1 text-xs text-red-200">{t('j10_trigger_kind_webhook')}</div>
+        </>
       )}
-      {nextRunAt && (
-        <div data-testid={`j10-trigger-node-next-run-${triggerKey}`} className="mt-2 text-[10px] text-gray-400">
-          {t('j10_trigger_next_run')}: {new Date(nextRunAt).toLocaleString()}
-        </div>
+
+      {/* C7 : modale d'édition du trigger. */}
+      {workflowId && (
+        <TriggerEditModal
+          isOpen={editModalOpen}
+          onClose={() => setEditModalOpen(false)}
+          workflowId={workflowId}
+          trigger={trigger}
+          onSaved={(updated) => setTrigger(updated)}
+        />
       )}
-      <div className="nodrag mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          data-testid={`j10-trigger-node-arm-${triggerKey}`}
-          aria-pressed={armed}
-          onClick={() => void handleArmToggle()}
-          className={`rounded px-2 py-1 text-[10px] ${
-            armed ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-700 text-gray-200 hover:bg-gray-600'
-          }`}
-        >
-          {armed ? t('j10_trigger_disarm') : t('j10_trigger_arm')}
-        </button>
-        <button
-          type="button"
-          data-testid={`j10-trigger-node-test-${triggerKey}`}
-          onClick={() => void handleTest()}
-          className="rounded bg-red-700 px-2 py-1 text-[10px] text-red-100 hover:bg-red-600"
-        >
-          {t('j10_trigger_test')}
-        </button>
-      </div>
+
+      {/* C7 : confirmation de suppression du trigger. */}
+      <ConfirmationModal
+        isOpen={deleteConfirmOpen}
+        onCancel={() => setDeleteConfirmOpen(false)}
+        onConfirm={() => void handleConfirmDelete()}
+        title={t('confirm_delete', 'Supprimer')}
+        message={t('j10_trigger_delete_confirm', `Supprimer le trigger « ${displayName} » ?`)}
+        confirmText={t('delete', 'Supprimer')}
+        cancelText={t('cancel', 'Annuler')}
+        variant="danger"
+      />
     </div>
   );
 };

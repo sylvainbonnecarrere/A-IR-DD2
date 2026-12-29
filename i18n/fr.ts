@@ -79,6 +79,9 @@ export default {
   j10_snapshot_create: 'Snapshot',
   j10_snapshot_created: 'Snapshot créé : v{version}',
   j10_history_open_panel: 'Ouvrir le panneau Historique',
+  // UX corrections C7 : modale d'édition du trigger
+  j10_trigger_edit_modal_title: 'Modifier le trigger',
+  j10_trigger_key: 'Clé',
   // US-J10-26 : erreurs graphe invalide (issues de snapshot bloquantes)
   j10_graph_cycle: 'Graphe invalide : boucle détectée',
   j10_graph_invalid_run: 'Graphe invalide — run refusé',

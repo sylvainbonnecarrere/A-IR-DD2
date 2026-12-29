@@ -2,7 +2,19 @@ import { useCallback } from 'react';
 import { useDesignStore } from '../stores/useDesignStore';
 import { deleteWorkflowInstance, deleteWorkflowInstances, persistNodePosition } from '../services/appWorkflowPersistenceService';
 import { WorkflowService } from '../services/workflowService';
-import type { AgentBatchDeleteResult, AgentDeletionMediaPolicy, NodePositionUpdateOptions } from '../types';
+import type { AgentBatchDeleteResult, AgentDeletionMediaPolicy, NodePositionUpdateOptions, V2WorkflowNode } from '../types';
+import type { PersistenceOptions } from '../services/workflowService';
+
+// C8 : TS n'inférère pas `updateNode` sur l'objet littéral WorkflowService
+// (limite d'inférence sur les objets volumineux). Cast ciblé pour l'appel V2.
+const workflowServiceV2 = WorkflowService as typeof WorkflowService & {
+  updateNode: (
+    nodeId: string,
+    updates: Partial<V2WorkflowNode>,
+    options: PersistenceOptions,
+    workflowId?: string,
+  ) => Promise<V2WorkflowNode>;
+};
 
 /**
  * US-RC-11 (vague 1) — port `NodePersistenceActions` : regroupe les actions de
@@ -102,12 +114,7 @@ export function useNodePersistenceActions({ isAuthenticated, accessToken, resolv
       if (!instanceId) {
         const workflowId = resolveCurrentWorkflowId();
         if (workflowId && isAuthenticated && accessToken) {
-          void WorkflowService.updateNode(
-            nodeId,
-            { position },
-            { isAuthenticated, token: accessToken },
-            workflowId,
-          ).catch((err) => {
+          void workflowServiceV2.updateNode(nodeId, { position }, { isAuthenticated, token: accessToken }, workflowId).catch((err) => {
             console.warn('[useNodePersistenceActions] V2 node position persist failed:', err);
           });
         }
