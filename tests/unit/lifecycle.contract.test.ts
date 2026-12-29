@@ -64,9 +64,13 @@ describe('lifecycle.contract — US-J10-E02 (Jalon 2)', () => {
     expect(isLifecycleInactive('workshop')).toBe(false);
   });
 
-  it('LIFECYCLE_UI : diode + libellé pour chaque état (§3)', () => {
-    expect(LIFECYCLE_UI.workshop.diode).toBe('green');
-    expect(LIFECYCLE_UI.publishing.diode).toBe('gray');
+  it('LIFECYCLE_UI : diode + libellé pour chaque état (modèle utilisateur confirmé 2026-12-29)', () => {
+    // Modèle : diode Publication = état de publication (jamais « Atelier ») ;
+    // workshop → grise (À publier), publishing → orange, published → verte,
+    // published_partial → orange, publish_failed → rouge, disabled → grise.
+    expect(LIFECYCLE_UI.workshop.diode).toBe('gray');
+    expect(LIFECYCLE_UI.workshop.labelFallback).toBe('À publier');
+    expect(LIFECYCLE_UI.publishing.diode).toBe('orange');
     expect(LIFECYCLE_UI.published.diode).toBe('green');
     expect(LIFECYCLE_UI.published_partial.diode).toBe('orange');
     expect(LIFECYCLE_UI.publish_failed.diode).toBe('red');

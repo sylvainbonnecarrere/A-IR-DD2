@@ -11,6 +11,7 @@ import {
 } from '../../services/j10RuntimeService';
 import { syncJ10TriggerNode } from '../../services/j10TriggerNode';
 import { NodePalette, type NodeTemplate } from './NodePalette';
+import { Modal } from '../UI';
 
 interface J10TriggersPanelProps {
   workflowId?: string | null;
@@ -250,8 +251,11 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
         />
       )}
 
-      {createOpen && (
-        <form onSubmit={createTrigger} className="mt-4 grid gap-3 rounded border border-gray-700 bg-gray-950/60 p-4 md:grid-cols-2">
+      {/* REPRISE : création de trigger/webhook en MODALE (modèle utilisateur).
+          Webhooks : nom + kind, puis URL publique en lecture seule avec copie/
+          test après création (déjà géré par la liste — jamais de secret). */}
+      <Modal isOpen={createOpen} onClose={() => setCreateOpen(false)} title={t('j10_trigger_create_open', 'Créer un trigger')} size="md">
+        <form onSubmit={createTrigger} className="grid gap-3 md:grid-cols-2" data-testid="j10-trigger-create-form">
           <label className="text-xs text-gray-300">
             {t('j10_trigger_kind')}
             <select
@@ -328,7 +332,7 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
             </button>
           </div>
         </form>
-      )}
+      </Modal>
 
       {notice && (
         <div

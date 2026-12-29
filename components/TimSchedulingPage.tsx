@@ -38,7 +38,7 @@ import { RobotId } from '../types';
 import { useDesignStore } from '../stores/useDesignStore';
 import { useAppShellStore } from '../stores/useAppShellStore';
 import { useLocalization } from '../hooks/useLocalization';
-import { Button, Card } from './UI';
+import { Button, Card, Modal } from './UI';
 import { RobotIndicator } from './RobotPageChrome';
 import { PlusIcon, ClockIcon, CloseIcon } from './Icons';
 import { isValidJ10WorkflowId, j10RuntimeService, type J10Result, type J10WorkflowTrigger } from '../services/j10RuntimeService';
@@ -439,145 +439,145 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       </div>
 
       <div className="p-6 space-y-6">
-        {/* Formulaire création / modification */}
-        {formOpen && (
-          <Card className="p-6 border border-red-600/60 bg-red-950/10">
-            <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-              <PlusIcon className="w-5 h-5 mr-2 text-red-400" />
-              <span>
-                {form.mode === 'edit'
-                  ? t('j10_scheduler_edit_title', 'Modifier le scheduler')
-                  : t('j10_scheduler_create_title', 'Créer un scheduler')}
-              </span>
-            </h3>
-            <form data-testid="j10-scheduler-form" onSubmit={(event) => void submitForm(event)} className="grid gap-4 md:grid-cols-2">
-              <label className="block text-sm font-medium text-gray-300">
-                {t('j10_scheduler_name', 'Nom (obligatoire)')}
-                <input
-                  type="text"
-                  data-testid="j10-scheduler-name"
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  maxLength={120}
-                  required
-                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white placeholder-gray-400 focus:outline-none focus:border-red-500"
-                  placeholder={t('j10_scheduler_name_placeholder', 'Ex. Rapport de nuit')}
-                />
-              </label>
+        {/* REPRISE : formulaire création / modification en MODALE (modèle
+            utilisateur — TIM formulaires en modale). */}
+        <Modal
+          isOpen={formOpen}
+          onClose={() => setFormOpen(false)}
+          title={
+            form.mode === 'edit'
+              ? t('j10_scheduler_edit_title', 'Modifier le scheduler')
+              : t('j10_scheduler_create_title', 'Créer un scheduler')
+          }
+          size="lg"
+        >
+          <form data-testid="j10-scheduler-form" onSubmit={(event) => void submitForm(event)} className="grid gap-4 md:grid-cols-2">
+            <label className="block text-sm font-medium text-gray-300">
+              {t('j10_scheduler_name', 'Nom (obligatoire)')}
+              <input
+                type="text"
+                data-testid="j10-scheduler-name"
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                maxLength={120}
+                required
+                className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white placeholder-gray-400 focus:outline-none focus:border-red-500"
+                placeholder={t('j10_scheduler_name_placeholder', 'Ex. Rapport de nuit')}
+              />
+            </label>
 
-              {/* Édition d'un webhook : nom seul, pas de champs CRON. */}
-              {form.mode === 'create' || form.kind === 'cron' ? (
-                <>
+            {/* Édition d'un webhook : nom seul, pas de champs CRON. */}
+            {form.mode === 'create' || form.kind === 'cron' ? (
+              <>
+                <label className="block text-sm font-medium text-gray-300">
+                  {t('j10_scheduler_preset', 'Planification')}
+                  <select
+                    data-testid="j10-scheduler-preset"
+                    value={form.preset}
+                    onChange={(event) => setForm({ ...form, preset: event.target.value as CronPresetKind })}
+                    className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
+                  >
+                    <option value="minutes">{t('j10_scheduler_preset_minutes', 'Toutes les XXX minutes')}</option>
+                    <option value="heures">{t('j10_scheduler_preset_heures', 'Toutes les XXX heures')}</option>
+                    {/* US-J10-E03 / P1 : la contrainte est visible AVANT soumission. */}
+                    <option value="secondes">{`${t('j10_scheduler_preset_secondes', 'Toutes les XXX secondes')} — ${t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}`}</option>
+                    {/* US-J10-E03 / P1b (option A) : récurrence annuelle explicite. */}
+                    <option value="fixe">{`${t('j10_scheduler_preset_fixe', 'Date/heure fixe')} — ${t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}`}</option>
+                  </select>
+                </label>
+
+                {/* Rappels de contrainte sous le preset sélectionné (v3 §2.1). */}
+                {form.preset === 'secondes' && (
+                  <p data-testid="j10-scheduler-seconds-hint" className="md:col-span-2 text-xs text-amber-300">
+                    {t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}
+                  </p>
+                )}
+                {form.preset === 'fixe' && (
+                  <p data-testid="j10-scheduler-fixed-hint" className="md:col-span-2 text-xs text-amber-300">
+                    {t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}
+                  </p>
+                )}
+
+                {form.preset !== 'fixe' ? (
                   <label className="block text-sm font-medium text-gray-300">
-                    {t('j10_scheduler_preset', 'Planification')}
-                    <select
-                      data-testid="j10-scheduler-preset"
-                      value={form.preset}
-                      onChange={(event) => setForm({ ...form, preset: event.target.value as CronPresetKind })}
-                      className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
-                    >
-                      <option value="minutes">{t('j10_scheduler_preset_minutes', 'Toutes les XXX minutes')}</option>
-                      <option value="heures">{t('j10_scheduler_preset_heures', 'Toutes les XXX heures')}</option>
-                      {/* US-J10-E03 / P1 : la contrainte est visible AVANT soumission. */}
-                      <option value="secondes">{`${t('j10_scheduler_preset_secondes', 'Toutes les XXX secondes')} — ${t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}`}</option>
-                      {/* US-J10-E03 / P1b (option A) : récurrence annuelle explicite. */}
-                      <option value="fixe">{`${t('j10_scheduler_preset_fixe', 'Date/heure fixe')} — ${t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}`}</option>
-                    </select>
-                  </label>
-
-                  {/* Rappels de contrainte sous le preset sélectionné (v3 §2.1). */}
-                  {form.preset === 'secondes' && (
-                    <p data-testid="j10-scheduler-seconds-hint" className="md:col-span-2 text-xs text-amber-300">
-                      {t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}
-                    </p>
-                  )}
-                  {form.preset === 'fixe' && (
-                    <p data-testid="j10-scheduler-fixed-hint" className="md:col-span-2 text-xs text-amber-300">
-                      {t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}
-                    </p>
-                  )}
-
-                  {form.preset !== 'fixe' ? (
-                    <label className="block text-sm font-medium text-gray-300">
-                      {t('j10_scheduler_preset_value', 'XXX (valeur)')}
-                      <input
-                        type="number"
-                        data-testid="j10-scheduler-preset-value"
-                        value={form.value}
-                        onChange={(event) => setForm({ ...form, value: event.target.value })}
-                        min="1"
-                        className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
-                      />
-                    </label>
-                  ) : (
-                    <label className="block text-sm font-medium text-gray-300">
-                      {t('j10_scheduler_datetime', 'Date et heure')}
-                      <input
-                        type="datetime-local"
-                        data-testid="j10-scheduler-datetime"
-                        value={form.datetimeLocal}
-                        onChange={(event) => setForm({ ...form, datetimeLocal: event.target.value })}
-                        className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
-                      />
-                    </label>
-                  )}
-
-                  <label className="block text-sm font-medium text-gray-300">
-                    {t('j10_trigger_timezone', 'Timezone IANA')}
+                    {t('j10_scheduler_preset_value', 'XXX (valeur)')}
                     <input
-                      type="text"
-                      data-testid="j10-scheduler-timezone"
-                      value={form.timezone}
-                      onChange={(event) => setForm({ ...form, timezone: event.target.value })}
-                      required
+                      type="number"
+                      data-testid="j10-scheduler-preset-value"
+                      value={form.value}
+                      onChange={(event) => setForm({ ...form, value: event.target.value })}
+                      min="1"
                       className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
                     />
                   </label>
+                ) : (
+                  <label className="block text-sm font-medium text-gray-300">
+                    {t('j10_scheduler_datetime', 'Date et heure')}
+                    <input
+                      type="datetime-local"
+                      data-testid="j10-scheduler-datetime"
+                      value={form.datetimeLocal}
+                      onChange={(event) => setForm({ ...form, datetimeLocal: event.target.value })}
+                      className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
+                    />
+                  </label>
+                )}
 
-                  {/* Expression CRON générée + lisible */}
-                  <div
-                    className="md:col-span-2 rounded border border-red-900/60 bg-gray-950/60 px-3 py-2"
-                    data-testid="j10-scheduler-cron-preview"
-                  >
-                    {generatedCron && generatedCron.ok ? (
-                      <p className="text-sm text-gray-200">
-                        <span className="text-red-300">{generatedCron.lisible}</span>
-                        <span className="ml-2 font-mono text-xs text-gray-400">{generatedCron.expression}</span>
-                        <span className="ml-2 text-xs text-gray-500">{form.timezone || defaultTimezone}</span>
-                      </p>
-                    ) : (
-                      <p className="text-sm text-gray-500">
-                        {generatedCronError
-                          ? t(`j10_scheduler_preset_error_${generatedCronError}`, generatedCronError)
-                          : t('j10_scheduler_cron_preview_hint', 'L’expression CRON sera générée depuis le preset.')}
-                      </p>
-                    )}
-                  </div>
-                </>
-              ) : null}
+                <label className="block text-sm font-medium text-gray-300">
+                  {t('j10_trigger_timezone', 'Timezone IANA')}
+                  <input
+                    type="text"
+                    data-testid="j10-scheduler-timezone"
+                    value={form.timezone}
+                    onChange={(event) => setForm({ ...form, timezone: event.target.value })}
+                    required
+                    className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
+                  />
+                </label>
 
-              {formError && (
-                <p data-testid="j10-scheduler-form-error" className="md:col-span-2 text-sm text-red-300">
-                  {formError}
-                </p>
-              )}
-
-              <div className="md:col-span-2 flex justify-end space-x-3">
-                <Button variant="secondary" onClick={() => setFormOpen(false)}>
-                  {t('cancel')}
-                </Button>
-                <Button
-                  type="submit"
-                  data-testid="j10-scheduler-submit"
-                  className="bg-red-600 hover:bg-red-700 text-white"
-                  disabled={busyKey === 'form'}
+                {/* Expression CRON générée + lisible */}
+                <div
+                  className="md:col-span-2 rounded border border-red-900/60 bg-gray-950/60 px-3 py-2"
+                  data-testid="j10-scheduler-cron-preview"
                 >
-                  {form.mode === 'edit' ? t('j10_scheduler_save', 'Enregistrer') : t('j10_scheduler_create_submit', 'Créer le scheduler')}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        )}
+                  {generatedCron && generatedCron.ok ? (
+                    <p className="text-sm text-gray-200">
+                      <span className="text-red-300">{generatedCron.lisible}</span>
+                      <span className="ml-2 font-mono text-xs text-gray-400">{generatedCron.expression}</span>
+                      <span className="ml-2 text-xs text-gray-500">{form.timezone || defaultTimezone}</span>
+                    </p>
+                  ) : (
+                    <p className="text-sm text-gray-500">
+                      {generatedCronError
+                        ? t(`j10_scheduler_preset_error_${generatedCronError}`, generatedCronError)
+                        : t('j10_scheduler_cron_preview_hint', 'L’expression CRON sera générée depuis le preset.')}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : null}
+
+            {formError && (
+              <p data-testid="j10-scheduler-form-error" className="md:col-span-2 text-sm text-red-300">
+                {formError}
+              </p>
+            )}
+
+            <div className="md:col-span-2 flex justify-end space-x-3">
+              <Button variant="secondary" onClick={() => setFormOpen(false)}>
+                {t('cancel')}
+              </Button>
+              <Button
+                type="submit"
+                data-testid="j10-scheduler-submit"
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={busyKey === 'form'}
+              >
+                {form.mode === 'edit' ? t('j10_scheduler_save', 'Enregistrer') : t('j10_scheduler_create_submit', 'Créer le scheduler')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
 
         {notice && (
           <div

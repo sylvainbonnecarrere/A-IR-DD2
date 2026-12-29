@@ -165,9 +165,12 @@ describe('WorkflowToolbar US-J10-22 + UX corrections C1-C5', () => {
     expect(screen.getByTestId('j10-atelier-run-controls-historyPanel')).toBeInTheDocument();
   });
 
-  it('CI — contrôles de run (j10-launch-button) réaffectés dans la toolbar (variant runControls)', () => {
+  it('REPRISE — header = triplet uniquement : contrôles de run RETIRÉS du header', () => {
     render(<WorkflowToolbar />);
-    expect(screen.getByTestId('j10-atelier-run-controls-runControls')).toBeInTheDocument();
-    expect(screen.getByTestId('j10-launch-button')).toBeInTheDocument();
+    // Le variant runControls (j10-launch-button) n'est plus monté dans le header.
+    expect(screen.queryByTestId('j10-atelier-run-controls-runControls')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('j10-launch-button')).not.toBeInTheDocument();
+    // Le triplet est toujours présent.
+    expect(screen.getByTestId('canvas-mode-selector')).toBeInTheDocument();
   });
 });

@@ -1,9 +1,12 @@
 /**
  * @file components/com/ApiConnectionFormModal.tsx
- * @description UX T2 — Modale de création/édition d'une connexion API (COM).
- * Modèle ARCHI AgentFormModal : formulaire en modale, validation locale,
- * callbacks onSave/onClose. Données en mémoire locale (POC — persistance
- * backend trackée comme US séparée).
+ * @description UX T2 + REPRISE — Modale de création/édition d'une connexion
+ * API (COM). Modèle ARCHI AgentFormModal : formulaire en modale, validation
+ * locale, callbacks onSave/onClose. **Test de requête intégré** : bouton
+ * « Tester la requête » (méthode + URL) avec affichage de la réponse
+ * (status + extrait), comme dans le POC V1 — zero-secret (aucun secret loggé).
+ * Données en mémoire locale (POC — persistance backend trackée comme US
+ * séparée).
  */
 
 import React, { useEffect, useState } from 'react';
@@ -34,6 +37,14 @@ interface ApiConnectionFormModalProps {
 const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD'];
 const AUTH_TYPES: AuthType[] = ['none', 'basic', 'bearer', 'header'];
 
+interface TestResult {
+  ok: boolean;
+  status: number;
+  statusText: string;
+  body: string;
+  durationMs: number;
+}
+
 export const ApiConnectionFormModal: React.FC<ApiConnectionFormModalProps> = ({ isOpen, onClose, onSave, connection }) => {
   const { t } = useLocalization();
   const [name, setName] = useState('');
@@ -42,6 +53,8 @@ export const ApiConnectionFormModal: React.FC<ApiConnectionFormModalProps> = ({ 
   const [format, setFormat] = useState('JSON');
   const [authType, setAuthType] = useState<AuthType>('none');
   const [error, setError] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<TestResult | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -51,8 +64,43 @@ export const ApiConnectionFormModal: React.FC<ApiConnectionFormModalProps> = ({ 
       setFormat(connection?.format ?? 'JSON');
       setAuthType('none');
       setError(null);
+      setTestResult(null);
     }
   }, [isOpen, connection]);
+
+  // Test de requête : fetch réel (méthode + URL), affichage status + extrait
+  // de réponse. Zero-secret : aucune auth ni secret transmis/loggé en POC.
+  const handleTest = async () => {
+    if (!url.trim() || testing) {
+      if (!url.trim()) setError(t('com_api_url_required', "L'URL est obligatoire."));
+      return;
+    }
+    setTesting(true);
+    setError(null);
+    setTestResult(null);
+    const start = performance.now();
+    try {
+      const response = await fetch(url.trim(), { method });
+      const text = await response.text();
+      setTestResult({
+        ok: response.ok,
+        status: response.status,
+        statusText: response.statusText,
+        body: text.slice(0, 500),
+        durationMs: Math.round(performance.now() - start),
+      });
+    } catch (err) {
+      setTestResult({
+        ok: false,
+        status: 0,
+        statusText: t('com_api_test_network_error', 'Erreur réseau'),
+        body: err instanceof Error ? err.message : String(err),
+        durationMs: Math.round(performance.now() - start),
+      });
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,6 +221,33 @@ export const ApiConnectionFormModal: React.FC<ApiConnectionFormModalProps> = ({ 
             {error}
           </div>
         )}
+
+        {/* Test de requête (REPRISE) : bouton + affichage de la réponse. */}
+        <div className="border-t border-gray-700 pt-3 space-y-2">
+          <Button
+            type="button"
+            variant="outline"
+            tone="green"
+            onClick={() => void handleTest()}
+            disabled={testing || !url.trim()}
+            data-testid="api-conn-test-button"
+            className="w-full"
+          >
+            {testing ? t('com_api_testing', 'Test en cours…') : t('com_api_test_request', 'Tester la requête')}
+          </Button>
+          {testResult && (
+            <div
+              data-testid="api-conn-test-result"
+              className={`rounded p-2 text-xs font-mono ${testResult.ok ? 'bg-green-950/40 text-green-200 border border-green-800/50' : 'bg-red-950/40 text-red-200 border border-red-800/50'}`}
+            >
+              <div className="font-semibold mb-1">
+                {testResult.status > 0 ? `${testResult.status} ${testResult.statusText}` : testResult.statusText} — {testResult.durationMs}{' '}
+                ms
+              </div>
+              {testResult.body && <pre className="whitespace-pre-wrap break-all max-h-32 overflow-auto">{testResult.body}</pre>}
+            </div>
+          )}
+        </div>
 
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>

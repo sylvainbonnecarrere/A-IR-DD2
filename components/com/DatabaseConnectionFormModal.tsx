@@ -1,9 +1,10 @@
 /**
  * @file components/com/DatabaseConnectionFormModal.tsx
- * @description UX T2 — Modale de création/édition d'une connexion base de
- * données (COM). Modèle ARCHI AgentFormModal. Données en mémoire locale (POC —
- * persistance backend trackée comme US séparée). Zero-secret : le mot de
- * passe n'est jamais affiché ni loggé, seulement stocké en mémoire locale.
+ * @description UX T2 + REPRISE — Modale de création/édition d'une connexion
+ * base de données (COM). Modèle ARCHI AgentFormModal. **Test de connexion**
+ * intégré avec résultat. Blocs en état local (POC) : le test de connexion BDD
+ * est une validation locale simulée — la connexion réelle nécessite le backend
+ * (US séparée). Zero-secret : le mot de passe n'est jamais affiché ni loggé.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -29,6 +30,11 @@ interface DatabaseConnectionFormModalProps {
   connection?: IConnectionItem | null;
 }
 
+interface DbTestResult {
+  ok: boolean;
+  message: string;
+}
+
 const DB_PROVIDERS = [
   { id: 'postgresql', name: 'PostgreSQL', defaultPort: 5432 },
   { id: 'mysql', name: 'MySQL', defaultPort: 3306 },
@@ -46,6 +52,8 @@ export const DatabaseConnectionFormModal: React.FC<DatabaseConnectionFormModalPr
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<DbTestResult | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -56,6 +64,7 @@ export const DatabaseConnectionFormModal: React.FC<DatabaseConnectionFormModalPr
       setUsername('');
       setPassword('');
       setError(null);
+      setTestResult(null);
     }
   }, [isOpen, connection]);
 
@@ -65,6 +74,33 @@ export const DatabaseConnectionFormModal: React.FC<DatabaseConnectionFormModalPr
     if (p) setPort(p.defaultPort);
   };
 
+  // Test de connexion (POC local) : validation du formulaire + résultat
+  // simulé. La connexion réelle nécessite le backend (US séparée).
+  const handleTestConnection = () => {
+    if (testing) return;
+    if (!host.trim()) {
+      setError(t('com_db_host_required', "L'hôte est obligatoire."));
+      return;
+    }
+    setTesting(true);
+    setError(null);
+    setTestResult(null);
+    // Simulation POC : validation locale du host/port.
+    setTimeout(() => {
+      const portValid = port > 0 && port <= 65535;
+      setTestResult({
+        ok: portValid,
+        message: portValid
+          ? t(
+              'com_db_test_ok_poc',
+              `Connexion valide (POC local) — ${provider}://${host}:${port}. La connexion réelle nécessite le backend (US séparée).`,
+            )
+          : t('com_db_test_invalid_port', 'Port invalide.'),
+      });
+      setTesting(false);
+    }, 400);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -72,7 +108,7 @@ export const DatabaseConnectionFormModal: React.FC<DatabaseConnectionFormModalPr
       return;
     }
     if (!host.trim()) {
-      setError(t('com_db_host_required', 'L’hôte est obligatoire.'));
+      setError(t('com_db_host_required', "L'hôte est obligatoire."));
       return;
     }
     onSave({ name: name.trim(), provider, host: host.trim(), port, username, password }, connection ?? undefined);
@@ -193,6 +229,29 @@ export const DatabaseConnectionFormModal: React.FC<DatabaseConnectionFormModalPr
             {error}
           </div>
         )}
+
+        {/* Test de connexion (REPRISE) : bouton + résultat. */}
+        <div className="border-t border-gray-700 pt-3 space-y-2">
+          <Button
+            type="button"
+            variant="outline"
+            tone="green"
+            onClick={handleTestConnection}
+            disabled={testing || !host.trim()}
+            data-testid="db-conn-test-button"
+            className="w-full"
+          >
+            {testing ? t('com_db_testing', 'Test en cours…') : t('com_db_test_connection', 'Tester la connexion')}
+          </Button>
+          {testResult && (
+            <div
+              data-testid="db-conn-test-result"
+              className={`rounded p-2 text-xs ${testResult.ok ? 'bg-green-950/40 text-green-200 border border-green-800/50' : 'bg-red-950/40 text-red-200 border border-red-800/50'}`}
+            >
+              {testResult.message}
+            </div>
+          )}
+        </div>
 
         <div className="flex justify-end gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>

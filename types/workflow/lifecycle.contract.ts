@@ -54,17 +54,21 @@ export function isLifecycleInactive(state: WorkflowLifecycleState | null | undef
   return state === 'disabled';
 }
 
-/** Diode + libellé UI par état (audit v3 §3). */
+/** Diode + libellé UI par état (modèle utilisateur confirmé 2026-12-29).
+ *  Principe : repartir du modèle utilisateur, pas de la machine backend.
+ *  La diode Publication reflète l'état de PUBLICATION (jamais « Atelier ») :
+ *  workshop → grise (À publier) ; publishing → orange ; published → verte ;
+ *  published_partial → orange ; publish_failed → rouge ; disabled → grise. */
 export const LIFECYCLE_UI: Record<
   WorkflowLifecycleState,
   { diode: 'green' | 'orange' | 'red' | 'gray'; labelKey: string; labelFallback: string }
 > = {
-  workshop: { diode: 'green', labelKey: 'j10_lifecycle_atelier', labelFallback: 'Atelier' },
-  publishing: { diode: 'gray', labelKey: 'j10_lifecycle_publishing', labelFallback: 'Publication…' },
-  published: { diode: 'green', labelKey: 'j10_lifecycle_published', labelFallback: 'En ligne' },
-  published_partial: { diode: 'orange', labelKey: 'j10_lifecycle_published_partial', labelFallback: 'Publié (à vérifier)' },
-  publish_failed: { diode: 'red', labelKey: 'j10_lifecycle_publish_failed', labelFallback: 'Échec' },
-  disabled: { diode: 'gray', labelKey: 'j10_lifecycle_disabled', labelFallback: 'Désactivé' },
+  workshop: { diode: 'gray', labelKey: 'j10_status_to_publish', labelFallback: 'À publier' },
+  publishing: { diode: 'orange', labelKey: 'j10_status_publishing', labelFallback: 'Publication en cours' },
+  published: { diode: 'green', labelKey: 'j10_status_published', labelFallback: 'Publié' },
+  published_partial: { diode: 'orange', labelKey: 'j10_status_published_partial', labelFallback: 'Publié (à vérifier)' },
+  publish_failed: { diode: 'red', labelKey: 'j10_status_publish_failed', labelFallback: 'En erreur' },
+  disabled: { diode: 'gray', labelKey: 'j10_status_inactive', labelFallback: 'Inactif' },
 };
 
 /** Infobulles exactes du segment `Atelier` par état (US-J10-E02 §5). */
