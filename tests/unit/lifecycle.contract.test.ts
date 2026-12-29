@@ -12,7 +12,6 @@ import {
   isLifecycleReadOnly,
   isLifecycleLocked,
   isLifecycleInactive,
-  type WorkflowLifecycleState,
 } from '../../types/workflow/lifecycle.contract';
 describe('lifecycle.contract — US-J10-E02 (Jalon 2)', () => {
   it('expose exactement 6 états', () => {

@@ -5,20 +5,21 @@
  * Remplace le segment « Publication » du triplet header par un menu contextuel :
  * - diode + libellé d'état (§3) : Atelier / Publication… / En ligne /
  *   Publié (à vérifier) / Échec / Désactivé ;
- * - actions contextuelles par état :
- *   - `workshop`/`publish_failed` : `Publier` (action directe) ;
+ * - actions contextuelles par état ET par statut de déploiement :
+ *   - `workshop` : `Publier` (crée une release) + `Activer l'automatisation`
+ *     (active le deployment — G1-02 : Publier ≠ Activer, deux étapes distinctes) ;
  *   - `publishing` : spinner désactivé ;
  *   - `published` : `Désactiver` ;
  *   - `published_partial` : `Voir le détail`, `Désactiver` ;
  *   - `publish_failed` : `Réessayer`, `Voir le détail` ;
  *   - `disabled` : `Publier` (action directe).
  *
- * Le lien Monitoring Live est asserted seulement au Jalon 4 (arbitrage A/C) —
- * `Voir le détail` pointe vers l'onglet Historique du canvas.
+ * Testids compatibles non-régression Gate 1 :
+ *   - trigger : `workflow-header-publish-menu` (+ alias `workflow-publication-menu`) ;
+ *   - actions : `j10-publish-button`, `j10-activate-button`, `j10-deactivate-button` ;
+ *   - diode : `j10-publish-state-<state>`.
  *
- * Testids : `workflow-header-publish-menu`, `j10-publish-state-<state>`.
- * `flushBeforePublish` (US-J10-E05) est branché sur Publier/Réessayer via le
- * callback `onBeforePublish`.
+ * `flushBeforePublish` (US-J10-E05) est branché sur Publier/Réessayer.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -52,7 +53,7 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
   const { t } = useLocalization();
   const notifications = useNotificationsOptional();
   const workflowId = useDesignStore((state) => state.currentWorkflowId);
-  const { lifecycleState, refresh } = useWorkflowLifecycle({ workflowId, pollMs: 5000 });
+  const { lifecycleState, deployment, refresh } = useWorkflowLifecycle({ workflowId, pollMs: 5000 });
   const flushSave = useWorkflowSaveStore((state) => state.flushSave);
 
   const [open, setOpen] = useState(false);
@@ -91,7 +92,7 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
       return;
     }
     setBusy(true);
-    setOpen(false);
+    // Ne pas fermer le dropdown : l'utilisateur enchaîne Publier → Activer (G1-02).
     try {
       const result = await j10RuntimeService.createRelease(workflowId, {});
       if (result.ok) {
@@ -113,11 +114,33 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
     }
   }, [workflowId, busy, flushSave, toast, t, refresh]);
 
+  // G1-02 : « Activer l'automatisation » — étape DISTINCTE de Publier.
+  // Disponible quand le deployment n'est pas actif (not_configured/inactive).
+  const activate = useCallback(async () => {
+    if (!workflowId || busy) return;
+    setBusy(true);
+
+    try {
+      const result = await j10RuntimeService.activateDeployment(workflowId);
+      if (result.ok) {
+        const version = result.data.release?.version;
+        toast('green', t('j10_deploy_activated_toast', { version: version ? `v${version}` : '' }));
+        await refresh();
+      } else {
+        const failure = result as Extract<typeof result, { ok: false }>;
+        toast('red', failure.code === 'RUNTIME_NOT_WIRED' ? t('j10_deploy_runtime_not_wired') : failure.message || t('j10_deploy_error'));
+        await refresh();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [workflowId, busy, t, toast, refresh]);
+
   const deactivate = useCallback(async () => {
     if (!workflowId || busy) return;
     if (typeof window !== 'undefined' && !window.confirm(t('j10_deploy_confirm_deactivate'))) return;
     setBusy(true);
-    setOpen(false);
+
     try {
       const result = await j10RuntimeService.deactivateDeployment(workflowId, { reason: 'désactivation depuis le menu de publication' });
       if (result.ok) {
@@ -134,7 +157,6 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
   }, [workflowId, busy, t, toast, refresh]);
 
   const seeDetail = useCallback(() => {
-    setOpen(false);
     // Onglet Historique du canvas (détail technique — Monitoring Live au Jalon 4).
     window.dispatchEvent(new CustomEvent('workflow:show-history'));
   }, []);
@@ -161,6 +183,11 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
   const locked = isLifecycleLocked(lifecycleState);
   const readOnly = isLifecycleReadOnly(lifecycleState);
   const inactive = isLifecycleInactive(lifecycleState);
+
+  // Statut de déploiement : actif ou non (pour Activer/Désactiver — G1-02).
+  const deployStatus = deployment?.deployment?.status ?? null;
+  const isDeployActive = deployStatus === 'active' || deployStatus === 'paused_error';
+  const canActivate = !isDeployActive && deployStatus !== null;
 
   return (
     <div ref={rootRef} className={`relative ${className}`}>
@@ -193,7 +220,7 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
           {editable && (
             <button
               type="button"
-              data-testid="j10-publish-action-publier"
+              data-testid="j10-publish-button"
               disabled={busy}
               onClick={() => void publish()}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-indigo-300 hover:bg-slate-800 transition-colors disabled:opacity-50"
@@ -201,10 +228,23 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
               {busy ? t('j10_deploy_publishing') : t('j10_deploy_publish')}
             </button>
           )}
-          {readOnly && (
+          {/* G1-02 : Activer l'automatisation — étape distincte de Publier. */}
+          {canActivate && !locked && (
             <button
               type="button"
-              data-testid="j10-publish-action-desactiver"
+              data-testid="j10-activate-button"
+              disabled={busy || deployment?.runtimeWired === false}
+              title={deployment?.runtimeWired === false ? t('j10_deploy_runtime_not_wired') : undefined}
+              onClick={() => void activate()}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-emerald-300 hover:bg-slate-800 transition-colors disabled:opacity-50"
+            >
+              {t('j10_deploy_activate')}
+            </button>
+          )}
+          {(readOnly || isDeployActive) && !locked && (
+            <button
+              type="button"
+              data-testid="j10-deactivate-button"
               disabled={busy}
               onClick={() => void deactivate()}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-amber-300 hover:bg-slate-800 transition-colors disabled:opacity-50"
@@ -246,7 +286,7 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
           {inactive && (
             <button
               type="button"
-              data-testid="j10-publish-action-publier"
+              data-testid="j10-publish-button"
               disabled={busy}
               onClick={() => void publish()}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-indigo-300 hover:bg-slate-800 transition-colors disabled:opacity-50"

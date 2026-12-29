@@ -129,9 +129,9 @@ test('WF-01 — header épuré de la Carte des Workflows (triplet, badges techni
 
   // Gauche : Workflow Actuel (lecture seule)
   await expect(page.getByTestId('workflow-current-name')).toBeVisible();
-  // Droite : triplet strict Atelier | Publication | Historique
+  // Droite : triplet strict Atelier | menu de publication | Historique
   await expect(page.getByTestId('canvas-mode-atelier')).toBeVisible();
-  await expect(page.getByTestId('workflow-publication-menu')).toBeVisible();
+  await expect(page.getByTestId('workflow-header-publish-menu')).toBeVisible();
   await expect(page.getByTestId('canvas-mode-history')).toBeVisible();
   // Zones techniques RETIRÉES du header (v3 §4.1)
   await expect(page.getByTestId('workflow-connection-led')).toHaveCount(0);

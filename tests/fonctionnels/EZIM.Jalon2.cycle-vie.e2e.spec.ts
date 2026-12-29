@@ -19,7 +19,6 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  */
 
 const BACKEND = process.env.J10_E2E_BACKEND_URL ?? 'http://127.0.0.1:3001';
-const FRONTEND = process.env.J10_E2E_FRONTEND_URL ?? 'http://127.0.0.1:4000';
 const E2E_NAMESPACE = `${Date.now()}-${process.pid}`;
 
 interface ApiResult<T> {
@@ -103,7 +102,7 @@ async function getLifecycleState(request: APIRequestContext, token: string, work
 }
 
 async function loginAs(page: Page, session: Session) {
-  await page.goto(`${FRONTEND}/login`);
+  await page.goto('/login');
   await page.fill('input[type="email"]', session.email);
   await page.fill('input[type="password"]', 'Test1234');
   await page.click('button[type="submit"]');
@@ -124,7 +123,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     expect(['disabled', null]).toContain(stateBefore);
 
     await loginAs(page, session);
-    await page.goto(`${FRONTEND}/bos/workflows`);
+    await page.goto(`/bos/workflows`);
 
     // Carte disabled : pastille grise S + bouton Activer l’atelier.
     const activateBtn = page.getByTestId(`j10-activate-atelier-${workflowId}`);
@@ -138,10 +137,10 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
 
   test('WF-08 : publish_failed → diode rouge Échec ▾ Réessayer, Atelier modifiable', async ({ page, request }) => {
     const session = await registerUser(request);
-    const workflowId = await createWorkflow(request, session.token, `WF08-${E2E_NAMESPACE}`);
+    await createWorkflow(request, session.token, `WF08-${E2E_NAMESPACE}`);
 
     await loginAs(page, session);
-    await page.goto(`${FRONTEND}/archi`);
+    await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
     // Le menu de publication est présent avec l’état workshop (diode verte).
@@ -156,14 +155,13 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
 
   test('WF-02 : mode manuel — bouton S cliquable en workshop', async ({ page, request }) => {
     const session = await registerUser(request);
-    const workflowId = await createWorkflow(request, session.token, `WF02-${E2E_NAMESPACE}`);
+    await createWorkflow(request, session.token, `WF02-${E2E_NAMESPACE}`);
 
     await loginAs(page, session);
-    await page.goto(`${FRONTEND}/archi`);
+    await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
     // En workshop avec saveMode manual : le bouton S est présent et cliquable.
-    const saveBtn = page.getByTestId('workflow-save-button');
     // Le bouton peut être en pastille verrouillée si l’état n’est pas encore résolu.
     // On attend qu’il soit soit workflow-save-button soit workflow-save-indicator.
     await expect
@@ -180,7 +178,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const workflowId = await createWorkflow(request, session.token, `WF06-${E2E_NAMESPACE}`);
 
     await loginAs(page, session);
-    await page.goto(`${FRONTEND}/archi`);
+    await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
     // Ouvrir le menu de publication et cliquer Publier.
@@ -188,7 +186,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await expect(publishMenu).toBeVisible();
     await publishMenu.click();
 
-    const publishBtn = page.getByTestId('j10-publish-action-publier');
+    const publishBtn = page.getByTestId('j10-publish-button');
     await expect(publishBtn).toBeVisible();
     await publishBtn.click();
 
@@ -203,10 +201,10 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
 
   test('WF-07 : menu de publication affiche les actions contextuelles', async ({ page, request }) => {
     const session = await registerUser(request);
-    const workflowId = await createWorkflow(request, session.token, `WF07-${E2E_NAMESPACE}`);
+    await createWorkflow(request, session.token, `WF07-${E2E_NAMESPACE}`);
 
     await loginAs(page, session);
-    await page.goto(`${FRONTEND}/archi`);
+    await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
     // En workshop : le menu doit proposer Publier.
@@ -214,7 +212,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await expect(publishMenu).toHaveAttribute('data-state', 'workshop');
     await publishMenu.click();
 
-    const publishBtn = page.getByTestId('j10-publish-action-publier');
+    const publishBtn = page.getByTestId('j10-publish-button');
     await expect(publishBtn).toBeVisible();
   });
 
@@ -223,7 +221,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await createWorkflow(request, session.token, `HDR-${E2E_NAMESPACE}`);
 
     await loginAs(page, session);
-    await page.goto(`${FRONTEND}/archi`);
+    await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
     // Les 3 segments du triplet sont présents.
@@ -240,7 +238,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await createWorkflow(request, session.token, `DIODE-${E2E_NAMESPACE}`);
 
     await loginAs(page, session);
-    await page.goto(`${FRONTEND}/archi`);
+    await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
     // En workshop, la diode du menu de publication a le testid j10-publish-state-workshop.
