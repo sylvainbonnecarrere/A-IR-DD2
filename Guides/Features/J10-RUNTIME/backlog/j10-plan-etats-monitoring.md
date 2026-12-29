@@ -5,6 +5,8 @@ L'**annexe §9** (propositions UX/QA de la revue page par page 2026-12-21) est *
 elle sera étudiée avec les insights de chaque jalon, puis arbitrée en fin de backlog (décision utilisateur, 2026-12-29).
 **Date :** 2026-12-29 · **Arbitre :** @09-architecte-applicatif · **Backlog détaillé :** `j10-backlog-etats-monitoring.md`.
 
+> **Mise à jour 2026-12-29 :** le **référentiel unique est désormais la v3** `../audit-etats-header-snapshots-monitoring-airdd2-v3.md` (inclut les arbitrages §9 sur l'annexe UX/QA). Le découpage des jalons est revu par l'utilisateur : **Jalon 1** socle transverse (charte/header/toasts — US-J10-E09/E03/E04/E10, gates WF-01/WF-12/WF-13), **Jalon 2** cycle de vie 6 états + sauvegarde + bouton `S` (WF-02…WF-09), **Jalon 3** snapshots dans le flux (WF-10), **Jalon 4** Monitoring Live (WF-11). Les US sont détaillées en format 13 sections au fil des jalons, chaque jalon soumis à **validation de gate @09** (`US-AGENTS/GATE-JALON-1-VALIDATION.md` pour le Jalon 1) avant passage au suivant. Les jalons E0→E5 ci-dessous restent le cadrage initial.
+
 ## 1. Objectif de livraison
 
 Livrer **avant l'ouverture de J11-MEDIAS** :
