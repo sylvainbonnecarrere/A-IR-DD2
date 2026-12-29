@@ -55,6 +55,16 @@ export function useWorkflowLifecycle({ workflowId, pollMs = DEFAULT_POLL_MS }: U
       const result = await j10RuntimeService.getDeployment(workflowId as string);
       if (result.ok) {
         setDeployment(result.data);
+      } else {
+        // Log l'échec pour debug (état « inconnu » persistant en E2E).
+        const failure = result as Extract<typeof result, { ok: false }>;
+        console.warn('[useWorkflowLifecycle] getDeployment failed', {
+          workflowId,
+          kind: failure.kind,
+          status: failure.status,
+          code: failure.code,
+          message: failure.message,
+        });
       }
     } finally {
       setLoading(false);

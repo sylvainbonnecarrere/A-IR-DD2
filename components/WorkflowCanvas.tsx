@@ -49,6 +49,7 @@ import { publishHydrationComponentReady, recordHydrationLayoutMark } from '../ut
 import { useCanvasViewStore, isCanvasReadOnly } from '../stores/useCanvasViewStore';
 import { useCanvasViewResolution } from '../hooks/useCanvasViewResolution';
 import { useJ10RuntimeEvents } from '../hooks/useJ10RuntimeEvents';
+import { resolveActiveWorkflowId } from '../services/workflowIdResolver';
 
 interface WorkflowCanvasProps {
   nodes?: WorkflowNode[];
@@ -175,7 +176,15 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   const viewportFitHistory = useDesignStore((state) => state.viewportFitHistory);
   const markWorkflowViewportFit = useDesignStore((state) => state.markWorkflowViewportFit);
   const clearWorkflowViewportFit = useDesignStore((state) => state.clearWorkflowViewportFit);
-  const workflowId = designCurrentWorkflowId || workflowIdProp || 'default-workflow';
+  // US-J10-E02 : résolution canonique du workflow courant — même source que le
+  // toolbar et J10PublishMenu (`resolveActiveWorkflowId`) pour éviter le fallback
+  // 'default-workflow' quand currentWorkflowId est null pendant l'hydratation.
+  const designWorkflows = useDesignStore((state) => state.workflows);
+  const resolvedWorkflowId = resolveActiveWorkflowId({
+    designWorkflowId: designCurrentWorkflowId,
+    designWorkflows: Array.isArray(designWorkflows) ? designWorkflows : [],
+  });
+  const workflowId = resolvedWorkflowId || workflowIdProp || 'default-workflow';
   const [mountViewport] = useState<Viewport>(() => lastViewportByWorkflow.get(workflowId) ?? DEFAULT_VIEWPORT);
   const workflowIdRef = useRef(workflowId);
   workflowIdRef.current = workflowId;

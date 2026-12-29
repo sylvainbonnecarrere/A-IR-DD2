@@ -29,6 +29,7 @@ import { useWorkflowSaveStore } from '../../stores/useWorkflowSaveStore';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useNotificationsOptional } from '../../contexts/NotificationContext';
 import { j10RuntimeService } from '../../services/j10RuntimeService';
+import { resolveActiveWorkflowId } from '../../services/workflowIdResolver';
 import { useWorkflowLifecycle } from '../../hooks/useWorkflowLifecycle';
 import {
   LIFECYCLE_UI,
@@ -52,7 +53,12 @@ const DIODE_CLASS: Record<string, string> = {
 export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }) => {
   const { t } = useLocalization();
   const notifications = useNotificationsOptional();
-  const workflowId = useDesignStore((state) => state.currentWorkflowId);
+  // Résolution canonique du workflow courant — même source que le toolbar
+  // (`resolveActiveWorkflowId`) pour éviter l'incohérence currentWorkflowId null
+  // alors que des workflows existent.
+  const currentWorkflowId = useDesignStore((state) => state.currentWorkflowId);
+  const workflows = useDesignStore((state) => state.workflows);
+  const workflowId = resolveActiveWorkflowId({ designWorkflowId: currentWorkflowId, designWorkflows: workflows });
   const { lifecycleState, deployment, refresh } = useWorkflowLifecycle({ workflowId, pollMs: 5000 });
   const flushSave = useWorkflowSaveStore((state) => state.flushSave);
 

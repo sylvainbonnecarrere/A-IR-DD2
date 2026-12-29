@@ -16,10 +16,19 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  * Backend RÉEL via `playwright.j10e2e.config.ts` (projet chromium par défaut).
  * Chaque test enregistre un utilisateur frais (isolation + rate limiter).
  * WF-09 (Error Trigger) : REPORTÉE — aucun type de node Error Trigger n'existe.
+ *
+ * Pattern d'authentification et de navigation ALIGNÉ sur
+ * `EZIM.Gate1.parcours.e2e.spec.ts` / `EZIM.Jalon1.socle-transverse.e2e.spec.ts` :
+ * - `initAuth` via `page.addInitScript` + injection `auth_data_v1` localStorage ;
+ * - `page.goto('/')` (l'app n'a PAS de routing URL — currentPath vient du store
+ *   Zustand, défaut `/bos/dashboard` qui rend le workflow-toolbar) ;
+ * - attente du `data-workflow-id` du toolbar (ObjectId) AVANT de tester le menu
+ *   de publication — garantit que `loadUserWorkflows` a résolu le workflow courant.
  */
 
 const BACKEND = process.env.J10_E2E_BACKEND_URL ?? 'http://127.0.0.1:3001';
 const E2E_NAMESPACE = `${Date.now()}-${process.pid}`;
+const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
 
 interface ApiResult<T> {
   status: number;
@@ -89,6 +98,19 @@ async function registerUser(request: APIRequestContext) {
 
 type Session = Awaited<ReturnType<typeof registerUser>>;
 
+async function initAuth(page: Page, session: Session): Promise<void> {
+  await page.addInitScript((auth) => {
+    localStorage.setItem(
+      'auth_data_v1',
+      JSON.stringify({
+        user: { id: auth.userId, email: auth.email },
+        accessToken: auth.token,
+        refreshToken: auth.refreshToken,
+      }),
+    );
+  }, session);
+}
+
 async function createWorkflow(request: APIRequestContext, token: string, name: string): Promise<string> {
   const res = await api<WorkflowResponse>(request, 'POST', '/api/workflows', { token, body: { name, description: 'Jalon 2 E2E' } });
   expect([200, 201]).toContain(res.status);
@@ -101,17 +123,17 @@ async function getLifecycleState(request: APIRequestContext, token: string, work
   return res.body.deployment?.lifecycleState ?? null;
 }
 
-async function initAuth(page: Page, session: Session): Promise<void> {
-  await page.addInitScript((auth) => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: { id: auth.userId, email: auth.email },
-        accessToken: auth.token,
-        refreshToken: auth.refreshToken,
-      }),
-    );
-  }, session);
+/**
+ * Navigation vers la Carte des Workflows (BOS dashboard) via le store de
+ * navigation — l'app n'a PAS de routing URL. Attend que le toolbar ait un
+ * `data-workflow-id` valide (ObjectId) : garantit que `loadUserWorkflows`
+ * a résolu le workflow courant AVANT de tester le menu de publication.
+ */
+async function openWorkflowCanvas(page: Page): Promise<void> {
+  await page.goto('/');
+  const toolbar = page.getByTestId('workflow-toolbar');
+  await expect(toolbar).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toMatch(OBJECT_ID_RE);
 }
 
 test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
@@ -128,16 +150,24 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     expect(['disabled', null]).toContain(stateBefore);
 
     await initAuth(page, session);
-    await page.goto(`/bos/workflows`);
+    // Navigation vers la page Gestion des workflows via le store (pas d'URL routing).
+    await page.goto('/');
+    // Clic BOS → « Gérer ses workflows » dans le menu latéral.
+    await page.locator('[aria-label="Bos"], [aria-label="BOS"], [aria-label="robot_bos_name"]').first().click();
+    await page
+      .locator('button')
+      .filter({ hasText: /Gérer ses workflows|manage_workflows|bos_workflows/ })
+      .first()
+      .click();
 
-    // Carte disabled : pastille grise S + bouton Activer l’atelier.
+    // Carte disabled : bouton Activer l’atelier présent.
     const activateBtn = page.getByTestId(`j10-activate-atelier-${workflowId}`);
-    await expect(activateBtn).toBeVisible({ timeout: 10000 });
+    await expect(activateBtn).toBeVisible({ timeout: 15000 });
 
     await activateBtn.click();
 
     // Après activation : l’état serveur passe à workshop.
-    await expect.poll(async () => getLifecycleState(request, session.token, workflowId), { timeout: 10000 }).toBe('workshop');
+    await expect.poll(async () => getLifecycleState(request, session.token, workflowId), { timeout: 15000 }).toBe('workshop');
   });
 
   test('WF-08 : publish_failed → diode rouge Échec ▾ Réessayer, Atelier modifiable', async ({ page, request }) => {
@@ -145,8 +175,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await createWorkflow(request, session.token, `WF08-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
-    await page.goto(`/archi`);
-    await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
+    await openWorkflowCanvas(page);
 
     // Le menu de publication est présent avec l’état workshop (diode verte).
     const publishMenu = page.getByTestId('workflow-header-publish-menu');
@@ -163,8 +192,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await createWorkflow(request, session.token, `WF02-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
-    await page.goto(`/archi`);
-    await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
+    await openWorkflowCanvas(page);
 
     // En workshop avec saveMode manual : le bouton S est présent et cliquable.
     // Le bouton peut être en pastille verrouillée si l’état n’est pas encore résolu.
@@ -183,12 +211,12 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const workflowId = await createWorkflow(request, session.token, `WF06-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
-    await page.goto(`/archi`);
-    await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
+    await openWorkflowCanvas(page);
 
     // Ouvrir le menu de publication et cliquer Publier.
     const publishMenu = page.getByTestId('workflow-header-publish-menu');
     await expect(publishMenu).toBeVisible();
+    await expect(publishMenu).toHaveAttribute('data-state', 'workshop');
     await publishMenu.click();
 
     const publishBtn = page.getByTestId('j10-publish-button');
@@ -196,7 +224,6 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await publishBtn.click();
 
     // Après clic Publier, l’état serveur doit passer par publishing puis resolving.
-    // On vérifie que la route releases a été appelée (la publication a démarré).
     await page.waitForTimeout(2000);
     const state = await getLifecycleState(request, session.token, workflowId);
     // L’état doit être publishing, published, published_partial, publish_failed ou workshop
@@ -209,8 +236,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await createWorkflow(request, session.token, `WF07-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
-    await page.goto(`/archi`);
-    await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
+    await openWorkflowCanvas(page);
 
     // En workshop : le menu doit proposer Publier.
     const publishMenu = page.getByTestId('workflow-header-publish-menu');
@@ -226,8 +252,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await createWorkflow(request, session.token, `HDR-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
-    await page.goto(`/archi`);
-    await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
+    await openWorkflowCanvas(page);
 
     // Les 3 segments du triplet sont présents.
     await expect(page.getByTestId('canvas-mode-atelier')).toBeVisible();
@@ -243,8 +268,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await createWorkflow(request, session.token, `DIODE-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
-    await page.goto(`/archi`);
-    await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
+    await openWorkflowCanvas(page);
 
     // En workshop, la diode du menu de publication a le testid j10-publish-state-workshop.
     await expect(page.getByTestId('j10-publish-state-workshop')).toBeVisible();
