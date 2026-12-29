@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { MongoClient, ObjectId } from 'mongodb';
 
 /**
  * US-J10-E02 / E05 / E11 — JALON 2 « Cycle de vie (6 états), sauvegarde et
@@ -24,11 +25,18 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  *   Zustand, défaut `/bos/dashboard` qui rend le workflow-toolbar) ;
  * - attente du `data-workflow-id` du toolbar (ObjectId) AVANT de tester le menu
  *   de publication — garantit que `loadUserWorkflows` a résolu le workflow courant.
+ *
+ * WF-05 : le projet `chromium` par défaut de Phase 3 a le runtime en mode stub
+ * (J10_EFFECT_HANDLERS non 'wired') → activation refusée 422 RUNTIME_NOT_WIRED,
+ * donc impossible d'atteind le état `disabled` via l'API (deactivate exige
+ * status=active). On SEED l'état disabled directement en MongoDB
+ * (collection `workflow_deployments`, status='inactive', lifecycleState='disabled').
  */
 
 const BACKEND = process.env.J10_E2E_BACKEND_URL ?? 'http://127.0.0.1:3001';
 const E2E_NAMESPACE = `${Date.now()}-${process.pid}`;
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
+const MONGODB_URI = process.env.MONGODB_URI ?? process.env.J10_E2E_MONGODB_URI ?? 'mongodb://127.0.0.1:27018/irdd-j10-e2e';
 
 interface ApiResult<T> {
   status: number;
@@ -124,10 +132,44 @@ async function getLifecycleState(request: APIRequestContext, token: string, work
 }
 
 /**
- * Navigation vers la Carte des Workflows (BOS dashboard) via le store de
- * navigation — l'app n'a PAS de routing URL. Attend que le toolbar ait un
- * `data-workflow-id` valide (ObjectId) : garantit que `loadUserWorkflows`
- * a résolu le workflow courant AVANT de tester le menu de publication.
+ * Seed un déploiement en état `disabled` (status='inactive',
+ * lifecycleState='disabled') directement en MongoDB. Nécessaire car le projet
+ * Playwright `chromium` de Phase 3 a le runtime en stub → activation refusée
+ * 422 RUNTIME_NOT_WIRED → impossible d'atteindre `disabled` via l'API.
+ */
+async function seedDisabledDeployment(workflowId: string): Promise<void> {
+  const client = new MongoClient(MONGODB_URI);
+  try {
+    await client.connect();
+    const db = client.db();
+    const collection = db.collection('workflow_deployments');
+    // Upsert : remplace un éventuel déploiement existant.
+    await collection.updateOne(
+      { workflowId: new ObjectId(workflowId) },
+      {
+        $set: {
+          deploymentId: new ObjectId(),
+          workflowId: new ObjectId(workflowId),
+          status: 'inactive',
+          activeReleaseId: null,
+          maxConcurrentRuns: 1,
+          killSwitch: false,
+          lifecycleState: 'disabled',
+          updatedAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+  } finally {
+    await client.close();
+  }
+}
+
+/**
+ * Navigation vers la Carte des Workflows (BOS dashboard) — l'app n'a PAS de
+ * routing URL. Attend que le toolbar ait un `data-workflow-id` valide
+ * (ObjectId) : garantit que `loadUserWorkflows` a résolu le workflow courant
+ * AVANT de tester le menu de publication.
  */
 async function openWorkflowCanvas(page: Page): Promise<void> {
   await page.goto('/');
@@ -141,13 +183,10 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const session = await registerUser(request);
     const workflowId = await createWorkflow(request, session.token, `WF05-${E2E_NAMESPACE}`);
 
-    // Désactiver le workflow pour le mettre en état disabled.
-    await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/deactivate`, {
-      token: session.token,
-      body: { reason: 'E2E WF-05' },
-    });
+    // Seed l'état disabled directement en Mongo (runtime stub en Phase 3).
+    await seedDisabledDeployment(workflowId);
     const stateBefore = await getLifecycleState(request, session.token, workflowId);
-    expect(['disabled', null]).toContain(stateBefore);
+    expect(stateBefore).toBe('disabled');
 
     await initAuth(page, session);
     // Navigation vers la page Gestion des workflows via le store (pas d'URL routing).
@@ -206,16 +245,21 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
       .toBeGreaterThan(0);
   });
 
-  test('WF-06 : flushBeforePublish — la publication passe par publishing', async ({ page, request }) => {
+  test('WF-06 : flushBeforePublish — clic Publier émet POST /releases', async ({ page, request }) => {
     const session = await registerUser(request);
     const workflowId = await createWorkflow(request, session.token, `WF06-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
     await openWorkflowCanvas(page);
 
-    // Ouvrir le menu de publication et cliquer Publier.
+    // Capturer la réponse POST /releases autour du clic Publier.
+    const publishResponsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
+      { timeout: 30_000 },
+    );
+
     const publishMenu = page.getByTestId('workflow-header-publish-menu');
-    await expect(publishMenu).toBeVisible();
     await expect(publishMenu).toHaveAttribute('data-state', 'workshop');
     await publishMenu.click();
 
@@ -223,12 +267,13 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await expect(publishBtn).toBeVisible();
     await publishBtn.click();
 
-    // Après clic Publier, l’état serveur doit passer par publishing puis resolving.
-    await page.waitForTimeout(2000);
-    const state = await getLifecycleState(request, session.token, workflowId);
-    // L’état doit être publishing, published, published_partial, publish_failed ou workshop
-    // (selon le résultat de la publication sur un graphe vide).
-    expect(['publishing', 'published', 'published_partial', 'publish_failed', 'workshop']).toContain(state);
+    const publishResponse = await publishResponsePromise;
+    // 201 = release créée ; 422 = graphe vide invalide (route créée le deployment
+    // via beginPublishingLifecycle puis réinitialise l'état — backend E01).
+    expect([201, 422]).toContain(publishResponse.status());
+
+    // L'état serveur doit être résolu (jamais null) après la publication.
+    await expect.poll(async () => getLifecycleState(request, session.token, workflowId), { timeout: 15000 }).not.toBeNull();
   });
 
   test('WF-07 : menu de publication affiche les actions contextuelles', async ({ page, request }) => {
