@@ -101,12 +101,17 @@ async function getLifecycleState(request: APIRequestContext, token: string, work
   return res.body.deployment?.lifecycleState ?? null;
 }
 
-async function loginAs(page: Page, session: Session) {
-  await page.goto('/login');
-  await page.fill('input[type="email"]', session.email);
-  await page.fill('input[type="password"]', 'Test1234');
-  await page.click('button[type="submit"]');
-  await page.waitForURL(/^(?!.*\/login).*/, { timeout: 15000 });
+async function initAuth(page: Page, session: Session): Promise<void> {
+  await page.addInitScript((auth) => {
+    localStorage.setItem(
+      'auth_data_v1',
+      JSON.stringify({
+        user: { id: auth.userId, email: auth.email },
+        accessToken: auth.token,
+        refreshToken: auth.refreshToken,
+      }),
+    );
+  }, session);
 }
 
 test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
@@ -122,7 +127,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const stateBefore = await getLifecycleState(request, session.token, workflowId);
     expect(['disabled', null]).toContain(stateBefore);
 
-    await loginAs(page, session);
+    await initAuth(page, session);
     await page.goto(`/bos/workflows`);
 
     // Carte disabled : pastille grise S + bouton Activer l’atelier.
@@ -139,7 +144,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const session = await registerUser(request);
     await createWorkflow(request, session.token, `WF08-${E2E_NAMESPACE}`);
 
-    await loginAs(page, session);
+    await initAuth(page, session);
     await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
@@ -157,7 +162,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const session = await registerUser(request);
     await createWorkflow(request, session.token, `WF02-${E2E_NAMESPACE}`);
 
-    await loginAs(page, session);
+    await initAuth(page, session);
     await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
@@ -177,7 +182,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const session = await registerUser(request);
     const workflowId = await createWorkflow(request, session.token, `WF06-${E2E_NAMESPACE}`);
 
-    await loginAs(page, session);
+    await initAuth(page, session);
     await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
@@ -203,7 +208,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const session = await registerUser(request);
     await createWorkflow(request, session.token, `WF07-${E2E_NAMESPACE}`);
 
-    await loginAs(page, session);
+    await initAuth(page, session);
     await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
@@ -220,7 +225,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const session = await registerUser(request);
     await createWorkflow(request, session.token, `HDR-${E2E_NAMESPACE}`);
 
-    await loginAs(page, session);
+    await initAuth(page, session);
     await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 
@@ -237,7 +242,7 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     const session = await registerUser(request);
     await createWorkflow(request, session.token, `DIODE-${E2E_NAMESPACE}`);
 
-    await loginAs(page, session);
+    await initAuth(page, session);
     await page.goto(`/archi`);
     await page.waitForSelector('[data-testid="workflow-toolbar"]', { timeout: 15000 });
 

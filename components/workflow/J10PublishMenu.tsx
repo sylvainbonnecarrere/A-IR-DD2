@@ -198,7 +198,10 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
         aria-expanded={open}
         aria-label={t('j10_publish_menu_label', 'Menu de publication')}
         disabled={locked || busy}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen(true);
+          void refresh(); // refresh au ouverture pour état à jour (évite race Publier→Activer)
+        }}
         className={`flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border transition-colors duration-200 ${
           locked ? 'border-gray-700 text-gray-500 cursor-wait' : 'border-gray-700 hover:bg-gray-800 text-gray-200'
         }`}
