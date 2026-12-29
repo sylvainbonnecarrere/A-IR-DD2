@@ -92,3 +92,24 @@ Points reportés : affinage contrat snapshots v3 au Jalon 3 (insight-44), US bac
 - **TimEventsPage** : formulaire V1 local (`EventPrototype` via
   `useProvisionalPrototypeCollection`) **supprimé** — le domaine J10
   (`J10TriggersPanel`) est l'unique source sur `/tim/triggers`.
+
+## Modèle confirmé & reprise (2026-12-29, validé utilisateur)
+
+**Principe directeur : repartir du modèle utilisateur, pas de la machine backend.**
+L'« Activer l'automatisation » a été INVENTÉ par transposition de la machine de déploiement backend — à SUPPRIMER de toute l'UI.
+
+### Modèle d'états confirmé
+- **TIM triggers (CRON, webhooks, events)** : **deux états seulement — « armé » ou « désactivé »**. Armé = peut se lancer ; désactivé = coupé. Rien d'autre.
+- **Carte workflow — Publication** : ligne 1 = **état du workflow** (diode + libellé = état de publication, PAS le mode Atelier) ; ligne 2 = **une seule action** : **Publier** si non publié, **rendre inactif (Désactiver)** si publié.
+- **Diode Publication** : `workshop` → grise (À publier) ; `publishing` → orange (en cours) ; `published` → verte ; `published_partial` → orange ; `publish_failed` → rouge (en erreur) ; `disabled` → grise (inactif).
+- **Atelier** : pas de sous-menu ; diode verte si mode Atelier sinon grise ; un seul workflow en atelier à la fois (actif/par défaut) ; un workflow **publié ne passe en Atelier que s'il est inactif**.
+- **Header carte** : uniquement **Atelier | Publication | Historique** — **retirer le bouton Tester/launch du header** (remplacé par Snapshot dans Historique).
+- **Historique** : dropdown avec **Snapshot en haut** (création de snapshot en mode Atelier).
+- **Gérer les workflows** : chaque bloc = **état du workflow** (jamais « Atelier ») + **Publier** ou **rendre inactif** selon l'état. « Activer l'atelier » réservé aux cartes **Désactivé** (WF-05).
+- **COM** : pages simples + modales, **en conservant tester/requêter dans les formulaires** (test de requête + réponse pour API, test de connexion pour BDD). Blocs en état local (POC), backend = US séparée.
+- **TIM** : formulaires **en modale** (Scheduling CRON inline → modale ; triggers/webhooks création/modification en modale, webhooks : nom + explication métier puis URL publique copie/test, jamais de secret).
+
+### Conséquences specs E2E
+- **Gate 1 Parcours** : **armer le trigger dans TIM** (pas de bouton Activer) et **lancer les runs via l'API** (`request`) puisque le bouton Tester/launch est retiré du header — préserver l'intention du parcours complet (publication, armement, run, supervision).
+- Adapter les autres specs si testids/libellés changent, sans casser WF-01…WF-08.
+- Préserver les acquis Jalon 1 (TIM Scheduling, hints CRON, état vide) et zero-secret.
