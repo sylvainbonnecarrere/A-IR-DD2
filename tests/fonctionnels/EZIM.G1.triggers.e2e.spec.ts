@@ -123,10 +123,10 @@ async function openTimTriggers(page: Page, session: Session): Promise<void> {
 
 async function createWebhookViaUi(page: Page, name: string): Promise<Trigger> {
   // Modale webhook de la page Triggers (bouton header à gauche).
+  // Backend .strict() : SEULS kind + name sont acceptés (PAS de description).
   await page.getByTestId('j10-webhook-create-header').click();
   await expect(page.getByTestId('j10-webhook-form')).toBeVisible();
   await page.getByTestId('j10-webhook-name').fill(name);
-  await page.getByTestId('j10-webhook-description').fill('E2E webhook description');
   const responsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/triggers'),
   );
@@ -138,8 +138,20 @@ async function createWebhookViaUi(page: Page, name: string): Promise<Trigger> {
   return body.trigger;
 }
 
-async function createCronViaSchedulingUi(page: Page, name: string): Promise<Trigger> {
+async function createCronViaSchedulingUi(page: Page, session: Session, name: string): Promise<Trigger> {
   // Le CRON est créé via la page Scheduling (/tim/scheduling) et sa modale.
+  // L'injection auth est OBLIGATOIRE avant goto : sans token, loadUserWorkflows
+  // échoue, currentWorkflowId reste null, la page rend l'état invalide.
+  await page.addInitScript((auth) => {
+    localStorage.setItem(
+      'auth_data_v1',
+      JSON.stringify({
+        user: auth.user,
+        accessToken: auth.token,
+        refreshToken: auth.refreshToken,
+      }),
+    );
+  }, session);
   await page.goto('/');
   await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
   await page
@@ -273,7 +285,7 @@ test('CRON UI : création (Scheduling), armement API, fire idempotent puis zéro
   // REPRISE H3 : le CRON est créé via la page Scheduling (modale), l'armement
   // via l'API (les boutons arm des pages ont été retirés en H2 — ils
   // appartiennent au node carte). Intention du gate préservée.
-  const created = await createCronViaSchedulingUi(page, 'E2E every minute');
+  const created = await createCronViaSchedulingUi(page, session, 'E2E every minute');
   expect(created.workflowId).toBe(workflowId);
   // Le bloc scheduler affiche le prochain lancement.
   await expect(page.getByTestId(`j10-scheduler-next-run-${created.triggerKey}`)).toBeVisible({ timeout: 30_000 });

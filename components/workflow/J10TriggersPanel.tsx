@@ -6,7 +6,8 @@
  *   l'utilisateur avec bouton « Ajouter au workflow » ;
  * - création/modification/suppression des blocs WEBHOOKS uniquement —
  *   le CRON appartient EXCLUSIVEMENT à la page Scheduling (/tim/scheduling) ;
- * - formulaire SANS CRON : nom + explication métier (description) ;
+ * - formulaire SANS CRON : nom uniquement (le backend .strict() n'accepte
+ *   pas de description — US backend séparée pour la persister) ;
  * - JARGON SUPPRIMÉ (enabled/deployed/breakpoint) : affichage UX simple
  *   (diode armé/désarmé + libellés lisibles) ;
  * - webhooks : nom + explication métier puis URL publique en lecture seule
@@ -85,7 +86,6 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
   };
   const [editing, setEditing] = useState<J10WorkflowTrigger | null>(null);
   const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const failureText = useCallback(
@@ -126,14 +126,12 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
   const openCreate = () => {
     setEditing(null);
     setName('');
-    setDescription('');
     setCreateOpen(true);
   };
 
   const openEdit = (trigger: J10WorkflowTrigger) => {
     setEditing(trigger);
     setName(trigger.name ?? '');
-    setDescription((trigger as { description?: string }).description ?? '');
     setCreateOpen(true);
   };
 
@@ -148,10 +146,12 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     setNotice(null);
     try {
       if (editing) {
+        // Backend : updateTriggerBodySchema est .strict() — SEULS name /
+        // cronExpression / timezone / missedRuns sont acceptés. PAS de
+        // description (US backend séparée pour la persister).
         const result = await j10RuntimeService.updateTrigger(workflowId, editing.triggerKey, {
           name: name.trim(),
-          ...(description.trim() ? { description: description.trim() } : {}),
-        } as Parameters<typeof j10RuntimeService.updateTrigger>[2]);
+        });
         if (result.ok) {
           setTriggers((current) =>
             current.map((candidate) => (candidate.triggerKey === result.data.trigger.triggerKey ? result.data.trigger : candidate)),
@@ -162,11 +162,9 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
           setNotice({ kind: 'error', text: failureText(result as Failure, 'j10_trigger_error_update') });
         }
       } else {
-        const input: J10CreateTriggerInput = {
-          kind: 'webhook',
-          name: name.trim(),
-          ...(description.trim() ? { description: description.trim() } : {}),
-        } as J10CreateTriggerInput;
+        // Backend : createTriggerBodySchema webhook est .strict() — SEULS
+        // kind + name sont acceptés. PAS de description (rejetée en 400).
+        const input: J10CreateTriggerInput = { kind: 'webhook', name: name.trim() };
         const result = await j10RuntimeService.createTrigger(workflowId, input);
         if (result.ok) {
           const trigger = result.data.trigger;
@@ -341,21 +339,6 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
               placeholder={t('j10_webhook_name_placeholder', 'Ex. Notification clients')}
             />
           </div>
-          <div>
-            <label htmlFor="webhook-description" className="block text-sm font-medium text-gray-300 mb-1">
-              {t('j10_webhook_description', 'Explication métier')}
-            </label>
-            <textarea
-              id="webhook-description"
-              data-testid="j10-webhook-description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={500}
-              rows={3}
-              className="w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
-              placeholder={t('j10_webhook_description_placeholder', 'À quoi sert ce webhook ?')}
-            />
-          </div>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
               {t('cancel', 'Annuler')}
@@ -436,10 +419,6 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
                   </button>
                 </div>
               </div>
-
-              {(trigger as { description?: string }).description && (
-                <p className="text-xs text-gray-400 mb-2">{(trigger as { description?: string }).description}</p>
-              )}
 
               {/* URL publique en lecture seule + copie/test (jamais de secret). */}
               {trigger.webhookUrl && (

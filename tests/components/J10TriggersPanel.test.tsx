@@ -118,7 +118,7 @@ describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
     expect(screen.getByTestId(`j10-webhook-diode-${webhookTrigger.triggerKey}`)).toBeInTheDocument();
   });
 
-  it('création d’un webhook via modale SANS CRON (nom + description)', async () => {
+  it('création d’un webhook via modale SANS CRON (nom uniquement — backend .strict())', async () => {
     mockedService.createTrigger.mockResolvedValue({
       ok: true,
       data: { trigger: { ...webhookTrigger, triggerKey: 'webhook:new', name: 'Nouveau webhook' } },
@@ -128,18 +128,15 @@ describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
 
     fireEvent.click(screen.getByTestId('j10-webhook-create-open'));
     expect(screen.getByTestId('j10-webhook-form')).toBeInTheDocument();
-    // Pas de champ CRON dans le formulaire.
+    // Pas de champ CRON ni description dans le formulaire (backend .strict()).
     expect(screen.queryByTestId('j10-trigger-cron-expression')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('j10-webhook-description')).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByTestId('j10-webhook-name'), { target: { value: 'Nouveau webhook' } });
-    fireEvent.change(screen.getByTestId('j10-webhook-description'), { target: { value: 'Desc' } });
     fireEvent.click(screen.getByTestId('j10-webhook-save'));
 
     await waitFor(() => {
-      expect(mockedService.createTrigger).toHaveBeenCalledWith(
-        WORKFLOW_ID,
-        expect.objectContaining({ kind: 'webhook', name: 'Nouveau webhook' }),
-      );
+      expect(mockedService.createTrigger).toHaveBeenCalledWith(WORKFLOW_ID, { kind: 'webhook', name: 'Nouveau webhook' });
     });
   });
 

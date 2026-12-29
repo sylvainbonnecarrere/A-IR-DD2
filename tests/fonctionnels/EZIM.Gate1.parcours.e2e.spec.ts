@@ -195,7 +195,9 @@ async function listTriggers(request: APIRequestContext, session: Session, workfl
 async function createCronTriggerViaUi(page: Page, request: APIRequestContext, session: Session, workflowId: string) {
   // REPRISE H3 : le CRON appartient à la page Scheduling (/tim/scheduling),
   // PAS à la page Triggers (webhooks-only). Création via la modale Scheduling.
-  await page.goto('/');
+  // PAS de page.goto('/') : recharger réinitialise le store Zustand
+  // (currentWorkflowId → null pendant l'hydratation asynchrone) et la page
+  // Scheduling rend alors l'état invalide sans le testid.
   await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
   await page
     .locator('button')
@@ -369,6 +371,12 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
 
   const triggerKey = await createCronTriggerViaUi(page, request, session, workflowId);
   await capture(page, '01-trigger-cron-cree-ui');
+
+  // Recharger pour réhydrater le store client : le nœud V2 trigger a été créé
+  // côté SERVEUR par la création du CRON (#147) mais n'est PAS dans le store
+  // Zustand en mémoire (hydraté avant la création). Sans reload, le nœud
+  // n'apparaît pas sur la carte au retour canvas.
+  await page.goto('/');
 
   // --- Étape 2 (suite) : edge dessinée au canvas (drag UI, repli même route que le canvas). ---
   await openCanvas(page);
