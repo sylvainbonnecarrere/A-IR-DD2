@@ -57,6 +57,11 @@ export const RuntimeBlockedToast: React.FC = () => {
         duration: 0, // persistant jusqu'à fermeture manuelle (v3 §2.2)
         title: t('j10_runtime_badge_blocked', 'Runtime bloqué'),
         message: `${t('j10_runtime_toast_blocked_message', 'Problème runtime détecté — consultez BOS → Monitoring Live.')}${causesLabel}`,
+        // US-J10-E07 (WF-12) : lien COMPLET vers BOS → Monitoring Live (onglet 1).
+        link: {
+          label: t('j10_monitoring_live_link', 'Ouvrir Monitoring Live'),
+          to: '/bos/monitoring-live?tab=overview',
+        },
       });
     } else if (status) {
       // Problème résolu (ou statut non bloquant) : on retire le toast persistant.

@@ -4,6 +4,8 @@ export const ROBOT_PAGE_ROUTE_IDS = {
   archi: 'archi',
   bosDashboard: 'bos-dashboard',
   bosSupervision: 'bos-supervision',
+  /** US-J10-E07 (Jalon 4) : page BOS → Monitoring Live (2 onglets). */
+  bosMonitoringLive: 'bos-monitoring-live',
   bosWorkflowManagement: 'bos-workflow-management',
   comApi: 'com-api',
   comDatabases: 'com-databases',
@@ -23,6 +25,12 @@ type RobotPageRouteDefinition = {
 };
 
 const ROBOT_PAGE_ROUTE_DEFINITIONS: readonly RobotPageRouteDefinition[] = [
+  // US-J10-E07 : /bos/monitoring-live DOIT être matché AVANT bosSupervision
+  // (prefixe /bos/monitoring) — l'ordre des definitions est prioritaire.
+  {
+    id: ROBOT_PAGE_ROUTE_IDS.bosMonitoringLive,
+    prefixes: ['/bos/monitoring-live'],
+  },
   {
     id: ROBOT_PAGE_ROUTE_IDS.bosWorkflowManagement,
     prefixes: ['/bos/workflows/manage'],

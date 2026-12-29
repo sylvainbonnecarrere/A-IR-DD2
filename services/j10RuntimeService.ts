@@ -174,6 +174,9 @@ export interface J10AuditEntry {
   toReleaseId: string | null;
   reason?: string;
   authorUserId: string;
+  // US-J10-E07 (P8b) : nom d'affichage lisible résolu côté backend (username
+  // User, repli identifiant court stable) — jamais les 8 derniers car. bruts.
+  authorDisplayName?: string;
   occurredAt: string;
 }
 

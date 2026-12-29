@@ -258,59 +258,21 @@ describe('WorkflowPilotageControls — US-EZIM-G2-04 + E11 + G3', () => {
     });
   });
 
-  it('clic « Arrêt d’urgence » → enableKillSwitch appelé', async () => {
+  // US-J10-E07 (Jalon 4, arbitrage O / P7) : l'Arrêt d'urgence (kill switch)
+  // est CONFINÉ à BOS → Monitoring Live. Les cartes Gestion ne doivent PLUS
+  // exposer les boutons kill-on / kill-clear — aucune action urgente perdue
+  // (l'Arrêt d'urgence est accessible sur la page Monitoring Live).
+  it('US-J10-E07 (O/P7) — aucun bouton kill switch sur les cartes Gestion (confiné à Monitoring Live)', async () => {
     mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: false, lifecycleState: 'published' });
     mockReleases();
-    mockedService.enableKillSwitch.mockResolvedValue({ ok: true, data: { deployment: { killSwitch: true } } });
 
     render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-on`)).toBeInTheDocument();
+      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}`)).toBeInTheDocument();
     });
-
-    fireEvent.click(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-on`));
-
-    await waitFor(() => {
-      expect(mockedService.enableKillSwitch).toHaveBeenCalledWith(WORKFLOW_ID);
-    });
-  });
-
-  it('clic lever « Arrêt d’urgence » → clearKillSwitch avec raison obligatoire', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true, lifecycleState: 'published' });
-    mockReleases();
-    mockedService.clearKillSwitch.mockResolvedValue({ ok: true, data: { deployment: { killSwitch: false } } });
-    jest.spyOn(window, 'prompt').mockReturnValue('incident résolu');
-
-    render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-clear`)).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-clear`));
-
-    await waitFor(() => {
-      expect(mockedService.clearKillSwitch).toHaveBeenCalledWith(WORKFLOW_ID, { reason: 'incident résolu' });
-    });
-  });
-
-  it('lever kill switch annulé si raison vide', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true, lifecycleState: 'published' });
-    mockReleases();
-    jest.spyOn(window, 'prompt').mockReturnValue('');
-
-    render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-clear`)).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-clear`));
-
-    await waitFor(() => {
-      expect(mockedService.clearKillSwitch).not.toHaveBeenCalled();
-    });
+    expect(screen.queryByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-on`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`j10-pilotage-${WORKFLOW_ID}-kill-clear`)).not.toBeInTheDocument();
   });
 
   it('aucun badge ni action en mode invité / backend down', async () => {
