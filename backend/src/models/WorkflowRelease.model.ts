@@ -1,9 +1,11 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import {
   RELEASE_COMPATIBILITY_SCHEMA_VERSION,
+  SNAPSHOT_ORIGIN_VALUES,
   ReleaseSnapshotSchema,
   WorkflowReleaseSchema,
   type ReleaseValidation,
+  type SnapshotOrigin,
   type WorkflowRelease as WorkflowReleaseContract,
 } from '../domain/workflow/workflowRelease.contract';
 
@@ -17,7 +19,10 @@ import {
  *   une release mutée sans nouvelle release est rejetée à la persistance ;
  * - immuabilité : index unique `(workflowId, version)` — `version` monotone par
  *   workflow, toute mutation = nouvelle release (`assertReleaseImmutable`) ;
- * - rétention : releases conservées jusqu'à suppression explicite (pas de TTL).
+ * - rétention : releases conservées jusqu'à suppression explicite (pas de TTL) ;
+ * - US-J10-E06 : métadonnées de snapshot unifié (`origin`, `label`,
+ *   `hiddenFromHistory`, `isActivePublished`, `referencedByActiveRun`) —
+ *   ADDITIVES, optionnelles, jamais de défaut qui casserait le hash.
  */
 
 export interface IWorkflowRelease extends Document {
@@ -30,6 +35,12 @@ export interface IWorkflowRelease extends Document {
   authorUserId: mongoose.Types.ObjectId;
   validation: ReleaseValidation;
   snapshot: WorkflowReleaseContract['snapshot'];
+  // US-J10-E06 (additif) :
+  origin?: SnapshotOrigin;
+  label?: string;
+  hiddenFromHistory?: boolean;
+  isActivePublished?: boolean;
+  referencedByActiveRun?: boolean;
 }
 
 const ReleaseValidationMongooseSchema = new Schema<ReleaseValidation>(
@@ -61,6 +72,12 @@ const WorkflowReleaseMongooseSchema = new Schema<IWorkflowRelease>(
     authorUserId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     validation: { type: ReleaseValidationMongooseSchema, required: true },
     snapshot: { type: Schema.Types.Mixed, required: true },
+    // US-J10-E06 (additif, optionnel) :
+    origin: { type: String, enum: SNAPSHOT_ORIGIN_VALUES, required: false },
+    label: { type: String, required: false },
+    hiddenFromHistory: { type: Boolean, required: false },
+    isActivePublished: { type: Boolean, required: false },
+    referencedByActiveRun: { type: Boolean, required: false },
   },
   {
     timestamps: false,
@@ -83,6 +100,11 @@ export function toReleaseContract(
     | 'authorUserId'
     | 'validation'
     | 'snapshot'
+    | 'origin'
+    | 'label'
+    | 'hiddenFromHistory'
+    | 'isActivePublished'
+    | 'referencedByActiveRun'
   >,
 ): WorkflowReleaseContract {
   return {
@@ -98,6 +120,12 @@ export function toReleaseContract(
     // est re-parsé par le contrat (defaults zod ré-appliqués, ex. `config: {}`)
     // pour que le contentHash re-vérifié à la persistance reste identique.
     snapshot: ReleaseSnapshotSchema.parse(doc.snapshot),
+    // US-J10-E06 (additif) : métadonnées de snapshot unifié.
+    ...(doc.origin !== undefined ? { origin: doc.origin } : {}),
+    ...(doc.label !== undefined ? { label: doc.label } : {}),
+    ...(doc.hiddenFromHistory !== undefined ? { hiddenFromHistory: doc.hiddenFromHistory } : {}),
+    ...(doc.isActivePublished !== undefined ? { isActivePublished: doc.isActivePublished } : {}),
+    ...(doc.referencedByActiveRun !== undefined ? { referencedByActiveRun: doc.referencedByActiveRun } : {}),
   };
 }
 
@@ -122,6 +150,12 @@ WorkflowReleaseMongooseSchema.statics.fromContract = function fromContract(relea
     authorUserId: new mongoose.Types.ObjectId(parsed.authorUserId),
     validation: parsed.validation,
     snapshot: parsed.snapshot,
+    // US-J10-E06 (additif) :
+    ...(parsed.origin !== undefined ? { origin: parsed.origin } : {}),
+    ...(parsed.label !== undefined ? { label: parsed.label } : {}),
+    ...(parsed.hiddenFromHistory !== undefined ? { hiddenFromHistory: parsed.hiddenFromHistory } : {}),
+    ...(parsed.isActivePublished !== undefined ? { isActivePublished: parsed.isActivePublished } : {}),
+    ...(parsed.referencedByActiveRun !== undefined ? { referencedByActiveRun: parsed.referencedByActiveRun } : {}),
   });
 };
 

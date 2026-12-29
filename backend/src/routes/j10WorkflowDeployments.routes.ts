@@ -23,6 +23,7 @@ import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 import { buildReleaseSnapshotFromGraph } from '../services/j10/releaseSnapshotBuilder';
 
 import { withJ10Transaction } from '../services/j10/j10Transaction';
+import { restoreSnapshotToAtelier } from '../services/j10/snapshotRestore.service';
 
 import {
   ReleaseBudgetSchema,
@@ -138,6 +139,10 @@ const createReleaseBodySchema = z
     capabilities: z.array(z.string().trim().min(1).max(120)).max(100).optional(),
     secretRefs: z.array(z.string().trim().min(1).max(200)).max(100).optional(),
     isolatedNodesPolicy: ReleaseSnapshotIsolatedNodesPolicySchema.optional(),
+    // US-J10-E06 (additif) : origine du snapshot (« manual » = Marquer une
+    // version, « published » = transition de publication) + libellé court.
+    origin: z.enum(['manual', 'published']).optional(),
+    label: z.string().trim().min(1).max(120).optional(),
   })
   .strict();
 
@@ -159,6 +164,12 @@ function serializeRelease(release: WorkflowReleaseContract) {
     createdAt: release.createdAt,
     authorUserId: release.authorUserId,
     validation: release.validation,
+    // US-J10-E06 (additif) : métadonnées de snapshot unifié.
+    ...(release.origin !== undefined ? { origin: release.origin } : {}),
+    ...(release.label !== undefined ? { label: release.label } : {}),
+    ...(release.hiddenFromHistory !== undefined ? { hiddenFromHistory: release.hiddenFromHistory } : {}),
+    ...(release.isActivePublished !== undefined ? { isActivePublished: release.isActivePublished } : {}),
+    ...(release.referencedByActiveRun !== undefined ? { referencedByActiveRun: release.referencedByActiveRun } : {}),
     snapshot: {
       ...release.snapshot,
       nodes: release.snapshot.nodes.map((node) => {
@@ -254,6 +265,11 @@ async function createReleaseFromDraft(
   const last = await WorkflowRelease.findOne({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ version: -1 });
   const version = (last?.version ?? 0) + 1;
 
+  // US-J10-E06 (additif) : origine + libellé du snapshot unifié.
+  const origin = (options.origin as 'manual' | 'published' | 'pre_restore' | 'run' | undefined) ?? 'manual';
+  const label = typeof options.label === 'string' && options.label.trim().length > 0 ? options.label.trim() : undefined;
+  const hiddenFromHistory = origin === 'run';
+
   let release: WorkflowReleaseContract;
   try {
     release = buildWorkflowRelease({
@@ -263,6 +279,9 @@ async function createReleaseFromDraft(
       authorUserId: userId,
       validation: { status: 'valid', issues: [] },
       snapshot: built.snapshot,
+      origin,
+      ...(label !== undefined ? { label } : {}),
+      hiddenFromHistory,
     });
   } catch (err) {
     return {
@@ -279,6 +298,11 @@ async function createReleaseFromDraft(
   try {
     await withJ10Transaction(async (session) => {
       await store.createRelease(release, session);
+      // US-J10-E06 (arbitrage J) : rétention glissante 10 entrées sur
+      // `pre_restore` et `run` — published/manual conservés sans limite.
+      if (origin === 'pre_restore' || origin === 'run') {
+        await applySlidingRetention(workflowId, origin, session);
+      }
     });
   } catch (err) {
     if (isDuplicateKeyError(err)) {
@@ -292,6 +316,33 @@ async function createReleaseFromDraft(
   }
 
   return { ok: true, release };
+}
+
+/** US-J10-E06 (arbitrage J) : rétention glissante — garde les 10 plus récentes
+ *  snapshots de l'origine donnée, masque (hiddenFromHistory) les plus anciennes
+ *  au-delà de 10. Les snapshots `published`/`manual` ne sont JAMAIS touchés. */
+async function applySlidingRetention(
+  workflowId: string,
+  origin: 'pre_restore' | 'run',
+  session: unknown,
+): Promise<void> {
+  const RETENTION_LIMIT = 10;
+  const workflowObjectId = new mongoose.Types.ObjectId(workflowId);
+  const snapshots = await WorkflowRelease.find({
+    workflowId: workflowObjectId,
+    origin,
+    hiddenFromHistory: { $ne: true },
+  })
+    .sort({ version: -1 })
+    .session(session as never)
+    .lean();
+  const toHide = snapshots.slice(RETENTION_LIMIT);
+  if (toHide.length === 0) return;
+  await WorkflowRelease.updateMany(
+    { _id: { $in: toHide.map((doc) => doc._id) } },
+    { $set: { hiddenFromHistory: true } },
+    { session: session as never },
+  );
 }
 
 /**
@@ -452,6 +503,9 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
 
   /**
    * GET /api/j10/workflows/:workflowId/releases — liste des releases (version desc).
+   * US-J10-E06 : par défaut, les snapshots masqués (`hiddenFromHistory: true`,
+   * ex. origin `run` au-delà de la rétention) sont EXCLUS. Query
+   * `includeHidden=true` pour les inclure (contrôle d'intégrité).
    */
   router.get('/workflows/:workflowId/releases', requireAuth, rateLimiter, async (req: Request, res: Response) => {
     try {
@@ -467,13 +521,119 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
-      const releases = await WorkflowRelease.find({ workflowId: new mongoose.Types.ObjectId(workflowId) }).sort({ version: -1 });
+      const includeHidden = req.query.includeHidden === 'true';
+      const filter: Record<string, unknown> = { workflowId: new mongoose.Types.ObjectId(workflowId) };
+      if (!includeHidden) {
+        filter.hiddenFromHistory = { $ne: true };
+      }
+      const releases = await WorkflowRelease.find(filter).sort({ version: -1 });
       return res.status(200).json({ releases: releases.map((doc) => serializeRelease(toReleaseContract(doc))) });
     } catch (error) {
       logger.error('[J10DeploymentsRoute] GET /workflows/:workflowId/releases error', {
         error: error instanceof Error ? error.message : String(error),
       });
       return res.status(500).json({ error: 'Erreur lors de la lecture des releases', code: 'RELEASE_LIST_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/workflows/:workflowId/releases/:releaseId/restore
+   * US-J10-E06 (WF-10) : restaure une release dans l'Atelier du workflow.
+   * Crée un snapshot `pre_restore` AVANT l'écrasement (réversibilité).
+   * → 200 `{ preRestoreRelease, restoredReleaseId }` ;
+   *   404 release inconnue, 422 si le pre_restore ne peut pas être créé.
+   */
+  router.post('/workflows/:workflowId/releases/:releaseId/restore', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      const releaseIdResult = releaseIdBodySchema.safeParse({ releaseId: req.params.releaseId });
+      if (!paramsResult.success || !releaseIdResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS' });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+      const releaseId = releaseIdResult.data.releaseId;
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const result = await restoreSnapshotToAtelier(workflowId, releaseId, String(user.id));
+      if (!result.ok) {
+        return res.status(result.error!.status).json({ error: result.error!.message, code: result.error!.code });
+      }
+      return res.status(200).json({
+        preRestoreRelease: serializeRelease(result.preRestoreRelease!),
+        restoredReleaseId: releaseId,
+      });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST /releases/:releaseId/restore error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la restauration', code: 'RESTORE_FAILED' });
+    }
+  });
+
+  /**
+   * DELETE /api/j10/workflows/:workflowId/releases/:releaseId
+   * US-J10-E06 : suppression protégée d'un snapshot.
+   * - Version active `published`/`published_partial` (isActivePublished) :
+   *   **interdite** → 409 `RELEASE_ACTIVE_PUBLISHED` (UI désactivée).
+   * - Snapshot référencé par un run actif/quarantaine (referencedByActiveRun) :
+   *   suppression UI applique uniquement `hiddenFromHistory: true`, purge
+   *   physique différée après clôture du run (arbitrage L, @16).
+   * → 200 `{ deleted: true }` ou 200 `{ hidden: true }` (masqué, purge différée).
+   */
+  router.delete('/workflows/:workflowId/releases/:releaseId', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      const releaseIdResult = releaseIdBodySchema.safeParse({ releaseId: req.params.releaseId });
+      if (!paramsResult.success || !releaseIdResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS' });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+      const releaseId = releaseIdResult.data.releaseId;
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const doc = await WorkflowRelease.findOne({
+        releaseId: new mongoose.Types.ObjectId(releaseId),
+        workflowId: new mongoose.Types.ObjectId(workflowId),
+      });
+      if (!doc) {
+        return res.status(404).json({ error: 'Release introuvable', code: 'RELEASE_NOT_FOUND' });
+      }
+      const release = toReleaseContract(doc);
+
+      // Protection : version active published/published_partial non supprimable.
+      if (release.isActivePublished === true) {
+        return res.status(409).json({
+          error: 'Version active published — suppression interdite',
+          code: 'RELEASE_ACTIVE_PUBLISHED',
+        });
+      }
+
+      // Snapshot référencé par un run actif → masquage uniquement, purge différée (L).
+      if (release.referencedByActiveRun === true) {
+        doc.hiddenFromHistory = true;
+        await doc.save();
+        return res.status(200).json({ hidden: true, releaseId });
+      }
+
+      await doc.deleteOne();
+      return res.status(200).json({ deleted: true, releaseId });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] DELETE /releases/:releaseId error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la suppression', code: 'RELEASE_DELETE_FAILED' });
     }
   });
 
@@ -613,6 +773,21 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           await store.saveDeployment(intermediate, session);
         }
         await store.saveDeployment(activated, session);
+        // US-J10-E06 : marque la release activée `isActivePublished` (et
+        // `origin: 'published'` si pas déjà défini), désactive l'ancienne.
+        if (release) {
+          await WorkflowRelease.updateMany(
+            { workflowId: new mongoose.Types.ObjectId(workflowId), isActivePublished: true },
+            { $set: { isActivePublished: false } },
+            { session: session ?? undefined },
+          );
+          const releaseDoc = await WorkflowRelease.findById(release.releaseId).session(session);
+          if (releaseDoc) {
+            releaseDoc.isActivePublished = true;
+            if (releaseDoc.origin === undefined) releaseDoc.origin = 'published';
+            await releaseDoc.save({ session });
+          }
+        }
         return store.appendDeploymentAudit(
           {
             deploymentId: activated.deploymentId,

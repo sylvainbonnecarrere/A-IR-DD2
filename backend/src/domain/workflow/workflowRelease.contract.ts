@@ -321,6 +321,22 @@ export const ReleaseSnapshotSchema = z
     }
   });
 
+/** US-J10-E06 (Jalon 3, audit v3 §5/§7) : origines unifiées des snapshots.
+ *  `run` = snapshot technique de run (masqué de l'Historique) ;
+ *  `published` = auto à la transition published/published_partial ;
+ *  `manual` = « Marquer une version » ; `pre_restore` = auto avant restauration. */
+export const SNAPSHOT_ORIGIN_VALUES = ['published', 'manual', 'pre_restore', 'run'] as const;
+
+export const SnapshotOriginSchema = z.enum(SNAPSHOT_ORIGIN_VALUES);
+
+export type SnapshotOrigin = z.infer<typeof SnapshotOriginSchema>;
+
+/** Valeur par défaut sémantique (JAMAIS un défaut zod — les releases existantes
+ *  sans `origin` sont re-parsées à l'identique, leur contentHash est inchangé). */
+export function resolveSnapshotOrigin(release: Pick<WorkflowRelease, 'origin'>): SnapshotOrigin {
+  return release.origin ?? 'manual';
+}
+
 export const WorkflowReleaseSchema = z
   .object({
     releaseId: ReleaseObjectIdSchema,
@@ -332,6 +348,13 @@ export const WorkflowReleaseSchema = z
     authorUserId: ReleaseObjectIdSchema,
     validation: ReleaseValidationSchema,
     snapshot: ReleaseSnapshotSchema,
+    // US-J10-E06 (additif, optionnel SANS défaut zod — hash stable, releases
+    // existantes re-parsées à l'identique) :
+    origin: SnapshotOriginSchema.optional(),
+    label: z.string().trim().min(1).max(120).optional(),
+    hiddenFromHistory: z.boolean().optional(),
+    isActivePublished: z.boolean().optional(),
+    referencedByActiveRun: z.boolean().optional(),
   })
   .strict()
   .superRefine((release, ctx) => {
@@ -367,6 +390,12 @@ export interface BuildWorkflowReleaseInput {
   validation: ReleaseValidation;
   snapshot: ReleaseSnapshot;
   createdAt?: string | Date;
+  // US-J10-E06 (additif) : métadonnées de snapshot unifié.
+  origin?: SnapshotOrigin;
+  label?: string;
+  hiddenFromHistory?: boolean;
+  isActivePublished?: boolean;
+  referencedByActiveRun?: boolean;
 }
 
 /** Construit une release en calculant son `contentHash` (snapshot fige). */
@@ -381,6 +410,11 @@ export function buildWorkflowRelease(input: BuildWorkflowReleaseInput): Workflow
     authorUserId: input.authorUserId,
     validation: input.validation,
     snapshot: input.snapshot,
+    ...(input.origin !== undefined ? { origin: input.origin } : {}),
+    ...(input.label !== undefined ? { label: input.label } : {}),
+    ...(input.hiddenFromHistory !== undefined ? { hiddenFromHistory: input.hiddenFromHistory } : {}),
+    ...(input.isActivePublished !== undefined ? { isActivePublished: input.isActivePublished } : {}),
+    ...(input.referencedByActiveRun !== undefined ? { referencedByActiveRun: input.referencedByActiveRun } : {}),
   };
   const parsed = WorkflowReleaseSchema.safeParse(release);
   if (!parsed.success) {
