@@ -29,6 +29,9 @@
 
 ## 4. Verdict de gate
 
-- **Verdict @09 :** ⬜ Validée ⬜ Validée avec modifications ⬜ Refusée
-- **Date / commentaire :** …
-- **Prochaine étape après validation :** implémentation des US du Jalon 4 (branches + PR draft + CI verte, gates `WF-11`/`WF-12` prouvées). **Les 4 jalons de cadrage US sont alors complets** (Jalons 1–4) ; la spec E2E globale **WF-01…WF-13** (US-J10-E08) est rejouée intégralement pour le verdict final @09 avant ouverture de **J11-MEDIAS**.
+- **Verdict @09 : ✅ Validée avec recommandations — 2026-12-29.**
+- **Arbitrages actés** (recommandations retenues) :
+  - **M** : indicateurs agrégés réutilisent les **events/runs existants** (pas de nouvelle source), à confirmer avec @16 à l'implémentation (US-J10-E07).
+  - **N** : **contrat zero-secret figé avec @02 avant implémentation** — plafonds de taille + liste des clés sensibles caviardées, tests backend bloquants (US-J10-E13).
+  - **O** : **confinement final** de l'Arrêt d'urgence validé — retrait des cartes *Gérer ses workflows*, `Désactiver` conservé sur menu de publication + cartes (US-J10-E07).
+- **Bilan :** les **4 jalons de cadrage US sont complets** (Jalons 1–4 validés avec recommandations). Prochaine étape : implémentation des US jalon par jalon (branches + PR draft + CI verte, gates WF prouvées), puis **rejeu intégral de la spec E2E WF-01…WF-13 (US-J10-E08)** pour le **verdict final @09 avant ouverture de J11-MEDIAS**.
