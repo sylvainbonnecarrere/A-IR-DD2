@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
-import { DownloadIcon, CheckCircleIcon, ExclamationTriangleIcon, CogIcon } from '../Icons';
+import { DownloadIcon, CogIcon } from '../Icons';
 
 import { useWorkflowStore } from '../../stores/useWorkflowStore';
 
@@ -8,90 +8,66 @@ import { useDesignStore } from '../../stores/useDesignStore';
 
 import { useLocalization } from '../../hooks/useLocalization';
 
-import { useWorkflowRunStatus, useWorkflowRunSync } from '../../hooks/useWorkflowRuntimeState';
+import { useWorkflowRunSync } from '../../hooks/useWorkflowRuntimeState';
+
+import { resolveActiveWorkflowId } from '../../services/workflowIdResolver';
 
 import { J10AtelierRunControls } from './J10AtelierRunControls';
 
-import { J10RuntimeStatusBadge } from './J10RuntimeStatusBadge';
 import { J10PublishReleaseControls } from './J10PublishReleaseControls';
 
 import { J10DeploymentControls } from './J10DeploymentControls';
 
 import { CanvasModeSelector } from './CanvasModeSelector';
 
-import type { FunctionRunStatus } from '../../types/function.types';
-
 interface WorkflowToolbarProps {
   className?: string;
 }
 
-// ⭐ Retour graphique 2026-11-19 : la connexion n'est plus une ligne/bandeau sous le header
-// mais une diode (LED) placée DEVANT « workflow actuel », avec bulle explicative au survol.
-// La diode reflète le canal temps réel (WebSocket), pas l'état du serveur API.
-const CONNECTION_LED_CLASSES: Record<string, string> = {
-  connected: 'bg-green-500 shadow-[0_0_6px_rgba(34,197,94,0.8)]',
-  reconnecting: 'bg-yellow-400 animate-pulse',
-  degraded: 'bg-yellow-400 animate-pulse',
-  offline: 'bg-red-500 shadow-[0_0_6px_rgba(239,68,68,0.8)]',
-};
-
-const STATUS_ICON: Partial<Record<string, React.ReactNode>> = {
-  completed: <CheckCircleIcon className="w-4 h-4" />,
-  failed: <ExclamationTriangleIcon className="w-4 h-4" />,
-  worker_lost: <ExclamationTriangleIcon className="w-4 h-4" />,
-  quarantined: <ExclamationTriangleIcon className="w-4 h-4" />,
-};
-
 /**
- * ⭐ US-J7-13 + US-J10-22 — Barre de commandes de la carte workflow.
- * - montée uniquement sur les pages carte (bosDashboard / bosSupervision), en flux layout ;
- * - graphe lu dans `useDesignStore` (source unique), état run dans `useRuntimeStore`
- *   (REST autoritaire + événements temps réel filtrés par workflowId) ;
- * - US-J10-22 (B1) : UN SEUL jeu de commandes — `J10AtelierRunControls` (Tester /
- *   Annuler / Reprendre depuis l'échec / Rejouer à l'identique + historique J10).
- *   Les commandes V1 de cette barre (RunControls Play/Pause/Stop, « Annuler » cancel,
- *   « Relancer » retry, « Reset & Relancer » fence-and-retry, historique V1) sont
- *   RETIRÉES : elles coexistaient avec J10 (deux « Annuler », « Relancer » vs
- *   « Rejouer »). Les routes V1 (executeWorkflow / /retry) restent en place ailleurs ;
- *   seule l'UI de cette barre est nettoyée ;
- * - US-J10-22 (B2) : sélecteur de mode visible (Atelier / En direct / Historique) avec
- *   couleur + bandeau par mode (`CanvasModeSelector`) ;
- * - US-J10-23 : le bouton « Trigger J10 » (`j10-triggers-toggle`) et son dropdown
- *   `J10TriggersPanel` sont RETIRÉS de la carte — les schedulers/triggers se gèrent
- *   depuis la page TIM « Scheduling » (charte rouge) ;
- * - diode de connexion (vert/rouge/ambre) + bulle au survol, placée avant le nom du workflow ;
- * - les commandes J10 restent visibles UNIQUEMENT en Atelier (le composant rend null
- *   en Supervision read-only via `useCanvasViewStore` + `isCanvasReadOnly`).
+ * ⭐ US-J10-E09 (audit v3 §4.1, Jalon 1) — Barre de commandes de la carte workflow,
+ * ÉPURÉE :
+ * - **Gauche** : `Workflow Actuel : <Nom>` (lecture seule) + kebab « menu de la
+ *   carte » (export JSON + config, arbitrage gate Jalon 1 point B) ;
+ * - **Droite** : triplet strict **Atelier | Publication | Historique**
+ *   (`CanvasModeSelector`) — les badges techniques (diode WebSocket, statut du
+ *   run, runtime J10), les commandes de run visibles, `Activer`/`Arrêter`,
+ *   l'`Arrêt d'urgence` et `Publier` isolé quittent le header ;
+ * - les contrôles de run restent accessibles dans le **dropdown Atelier** et le
+ *   cycle de déploiement dans le **dropdown Publication** (testids préservés) ;
+ * - le **panneau Historique** est monté hors dropdown (`J10AtelierRunControls
+ *   variant="historyPanel"`), piloté par le mode affiché.
+ *
+ * Le graphe est lu dans `useDesignStore` (source unique), l'identité du workflow
+ * est résolue via le résolveur canonique (même source que le bandeau global
+ * US-J10-E03). Le polling de sync des runs est préservé.
  */
 export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = '' }) => {
   const { t } = useLocalization();
-  const { currentWorkflow, execution, toggleConfigPanel, isConfigPanelOpen } = useWorkflowStore();
-  const nodesRaw = useDesignStore((state) => state.nodes);
-  const edgesRaw = useDesignStore((state) => state.edges);
-  const nodes = useMemo(() => (Array.isArray(nodesRaw) ? nodesRaw : []), [nodesRaw]);
-  const edges = useMemo(() => (Array.isArray(edgesRaw) ? edgesRaw : []), [edgesRaw]);
+  const { toggleConfigPanel, isConfigPanelOpen } = useWorkflowStore();
   const currentWorkflowId = useDesignStore((state) => state.currentWorkflowId);
   const workflows = useDesignStore((state) => state.workflows);
+  const nodesRaw = useDesignStore((state) => state.nodes);
+  const edgesRaw = useDesignStore((state) => state.edges);
 
-  const workflowId = currentWorkflowId ?? currentWorkflow?.id ?? null;
+  const nodes = useMemo(() => (Array.isArray(nodesRaw) ? nodesRaw : []), [nodesRaw]);
+  const edges = useMemo(() => (Array.isArray(edgesRaw) ? edgesRaw : []), [edgesRaw]);
   const workflowsList = useMemo(() => (Array.isArray(workflows) ? workflows : []), [workflows]);
+
+  // Identité du workflow : résolveur canonique (design store), même source que
+  // le bandeau global « Workflow Actuel » (US-J10-E03).
+  const workflowId = useMemo(
+    () => resolveActiveWorkflowId({ designWorkflowId: currentWorkflowId, designWorkflows: workflowsList }),
+    [currentWorkflowId, workflowsList],
+  );
   const workflowName = useMemo(() => {
-    if (workflowId) {
-      const match = workflowsList.find((workflow) => workflow._id === workflowId);
-      if (match?.name) return match.name;
-    }
-    return currentWorkflow?.name ?? null;
-  }, [currentWorkflow?.name, workflowId, workflowsList]);
+    if (!workflowId) return null;
+    return workflowsList.find((workflow) => workflow._id === workflowId)?.name ?? null;
+  }, [workflowId, workflowsList]);
 
-  // Le hook de sync pilote le polling du statut (monté pour la durée de vie de la barre) ;
-  // aucune commande V1 ne l'utilise plus depuis US-J10-22 (B1).
+  // Le hook de sync pilote le polling du statut (comportement préservé — aucune
+  // zone visible ne dépend plus du statut de run dans cette barre, US-J10-E09).
   useWorkflowRunSync(workflowId);
-  const { status: runtimeStatus, lockHeld, syncState, connectionState } = useWorkflowRunStatus(workflowId);
-
-  // Le statut REST/temps réel est autoritaire ; `execution` (store workflow) sert de repli local.
-  // ('paused' legacy est ramené à 'stopped' : aucune sémantique de pause côté contrat V2.)
-  const executionStatus = execution?.status === 'paused' ? ('stopped' as const) : (execution?.status as FunctionRunStatus | undefined);
-  const effectiveRunStatus: FunctionRunStatus | null = (runtimeStatus as FunctionRunStatus | null) ?? executionStatus ?? null;
 
   const exportWorkflow = () => {
     if (!workflowId || !workflowName) return;
@@ -109,26 +85,28 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
     URL.revokeObjectURL(url);
   };
 
-  const statusLabel = effectiveRunStatus
-    ? t(`workflow.status.${effectiveRunStatus}`, String(effectiveRunStatus))
-    : syncState === 'loading'
-      ? t('workflow.states.loading')
-      : t('workflow.states.empty');
+  // US-J10-E09 / arbitrage gate Jalon 1 point B : kebab « menu de la carte »
+  // (export JSON + config), fermé au clic extérieur.
+  const [cardMenuOpen, setCardMenuOpen] = useState(false);
+  const cardMenuRef = useRef<HTMLDivElement>(null);
 
-  const statusToneClass =
-    effectiveRunStatus === 'running' || effectiveRunStatus === 'queued'
-      ? 'text-blue-400'
-      : effectiveRunStatus === 'completed'
-        ? 'text-green-400'
-        : effectiveRunStatus === 'failed'
-          ? 'text-red-400'
-          : effectiveRunStatus === 'worker_lost' || effectiveRunStatus === 'quarantined' || lockHeld
-            ? 'text-orange-400'
-            : 'text-gray-400';
-
-  const ledClass = CONNECTION_LED_CLASSES[connectionState] ?? CONNECTION_LED_CLASSES.offline;
-  const connectionLabel = t(`workflow.connection.${connectionState}`, connectionState);
-  const connectionLedLabel = `${t('workflow.connectionLed.label')}: ${connectionLabel}`;
+  useEffect(() => {
+    if (!cardMenuOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (cardMenuRef.current && !cardMenuRef.current.contains(event.target as Node)) {
+        setCardMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCardMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [cardMenuOpen]);
 
   return (
     <div
@@ -137,23 +115,8 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
       data-workflow-id={workflowId ?? undefined}
     >
       <div className="flex min-h-12 flex-wrap items-center gap-4 px-4 py-2">
-        {/* Left Section - Info workflow + statut run (bloc fixe) */}
+        {/* Gauche : Workflow Actuel + kebab « menu de la carte » (US-J10-E09). */}
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          {/* Diode de connexion temps réel + bulle explicative au survol (pas le serveur API) */}
-          <span
-            className="relative inline-flex items-center group flex-shrink-0"
-            role="status"
-            aria-live="polite"
-            aria-label={connectionLedLabel}
-            data-testid="workflow-connection-led"
-            data-connection={connectionState}
-          >
-            <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full ${ledClass}`} />
-            <span className="info-bubble" data-testid="workflow-connection-bubble">
-              <span className="font-semibold text-gray-100">{t('workflow.connectionLed.title')}</span> {connectionLabel}.{' '}
-              {t('workflow.connectionLed.hint')}
-            </span>
-          </span>
           <div className="text-sm truncate w-56 shrink-0">
             <span className="text-gray-500">{t('workflow.current')}:</span>
             <span
@@ -164,70 +127,72 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
               {workflowName || t('workflow.noWorkflow')}
             </span>
           </div>
-          {/* ⭐ 2026-11-20 : bloc de statut AVANT les commandes — chargement / X run */}
-          <div
-            className="flex items-center gap-2 w-32 shrink-0"
-            role="status"
-            aria-live="polite"
-            data-testid="workflow-run-status"
-            data-status={effectiveRunStatus ?? 'empty'}
-          >
-            {effectiveRunStatus ? (
-              <>
-                <span aria-hidden="true" className={statusToneClass}>
-                  {STATUS_ICON[effectiveRunStatus] ?? <span className="w-2 h-2 rounded-full bg-current inline-block animate-pulse" />}
-                </span>
-                <span className={`text-sm truncate ${statusToneClass}`}>{statusLabel}</span>
-                {lockHeld ? <span className="text-xs text-orange-300 font-medium">🔒 {t('workflow.runs.lockHeld')}</span> : null}
-              </>
-            ) : (
-              <span className="text-sm text-gray-500">{statusLabel}</span>
+          <div className="relative" ref={cardMenuRef}>
+            <button
+              type="button"
+              data-testid="workflow-card-menu"
+              aria-expanded={cardMenuOpen}
+              aria-label={t('workflow.cardMenu', 'Menu de la carte')}
+              onClick={() => setCardMenuOpen((open) => !open)}
+              className="flex items-center px-2 py-1 rounded-md text-sm text-gray-300 hover:bg-gray-800 transition-colors duration-200"
+            >
+              ⋮
+            </button>
+            {cardMenuOpen && (
+              <div
+                data-testid="workflow-card-menu-dropdown"
+                className="absolute left-0 top-full z-40 mt-1 min-w-44 rounded-lg border border-slate-700 bg-slate-950/95 p-1 shadow-lg"
+              >
+                <button
+                  type="button"
+                  data-testid="workflow-export-button"
+                  disabled={!workflowId}
+                  onClick={() => {
+                    exportWorkflow();
+                    setCardMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-gray-300 hover:bg-slate-800 transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <DownloadIcon className="w-4 h-4" />
+                  {t('workflow.export')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="workflow-config-button"
+                  onClick={() => {
+                    toggleConfigPanel();
+                    setCardMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm transition-colors ${
+                    isConfigPanelOpen ? 'bg-slate-800 text-gray-100' : 'text-gray-300 hover:bg-slate-800'
+                  }`}
+                >
+                  <CogIcon className="w-4 h-4" />
+                  {t('workflow.config')}
+                </button>
+              </div>
             )}
           </div>
-          {/* US-J10-22 (B2) : le mode du canvas est nommé — Atelier / En direct / Historique,
-              couleur + bandeau par mode. */}
-          <CanvasModeSelector className="ml-1" />
-          {/* US-EZIM-G1-04 (Gate 1) : indicateur global du runtime RÉEL (Simulation /
-              Runtime prêt / Runtime bloqué) rattaché au statut backend + lien
-              « Préparer le runtime ». */}
-          <J10RuntimeStatusBadge />
         </div>
 
-        {/* Center Section - UN SEUL jeu de commandes : contrôles J10 (US-J10-22 B1) */}
+        {/* Droite : triplet Atelier | Publication | Historique (US-J10-E09). */}
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-          {/* US-J10-11 : contrôles de run J10 — visibles UNIQUEMENT en Atelier (le composant
-              rend null en Supervision read-only via useCanvasViewStore + isCanvasReadOnly). */}
-          <J10AtelierRunControls />
-          {/* US-EZIM-G1-02 : cycle release → activation → désactivation exposé dans la barre
-              (Atelier : publier ; Atelier/Supervision : activer/arrêter/swap/kill switch). */}
-          <J10PublishReleaseControls />
-          <J10DeploymentControls />
-        </div>
-
-        {/* Right Section - opérations fichier (non-runtime) */}
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <button
-            type="button"
-            onClick={exportWorkflow}
-            disabled={!workflowId}
-            className="flex items-center gap-2 px-2 py-1.5 rounded-md text-sm text-gray-300 hover:bg-gray-800 transition-colors duration-200 disabled:cursor-not-allowed disabled:text-gray-600"
-            title={t('workflow.export')}
-          >
-            <DownloadIcon className="w-4 h-4" />
-          </button>
-          <div className="w-px h-6 bg-gray-700 mx-2"></div>
-          <button
-            type="button"
-            onClick={toggleConfigPanel}
-            className={`flex items-center gap-2 px-2 py-1.5 rounded-md text-sm transition-colors duration-200 ${
-              isConfigPanelOpen ? 'bg-gray-700 text-gray-100' : 'text-gray-300 hover:bg-gray-800'
-            }`}
-            title={t('workflow.config')}
-          >
-            <CogIcon className="w-4 h-4" />
-          </button>
+          <CanvasModeSelector
+            className="ml-1"
+            atelierMenu={<J10AtelierRunControls variant="runControls" />}
+            publicationMenu={
+              <>
+                <J10PublishReleaseControls />
+                <J10DeploymentControls />
+              </>
+            }
+          />
         </div>
       </div>
+
+      {/* US-J10-E09 : panneau Historique monté HORS dropdown — piloté par le mode
+          affiché (clic « Historique » → supervision + historyRequested). */}
+      <J10AtelierRunControls variant="historyPanel" />
     </div>
   );
 };

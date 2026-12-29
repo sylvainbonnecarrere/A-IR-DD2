@@ -95,9 +95,18 @@ function newIdempotencyKey(): string {
 
 interface J10AtelierRunControlsProps {
   className?: string;
+  // US-J10-E09 (audit v3 §4.1) : variantes pour le header épuré —
+  // 'runControls' = uniquement les boutons/statut de run (dropdown Atelier) ;
+  // 'historyPanel' = uniquement le panneau Historique (monté hors dropdown) ;
+  // 'full' (défaut) = comportement historique inchangé (tests existants).
+  variant?: 'full' | 'runControls' | 'historyPanel';
 }
 
-export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ className = '' }) => {
+export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ className = '', variant = 'full' }) => {
+  // US-J10-E09 : variantes d'affichage (voir props variant) — calculées en tête
+  // pour piloter aussi le chargement des runs et les testids uniques.
+  const showRunControls = variant !== 'historyPanel';
+  const showHistoryPanel = variant !== 'runControls';
   const { t } = useLocalization();
   const notify = useNotificationsOptional();
   const viewMode = useCanvasViewStore((state) => state.viewMode);
@@ -165,10 +174,11 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   }, [workflowId]);
 
   useEffect(() => {
-    if (historyVisible) {
+    // US-J10-E09 : seule l'instance « historyPanel » charge la liste des runs.
+    if (historyVisible && showHistoryPanel) {
       void loadRuns();
     }
-  }, [historyVisible, loadRuns]);
+  }, [historyVisible, loadRuns, showHistoryPanel]);
 
   const handleLaunch = useCallback(async () => {
     if (!workflowId || launching) return;
@@ -329,75 +339,85 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   const replayLabel = isFailureTerminal ? t('workflow.j10.resumeFromFailure') : t('workflow.j10.replayIdentical');
   const replayTitle = isFailureTerminal ? t('workflow.j10.resumeFromFailureTitle') : t('workflow.j10.replayIdenticalTitle');
 
+  // US-J10-E09 : variantes d'affichage (voir props variant).
+
   return (
-    <div className={`flex items-center gap-2 flex-shrink-0 ${className}`} data-testid="j10-atelier-run-controls">
-      {!readOnly && (
-        <button
-          type="button"
-          data-testid="j10-launch-button"
-          onClick={() => void handleLaunch()}
-          disabled={!workflowId || launching}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
-          title={t('workflow.j10.testerTitle')}
-        >
-          <PlayIcon className="w-4 h-4" />
-          {launching ? t('workflow.j10.testing') : t('workflow.j10.tester')}
-        </button>
-      )}
+    <div
+      className={`flex items-center gap-2 flex-shrink-0 ${className}`}
+      data-testid={variant === 'full' ? 'j10-atelier-run-controls' : `j10-atelier-run-controls-${variant}`}
+      data-variant={variant}
+    >
+      {showRunControls && (
+        <>
+          {!readOnly && (
+            <button
+              type="button"
+              data-testid="j10-launch-button"
+              onClick={() => void handleLaunch()}
+              disabled={!workflowId || launching}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
+              title={t('workflow.j10.testerTitle')}
+            >
+              <PlayIcon className="w-4 h-4" />
+              {launching ? t('workflow.j10.testing') : t('workflow.j10.tester')}
+            </button>
+          )}
 
-      {!readOnly && isActive && (
-        <button
-          type="button"
-          data-testid="j10-cancel-button"
-          onClick={() => void handleCancel()}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-200"
-          title={t('workflow.j10.cancelTitle')}
-        >
-          <StopIcon className="w-4 h-4" />
-          {t('workflow.j10.cancel')}
-        </button>
-      )}
+          {!readOnly && isActive && (
+            <button
+              type="button"
+              data-testid="j10-cancel-button"
+              onClick={() => void handleCancel()}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-200"
+              title={t('workflow.j10.cancelTitle')}
+            >
+              <StopIcon className="w-4 h-4" />
+              {t('workflow.j10.cancel')}
+            </button>
+          )}
 
-      {!readOnly && isTerminal && (
-        <button
-          type="button"
-          data-testid="j10-replay-button"
-          onClick={() => void handleReplay()}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
-          title={replayTitle}
-        >
-          <RefreshCwIcon className="w-4 h-4" />
-          {replayLabel}
-        </button>
-      )}
+          {!readOnly && isTerminal && (
+            <button
+              type="button"
+              data-testid="j10-replay-button"
+              onClick={() => void handleReplay()}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
+              title={replayTitle}
+            >
+              <RefreshCwIcon className="w-4 h-4" />
+              {replayLabel}
+            </button>
+          )}
 
-      {activeRunId && runStatus && (
-        <span
-          data-testid="j10-active-run-status"
-          data-status={runStatus}
-          className={`text-xs font-medium ${STATUS_TONE[runStatus] ?? 'text-gray-400'}`}
-        >
-          {STATUS_LABELS[runStatus] ?? runStatus}
-        </span>
-      )}
+          {activeRunId && runStatus && (
+            <span
+              data-testid="j10-active-run-status"
+              data-status={runStatus}
+              className={`text-xs font-medium ${STATUS_TONE[runStatus] ?? 'text-gray-400'}`}
+            >
+              {STATUS_LABELS[runStatus] ?? runStatus}
+            </span>
+          )}
 
-      {actionGraphError ? (
-        <J10GraphIssuesError
-          code={actionGraphError.code}
-          message={actionGraphError.message}
-          details={actionGraphError.details}
-          testId="j10-run-action-error"
-          className="max-w-64"
-        />
-      ) : actionError ? (
-        <span data-testid="j10-run-action-error" className="text-xs text-red-300 max-w-64 truncate" title={actionError}>
-          {actionError}
-        </span>
-      ) : null}
+          {actionGraphError ? (
+            <J10GraphIssuesError
+              code={actionGraphError.code}
+              message={actionGraphError.message}
+              details={actionGraphError.details}
+              testId="j10-run-action-error"
+              className="max-w-64"
+            />
+          ) : actionError ? (
+            <span data-testid="j10-run-action-error" className="text-xs text-red-300 max-w-64 truncate" title={actionError}>
+              {actionError}
+            </span>
+          ) : null}
+        </>
+      )}
 
       {/* US-J10-23 : la liste des runs s'affiche UNIQUEMENT en mode Historique
           (segment « Historique » du sélecteur de mode — point d'entrée unique). */}
-      {historyVisible && (
+      {showHistoryPanel && historyVisible && (
         <div
           data-testid="j10-runs-history-panel"
           className="absolute right-4 top-12 z-30 w-96 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"

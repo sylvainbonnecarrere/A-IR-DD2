@@ -20,11 +20,11 @@ interface HeaderProps {
 
 /**
  * Header component with authentication UI
- * 
+ *
  * MODES:
  * - Guest Mode: Shows "Mode Invité" + Login/Register buttons
  * - Authenticated Mode: Shows user email + Logout button
- * 
+ *
  * NON-RÉGRESSION: Guest mode buttons don't block or freeze app
  */
 export const Header = ({ onOpenSettings }: HeaderProps) => {
@@ -35,7 +35,7 @@ export const Header = ({ onOpenSettings }: HeaderProps) => {
 
   return (
     <>
-      <header className="flex items-center justify-between p-3 border-b border-gray-800 bg-black/80 backdrop-blur-sm">
+      <header className="flex items-center justify-between p-3 border-b border-gray-800 bg-black/80 backdrop-blur-sm h-16 box-border">
         <LogoIcon />
 
         <div className="flex items-center space-x-3">
@@ -57,9 +57,7 @@ export const Header = ({ onOpenSettings }: HeaderProps) => {
             {!isAuthenticated ? (
               // GUEST MODE
               <>
-                <span className="text-gray-400 text-xs px-2 py-1 bg-gray-900 rounded">
-                  {t('header_guest_mode')}
-                </span>
+                <span className="text-gray-400 text-xs px-2 py-1 bg-gray-900 rounded">{t('header_guest_mode')}</span>
                 <Button
                   onClick={() => setShowLoginModal(true)}
                   className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 rounded text-white text-sm transition"
@@ -76,13 +74,8 @@ export const Header = ({ onOpenSettings }: HeaderProps) => {
             ) : (
               // AUTHENTICATED MODE
               <>
-                <span className="text-gray-300 text-sm px-2 py-1 bg-indigo-900/30 rounded">
-                  {user?.email}
-                </span>
-                <Button
-                  onClick={logout}
-                  className="px-3 py-2 bg-red-600 hover:bg-red-700 rounded text-white text-sm transition"
-                >
+                <span className="text-gray-300 text-sm px-2 py-1 bg-indigo-900/30 rounded">{user?.email}</span>
+                <Button onClick={logout} className="px-3 py-2 bg-red-600 hover:bg-red-700 rounded text-white text-sm transition">
                   {t('header_logout')}
                 </Button>
               </>

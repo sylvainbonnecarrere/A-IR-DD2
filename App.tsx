@@ -4,6 +4,7 @@ import { NavigationLayout } from './components/NavigationLayout';
 import { AppOverlays, DeferredUiFallback } from './components/AppOverlays';
 import { RobotPageRouter } from './components/RobotPageRouter';
 import { Header } from './components/Header';
+import { GlobalWorkflowBanner } from './components/GlobalWorkflowBanner';
 import { useLocalization } from './hooks/useLocalization';
 import { useRuntimeStore } from './stores/useRuntimeStore';
 import { useDesignStore } from './stores/useDesignStore';
@@ -376,7 +377,15 @@ export function AppContent() {
         <HydrationOverlay isLoading={shouldShowHydrationOverlay} progress={hydrationOverlayProgress} message={hydrationOverlayMessage} />
 
         <div className="flex flex-col h-screen bg-gray-900 text-gray-100 font-sans">
-          <Header onOpenSettings={() => setSettingsModalOpen(true)} />
+          {/* US-J10-E04 : #app-header = Header + bandeau « Workflow Actuel » —
+              le toaster unifié s'ancre sous ce bloc (jamais par-dessus). */}
+          <div id="app-header">
+            <Header onOpenSettings={() => setSettingsModalOpen(true)} />
+            {/* US-J10-E03 (audit v3 §2.1) : bandeau « Workflow Actuel : <Nom> »
+                en lecture seule sur toutes les pages métier, hors « Gérer ses
+                workflows » (source unique de changement de workflow). */}
+            {currentResolvedRoute !== ROBOT_PAGE_ROUTE_IDS.bosWorkflowManagement && <GlobalWorkflowBanner />}
+          </div>
           <div className="flex flex-1 overflow-hidden">
             <NavigationLayout currentPath={currentPath} onNavigate={handleRobotNavigation} />
             <main className="flex-1 bg-gray-800/50 overflow-hidden">

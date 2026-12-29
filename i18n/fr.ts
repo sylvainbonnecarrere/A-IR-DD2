@@ -194,6 +194,8 @@ export default {
 
   // Workflow Editor
   workflow: {
+    publicationMenu: 'Publication',
+    cardMenu: 'Menu de la carte',
     viewMode: {
       label: 'Mode',
       atelier: 'Atelier',
@@ -1343,6 +1345,7 @@ export default {
   j10_runtime_badge_simulation: 'Simulation',
   j10_runtime_badge_ready: 'Runtime prêt',
   j10_runtime_badge_blocked: 'Runtime bloqué',
+  j10_runtime_toast_blocked_message: 'Problème runtime détecté — consultez BOS → Monitoring Live.',
   j10_runtime_badge_unknown: 'Statut runtime inconnu',
   j10_runtime_badge_stale: 'statut périmé',
   j10_runtime_badge_aria: 'État du runtime J10',
@@ -1462,6 +1465,8 @@ export default {
   j10_scheduler_preset_heures: 'Toutes les XXX heures',
   j10_scheduler_preset_secondes: 'Toutes les XXX secondes',
   j10_scheduler_preset_fixe: 'Date/heure fixe',
+  j10_scheduler_preset_seconds_hint: 'multiple de 60 — précision à la minute',
+  j10_scheduler_preset_fixed_recurrence: 'répétée chaque année',
   j10_scheduler_preset_value: 'XXX (valeur)',
   j10_scheduler_datetime: 'Date et heure',
   j10_scheduler_cron_preview_hint: 'L’expression CRON sera générée depuis le preset.',

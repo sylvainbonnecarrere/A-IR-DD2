@@ -638,6 +638,8 @@ export default {
   com_api_workflow_modal_title: 'Zum Workflow hinzufügen',
 
   workflow: {
+    publicationMenu: 'Veröffentlichung',
+    cardMenu: 'Kartenmenü',
     viewMode: {
       label: 'Modus',
       atelier: 'Atelier',
@@ -1014,6 +1016,7 @@ export default {
   j10_runtime_badge_simulation: 'Simulation',
   j10_runtime_badge_ready: 'Runtime bereit',
   j10_runtime_badge_blocked: 'Runtime blockiert',
+  j10_runtime_toast_blocked_message: 'Runtime-Problem erkannt — siehe BOS → Monitoring Live.',
   j10_runtime_badge_unknown: 'Runtime-Status unbekannt',
   j10_runtime_badge_stale: 'Status veraltet',
   j10_runtime_badge_aria: 'J10-Runtime-Status',
@@ -1133,6 +1136,8 @@ export default {
   j10_scheduler_preset_heures: 'Alle XXX Stunden',
   j10_scheduler_preset_secondes: 'Alle XXX Sekunden',
   j10_scheduler_preset_fixe: 'Feste Datum/Uhrzeit',
+  j10_scheduler_preset_seconds_hint: 'vielfach 60 — Minutenpräzision',
+  j10_scheduler_preset_fixed_recurrence: 'wird jedes Jahr wiederholt',
   j10_scheduler_preset_value: 'XXX (Wert)',
   j10_scheduler_datetime: 'Datum und Uhrzeit',
   j10_scheduler_cron_preview_hint: 'Der CRON-Ausdruck wird aus dem Preset generiert.',

@@ -444,6 +444,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const publishResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
   );
+  await page.getByTestId('workflow-publication-menu').click();
   await page.getByTestId('j10-publish-button').click();
   const publishResponse = await publishResponsePromise;
   expect(publishResponse.status()).toBe(201);
@@ -476,6 +477,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const activateResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/deployments/activate'),
   );
+  await page.getByTestId('workflow-publication-menu').click();
   await page.getByTestId('j10-activate-button').click();
   const activateResponse = await activateResponsePromise;
   expect(activateResponse.status()).toBe(200);
@@ -492,6 +494,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const activeDeployment = await getDeploymentState(request, session, workflowId);
   expect(activeDeployment.body.acceptsNewTriggers).toBe(true);
   expect(activeDeployment.body.runtimeWired).toBe(true);
+  await page.getByTestId('workflow-publication-menu').click();
   await expect(page.getByTestId('j10-deactivate-button')).toBeVisible({ timeout: 30_000 });
   await capture(page, '05-automation-activee');
 
@@ -547,6 +550,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const deactivateResponsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/deployments/deactivate'),
   );
+  await page.getByTestId('workflow-publication-menu').click();
   await page.getByTestId('j10-deactivate-button').click();
   const deactivateResponse = await deactivateResponsePromise;
   expect(deactivateResponse.status()).toBe(200);
@@ -562,6 +566,7 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
     .toBe('inactive');
   const inactiveDeployment = await getDeploymentState(request, session, workflowId);
   expect(inactiveDeployment.body.acceptsNewTriggers).toBe(false);
+  await page.getByTestId('workflow-publication-menu').click();
   await expect(page.getByTestId('j10-activate-button')).toBeVisible({ timeout: 30_000 });
 
   const cronRunsAfterDeactivate = (await listRuns(request, session, workflowId)).filter((run) => run.origin === 'cron').length;

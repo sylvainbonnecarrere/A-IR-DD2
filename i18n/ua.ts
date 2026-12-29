@@ -192,6 +192,8 @@ export default {
 
   // Workflow Editor
   workflow: {
+    publicationMenu: 'Публікація',
+    cardMenu: 'Меню картки',
     viewMode: {
       label: 'Режим',
       atelier: 'Ательє',
@@ -1022,6 +1024,7 @@ export default {
   j10_runtime_badge_simulation: 'Симуляція',
   j10_runtime_badge_ready: 'Runtime готовий',
   j10_runtime_badge_blocked: 'Runtime заблоковано',
+  j10_runtime_toast_blocked_message: 'Виявлено проблему runtime — дивіться BOS → Monitoring Live.',
   j10_runtime_badge_unknown: 'Статус runtime невідомий',
   j10_runtime_badge_stale: 'статус застарів',
   j10_runtime_badge_aria: 'Стан runtime J10',
@@ -1141,6 +1144,8 @@ export default {
   j10_scheduler_preset_heures: 'Кожні XXX годин',
   j10_scheduler_preset_secondes: 'Кожні XXX секунд',
   j10_scheduler_preset_fixe: 'Фіксована дата/час',
+  j10_scheduler_preset_seconds_hint: 'кратно 60 — точність до хвилини',
+  j10_scheduler_preset_fixed_recurrence: 'повторюється щороку',
   j10_scheduler_preset_value: 'XXX (значення)',
   j10_scheduler_datetime: 'Дата і час',
   j10_scheduler_cron_preview_hint: 'CRON-вираз буде згенеровано з пресета.',

@@ -1,16 +1,33 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useRef, ReactNode } from 'react';
+
+// US-J10-E04 (audit v3 §2.2, §7) : toaster unifié — tones standardisées
+// green/orange/red (+ blue pour l'info legacy), déduplication par id fixe
+// (ex. 'workflow-save'), rouge persistant (duration: 0) et lien optionnel.
+
+export type NotificationTone = 'green' | 'orange' | 'red' | 'blue';
+
+interface NotificationLink {
+  label: string;
+  to: string;
+}
 
 interface Notification {
   id: string;
   type: 'success' | 'warning' | 'error' | 'info';
+  tone?: NotificationTone;
   title: string;
   message: string;
-  duration?: number; // Auto-dismiss time in ms, 0 = manual dismiss
+  duration?: number; // Auto-dismiss time in ms, 0 = manual dismiss (persistant)
+  link?: NotificationLink;
 }
+
+// L'id est optionnel à l'émission : une id fixe permet la déduplication
+// (ex. 'workflow-save' : le toast précédent est remplacé, jamais empilé).
+export type NotificationInput = Omit<Notification, 'id'> & { id?: string };
 
 interface NotificationContextType {
   notifications: Notification[];
-  addNotification: (notification: Omit<Notification, 'id'>) => string;
+  addNotification: (notification: NotificationInput) => string;
   removeNotification: (id: string) => void;
   clearAll: () => void;
 }
@@ -34,42 +51,64 @@ interface NotificationProviderProps {
 
 export const NotificationProvider: React.FC<NotificationProviderProps> = ({ children }) => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const timersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
-  const addNotification = (notification: Omit<Notification, 'id'>): string => {
-    const id = `notification-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    const newNotification: Notification = {
-      ...notification,
-      id,
-      duration: notification.duration ?? 5000 // Default 5 seconds
-    };
-
-    setNotifications(prev => [...prev, newNotification]);
-
-    // Auto-dismiss if duration > 0
-    if (newNotification.duration && newNotification.duration > 0) {
-      setTimeout(() => {
-        removeNotification(id);
-      }, newNotification.duration);
+  const clearTimer = (id: string) => {
+    const timer = timersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      timersRef.current.delete(id);
     }
-
-    return id;
   };
 
   const removeNotification = (id: string) => {
-    setNotifications(prev => prev.filter(notification => notification.id !== id));
+    clearTimer(id);
+    setNotifications((prev) =>
+      prev.some((notification) => notification.id === id) ? prev.filter((notification) => notification.id !== id) : prev,
+    );
+  };
+
+  const scheduleDismiss = (id: string, duration: number) => {
+    clearTimer(id); // une déduplication remplace le toast : l'ancien timer ne doit pas le fermer
+    if (duration > 0) {
+      const timer = setTimeout(() => {
+        removeNotification(id);
+      }, duration);
+      timersRef.current.set(id, timer);
+    }
+  };
+
+  const addNotification = (input: NotificationInput): string => {
+    const id = input.id ?? `notification-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+    const duration = input.duration ?? 5000; // Default 5 seconds
+    setNotifications((prev) => {
+      const exists = prev.some((notification) => notification.id === id);
+      if (exists) {
+        // Déduplication sur id fixe : mise à jour du toast existant.
+        return prev.map((notification) => (notification.id === id ? { ...notification, ...input, id, duration } : notification));
+      }
+      const newNotification: Notification = { ...input, id, duration };
+      return [...prev, newNotification];
+    });
+    scheduleDismiss(id, duration);
+    return id;
   };
 
   const clearAll = () => {
+    timersRef.current.forEach((timer) => clearTimeout(timer));
+    timersRef.current.clear();
     setNotifications([]);
   };
 
   return (
-    <NotificationContext.Provider value={{
-      notifications,
-      addNotification,
-      removeNotification,
-      clearAll
-    }}>
+    <NotificationContext.Provider
+      value={{
+        notifications,
+        addNotification,
+        removeNotification,
+        clearAll,
+      }}
+    >
       {children}
     </NotificationContext.Provider>
   );
