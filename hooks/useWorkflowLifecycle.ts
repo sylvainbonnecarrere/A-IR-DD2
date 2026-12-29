@@ -100,7 +100,11 @@ export function useWorkflowLifecycle({ workflowId, pollMs = DEFAULT_POLL_MS }: U
     setDeployment((prev) => (prev?.deployment ? { ...prev, deployment: { ...prev.deployment, lifecycleState: state } } : prev));
   }, []);
 
-  const lifecycleState = deployment?.deployment?.lifecycleState ?? null;
+  // US-J10-E01 (audit v3 §3) : une réponse OK SANS déploiement (`deployment: null`,
+  // route GET /deployments) = workflow jamais publié → état dérivé `not_configured`
+  // → **workshop** (Atelier modifiable), PAS « inconnu ». `null` ci-dessous ne
+  // signifie « indéterminé » que pour invité / backend down / erreur réseau.
+  const lifecycleState = deployment === null ? null : (deployment.deployment?.lifecycleState ?? 'workshop');
 
   return { lifecycleState, deployment, loading, refresh, setLifecycleState };
 }
