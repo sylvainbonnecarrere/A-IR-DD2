@@ -32,6 +32,11 @@
 
 ## 4. Verdict de gate
 
-- **Verdict @09 :** ⬜ Validée ⬜ Validée avec modifications ⬜ Refusée
-- **Date / commentaire :** …
-- **Prochaine étape autorisée après validation :** implémentation des US du Jalon 1 (branches + PR draft + CI verte), puis **Jalon 2** (cycle de vie 6 états, sauvegarde, bouton `S` — US-J10-E01/E02/E05 + P6/P6b) sur validation des gates WF-02 à WF-09.
+- **Verdict @09 : ✅ Validée avec recommandations — 2026-12-29.**
+- **Arbitrages actés** (recommandations retenues) :
+  - **A** : assertion du **lien** Monitoring Live de `WF-12` reportée au **Jalon 4** (WF-12 rejouée intégralement) ; au Jalon 1, placement + toast rouge persistant validés.
+  - **B** : icônes **export JSON / config** relocalisées dans un **menu de la carte** (US-J10-E09).
+  - **C** : **« Monitoring en direct » conservé** jusqu'au Jalon 4, puis renommé **Monitoring Live** (US-J10-E10).
+  - **D** : **kill switch transitoire** sur les cartes de *Gérer ses workflows* entre Jalon 1 et Jalon 4 ; confinement final dans Monitoring Live au Jalon 4 (v3 §6.1).
+  - **E** : **état vide explicite** sur TIM Scheduling si aucun workflow courant (invitation à *Gérer ses workflows*, US-J10-E03).
+- **Prochaine étape :** implémentation des US du Jalon 1 (branches + PR draft + CI verte, gates WF-01/WF-12/WF-13 prouvées), puis **Jalon 2** (cycle de vie 6 états, sauvegarde, bouton `S` — US-J10-E01/E02/E05/E11, gates WF-02 à WF-09) selon `GATE-JALON-2-VALIDATION.md`.
