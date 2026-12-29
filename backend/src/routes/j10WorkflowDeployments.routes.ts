@@ -41,7 +41,9 @@ import {
   clearKillSwitch,
   deploymentAcceptsNewTriggers,
   type WorkflowDeployment as WorkflowDeploymentContract,
+  type WorkflowDeploymentStatus,
 } from '../domain/workflow/workflowDeployment.contract';
+import { resolveLifecycleState, type WorkflowLifecycleState } from '../domain/workflow/workflowLifecycle.contract';
 
 import { WorkflowRun } from '../models/WorkflowRun.model';
 import type { IWorkflowDeploymentAudit } from '../models/WorkflowDeploymentAudit.model';
@@ -72,6 +74,11 @@ import { validateWebFetchGuardrails } from '../validators/workflow-validator';
  * - `POST /api/j10/workflows/:workflowId/deployments/kill-switch` `{ enabled: true }` → `200` ;
  * - `POST /api/j10/workflows/:workflowId/deployments/kill-switch/clear` `{ reason }` :
  *   reset explicite tracé (raison obligatoire) → `200` ;
+ * - `POST /api/j10/workflows/:workflowId/deployments/atelier` (US-J10-E11, Jalon 2) :
+ *   « Activer l'atelier » `disabled → workshop` SANS réactiver les triggers → `200` ;
+ * - Couche cycle de vie UX additive (US-J10-E01, audit v3) : `lifecycleState` persisté
+ *   (`publishing` survit au refresh — WF-06), exposée dans toutes les réponses
+ *   `deployment` ; la machine `status`/`activeReleaseId` reste authoritative.
  * - `GET  /api/j10/workflows/:workflowId/deployments` : état + `acceptsNewTriggers`
  *   (alimente les triggers Tim en US-J10-08) + journal d'audit (non borné) ;
  * - `GET  /api/j10/workflows/:workflowId/deployments/audit?limit=` (US-J10-25) :
@@ -171,6 +178,8 @@ function serializeDeployment(deployment: WorkflowDeploymentContract) {
     activeReleaseId: deployment.activeReleaseId,
     maxConcurrentRuns: deployment.maxConcurrentRuns,
     killSwitch: deployment.killSwitch,
+    // US-J10-E01 : état effectif toujours exposé au front (dérivé si non persisté).
+    lifecycleState: resolveLifecycleState(deployment.lifecycleState, deployment.status),
     updatedAt: deployment.updatedAt,
     ...(deployment.lastError !== undefined ? { lastError: deployment.lastError } : {}),
   };
@@ -285,6 +294,51 @@ async function createReleaseFromDraft(
   return { ok: true, release };
 }
 
+/**
+ * US-J10-E01 (Jalon 2, audit v3 §7) : helpers de la couche cycle de vie UX.
+ *
+ * Cette couche est ADDITIVE : la machine de déploiement §4.2 (`status` +
+ * `activeReleaseId`) reste authoritative pour les triggers. Les transitions de
+ * cycle de vie ne bloquent donc JAMAIS une activation/désactivation valide —
+ * elles persistent l'état UX (`publishing` survit au refresh — WF-06).
+ */
+
+/** Persiste un état de cycle de vie sur le déploiement (créé si absent). */
+async function persistLifecycleState(
+  store: WorkflowRuntimeStore,
+  deployment: WorkflowDeploymentContract,
+  lifecycleState: WorkflowLifecycleState,
+): Promise<WorkflowDeploymentContract> {
+  const updated = buildDeployment({ ...deployment, lifecycleState });
+  await store.saveDeployment(updated);
+  return updated;
+}
+
+/**
+ * Passage persisté à `publishing` AVANT la création de release (WF-06).
+ * Si aucun déploiement n'existe encore, il est créé en `not_configured`
+ * (`activeReleaseId: null`, conforme au contrat strict) pour porter l'état.
+ */
+async function beginPublishingLifecycle(store: WorkflowRuntimeStore, workflowId: string): Promise<WorkflowDeploymentContract> {
+  const existing = await store.findDeployment(workflowId);
+  const base = existing
+    ? toDeploymentContract(existing)
+    : buildDeployment({ deploymentId: new mongoose.Types.ObjectId().toHexString(), workflowId });
+  return persistLifecycleState(store, base, 'publishing');
+}
+
+/**
+ * État final après une publication. WF-08 : en cas d'échec sur un workflow
+ * déjà publié (`active`/`paused_error`), l'état devient `publish_failed` et
+ * `activeReleaseId` n'a JAMAIS été touché — l'ancienne version reste active.
+ */
+function lifecycleStateAfterPublish(status: WorkflowDeploymentStatus, ok: boolean): WorkflowLifecycleState {
+  if (!ok) return status === 'active' || status === 'paused_error' ? 'publish_failed' : 'workshop';
+  if (status === 'active') return 'published';
+  if (status === 'paused_error') return 'published_partial';
+  return 'workshop';
+}
+
 /** Classe les erreurs des builders de contrat en réponses HTTP déterministes. */
 function deploymentErrorResponse(error: Error, res: Response): Response {
   const message = error.message;
@@ -370,7 +424,17 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         return;
       }
 
-      const outcome = await createReleaseFromDraft(workflowId, String(user.id), store, bodyResult.data);
+      // US-J10-E01 (WF-06) : `publishing` persisté AVANT la création de release.
+      const publishing = await beginPublishingLifecycle(store, workflowId);
+      let outcome: CreateReleaseOutcome;
+      try {
+        outcome = await createReleaseFromDraft(workflowId, String(user.id), store, bodyResult.data);
+      } catch (err) {
+        // Ne jamais laisser `publishing` bloqué : retour à l'état d'avant publication.
+        await persistLifecycleState(store, publishing, lifecycleStateAfterPublish(publishing.status, false));
+        throw err;
+      }
+      await persistLifecycleState(store, publishing, lifecycleStateAfterPublish(publishing.status, outcome.ok));
       if (!outcome.ok) {
         return res.status(outcome.status).json(outcome.body);
       }
@@ -462,6 +526,9 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       }
       let release: WorkflowReleaseContract;
       let createdRelease: WorkflowReleaseContract | null = null;
+      // US-J10-E01 : déploiement portant l'état `publishing` (WF-06), le cas
+      // échéant — nécessaire pour réinitialiser l'état en cas d'échec.
+      let publishingDeployment: WorkflowDeploymentContract | null = null;
       if (bodyResult.data.releaseId) {
         const releaseDoc = await WorkflowRelease.findOne({
           releaseId: new mongoose.Types.ObjectId(bodyResult.data.releaseId),
@@ -482,8 +549,17 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
             });
           }
         }
-        const outcome = await createReleaseFromDraft(workflowId, String(user.id), store);
+        // US-J10-E01 (WF-06) : `publishing` persisté pendant la création depuis le brouillon.
+        publishingDeployment = await beginPublishingLifecycle(store, workflowId);
+        let outcome: CreateReleaseOutcome;
+        try {
+          outcome = await createReleaseFromDraft(workflowId, String(user.id), store);
+        } catch (err) {
+          await persistLifecycleState(store, publishingDeployment, lifecycleStateAfterPublish(publishingDeployment.status, false));
+          throw err;
+        }
         if (!outcome.ok) {
+          await persistLifecycleState(store, publishingDeployment, lifecycleStateAfterPublish(publishingDeployment.status, false));
           return res.status(outcome.status).json(outcome.body);
         }
         createdRelease = outcome.release;
@@ -506,8 +582,14 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       try {
         activated = buildDeploymentActivation(current, release);
       } catch (err) {
+        // US-J10-E01 : ne pas laisser `publishing` bloqué après un échec d'activation.
+        if (publishingDeployment) {
+          await persistLifecycleState(store, publishingDeployment, lifecycleStateAfterPublish(publishingDeployment.status, false));
+        }
         return deploymentErrorResponse(err as Error, res);
       }
+      // US-J10-E01 : une activation aboutie fait passer le cycle de vie à `published`.
+      activated = buildDeployment({ ...activated, lifecycleState: 'published' });
 
       // US-J10-21 (C1) : garde d'activation — APRÈS validation du contrat
       // (LOCAL_MODEL_NOT_ALLOWED etc. priment), AVANT persistance : tant que le
@@ -515,6 +597,10 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       // l'activation est REFUSÉE (422 RUNTIME_NOT_WIRED).
       if (!isRuntimeWired()) {
         logger.warn('[J10DeploymentsRoute] activation refusée — runtime non câblé', { workflowId });
+        // US-J10-E01 : retour à l'état d'avant publication si une release avait été créée.
+        if (publishingDeployment) {
+          await persistLifecycleState(store, publishingDeployment, lifecycleStateAfterPublish(publishingDeployment.status, false));
+        }
         return res.status(422).json({
           error:
             "Activation refusée : aucun runtime réel câblé dans ce process (J10_EFFECT_HANDLERS non 'wired') — aucun déploiement ne peut tourner sans vrais handlers d'effets",
@@ -698,6 +784,8 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       } catch (err) {
         return deploymentErrorResponse(err as Error, res);
       }
+      // US-J10-E01 : une désactivation normale fait passer le cycle de vie à `disabled`.
+      deactivated = buildDeployment({ ...deactivated, lifecycleState: 'disabled' });
 
       // Runs en cours (non terminaux) : ils continuent, aucun nouveau trigger après.
       const runningRuns = await WorkflowRun.countDocuments({
@@ -858,6 +946,60 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         error: error instanceof Error ? error.message : String(error),
       });
       return res.status(500).json({ error: 'Erreur lors du reset du kill switch', code: 'KILL_SWITCH_CLEAR_FAILED' });
+    }
+  });
+
+  /**
+   * POST /api/j10/workflows/:workflowId/deployments/atelier — « Activer l'atelier »
+   * (US-J10-E11, Jalon 2) : repasse un workflow `disabled` en `workshop` (Atelier
+   * modifiable) SANS réactiver les triggers — le statut de déploiement reste
+   * `inactive`, `activeReleaseId` est conservé pour l'historique.
+   * → 200 `{ deployment }` ; 409 `LIFECYCLE_NOT_DISABLED` si l'état courant
+   *   n'est pas `disabled` ; 404/403 workflow (ownership).
+   */
+  router.post('/workflows/:workflowId/deployments/atelier', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
+      if (!paramsResult.success) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS', details: paramsResult.error.issues });
+      }
+      const user = req.user as IUser;
+      const workflowId = paramsResult.data;
+
+      const { workflow, error } = await findOwnedWorkflow(workflowId, String(user.id));
+      if (!workflow) {
+        return error === 'not_found'
+          ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
+          : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
+      }
+
+      const deploymentDoc = await store.findDeployment(workflowId);
+      if (!deploymentDoc) {
+        return res.status(409).json({
+          error: 'Déploiement inexistant — le workflow est déjà en Atelier',
+          code: 'LIFECYCLE_NOT_DISABLED',
+        });
+      }
+      const current = toDeploymentContract(deploymentDoc);
+      const currentState = resolveLifecycleState(current.lifecycleState, current.status);
+      if (currentState !== 'disabled') {
+        return res.status(409).json({
+          error: `Activer l'atelier est réservé aux workflows désactivés (état courant : ${currentState})`,
+          code: 'LIFECYCLE_NOT_DISABLED',
+        });
+      }
+
+      const updated = await persistLifecycleState(store, current, 'workshop');
+      logger.info('[J10DeploymentsRoute] atelier activé (disabled -> workshop)', {
+        workflowId,
+        deploymentId: updated.deploymentId,
+      });
+      return res.status(200).json({ deployment: serializeDeployment(updated) });
+    } catch (error) {
+      logger.error('[J10DeploymentsRoute] POST .../deployments/atelier error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: "Erreur lors de l'activation de l'atelier", code: 'LIFECYCLE_ATELIER_FAILED' });
     }
   });
 

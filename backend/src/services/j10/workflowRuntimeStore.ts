@@ -122,6 +122,9 @@ export class WorkflowRuntimeStore {
       existing.activeReleaseId = deployment.activeReleaseId ? new mongoose.Types.ObjectId(deployment.activeReleaseId) : null;
       existing.maxConcurrentRuns = deployment.maxConcurrentRuns;
       existing.killSwitch = deployment.killSwitch;
+      // US-J10-E01 : la couche cycle de vie est persistée (additive — un
+      // `undefined` ne l'efface jamais, les anciens documents restent lisibles).
+      if (deployment.lifecycleState !== undefined) existing.lifecycleState = deployment.lifecycleState;
       existing.updatedAt = new Date(deployment.updatedAt);
       if (deployment.lastError !== undefined) existing.lastError = deployment.lastError;
     }

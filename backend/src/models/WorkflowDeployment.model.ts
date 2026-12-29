@@ -4,6 +4,11 @@ import {
   WorkflowDeploymentSchema,
   type WorkflowDeployment as WorkflowDeploymentContract,
 } from '../domain/workflow/workflowDeployment.contract';
+import {
+  WORKFLOW_LIFECYCLE_STATE_VALUES,
+  resolveLifecycleState,
+  type WorkflowLifecycleState,
+} from '../domain/workflow/workflowLifecycle.contract';
 
 /**
  * Modèle Mongoose `WorkflowDeployment` (US-J10-03, Phase 2) — persistance du
@@ -22,6 +27,8 @@ export interface IWorkflowDeployment extends Document {
   activeReleaseId: mongoose.Types.ObjectId | null;
   maxConcurrentRuns: number;
   killSwitch: boolean;
+  /** US-J10-E01 : cycle de vie UX (couche additive, absent sur les anciens documents). */
+  lifecycleState?: WorkflowLifecycleState;
   updatedAt: Date;
   lastError?: string;
 }
@@ -34,6 +41,7 @@ const WorkflowDeploymentMongooseSchema = new Schema<IWorkflowDeployment>(
     activeReleaseId: { type: Schema.Types.ObjectId, ref: 'WorkflowRelease', default: null },
     maxConcurrentRuns: { type: Number, min: 1, default: 1 },
     killSwitch: { type: Boolean, default: false },
+    lifecycleState: { type: String, enum: [...WORKFLOW_LIFECYCLE_STATE_VALUES], default: undefined },
     updatedAt: { type: Date, required: true },
     lastError: { type: String, trim: true, maxlength: 500, default: undefined },
   },
@@ -48,7 +56,7 @@ WorkflowDeploymentMongooseSchema.index({ status: 1, updatedAt: -1 }, { name: 'id
 export function toDeploymentContract(
   doc: Pick<
     IWorkflowDeployment,
-    'deploymentId' | 'workflowId' | 'status' | 'activeReleaseId' | 'maxConcurrentRuns' | 'killSwitch' | 'updatedAt' | 'lastError'
+    'deploymentId' | 'workflowId' | 'status' | 'activeReleaseId' | 'maxConcurrentRuns' | 'killSwitch' | 'lifecycleState' | 'updatedAt' | 'lastError'
   >,
 ): WorkflowDeploymentContract {
   return {
@@ -58,6 +66,8 @@ export function toDeploymentContract(
     activeReleaseId: doc.activeReleaseId ? doc.activeReleaseId.toHexString() : null,
     maxConcurrentRuns: doc.maxConcurrentRuns,
     killSwitch: doc.killSwitch,
+    // US-J10-E01 : état effectif toujours exposé (dérivé depuis `status` si non persisté).
+    lifecycleState: resolveLifecycleState(doc.lifecycleState, doc.status),
     updatedAt: doc.updatedAt.toISOString(),
     ...(doc.lastError !== undefined ? { lastError: doc.lastError } : {}),
   };
@@ -80,6 +90,7 @@ WorkflowDeploymentMongooseSchema.statics.fromContract = function fromContract(de
     activeReleaseId: parsed.activeReleaseId ? new mongoose.Types.ObjectId(parsed.activeReleaseId) : null,
     maxConcurrentRuns: parsed.maxConcurrentRuns,
     killSwitch: parsed.killSwitch,
+    ...(parsed.lifecycleState !== undefined ? { lifecycleState: parsed.lifecycleState } : {}),
     updatedAt: new Date(parsed.updatedAt),
     ...(parsed.lastError !== undefined ? { lastError: parsed.lastError } : {}),
   });
