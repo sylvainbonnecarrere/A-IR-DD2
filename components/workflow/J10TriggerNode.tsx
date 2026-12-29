@@ -91,14 +91,28 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
         <NodeHandleSphere color={TIM_RED} />
       </Handle>
 
-      <div data-arc-agent-node="header-controls" className="mb-2 flex items-center justify-between gap-3">
+      {/* C7 : header complet — badge + actions (edit/supprimer) dans le header,
+          comme V2AgentNode. Le bouton éditer ouvre une modale (pas de navigation). */}
+      <div data-arc-agent-node="header-controls" className="mb-2 flex items-center justify-between gap-2">
         <span className="text-xs font-semibold uppercase tracking-wide text-red-400">Tim · Scheduler</span>
-        <span
-          data-testid={`j10-trigger-node-enabled-${triggerKey}`}
-          className={`rounded-full px-2 py-0.5 text-[10px] ${armed ? 'bg-emerald-950 text-emerald-300' : 'bg-gray-800 text-gray-400'}`}
-        >
-          {armed ? t('j10_trigger_node_enabled') : t('j10_trigger_node_disabled')}
-        </span>
+        <div className="flex items-center gap-1">
+          <span
+            data-testid={`j10-trigger-node-enabled-${triggerKey}`}
+            className={`rounded-full px-2 py-0.5 text-[10px] ${armed ? 'bg-emerald-950 text-emerald-300' : 'bg-gray-800 text-gray-400'}`}
+          >
+            {armed ? t('j10_trigger_node_enabled') : t('j10_trigger_node_disabled')}
+          </span>
+          <button
+            type="button"
+            data-testid={`j10-trigger-node-edit-${triggerKey}`}
+            onClick={handleEdit}
+            className="nodrag rounded p-1 text-[10px] text-red-300 hover:bg-red-950/60"
+            title={t('j10_scheduler_edit', 'Modifier')}
+            aria-label={t('j10_scheduler_edit', 'Modifier')}
+          >
+            ✏️
+          </button>
+        </div>
       </div>
       <div className="font-medium text-white">{displayName}</div>
       <div className="mt-1 break-all font-mono text-[10px] text-gray-500">{triggerKey}</div>
@@ -119,14 +133,6 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
         </div>
       )}
       <div className="nodrag mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          data-testid={`j10-trigger-node-edit-${triggerKey}`}
-          onClick={handleEdit}
-          className="rounded border border-red-600/60 px-2 py-1 text-[10px] text-red-300 hover:bg-red-950/60"
-        >
-          {t('j10_scheduler_edit', 'Modifier')}
-        </button>
         <button
           type="button"
           data-testid={`j10-trigger-node-arm-${triggerKey}`}
