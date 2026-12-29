@@ -20,6 +20,12 @@
 - Spec E2E Jalon 4 : WF-11 (2 onglets peuplés) + WF-12 (lien) ; tests backend zero-secret bloquants pour le caviardage (N/P8).
 - Non-régression : Jalon2 (WF-02…08), Jalon3 (WF-10), Gate 1 Parcours, Gate 2 Preuve, Phase 3, semi-E2E anti-leak.
 
+## 2b. Impact documentation (règle P6 n°3 — note de préparation `backlog/jalon4-docs-impact-preparation.md`)
+
+- Le Jalon 4 change des écrans → dans la PR : si `docs/` existe, mettre à jour la page `docs/monitoring-live.md` + signaler les captures à refaire ; **sinon** (P3 en pause) déposer un TODO référencé dans la note de préparation (ne PAS créer `docs/` tant que P3 est en pause — décision propriétaire).
+- Ne déplacer aucun fichier `Guides/` : les **7 chemins protégés** (backlog J1-docs §4) ne sont pas impactés par le Jalon 4 — vérifier et le mentionner dans la PR.
+- Ne pas toucher aux `@see Guides/WIP/*` morts de `workflow.controller.ts` (résolu en P5, doc) — hors scope code.
+
 ## 3. Hors scope (rappel clôture J10 — rapport doc PR #175, §4.3 condition non négociable)
 
 - **Aucune US « persistance backend COM » ni MCP tant que les lots sécurité L1–L4 (§4.3) ne sont pas soldés** (@02 owner) : 3a apiKey llm-configs, 3b local-llm/lmstudio optionalAuth, 3c JWT localStorage→cookie HttpOnly, 3d CSP bloquante, 3e egress staging.
