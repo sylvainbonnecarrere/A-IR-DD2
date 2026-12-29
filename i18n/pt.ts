@@ -933,6 +933,8 @@ export default {
   nav_guest_message: 'Entre para gerenciar seus fluxos de trabalho',
   nav_connect_for_workflows: 'Conecte sua conta',
   page_bos_manage_workflows_title: 'Gerenciamento de Fluxos de Trabalho',
+  bos_management_tab_workflows: 'Meus fluxos de trabalho',
+  bos_management_tab_supervision: 'Supervisão',
   page_bos_manage_workflows_description: 'Crie, selecione, edite e exclua seus fluxos de trabalho',
   workflow_card_created: 'Criado',
   workflow_card_modified: 'Modificado',

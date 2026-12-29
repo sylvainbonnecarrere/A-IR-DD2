@@ -935,6 +935,8 @@ export default {
   nav_guest_message: 'Melden Sie sich an, um Workflows zu verwalten',
   nav_connect_for_workflows: 'Verbinden Sie Ihren Account',
   page_bos_manage_workflows_title: 'Workflow-Verwaltung',
+  bos_management_tab_workflows: 'Meine Workflows',
+  bos_management_tab_supervision: 'Überwachung',
   page_bos_manage_workflows_description: 'Erstelle, wähle, bearbeite und lösche Deine Workflows',
   workflow_card_created: 'Erstellt',
   workflow_card_modified: 'Geändert',

@@ -943,6 +943,8 @@ export default {
   nav_guest_message: 'Увійдіть, щоб керувати своїми робочими процесами',
   nav_connect_for_workflows: 'Підключіть свій обліковий запис',
   page_bos_manage_workflows_title: 'Керування робочими процесами',
+  bos_management_tab_workflows: 'Мої робочі процеси',
+  bos_management_tab_supervision: 'Нагляд',
   page_bos_manage_workflows_description: 'Створюйте, вибирайте, редагуйте та видаляйте свої робочі процеси',
   workflow_card_created: 'Створено',
   workflow_card_modified: 'Змінено',

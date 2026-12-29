@@ -986,6 +986,8 @@ export default {
 
   // Pages
   page_bos_manage_workflows_title: 'Manage Your Workflows',
+  bos_management_tab_workflows: 'My workflows',
+  bos_management_tab_supervision: 'Supervision',
   page_bos_manage_workflows_description: 'Create and switch between multiple workflows',
 
   // Buttons & Navigation

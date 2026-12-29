@@ -143,6 +143,74 @@ describe('BosWorkflowManagementPage', () => {
     expect(screen.queryByTestId('j10-triggers-panel')).not.toBeInTheDocument();
   });
 
+  it('G2 — onglet par défaut « Mes workflows » : grille visible, Usage LLM absent', async () => {
+    (useAuth as unknown as jest.Mock).mockReturnValue({
+      isAuthenticated: true,
+    });
+
+    (useDesignStore as unknown as jest.Mock).mockReturnValue({
+      workflows: [mockWorkflow],
+      currentWorkflowId: 'wf-1',
+      isLoadingWorkflows: false,
+      workflowLoadError: null,
+      loadUserWorkflows: jest.fn().mockResolvedValue(undefined),
+      selectWorkflow: jest.fn(),
+      createWorkflow: jest.fn(),
+      updateWorkflow: jest.fn(),
+      deleteWorkflow: jest.fn(),
+    });
+
+    render(<BosWorkflowManagementPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workflow-card')).toBeInTheDocument();
+    });
+    // Onglets présents, workflows actif par défaut.
+    expect(screen.getByTestId('bos-management-tabs')).toBeInTheDocument();
+    expect(screen.getByTestId('bos-management-tab-workflows')).toBeInTheDocument();
+    expect(screen.getByTestId('bos-management-tab-supervision')).toBeInTheDocument();
+    expect(screen.getByTestId('bos-management-workflows-grid')).toBeInTheDocument();
+    // LlmUsagePanel NON monté (montage conditionnel — requête non lancée).
+    expect(screen.queryByTestId('llm-usage-panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('bos-management-supervision-panel')).not.toBeInTheDocument();
+  });
+
+  it('G2 — basculement vers Supervision : Usage LLM monté, grille absente', async () => {
+    (useAuth as unknown as jest.Mock).mockReturnValue({
+      isAuthenticated: true,
+    });
+
+    (useDesignStore as unknown as jest.Mock).mockReturnValue({
+      workflows: [mockWorkflow],
+      currentWorkflowId: 'wf-1',
+      isLoadingWorkflows: false,
+      workflowLoadError: null,
+      loadUserWorkflows: jest.fn().mockResolvedValue(undefined),
+      selectWorkflow: jest.fn(),
+      createWorkflow: jest.fn(),
+      updateWorkflow: jest.fn(),
+      deleteWorkflow: jest.fn(),
+    });
+
+    render(<BosWorkflowManagementPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workflow-card')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId('bos-management-tab-supervision'));
+
+    // Supervision monté : LlmUsagePanel visible, grille workflows absente.
+    expect(screen.getByTestId('bos-management-supervision-panel')).toBeInTheDocument();
+    expect(screen.getByTestId('llm-usage-panel')).toBeInTheDocument();
+    expect(screen.queryByTestId('bos-management-workflows-grid')).not.toBeInTheDocument();
+
+    // Retour vers Mes workflows.
+    fireEvent.click(screen.getByTestId('bos-management-tab-workflows'));
+    expect(screen.getByTestId('bos-management-workflows-grid')).toBeInTheDocument();
+    expect(screen.queryByTestId('llm-usage-panel')).not.toBeInTheDocument();
+  });
+
   it('opens create dialog on button click', async () => {
     (useAuth as unknown as jest.Mock).mockReturnValue({
       isAuthenticated: true,

@@ -933,6 +933,8 @@ export default {
   nav_guest_message: 'Inicia sesión para administrar tus flujos de trabajo',
   nav_connect_for_workflows: 'Conecta tu cuenta',
   page_bos_manage_workflows_title: 'Administración de Flujos de Trabajo',
+  bos_management_tab_workflows: 'Mis flujos de trabajo',
+  bos_management_tab_supervision: 'Supervisión',
   page_bos_manage_workflows_description: 'Crea, selecciona, edita y elimina tus flujos de trabajo',
   workflow_card_created: 'Creado',
   workflow_card_modified: 'Modificado',
