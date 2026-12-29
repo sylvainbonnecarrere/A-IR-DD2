@@ -27,10 +27,7 @@ export const GlobalWorkflowBanner: React.FC = () => {
   const workflowName = resolvedId ? workflowsList.find((workflow) => workflow._id === resolvedId)?.name : null;
 
   return (
-    <div
-      data-testid="global-workflow-banner"
-      className="flex items-center gap-2 px-4 py-1.5 border-b border-gray-800 bg-gray-900/80"
-    >
+    <div data-testid="global-workflow-banner" className="flex items-center gap-2 px-4 py-1.5 border-b border-gray-800 bg-gray-900/80">
       <span className="text-xs text-gray-500">{t('workflow.current', 'Workflow Actuel')}:</span>
       <span
         data-testid="global-workflow-current-name"

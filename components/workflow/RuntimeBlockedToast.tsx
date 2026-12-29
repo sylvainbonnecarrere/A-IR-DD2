@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 import { useJ10RuntimeStatusPolling, useJ10RuntimeStatusStore } from '../../hooks/useJ10RuntimeStatus';
 import { useNotificationsOptional } from '../../contexts/NotificationContext';
@@ -22,9 +22,20 @@ export const RuntimeBlockedToast: React.FC = () => {
 
   const status = useJ10RuntimeStatusStore((state) => state.status);
 
+  // US-J10-E09 correctif : le contexte de notifications change d'identité à
+  // chaque emission (setNotifications) — sans garde, l'effet ci-dessous
+  // ré-émettait en boucle (« Maximum update depth exceeded », détecté par les
+  // E2E Gate 1/Gate 2). Le garde `lastKeyRef` garantit qu'une même clé
+  // d'état runtime n'est émise qu'une fois, indépendamment des re-renders.
+  const lastKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!notify) return;
     if (!readStoredAuthDataForSession()?.accessToken) return;
+
+    const statusKey = status ? `${status.status}:${status.causes.join(',')}:${status.mongoVersion ?? ''}` : 'none';
+    if (lastKeyRef.current === statusKey) return;
+    lastKeyRef.current = statusKey;
 
     if (status?.status === 'blocked') {
       const causes =
@@ -32,9 +43,7 @@ export const RuntimeBlockedToast: React.FC = () => {
           ? ` — ${status.causes
               .map((cause) => {
                 const base = t(`j10_runtime_cause_${cause}`, cause);
-                return cause === 'MONGO_VERSION_UNSUPPORTED' && status.mongoVersion
-                  ? `${base} (${status.mongoVersion})`
-                  : base;
+                return cause === 'MONGO_VERSION_UNSUPPORTED' && status.mongoVersion ? `${base} (${status.mongoVersion})` : base;
               })
               .join(', ')}`
           : '';

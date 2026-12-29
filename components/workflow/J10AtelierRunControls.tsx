@@ -349,71 +349,70 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
     >
       {showRunControls && (
         <>
-      {!readOnly && (
-        <button
-          type="button"
-          data-testid="j10-launch-button"
-          onClick={() => void handleLaunch()}
-          disabled={!workflowId || launching}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
-          title={t('workflow.j10.testerTitle')}
-        >
-          <PlayIcon className="w-4 h-4" />
-          {launching ? t('workflow.j10.testing') : t('workflow.j10.tester')}
-        </button>
-      )}
+          {!readOnly && (
+            <button
+              type="button"
+              data-testid="j10-launch-button"
+              onClick={() => void handleLaunch()}
+              disabled={!workflowId || launching}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-600"
+              title={t('workflow.j10.testerTitle')}
+            >
+              <PlayIcon className="w-4 h-4" />
+              {launching ? t('workflow.j10.testing') : t('workflow.j10.tester')}
+            </button>
+          )}
 
-      {!readOnly && isActive && (
-        <button
-          type="button"
-          data-testid="j10-cancel-button"
-          onClick={() => void handleCancel()}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-200"
-          title={t('workflow.j10.cancelTitle')}
-        >
-          <StopIcon className="w-4 h-4" />
-          {t('workflow.j10.cancel')}
-        </button>
-      )}
+          {!readOnly && isActive && (
+            <button
+              type="button"
+              data-testid="j10-cancel-button"
+              onClick={() => void handleCancel()}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-red-600 hover:bg-red-700 text-white transition-colors duration-200"
+              title={t('workflow.j10.cancelTitle')}
+            >
+              <StopIcon className="w-4 h-4" />
+              {t('workflow.j10.cancel')}
+            </button>
+          )}
 
-      {!readOnly && isTerminal && (
-        <button
-          type="button"
-          data-testid="j10-replay-button"
-          onClick={() => void handleReplay()}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
-          title={replayTitle}
-        >
-          <RefreshCwIcon className="w-4 h-4" />
-          {replayLabel}
-        </button>
-      )}
+          {!readOnly && isTerminal && (
+            <button
+              type="button"
+              data-testid="j10-replay-button"
+              onClick={() => void handleReplay()}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white transition-colors duration-200"
+              title={replayTitle}
+            >
+              <RefreshCwIcon className="w-4 h-4" />
+              {replayLabel}
+            </button>
+          )}
 
-      {activeRunId && runStatus && (
-        <span
-          data-testid="j10-active-run-status"
-          data-status={runStatus}
-          className={`text-xs font-medium ${STATUS_TONE[runStatus] ?? 'text-gray-400'}`}
-        >
-          {STATUS_LABELS[runStatus] ?? runStatus}
-        </span>
-      )}
+          {activeRunId && runStatus && (
+            <span
+              data-testid="j10-active-run-status"
+              data-status={runStatus}
+              className={`text-xs font-medium ${STATUS_TONE[runStatus] ?? 'text-gray-400'}`}
+            >
+              {STATUS_LABELS[runStatus] ?? runStatus}
+            </span>
+          )}
 
-      {actionGraphError ? (
-        <J10GraphIssuesError
-          code={actionGraphError.code}
-          message={actionGraphError.message}
-          details={actionGraphError.details}
-          testId="j10-run-action-error"
-          className="max-w-64"
-        />
-      ) : actionError ? (
-        <span data-testid="j10-run-action-error" className="text-xs text-red-300 max-w-64 truncate" title={actionError}>
-          {actionError}
-        </span>
-      ) : null}
-
-      </>
+          {actionGraphError ? (
+            <J10GraphIssuesError
+              code={actionGraphError.code}
+              message={actionGraphError.message}
+              details={actionGraphError.details}
+              testId="j10-run-action-error"
+              className="max-w-64"
+            />
+          ) : actionError ? (
+            <span data-testid="j10-run-action-error" className="text-xs text-red-300 max-w-64 truncate" title={actionError}>
+              {actionError}
+            </span>
+          ) : null}
+        </>
       )}
 
       {/* US-J10-23 : la liste des runs s'affiche UNIQUEMENT en mode Historique

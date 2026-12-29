@@ -74,8 +74,7 @@ interface CanvasModeSelectorProps {
   publicationMenu?: React.ReactNode;
 }
 
-const SEGMENT_BASE =
-  'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border transition-colors duration-200';
+const SEGMENT_BASE = 'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border transition-colors duration-200';
 
 export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ className = '', atelierMenu, publicationMenu }) => {
   const { t } = useLocalization();

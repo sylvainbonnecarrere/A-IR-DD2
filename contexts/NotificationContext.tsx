@@ -63,7 +63,9 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
 
   const removeNotification = (id: string) => {
     clearTimer(id);
-    setNotifications((prev) => prev.filter((notification) => notification.id !== id));
+    setNotifications((prev) =>
+      prev.some((notification) => notification.id === id) ? prev.filter((notification) => notification.id !== id) : prev,
+    );
   };
 
   const scheduleDismiss = (id: string, duration: number) => {
@@ -99,12 +101,14 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
   };
 
   return (
-    <NotificationContext.Provider value={{
-      notifications,
-      addNotification,
-      removeNotification,
-      clearAll
-    }}>
+    <NotificationContext.Provider
+      value={{
+        notifications,
+        addNotification,
+        removeNotification,
+        clearAll,
+      }}
+    >
       {children}
     </NotificationContext.Provider>
   );

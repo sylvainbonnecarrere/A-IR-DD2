@@ -125,9 +125,7 @@ test('WF-01 — header épuré de la Carte des Workflows (triplet, badges techni
   await openCanvas(page);
 
   const toolbar = page.getByTestId('workflow-toolbar');
-  await expect
-    .poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 })
-    .toBe(workflowId);
+  await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toBe(workflowId);
 
   // Gauche : Workflow Actuel (lecture seule)
   await expect(page.getByTestId('workflow-current-name')).toBeVisible();
@@ -213,9 +211,7 @@ test('WF-13 — Workflow Actuel lecture seule + TIM Scheduling sans sélecteur +
     .click();
   const schedulingPage = page.getByTestId('j10-scheduling-page');
   await expect(schedulingPage).toBeVisible({ timeout: 30_000 });
-  await expect
-    .poll(async () => (await schedulingPage.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 })
-    .toBe(workflowId);
+  await expect.poll(async () => (await schedulingPage.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toBe(workflowId);
 
   // Bandeau global « Workflow Actuel » en lecture seule
   await expect(page.getByTestId('global-workflow-banner')).toBeVisible();

@@ -20,23 +20,25 @@ const Harness: React.FC = () => {
       <div id="app-header" data-testid="app-header" />
       <button
         data-testid="emit-save"
-        onClick={() =>
-          addNotification({ id: 'workflow-save', type: 'success', title: 'Workflow enregistré', message: 'Sauvegarde OK' })
-        }
+        onClick={() => addNotification({ id: 'workflow-save', type: 'success', title: 'Workflow enregistré', message: 'Sauvegarde OK' })}
       />
       <button
         data-testid="emit-save-updated"
-        onClick={() =>
-          addNotification({ id: 'workflow-save', type: 'success', title: 'Modifications enregistrées', message: 'MAJ' })
-        }
+        onClick={() => addNotification({ id: 'workflow-save', type: 'success', title: 'Modifications enregistrées', message: 'MAJ' })}
       />
-      <button
-        data-testid="emit-warning"
-        onClick={() => addNotification({ type: 'warning', title: 'Attention', message: 'warn' })}
-      />
+      <button data-testid="emit-warning" onClick={() => addNotification({ type: 'warning', title: 'Attention', message: 'warn' })} />
       <button
         data-testid="emit-error-persistent"
-        onClick={() => addNotification({ id: 'runtime-blocked', type: 'error', tone: 'red', duration: 0, title: 'Runtime bloqué', message: 'Mongo < 7.0' })}
+        onClick={() =>
+          addNotification({
+            id: 'runtime-blocked',
+            type: 'error',
+            tone: 'red',
+            duration: 0,
+            title: 'Runtime bloqué',
+            message: 'Mongo < 7.0',
+          })
+        }
       />
       <button
         data-testid="emit-link"
