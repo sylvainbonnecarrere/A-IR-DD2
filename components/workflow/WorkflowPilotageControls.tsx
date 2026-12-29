@@ -1,30 +1,39 @@
 /**
  * @file components/workflow/WorkflowPilotageControls.tsx
- * @description US-EZIM-G2-04 — poste de pilotage par workflow dans la page Gestion.
+ * @description US-EZIM-G2-04 + US-J10-E11 — poste de pilotage par workflow dans la page Gestion.
+ *
  * Distingue deux états INDÉPENDANTS (sélection ≠ activation, règle EZIM) :
  *   - « sélectionné » : géré par le bouton de la card (WorkflowCard) ;
- *   - « automatisation » : deployment.status + release active (hash court) +
- *     kill switch libellé « Arrêt d'urgence » (#150).
- * Actions depuis la card (sans aller sur l'atelier) : activer/désactiver
- * l'automatisation, déclencher/lever l'arrêt d'urgence — appels existants
- * `j10RuntimeService` (G1-02 #140 / #150). Jamais de kill switch implicite :
- * la désactivation n'active JAMAIS l'arrêt d'urgence.
- * Un workflow sans déploiement → « automatisation inactive » (pas d'erreur).
+ *   - « automatisation » : deployment.status + release active + cycle de vie.
  *
- * Un seul chargement par card : `getDeployment` + `listReleases` (hash court
- * de la release active, si activeReleaseId présent). Pas de route summary —
- * N appels acceptés (page Gestion non paginée pour l'instant).
+ * US-J10-E11 (Jalon 2, audit v3 §3, arbitrages §9) :
+ *   - Badge `vN` (version publiée active) en vue principale — le hash 8 car.
+ *     reste en détail technique (arbitrage I acté) ;
+ *   - Carte `Désactivé` : actions `Activer l'atelier` (route
+ *     `/deployments/atelier` → workshop SANS réactiver les triggers) et
+ *     `Publier` (transition `publishing` serveur) ;
+ *   - Mode invité : ligne « Connectez-vous pour publier ou piloter ce workflow »
+ *     au lieu d'un vide silencieux (P6b) — aucune requête j10 en invité.
+ *
+ * Actions depuis la card (sans aller sur l'atelier) : activer/désactiver
+ * l'automatisation, activer l'atelier, publier — appels `j10RuntimeService`.
+ * Jamais de kill switch implicite : la désactivation n'active JAMAIS
+ * l'arrêt d'urgence. L'Arrêt d'urgence reste confiné à Monitoring Live (P7).
+ *
  * Testids stables : `j10-pilotage-<workflowId>-badge`, `-activate`, `-deactivate`,
- * `-kill-on`, `-kill-clear`.
+ * `-activate-atelier`, `-publish`, `-kill-on`, `-kill-clear`,
+ * `workflow-version-<workflowId>`, `j10-guest-note-<workflowId>`.
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
 
-import { j10RuntimeService, type J10DeploymentState, type J10ReleaseSummary } from '../../services/j10RuntimeService';
-import { isValidJ10WorkflowId } from '../../services/j10RuntimeService';
+import { j10RuntimeService, isValidJ10WorkflowId, type J10DeploymentState, type J10ReleaseSummary } from '../../services/j10RuntimeService';
 import { useLocalization } from '../../hooks/useLocalization';
+import { useNotificationsOptional } from '../../contexts/NotificationContext';
 import { isBackendDown, subscribeBackendReachability } from '../../utils/backendReachability';
 import { readStoredAuthDataForSession } from '../../utils/authSessionService';
+import type { WorkflowLifecycleState } from '../../types/workflow/lifecycle.contract';
+import { LIFECYCLE_UI, isLifecycleInactive } from '../../types/workflow/lifecycle.contract';
 
 interface WorkflowPilotageControlsProps {
   workflowId: string;
@@ -37,12 +46,14 @@ interface Message {
 
 const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ workflowId }) => {
   const { t } = useLocalization();
+  const notifications = useNotificationsOptional();
   const [state, setState] = useState<J10DeploymentState | null>(null);
   const [activeRelease, setActiveRelease] = useState<J10ReleaseSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
 
   const validId = isValidJ10WorkflowId(workflowId);
+  const isGuest = !readStoredAuthDataForSession()?.accessToken;
 
   const refresh = useCallback(async () => {
     if (!validId) return;
@@ -74,6 +85,26 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
     return unsubscribe;
   }, [refresh]);
 
+  const toast = useCallback(
+    (tone: 'green' | 'orange' | 'red', text: string) => {
+      // Title court + message détaillé — éviter le doublon visuel.
+      const title =
+        tone === 'green'
+          ? t('j10_toast_success', 'Succès')
+          : tone === 'orange'
+            ? t('j10_toast_warning', 'Attention')
+            : t('j10_toast_error', 'Erreur');
+      notifications?.addNotification({
+        id: `j10-pilotage-${workflowId}`,
+        tone,
+        title,
+        message: text,
+        duration: tone === 'red' ? 0 : 5000,
+      });
+    },
+    [notifications, workflowId, t],
+  );
+
   const run = useCallback(
     async (action: () => Promise<{ ok: boolean; message?: string }>) => {
       if (!validId || busy) return;
@@ -86,12 +117,14 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
             ? { kind: 'ok', text: result.message ?? t('j10_deploy_action_ok') }
             : { kind: 'error', text: result.message ?? t('j10_deploy_error') },
         );
+        if (result.ok) toast('green', result.message ?? t('j10_deploy_action_ok'));
+        else toast('red', result.message ?? t('j10_deploy_error'));
         await refresh();
       } finally {
         setBusy(false);
       }
     },
-    [busy, refresh, t, validId],
+    [busy, refresh, t, validId, toast],
   );
 
   const activate = useCallback(() => {
@@ -118,6 +151,40 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
         return { ok: false, message: failure.message || t('j10_deploy_error') };
       }
       return { ok: true, message: t('j10_deploy_deactivated_toast', { n: String(result.data.runningRuns) }) };
+    });
+  }, [run, t, workflowId]);
+
+  // US-J10-E11 : « Activer l'atelier » — disabled → workshop SANS réactiver les triggers.
+  const activateAtelier = useCallback(() => {
+    void run(async () => {
+      const result = await j10RuntimeService.activateAtelier(workflowId);
+      if (!result.ok) {
+        const failure = result as Extract<typeof result, { ok: false }>;
+        return {
+          ok: false,
+          message: failure.code === 'LIFECYCLE_NOT_DISABLED' ? t('j10_atelier_not_disabled') : failure.message || t('j10_deploy_error'),
+        };
+      }
+      return { ok: true, message: t('j10_atelier_activated', 'Atelier activé — workflow en mode workshop') };
+    });
+  }, [run, t, workflowId]);
+
+  // US-J10-E11 : « Publier » depuis une carte — transition publishing serveur.
+  const publish = useCallback(() => {
+    void run(async () => {
+      const result = await j10RuntimeService.createRelease(workflowId, {});
+      if (!result.ok) {
+        const failure = result as Extract<typeof result, { ok: false }>;
+        return { ok: false, message: failure.message || t('j10_deploy_error') };
+      }
+      const version = result.data.release?.version;
+      return {
+        ok: true,
+        message: t('j10_deploy_published_toast', {
+          version: String(version ?? '?'),
+          hash: String(result.data.release?.contentHash ?? '').slice(0, 12),
+        }),
+      };
     });
   }, [run, t, workflowId]);
 
@@ -148,107 +215,159 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
   if (!validId) return null;
 
   const deployment = state?.deployment ?? null;
+  const lifecycleState: WorkflowLifecycleState | null = deployment?.lifecycleState ?? null;
   const isActive = deployment?.status === 'active';
   const isPaused = deployment?.status === 'paused_error';
   const killSwitchOn = deployment?.killSwitch === true;
   const notWired = state?.runtimeWired === false;
+  const disabled = isLifecycleInactive(lifecycleState);
 
-  // Badge « automatisation » — deux états indépendants de la sélection.
-  // state === null → invité / backend down / pas encore chargé : AUCUN badge.
+  // Badge : diode + libellé d'état de cycle de vie (§3) ou badge automatisation legacy.
+  // En mode legacy (pas de lifecycleState), le hash court est conservé dans le libellé
+  // (non-régression des tests US-EZIM-G2-04).
   const badge =
     state === null
       ? null
-      : !deployment || deployment.status === 'not_configured' || deployment.status === 'inactive'
+      : lifecycleState
         ? {
-            label: t('j10_pilotage_inactive', 'Automatisation inactive'),
-            className: 'border-gray-600 bg-gray-800 text-gray-400',
-            testId: 'inactive',
+            label: t(LIFECYCLE_UI[lifecycleState].labelKey, LIFECYCLE_UI[lifecycleState].labelFallback),
+            diode: LIFECYCLE_UI[lifecycleState].diode,
+            testId: lifecycleState,
           }
-        : isPaused
-          ? {
-              label: t('j10_deploy_status_pause_erreur', 'En pause/erreur'),
-              className: 'border-amber-400/50 bg-amber-950/70 text-amber-300',
-              testId: 'paused',
-            }
-          : killSwitchOn
-            ? {
-                label: t('j10_pilotage_emergency_stop', "Arrêt d'urgence actif"),
-                className: 'border-red-400/50 bg-red-950/70 text-red-300',
-                testId: 'kill-switch',
-              }
-            : isActive
-              ? {
-                  label: t('j10_pilotage_active', 'Automatisation active ({hash})', { hash: activeRelease?.contentHash.slice(0, 8) ?? '' }),
-                  className: 'border-emerald-400/50 bg-emerald-950/70 text-emerald-300',
-                  testId: 'active',
-                }
-              : null;
+        : !deployment || deployment.status === 'not_configured' || deployment.status === 'inactive'
+          ? { label: t('j10_pilotage_inactive', 'Automatisation inactive'), diode: 'gray', testId: 'inactive' }
+          : isPaused
+            ? { label: t('j10_deploy_status_pause_erreur', 'En pause/erreur'), diode: 'orange', testId: 'paused' }
+            : killSwitchOn
+              ? { label: t('j10_pilotage_emergency_stop', "Arrêt d'urgence actif"), diode: 'red', testId: 'kill-switch' }
+              : isActive
+                ? {
+                    label: t('j10_pilotage_active', 'Automatisation active ({hash})', {
+                      hash: activeRelease?.contentHash.slice(0, 8) ?? '',
+                    }),
+                    diode: 'green',
+                    testId: 'active',
+                  }
+                : null;
+
+  const DIODE_CLASS: Record<string, string> = {
+    green: 'bg-emerald-400',
+    orange: 'bg-amber-400',
+    red: 'bg-red-400',
+    gray: 'bg-gray-400',
+  };
 
   return (
     <div className="mt-2 space-y-1.5" data-testid={`j10-pilotage-${workflowId}`}>
-      {badge && (
-        <div className="flex justify-center">
-          <span
-            data-testid={`j10-pilotage-${workflowId}-badge-${badge.testId}`}
-            className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
-          >
-            {badge.label}
-          </span>
+      {/* Mode invité (P6b) : note exacte au lieu d'un vide silencieux. */}
+      {isGuest && (
+        <div className="text-center" data-testid={`j10-guest-note-${workflowId}`}>
+          <span className="text-[10px] text-gray-500">{t('j10_guest_note', 'Connectez-vous pour publier ou piloter ce workflow')}</span>
         </div>
       )}
-      {notWired && (
+
+      {badge && !isGuest && (
+        <div className="flex justify-center items-center gap-1.5">
+          <span
+            data-testid={`j10-pilotage-${workflowId}-badge-${badge.testId}`}
+            className="inline-flex items-center gap-1 rounded-full border border-gray-600 bg-gray-800 px-2 py-0.5 text-[10px] font-semibold text-gray-300"
+          >
+            <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full ${DIODE_CLASS[badge.diode]}`} />
+            {badge.label}
+          </span>
+          {/* US-J10-E11 (arbitrage I) : vN en vue principale — hash en détail technique. */}
+          {activeRelease && (
+            <span
+              data-testid={`workflow-version-${workflowId}`}
+              className="text-[10px] text-emerald-300 font-mono"
+              title={`hash ${activeRelease.contentHash}`}
+            >
+              v{activeRelease.version}
+            </span>
+          )}
+        </div>
+      )}
+
+      {notWired && !isGuest && (
         <div className="text-center">
           <span className="text-[10px] text-orange-300">{t('j10_deploy_runtime_not_wired')}</span>
         </div>
       )}
-      <div className="flex flex-wrap items-center justify-center gap-1">
-        {isActive ? (
-          <button
-            type="button"
-            onClick={deactivate}
-            disabled={busy}
-            data-testid={`j10-pilotage-${workflowId}-deactivate`}
-            className="px-2 py-1 rounded text-[10px] bg-amber-700/70 text-amber-100 hover:bg-amber-600/70 transition-colors disabled:opacity-50"
-          >
-            {t('j10_deploy_deactivate')}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={activate}
-            disabled={busy || notWired}
-            data-testid={`j10-pilotage-${workflowId}-activate`}
-            title={notWired ? t('j10_deploy_runtime_not_wired') : undefined}
-            className="px-2 py-1 rounded text-[10px] bg-emerald-700/70 text-emerald-100 hover:bg-emerald-600/70 transition-colors disabled:opacity-50"
-          >
-            {t('j10_deploy_activate')}
-          </button>
-        )}
-        {deployment &&
-          deployment.status !== 'not_configured' &&
-          (killSwitchOn ? (
+
+      {!isGuest && (
+        <div className="flex flex-wrap items-center justify-center gap-1">
+          {/* Carte Désactivé : Activer l'atelier + Publier (US-J10-E11, WF-05). */}
+          {disabled ? (
+            <>
+              <button
+                type="button"
+                onClick={activateAtelier}
+                disabled={busy}
+                data-testid={`j10-activate-atelier-${workflowId}`}
+                className="px-2 py-1 rounded text-[10px] bg-blue-700/70 text-blue-100 hover:bg-blue-600/70 transition-colors disabled:opacity-50"
+              >
+                {t('j10_activate_atelier', 'Activer l’atelier')}
+              </button>
+              <button
+                type="button"
+                onClick={publish}
+                disabled={busy}
+                data-testid={`j10-publish-${workflowId}`}
+                className="px-2 py-1 rounded text-[10px] bg-indigo-700/70 text-indigo-100 hover:bg-indigo-600/70 transition-colors disabled:opacity-50"
+              >
+                {t('j10_deploy_publish')}
+              </button>
+            </>
+          ) : isActive || isPaused ? (
             <button
               type="button"
-              onClick={killClear}
+              onClick={deactivate}
               disabled={busy}
-              data-testid={`j10-pilotage-${workflowId}-kill-clear`}
-              className="px-2 py-1 rounded text-[10px] bg-red-800/80 text-red-100 hover:bg-red-700/80 transition-colors disabled:opacity-50"
+              data-testid={`j10-pilotage-${workflowId}-deactivate`}
+              className="px-2 py-1 rounded text-[10px] bg-amber-700/70 text-amber-100 hover:bg-amber-600/70 transition-colors disabled:opacity-50"
             >
-              {t('j10_deploy_kill_clear')}
+              {t('j10_deploy_deactivate')}
             </button>
           ) : (
             <button
               type="button"
-              onClick={killOn}
-              disabled={busy}
-              data-testid={`j10-pilotage-${workflowId}-kill-on`}
-              title={t('j10_deploy_kill_hint')}
-              className="px-2 py-1 rounded text-[10px] bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900/60 transition-colors disabled:opacity-50"
+              onClick={activate}
+              disabled={busy || notWired}
+              data-testid={`j10-pilotage-${workflowId}-activate`}
+              title={notWired ? t('j10_deploy_runtime_not_wired') : undefined}
+              className="px-2 py-1 rounded text-[10px] bg-emerald-700/70 text-emerald-100 hover:bg-emerald-600/70 transition-colors disabled:opacity-50"
             >
-              {t('j10_deploy_kill_on')}
+              {t('j10_deploy_activate')}
             </button>
-          ))}
-      </div>
+          )}
+          {deployment &&
+            deployment.status !== 'not_configured' &&
+            !disabled &&
+            (killSwitchOn ? (
+              <button
+                type="button"
+                onClick={killClear}
+                disabled={busy}
+                data-testid={`j10-pilotage-${workflowId}-kill-clear`}
+                className="px-2 py-1 rounded text-[10px] bg-red-800/80 text-red-100 hover:bg-red-700/80 transition-colors disabled:opacity-50"
+              >
+                {t('j10_deploy_kill_clear')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={killOn}
+                disabled={busy}
+                data-testid={`j10-pilotage-${workflowId}-kill-on`}
+                title={t('j10_deploy_kill_hint')}
+                className="px-2 py-1 rounded text-[10px] bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900/60 transition-colors disabled:opacity-50"
+              >
+                {t('j10_deploy_kill_on')}
+              </button>
+            ))}
+        </div>
+      )}
+
       {message && (
         <div
           role="status"

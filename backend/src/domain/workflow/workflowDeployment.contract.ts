@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { assertReleasePublishableAutonomously, ReleaseObjectIdSchema, type WorkflowRelease } from './workflowRelease.contract';
+import { WorkflowLifecycleStateSchema, type WorkflowLifecycleState } from './workflowLifecycle.contract';
 
 /**
  * Contrat domaine pur (US-J10-01, Phase 1) : `WorkflowDeployment` — etat de
@@ -32,6 +33,10 @@ export const WorkflowDeploymentSchema = z
     activeReleaseId: ReleaseObjectIdSchema.nullable(),
     maxConcurrentRuns: z.number().int().min(1).default(1),
     killSwitch: z.boolean().default(false),
+    // US-J10-E01 (Jalon 2, audit v3) : couche de cycle de vie UX ADDITIVE.
+    // Optionnel pour ne pas migrer les deployments persistés : à la lecture,
+    // `resolveLifecycleState` dérive l'état depuis `status` si absent.
+    lifecycleState: WorkflowLifecycleStateSchema.optional(),
     updatedAt: z.string().datetime(),
     lastError: z.string().trim().min(1).max(500).optional(),
   })
@@ -90,6 +95,7 @@ export function buildDeployment(input: {
   activeReleaseId?: string | null;
   maxConcurrentRuns?: number;
   killSwitch?: boolean;
+  lifecycleState?: WorkflowLifecycleState;
   updatedAt?: string | Date;
   lastError?: string;
 }): WorkflowDeployment {
@@ -100,6 +106,7 @@ export function buildDeployment(input: {
     activeReleaseId: input.activeReleaseId ?? null,
     maxConcurrentRuns: input.maxConcurrentRuns ?? 1,
     killSwitch: input.killSwitch ?? false,
+    lifecycleState: input.lifecycleState,
     updatedAt: input.updatedAt instanceof Date ? input.updatedAt.toISOString() : (input.updatedAt ?? new Date().toISOString()),
     lastError: input.lastError,
   };
@@ -139,6 +146,8 @@ export function buildDeploymentActivation(
     maxConcurrentRuns: deployment.maxConcurrentRuns,
     // US-J10-14 : l'activation ne touche JAMAIS au kill switch (plus d'effacement silencieux).
     killSwitch: deployment.killSwitch,
+    // US-J10-E01 : la couche cycle de vie est préservée par les builders.
+    lifecycleState: deployment.lifecycleState,
     updatedAt: now ?? new Date().toISOString(),
     lastError: undefined,
   });
@@ -179,6 +188,7 @@ export function clearKillSwitch(
     activeReleaseId: deployment.activeReleaseId,
     maxConcurrentRuns: deployment.maxConcurrentRuns,
     killSwitch: false,
+    lifecycleState: deployment.lifecycleState,
     updatedAt: now,
     lastError: deployment.lastError,
   });
@@ -242,6 +252,8 @@ export function buildDeploymentReleaseSwap(
     activeReleaseId: release.releaseId,
     maxConcurrentRuns: deployment.maxConcurrentRuns,
     killSwitch: deployment.killSwitch,
+    // US-J10-E01 : la couche cycle de vie est préservée par les builders.
+    lifecycleState: deployment.lifecycleState,
     updatedAt: now,
     lastError: undefined,
   });
@@ -268,6 +280,8 @@ export function buildDeploymentDeactivation(deployment: WorkflowDeployment, now?
     activeReleaseId: deployment.activeReleaseId,
     maxConcurrentRuns: deployment.maxConcurrentRuns,
     killSwitch: deployment.killSwitch,
+    // US-J10-E01 : la couche cycle de vie est préservée par les builders.
+    lifecycleState: deployment.lifecycleState,
     updatedAt: now ?? new Date().toISOString(),
     lastError: deployment.lastError,
   });

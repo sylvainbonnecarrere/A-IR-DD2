@@ -23,7 +23,8 @@ interface Notification {
 
 // L'id est optionnel à l'émission : une id fixe permet la déduplication
 // (ex. 'workflow-save' : le toast précédent est remplacé, jamais empilé).
-export type NotificationInput = Omit<Notification, 'id'> & { id?: string };
+// `type` est déduit du `tone` si non fourni (convention Jalon 2).
+export type NotificationInput = Omit<Notification, 'id' | 'type'> & { id?: string; type?: Notification['type'] };
 
 interface NotificationContextType {
   notifications: Notification[];
@@ -81,14 +82,17 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
   const addNotification = (input: NotificationInput): string => {
     const id = input.id ?? `notification-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const duration = input.duration ?? 5000; // Default 5 seconds
+    // US-J10-E04/E05 : `type` déduit du `tone` si non fourni (green→success, orange→warning, red→error, blue→info).
+    const type: Notification['type'] =
+      input.type ?? (input.tone === 'green' ? 'success' : input.tone === 'orange' ? 'warning' : input.tone === 'red' ? 'error' : 'info');
+    const notification: Notification = { ...input, id, type, duration };
     setNotifications((prev) => {
-      const exists = prev.some((notification) => notification.id === id);
+      const exists = prev.some((n) => n.id === id);
       if (exists) {
         // Déduplication sur id fixe : mise à jour du toast existant.
-        return prev.map((notification) => (notification.id === id ? { ...notification, ...input, id, duration } : notification));
+        return prev.map((n) => (n.id === id ? { ...n, ...notification } : n));
       }
-      const newNotification: Notification = { ...input, id, duration };
-      return [...prev, newNotification];
+      return [...prev, notification];
     });
     scheduleDismiss(id, duration);
     return id;

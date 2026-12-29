@@ -18,6 +18,7 @@ import { apiClient } from '../utils/apiClient';
 import { isBackendDown } from '../utils/backendReachability';
 import { readStoredAuthDataForSession } from '../utils/authSessionService';
 import { CompatibleArtifactRefSchema, getArtifactPath, type CompatibleArtifactRef } from '../types/workflow/artifactRef.contract';
+import type { WorkflowLifecycleState } from '../types/workflow/lifecycle.contract';
 
 export type J10ErrorKind = 'backend-down' | 'guest' | 'unauthorized' | 'forbidden' | 'not-found' | 'conflict' | 'error';
 
@@ -145,6 +146,8 @@ export interface J10DeploymentState {
     activeReleaseId: string | null;
     maxConcurrentRuns: number;
     killSwitch: boolean; // contrat backend : boolean (QA 2026-12-18 — l'ancien type objet faisait lire `false` même quand ON → 409 au clic)
+    /** US-J10-E01 : état de cycle de vie UX résolu côté serveur, toujours présent. */
+    lifecycleState?: WorkflowLifecycleState;
     updatedAt: string;
     lastError?: unknown;
   } | null;
@@ -223,6 +226,8 @@ export interface J10RuntimeStatus {
   workerMode: string;
   storageWritable: boolean;
   mongoVersion: string | null;
+  /** Seuil majeur Mongo appliqué par le backend (7 en prod/dedicated, 6 en local/embedded). */
+  mongoMinimumMajor: number;
   runtimeReady: boolean;
   status: J10RuntimeStatusCode;
   label: string;
@@ -614,6 +619,18 @@ export const j10RuntimeService = {
     const idGate = workflowIdGate(workflowId);
     if (idGate) return Promise.resolve(idGate);
     return post(`/api/j10/workflows/${workflowId}/deployments/kill-switch/clear`, body);
+  },
+
+  /**
+   * US-J10-E11 — POST .../deployments/atelier : « Activer l'atelier »
+   * `disabled → workshop` SANS réactiver les triggers (non-régression G1-02).
+   * 200 `{ deployment }` ; 409 `LIFECYCLE_NOT_DISABLED` si l'état courant
+   * n'est pas `disabled`.
+   */
+  activateAtelier(workflowId: string): Promise<J10Result<{ deployment: J10DeploymentState['deployment'] }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post(`/api/j10/workflows/${workflowId}/deployments/atelier`, {});
   },
 
   /** POST /api/j10/workflows/:workflowId/runs — run interactif (Atelier). */

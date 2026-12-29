@@ -40,7 +40,13 @@ export const RuntimeBlockedToast: React.FC = () => {
 
     if (status?.status === 'blocked') {
       const causeLabels = causes.map((cause) => {
-        const base = t(`j10_runtime_cause_${cause}`, cause);
+        // Fix Mongo (branche vibe/j10-fix-mongo-min-version-7c3e, plan §7) :
+        // la clé i18n interpole {min} — seuil dépendant du mode
+        // (mongoMinimumMajor exposé par le statut, repli 7 = prod fail-closed).
+        const base =
+          cause === 'MONGO_VERSION_UNSUPPORTED'
+            ? t(`j10_runtime_cause_${cause}`, 'Mongo < {min}.0', { min: status.mongoMinimumMajor ?? 7 })
+            : t(`j10_runtime_cause_${cause}`, cause);
         return cause === 'MONGO_VERSION_UNSUPPORTED' && status.mongoVersion ? `${base} (${status.mongoVersion})` : base;
       });
       const causesLabel = causeLabels.length > 0 ? ` — ${causeLabels.join(', ')}` : '';

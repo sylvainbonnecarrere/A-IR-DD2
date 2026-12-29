@@ -23,9 +23,10 @@ import { useDayNightTheme } from '../hooks/useDayNightTheme';
 import { WorkflowCanvasProvider } from '../contexts/WorkflowCanvasContext';
 import { PrototypeEditConfirmationModal } from './modals/PrototypeEditConfirmationModal';
 import { AgentFormModal } from './modals/AgentFormModal';
-import { SavePrototypeButton } from './SavePrototypeButton';
-import { AutoSaveIndicator } from './AutoSaveIndicator';
-import { useAutoSave } from '../hooks/useAutoSave';
+import { WorkflowSaveButton } from './workflow/WorkflowSaveButton';
+import { useWorkflowSave } from '../hooks/useWorkflowSave';
+import { useWorkflowLifecycle } from '../hooks/useWorkflowLifecycle';
+import { isLifecycleEditable, isLifecycleLocked, isLifecycleReadOnly, isLifecycleInactive } from '../types/workflow/lifecycle.contract';
 import {
   Agent,
   AgentDraft,
@@ -48,6 +49,7 @@ import { publishHydrationComponentReady, recordHydrationLayoutMark } from '../ut
 import { useCanvasViewStore, isCanvasReadOnly } from '../stores/useCanvasViewStore';
 import { useCanvasViewResolution } from '../hooks/useCanvasViewResolution';
 import { useJ10RuntimeEvents } from '../hooks/useJ10RuntimeEvents';
+import { resolveActiveWorkflowId } from '../services/workflowIdResolver';
 
 interface WorkflowCanvasProps {
   nodes?: WorkflowNode[];
@@ -148,7 +150,7 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
     // ⭐ ÉTAPE 2: Persistence props
     workflowId: workflowIdProp,
     workflowName,
-    onSaveComplete,
+    onSaveComplete: _onSaveComplete,
   } = props;
 
   const { isAuthenticated, accessToken } = useAuth();
@@ -174,7 +176,15 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   const viewportFitHistory = useDesignStore((state) => state.viewportFitHistory);
   const markWorkflowViewportFit = useDesignStore((state) => state.markWorkflowViewportFit);
   const clearWorkflowViewportFit = useDesignStore((state) => state.clearWorkflowViewportFit);
-  const workflowId = designCurrentWorkflowId || workflowIdProp || 'default-workflow';
+  // US-J10-E02 : résolution canonique du workflow courant — même source que le
+  // toolbar et J10PublishMenu (`resolveActiveWorkflowId`) pour éviter le fallback
+  // 'default-workflow' quand currentWorkflowId est null pendant l'hydratation.
+  const designWorkflows = useDesignStore((state) => state.workflows);
+  const resolvedWorkflowId = resolveActiveWorkflowId({
+    designWorkflowId: designCurrentWorkflowId,
+    designWorkflows: Array.isArray(designWorkflows) ? designWorkflows : [],
+  });
+  const workflowId = resolvedWorkflowId || workflowIdProp || 'default-workflow';
   const [mountViewport] = useState<Viewport>(() => lastViewportByWorkflow.get(workflowId) ?? DEFAULT_VIEWPORT);
   const workflowIdRef = useRef(workflowId);
   workflowIdRef.current = workflowId;
@@ -489,7 +499,13 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
   // (déploiement `active` → Supervision read-only) + abonnement `runtime:event` (ARC-1 #8).
   // Déclaré AVANT les handlers de mutation pour pouvoir geler le canvas en read-only (#20).
   const viewMode = useCanvasViewStore((state) => state.viewMode);
-  const readOnly = isCanvasReadOnly(viewMode);
+  // US-J10-E02 (Jalon 2) : le read-only dépend AUSSI de l'état de cycle de vie.
+  // published/published_partial = lecture seule observable ; publishing = verrouillé
+  // temporaire ; disabled = inactif. workshop/publish_failed = modifiable.
+  const { lifecycleState } = useWorkflowLifecycle({ workflowId, pollMs: 5000 });
+  const lifecycleReadOnly = isLifecycleReadOnly(lifecycleState) || isLifecycleLocked(lifecycleState) || isLifecycleInactive(lifecycleState);
+  const readOnly = isCanvasReadOnly(viewMode) || lifecycleReadOnly;
+  const canvasEditable = isLifecycleEditable(lifecycleState) && !isCanvasReadOnly(viewMode);
   const resolutionNodes = useDesignStore((state) => state.nodes);
   useCanvasViewResolution(workflowId, resolutionNodes && resolutionNodes.length > 0 ? resolutionNodes : (nodes ?? []));
   useJ10RuntimeEvents();
@@ -758,10 +774,11 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
     [resolveDroppedNodePosition, setReactFlowNodes, readOnly],
   );
 
-  // ⭐ PLAN_DE_PERSISTENCE: Hook de sauvegarde automatique
-  const autoSave = useAutoSave({
+  // US-J10-E05 (Jalon 2) : hook de sauvegarde unifié (manuel / auto / flushBeforePublish).
+  const workflowSave = useWorkflowSave({
     workflowId,
     workflowName,
+    editable: canvasEditable,
     canvasState: reactFlowInstance
       ? {
           zoom: reactFlowInstance.getZoom(),
@@ -769,7 +786,6 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
           panY: reactFlowInstance.getViewport().y,
         }
       : undefined,
-    onSaveComplete,
   });
 
   // Mettre à jour les références SANS déclencher de re-render
@@ -1337,8 +1353,6 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
 
   // Note: test helpers removed post-QA to reduce dev-only surface.
 
-  const effectiveWorkflowId = workflowId === 'default-workflow' && isAuthenticated ? undefined : workflowId;
-
   // QA 2026-12-04 (Corrections.md §2a) : @reactflow/core 11.11.4 `useNodeOrEdgeTypes`
   // déclenche l'erreur 002 quand `shallow(prevKeys, keys) === true` ; avec React 19
   // StrictMode le useMemo est double-invoqué au montage, donc 002 est un FAUX POSITIF
@@ -1382,13 +1396,21 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
           nodesConnectable={!readOnly}
           elementsSelectable={false}
         >
-          {/* US-J10-09 (#20) : Supervision = release active en lecture seule — affordance claire */}
+          {/* US-J10-09 (#20) + US-J10-E02 : bandeau read-only selon la surface d'édition
+              de l'état de cycle de vie (§3). */}
           {readOnly && (
             <div
               data-testid="supervision-readonly-banner"
+              data-lifecycle-state={lifecycleState ?? undefined}
               className="absolute left-1/2 top-3 z-20 -translate-x-1/2 rounded-full border border-cyan-400/40 bg-slate-950/80 px-4 py-1 text-xs text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.35)]"
             >
-              Supervision — release active en lecture seule
+              {lifecycleState === 'published' || lifecycleState === 'published_partial'
+                ? 'Supervision — release active en lecture seule'
+                : lifecycleState === 'publishing'
+                  ? 'Publication en cours — verrouillage temporaire'
+                  : lifecycleState === 'disabled'
+                    ? 'Workflow désactivé — inactif'
+                    : 'Supervision — release active en lecture seule'}
             </div>
           )}
           {/* Controls - Harmonisé avec MiniMap (même border et border-radius) */}
@@ -1465,29 +1487,10 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
             />
           )}
 
-          {/* ⭐ ÉTAPE 2: Bouton de sauvegarde manuelle - Au-dessus des Controls, aligné verticalement */}
-          {/* Le bouton gère lui-même sa visibilité via useSaveMode (isManualSave && isAuthenticated) */}
+          {/* US-J10-E05 (Jalon 2) : bouton flottant S unifié — manuel / auto / verrouillé
+              selon l'état de cycle de vie (§4.2). Remplace SavePrototypeButton + AutoSaveIndicator. */}
           <div className="workflow-save-button-fixed">
-            <SavePrototypeButton
-              workflowId={effectiveWorkflowId}
-              workflowName={workflowName}
-              canvasState={{
-                zoom: reactFlowInstance.getZoom(),
-                panX: reactFlowInstance.getViewport().x,
-                panY: reactFlowInstance.getViewport().y,
-              }}
-              onSaveComplete={onSaveComplete}
-            />
-          </div>
-
-          {/* ⭐ PLAN_DE_PERSISTENCE: Indicateur de sauvegarde automatique */}
-          <div className="workflow-autosave-indicator-fixed">
-            <AutoSaveIndicator
-              status={autoSave.status}
-              lastSavedAt={autoSave.lastSavedAt}
-              error={autoSave.error}
-              isEnabled={autoSave.isEnabled}
-            />
+            <WorkflowSaveButton lifecycleState={lifecycleState} onSaveManual={() => void workflowSave.saveManual()} />
           </div>
         </ReactFlow>
 

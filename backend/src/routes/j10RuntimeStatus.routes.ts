@@ -13,8 +13,8 @@ import { logger } from '../services/logger';
  * rate limité) : statut GLOBAL du runtime réel, agrégé par
  * `getJ10RuntimeStatus` (wiring + workerMode + sonde storage + sonde Mongo).
  *
- * - 200 `{ effectHandlers, workerMode, storageWritable, mongoVersion, runtimeReady,
- *   status, label, causes }` ;
+ * - 200 `{ effectHandlers, workerMode, storageWritable, mongoVersion, mongoMinimumMajor,
+ *   runtimeReady, status, label, causes }` ;
  * - `label` : `Simulation` (stub) / `Runtime prêt` (wired + prérequis OK) /
  *   `Runtime bloqué` (wired, prérequis KO + `causes` en codes courts) ;
  * - JAMAIS de secret ni de chemin absolu : `storageRoot` n'est pas exposé
