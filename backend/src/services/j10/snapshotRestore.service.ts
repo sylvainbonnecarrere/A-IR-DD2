@@ -98,6 +98,7 @@ async function replaceGraphFromSnapshot(workflowId: string, userId: string, snap
     const doc: Record<string, unknown> = {
       _id: newNodeId,
       workflowId: workflowObjectId,
+      ownerId: userObjectId, // WorkflowNodeV2.ownerId est REQUIS (ref User)
       nodeType: snapNode.kind ?? 'agent',
       nodeData,
       position: { x: 240, y: 80 },
@@ -159,6 +160,7 @@ async function replaceGraphFromSnapshot(workflowId: string, userId: string, snap
     const edgeType = EDGE_TYPES.has(snapEdge.edgeType) ? (snapEdge.edgeType as 'default' | 'step' | 'smoothstep' | 'straight') : 'default';
     await WorkflowEdge.create({
       workflowId: workflowObjectId,
+      userId: userObjectId, // WorkflowEdge.userId est REQUIS (ref User)
       sourceNodeId: sourceId,
       targetNodeId: targetId,
       edgeType,
