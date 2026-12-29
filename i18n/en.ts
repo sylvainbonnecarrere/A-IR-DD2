@@ -75,6 +75,10 @@ export default {
   j10_status_published_partial: 'Published/partial to check',
   j10_status_publish_failed: 'In error',
   j10_status_inactive: 'Inactive',
+  // UX corrections C5 : Snapshot button + Historique panel
+  j10_snapshot_create: 'Snapshot',
+  j10_snapshot_created: 'Snapshot created: v{version}',
+  j10_history_open_panel: 'Open Historique panel',
   // US-J10-26 : graph invalid errors (blocking snapshot issues)
   j10_graph_cycle: 'Invalid graph: cycle detected',
   j10_graph_invalid_run: 'Invalid graph — run refused',
