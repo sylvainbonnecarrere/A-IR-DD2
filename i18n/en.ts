@@ -68,6 +68,13 @@ export default {
   j10_toast_success: 'Success',
   j10_toast_warning: 'Warning',
   j10_toast_error: 'Error',
+  // UX corrections C4 : status block of the publish menu
+  j10_status_to_publish: 'To publish',
+  j10_status_publishing: 'Publishing',
+  j10_status_published: 'Published',
+  j10_status_published_partial: 'Published/partial to check',
+  j10_status_publish_failed: 'In error',
+  j10_status_inactive: 'Inactive',
   // US-J10-26 : graph invalid errors (blocking snapshot issues)
   j10_graph_cycle: 'Invalid graph: cycle detected',
   j10_graph_invalid_run: 'Invalid graph — run refused',

@@ -68,6 +68,13 @@ export default {
   j10_toast_success: 'Succès',
   j10_toast_warning: 'Attention',
   j10_toast_error: 'Erreur',
+  // UX corrections C4 : bloc de statut du menu de publication
+  j10_status_to_publish: 'À publier',
+  j10_status_publishing: 'Publication en cours',
+  j10_status_published: 'Publié',
+  j10_status_published_partial: 'Publié/partiel à vérifier',
+  j10_status_publish_failed: 'En erreur',
+  j10_status_inactive: 'Inactif',
   // US-J10-26 : erreurs graphe invalide (issues de snapshot bloquantes)
   j10_graph_cycle: 'Graphe invalide : boucle détectée',
   j10_graph_invalid_run: 'Graphe invalide — run refusé',

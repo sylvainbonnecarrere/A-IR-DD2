@@ -1,23 +1,29 @@
 /**
  * @file components/workflow/J10PublishMenu.tsx
- * @description US-J10-E02 — Menu de publication du header (audit v3 §3, §4.1).
+ * @description Menu de publication du header (US-J10-E02, UX corrections C2/C4).
  *
- * Remplace le segment « Publication » du triplet header par un menu contextuel :
- * - diode + libellé d'état (§3) : Atelier / Publication… / En ligne /
- *   Publié (à vérifier) / Échec / Désactivé ;
- * - actions contextuelles par état ET par statut de déploiement :
+ * UX corrections (2026-12-29, backlog C2/C4) :
+ * - **C2** : titre Fixe **« Publication »** sur le trigger (pas le libellé
+ *   d'état, qui prête à confusion avec « Atelier »). La diode + l'état sont
+ *   affichés dans le sous-menu (bloc de statut, C4).
+ * - **C4** : le dropdown a un **bloc de statut en première position** :
+ *   workshop → À publier ; publishing → Publication en cours ;
+ *   published → Publié ; published_partial → Publié/partiel à vérifier ;
+ *   publish_failed → En erreur ; disabled → Inactif.
+ *   Le menu peut être OUVERT en `publishing` (actions désactivées seulement).
+ *
+ * Actions contextuelles par état ET par statut de déploiement :
  *   - `workshop` : `Publier` (crée une release) + `Activer l'automatisation`
  *     (active le deployment — G1-02 : Publier ≠ Activer, deux étapes distinctes) ;
- *   - `publishing` : spinner désactivé ;
+ *   - `publishing` : actions désactivées, hint « Publication en cours » ;
  *   - `published` : `Désactiver` ;
  *   - `published_partial` : `Voir le détail`, `Désactiver` ;
  *   - `publish_failed` : `Réessayer`, `Voir le détail` ;
  *   - `disabled` : `Publier` (action directe).
  *
- * Testids compatibles non-régression Gate 1 :
- *   - trigger : `workflow-header-publish-menu` (+ alias `workflow-publication-menu`) ;
- *   - actions : `j10-publish-button`, `j10-activate-button`, `j10-deactivate-button` ;
- *   - diode : `j10-publish-state-<state>`.
+ * Testids : `workflow-header-publish-menu`, `j10-publish-state-<state>`,
+ * `j10-publish-status-block`, actions `j10-publish-button`,
+ * `j10-activate-button`, `j10-deactivate-button`.
  *
  * `flushBeforePublish` (US-J10-E05) est branché sur Publier/Réessayer.
  */
@@ -37,6 +43,7 @@ import {
   isLifecycleInactive,
   isLifecycleLocked,
   isLifecycleReadOnly,
+  type WorkflowLifecycleState,
 } from '../../types/workflow/lifecycle.contract';
 
 interface J10PublishMenuProps {
@@ -50,12 +57,19 @@ const DIODE_CLASS: Record<string, string> = {
   gray: 'bg-gray-400',
 };
 
+/** C4 : libellé du bloc de statut par état de cycle de vie. */
+const STATUS_BLOCK_LABEL: Record<WorkflowLifecycleState, { key: string; fallback: string }> = {
+  workshop: { key: 'j10_status_to_publish', fallback: 'À publier' },
+  publishing: { key: 'j10_status_publishing', fallback: 'Publication en cours' },
+  published: { key: 'j10_status_published', fallback: 'Publié' },
+  published_partial: { key: 'j10_status_published_partial', fallback: 'Publié/partiel à vérifier' },
+  publish_failed: { key: 'j10_status_publish_failed', fallback: 'En erreur' },
+  disabled: { key: 'j10_status_inactive', fallback: 'Inactif' },
+};
+
 export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }) => {
   const { t } = useLocalization();
   const notifications = useNotificationsOptional();
-  // Résolution canonique du workflow courant — même source que le toolbar
-  // (`resolveActiveWorkflowId`) pour éviter l'incohérence currentWorkflowId null
-  // alors que des workflows existent.
   const currentWorkflowId = useDesignStore((state) => state.currentWorkflowId);
   const workflows = useDesignStore((state) => state.workflows);
   const workflowId = resolveActiveWorkflowId({ designWorkflowId: currentWorkflowId, designWorkflows: workflows });
@@ -84,8 +98,6 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
 
   const toast = useCallback(
     (tone: 'green' | 'orange' | 'red', message: string) => {
-      // Title court + message détaillé — éviter le doublon visuel (title affiché
-      // en h4 + message en p dans NotificationDisplay).
       const title =
         tone === 'green'
           ? t('j10_toast_success', 'Succès')
@@ -105,14 +117,11 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
 
   const publish = useCallback(async () => {
     if (!workflowId || busy) return;
-    // US-J10-E05 §4.3 — flushBeforePublish : annule le debounce, sauvegarde
-    // immédiate si dirty, BLOQUE la publication + toast rouge si échec (WF-06).
     if (flushSave && !(await flushSave())) {
       toast('red', t('j10_publish_blocked_save_error', 'Publication bloquée : la sauvegarde a échoué'));
       return;
     }
     setBusy(true);
-    // Ne pas fermer le dropdown : l'utilisateur enchaîne Publier → Activer (G1-02).
     try {
       const result = await j10RuntimeService.createRelease(workflowId, {});
       if (result.ok) {
@@ -134,12 +143,9 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
     }
   }, [workflowId, busy, flushSave, toast, t, refresh]);
 
-  // G1-02 : « Activer l'automatisation » — étape DISTINCTE de Publier.
-  // Disponible quand le deployment n'est pas actif (not_configured/inactive).
   const activate = useCallback(async () => {
     if (!workflowId || busy) return;
     setBusy(true);
-
     try {
       const result = await j10RuntimeService.activateDeployment(workflowId);
       if (result.ok) {
@@ -160,7 +166,6 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
     if (!workflowId || busy) return;
     if (typeof window !== 'undefined' && !window.confirm(t('j10_deploy_confirm_deactivate'))) return;
     setBusy(true);
-
     try {
       const result = await j10RuntimeService.deactivateDeployment(workflowId, { reason: 'désactivation depuis le menu de publication' });
       if (result.ok) {
@@ -177,11 +182,10 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
   }, [workflowId, busy, t, toast, refresh]);
 
   const seeDetail = useCallback(() => {
-    // Onglet Historique du canvas (détail technique — Monitoring Live au Jalon 4).
     window.dispatchEvent(new CustomEvent('workflow:show-history'));
   }, []);
 
-  // État indéterminé → affichage « inconnu — recharger », pas de diode inventée (US-J10-E02 §6).
+  // État indéterminé → affichage « inconnu — recharger », pas de diode inventée.
   if (!lifecycleState) {
     return (
       <button
@@ -189,11 +193,11 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
         disabled
         data-testid="workflow-header-publish-menu"
         data-state="unknown"
-        className={`flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border border-gray-700 text-gray-500 ${className}`}
+        className={`flex shrink-0 items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border border-gray-700 text-gray-500 ${className}`}
         title={t('j10_lifecycle_unknown', 'État inconnu — recharger')}
       >
         <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-gray-600" />
-        {t('j10_lifecycle_unknown', 'État inconnu')}
+        {t('workflow.publicationMenu', 'Publication')}
       </button>
     );
   }
@@ -204,26 +208,27 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
   const readOnly = isLifecycleReadOnly(lifecycleState);
   const inactive = isLifecycleInactive(lifecycleState);
 
-  // Statut de déploiement : actif ou non (pour Activer/Désactiver — G1-02).
   const deployStatus = deployment?.deployment?.status ?? null;
   const isDeployActive = deployStatus === 'active' || deployStatus === 'paused_error';
   const canActivate = !isDeployActive && deployStatus !== null;
 
+  const statusLabel = STATUS_BLOCK_LABEL[lifecycleState];
+
   return (
-    <div ref={rootRef} className={`relative ${className}`}>
+    <div ref={rootRef} className={`relative shrink-0 ${className}`}>
+      {/* C2 : titre Fixe « Publication » + diode d'état (pas le libellé d'état). */}
       <button
         type="button"
         data-testid="workflow-header-publish-menu"
         data-state={lifecycleState}
         aria-expanded={open}
         aria-label={t('j10_publish_menu_label', 'Menu de publication')}
-        disabled={locked || busy}
         onClick={() => {
           setOpen(true);
-          void refresh(); // refresh au ouverture pour état à jour (évite race Publier→Activer)
+          void refresh();
         }}
-        className={`flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border transition-colors duration-200 ${
-          locked ? 'border-gray-700 text-gray-500 cursor-wait' : 'border-gray-700 hover:bg-gray-800 text-gray-200'
+        className={`flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border transition-colors duration-200 border-gray-700 hover:bg-gray-800 text-gray-200 ${
+          busy ? 'opacity-50 cursor-wait' : ''
         }`}
       >
         <span
@@ -231,27 +236,39 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
           aria-hidden="true"
           className={`w-1.5 h-1.5 rounded-full ${DIODE_CLASS[ui.diode]} ${locked ? 'animate-pulse' : ''}`}
         />
-        {t(ui.labelKey, ui.labelFallback)}
-        {locked ? ' …' : ' ▾'}
+        {t('workflow.publicationMenu', 'Publication')}
+        {' ▾'}
       </button>
 
       {open && (
         <div
           data-testid="workflow-publish-dropdown"
-          className="absolute left-0 top-full z-40 mt-1 min-w-56 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-lg space-y-1"
+          className="absolute left-0 top-full z-40 mt-1 min-w-64 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-lg space-y-1"
         >
+          {/* C4 : bloc de statut en première position. */}
+          <div
+            data-testid="j10-publish-status-block"
+            data-status={lifecycleState}
+            className="flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900/60 px-3 py-2 mb-1"
+          >
+            <span
+              aria-hidden="true"
+              className={`w-2 h-2 rounded-full ${DIODE_CLASS[ui.diode]} ${locked ? 'animate-pulse' : ''}`}
+            />
+            <span className="text-sm font-medium text-gray-200">{t(statusLabel.key, statusLabel.fallback)}</span>
+          </div>
+
           {editable && (
             <button
               type="button"
               data-testid="j10-publish-button"
-              disabled={busy}
+              disabled={busy || locked}
               onClick={() => void publish()}
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-sm text-indigo-300 hover:bg-slate-800 transition-colors disabled:opacity-50"
             >
               {busy ? t('j10_deploy_publishing') : t('j10_deploy_publish')}
             </button>
           )}
-          {/* G1-02 : Activer l'automatisation — étape distincte de Publier. */}
           {canActivate && !locked && (
             <button
               type="button"
