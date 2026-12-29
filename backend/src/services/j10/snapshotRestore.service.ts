@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { WorkflowNodeV2 } from '../../models/WorkflowNodeV2.model';
 import { WorkflowEdge } from '../../models/WorkflowEdge.model';
 import { AgentInstance } from '../../models/AgentInstance.model';
+import { AgentPrototype } from '../../models/AgentPrototype.model';
 import { WorkflowRelease, toReleaseContract } from '../../models/WorkflowRelease.model';
 import {
   buildWorkflowRelease,
@@ -79,8 +80,9 @@ async function createPreRestoreSnapshot(
 }
 
 /** Remplace le graphe V2 du workflow par le snapshot fourni. */
-async function replaceGraphFromSnapshot(workflowId: string, snapshot: ReleaseSnapshot): Promise<void> {
+async function replaceGraphFromSnapshot(workflowId: string, userId: string, snapshot: ReleaseSnapshot): Promise<void> {
   const workflowObjectId = new mongoose.Types.ObjectId(workflowId);
+  const userObjectId = new mongoose.Types.ObjectId(userId);
 
   // Supprime les arêtes puis les nœuds existants.
   await WorkflowEdge.deleteMany({ workflowId: workflowObjectId });
@@ -102,18 +104,32 @@ async function replaceGraphFromSnapshot(workflowId: string, snapshot: ReleaseSna
     };
 
     if ((snapNode.kind ?? 'agent') === 'agent' && snapNode.prototypeId) {
-      // Retrouve ou recrée l'AgentInstance liée au prototype/version.
+      // Retrouve une AgentInstance EXISTANTE du workflow (même prototype/version),
+      // sinon la CRÉE depuis le AgentPrototype — AgentInstance exige des champs
+      // requis (workflowId, userId, executionId, name, role, systemPrompt,
+      // llmProvider, llmModel) ABSENTS du snapshot de release.
       const prototypeObjectId = new mongoose.Types.ObjectId(snapNode.prototypeId);
       let instance = await AgentInstance.findOne({
+        workflowId: workflowObjectId,
         prototypeId: prototypeObjectId,
         prototypeVersion: snapNode.prototypeVersion,
       });
       if (!instance) {
+        const prototype = await AgentPrototype.findById(prototypeObjectId);
+        if (!prototype) {
+          throw new Error(`AgentPrototype ${snapNode.prototypeId} introuvable pour la restauration du nœud agent`);
+        }
         instance = await AgentInstance.create({
+          workflowId: workflowObjectId,
+          userId: userObjectId,
           prototypeId: prototypeObjectId,
           prototypeVersion: snapNode.prototypeVersion,
-          llmProvider: snapNode.llm?.provider,
-          llmModel: snapNode.llm?.model,
+          executionId: new mongoose.Types.ObjectId().toHexString(),
+          name: prototype.name,
+          role: prototype.role ?? 'agent',
+          systemPrompt: prototype.systemPrompt ?? '',
+          llmProvider: snapNode.llm?.provider ?? prototype.llmProvider,
+          llmModel: snapNode.llm?.model ?? prototype.llmModel,
           capabilities: snapNode.capabilities ?? [],
         });
       }
@@ -174,7 +190,7 @@ export async function restoreSnapshotToAtelier(workflowId: string, releaseId: st
 
   // 2. Remplace le graphe V2 par le snapshot cible.
   try {
-    await replaceGraphFromSnapshot(workflowId, target.snapshot);
+    await replaceGraphFromSnapshot(workflowId, userId, target.snapshot);
   } catch (err) {
     return {
       ok: false,

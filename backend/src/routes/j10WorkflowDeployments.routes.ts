@@ -330,20 +330,23 @@ async function createReleaseFromDraft(
  *  snapshots de l'origine donnée, masque (hiddenFromHistory) les plus anciennes
  *  au-delà de 10. Les snapshots `published`/`manual` ne sont JAMAIS touchés. */
 async function applySlidingRetention(workflowId: string, origin: 'pre_restore' | 'run', session: unknown): Promise<void> {
-  // CodeQL js/sql-injection : whitelist explicite — la query ne dépend que de
-  // valeurs littérales validées, jamais d'une valeur utilisateur brute.
-  const RETENTION_ORIGINS = new Set(['pre_restore', 'run']);
-  if (!RETENTION_ORIGINS.has(origin)) return;
+  // CodeQL js/sql-injection : la query doit ne contenir QUE des littéraux —
+  // deux branches avec objets littéraux inline (jamais de variable issue du
+  // body utilisateur dans l'objet de query Mongoose).
+  if (origin !== 'pre_restore' && origin !== 'run') return;
   const RETENTION_LIMIT = 10;
   const workflowObjectId = new mongoose.Types.ObjectId(workflowId);
-  const snapshots = await WorkflowRelease.find({
-    workflowId: workflowObjectId,
-    origin: origin as 'pre_restore' | 'run',
-    hiddenFromHistory: { $ne: true },
-  })
-    .sort({ version: -1 })
-    .session(session as never)
-    .lean();
+  const baseFilter = { workflowId: workflowObjectId, hiddenFromHistory: { $ne: true } };
+  const snapshots =
+    origin === 'run'
+      ? await WorkflowRelease.find({ ...baseFilter, origin: 'run' })
+          .sort({ version: -1 })
+          .session(session as never)
+          .lean()
+      : await WorkflowRelease.find({ ...baseFilter, origin: 'pre_restore' })
+          .sort({ version: -1 })
+          .session(session as never)
+          .lean();
   const toHide = snapshots.slice(RETENTION_LIMIT);
   if (toHide.length === 0) return;
   await WorkflowRelease.updateMany(
@@ -529,12 +532,13 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           ? res.status(404).json({ error: 'Workflow introuvable', code: 'WORKFLOW_NOT_FOUND' })
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
+      // CodeQL js/sql-injection : deux branches avec objets littéraux inline —
+      // jamais de objet de query construit depuis req.query (includeHidden).
       const includeHidden = req.query.includeHidden === 'true';
-      const filter: Record<string, unknown> = { workflowId: new mongoose.Types.ObjectId(workflowId) };
-      if (!includeHidden) {
-        filter.hiddenFromHistory = { $ne: true };
-      }
-      const releases = await WorkflowRelease.find(filter).sort({ version: -1 });
+      const workflowObjectId = new mongoose.Types.ObjectId(workflowId);
+      const releases = includeHidden
+        ? await WorkflowRelease.find({ workflowId: workflowObjectId }).sort({ version: -1 })
+        : await WorkflowRelease.find({ workflowId: workflowObjectId, hiddenFromHistory: { $ne: true } }).sort({ version: -1 });
       return res.status(200).json({ releases: releases.map((doc) => serializeRelease(toReleaseContract(doc))) });
     } catch (error) {
       logger.error('[J10DeploymentsRoute] GET /workflows/:workflowId/releases error', {
@@ -781,21 +785,6 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           await store.saveDeployment(intermediate, session);
         }
         await store.saveDeployment(activated, session);
-        // US-J10-E06 : marque la release activée `isActivePublished` (et
-        // `origin: 'published'` si pas déjà défini), désactive l'ancienne.
-        if (release) {
-          await WorkflowRelease.updateMany(
-            { workflowId: new mongoose.Types.ObjectId(workflowId), isActivePublished: true },
-            { $set: { isActivePublished: false } },
-            { session: session ?? undefined },
-          );
-          const releaseDoc = await WorkflowRelease.findById(release.releaseId).session(session);
-          if (releaseDoc) {
-            releaseDoc.isActivePublished = true;
-            if (releaseDoc.origin === undefined) releaseDoc.origin = 'published';
-            await releaseDoc.save({ session });
-          }
-        }
         return store.appendDeploymentAudit(
           {
             deploymentId: activated.deploymentId,
@@ -808,6 +797,31 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           session,
         );
       });
+
+      // US-J10-E06 : marque la release activée `isActivePublished` (et
+      // `origin: 'published'` si pas déjà défini), désactive l'ancienne.
+      // HORS de la transaction, en NON-BLOQUANT : une erreur de marquage de
+      // métadonnée ne doit JAMAIS rollback l'activation du déploiement.
+      if (release) {
+        try {
+          await WorkflowRelease.updateMany(
+            { workflowId: new mongoose.Types.ObjectId(workflowId), isActivePublished: true },
+            { $set: { isActivePublished: false } },
+          );
+          const releaseDoc = await WorkflowRelease.findById(release.releaseId);
+          if (releaseDoc) {
+            releaseDoc.isActivePublished = true;
+            if (releaseDoc.origin === undefined) releaseDoc.origin = 'published';
+            await releaseDoc.save();
+          }
+        } catch (markErr) {
+          logger.warn('[J10DeploymentsRoute] marquage isActivePublished échoué (non-bloquant)', {
+            workflowId,
+            releaseId: release.releaseId,
+            error: markErr instanceof Error ? markErr.message : String(markErr),
+          });
+        }
+      }
 
       logger.info('[J10DeploymentsRoute] déploiement activé', {
         workflowId,
