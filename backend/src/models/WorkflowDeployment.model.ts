@@ -6,7 +6,6 @@ import {
 } from '../domain/workflow/workflowDeployment.contract';
 import {
   WORKFLOW_LIFECYCLE_STATE_VALUES,
-  resolveLifecycleState,
   type WorkflowLifecycleState,
 } from '../domain/workflow/workflowLifecycle.contract';
 
@@ -66,8 +65,10 @@ export function toDeploymentContract(
     activeReleaseId: doc.activeReleaseId ? doc.activeReleaseId.toHexString() : null,
     maxConcurrentRuns: doc.maxConcurrentRuns,
     killSwitch: doc.killSwitch,
-    // US-J10-E01 : état effectif toujours exposé (dérivé depuis `status` si non persisté).
-    lifecycleState: resolveLifecycleState(doc.lifecycleState, doc.status),
+    // US-J10-E01 : le modèle ne sérialise l'état QUE s'il est persisté (round-trip
+    // stable pour les anciens documents). L'état EFFECTIF résolu est exposé par
+    // la couche routes (`serializeDeployment`).
+    ...(doc.lifecycleState !== undefined ? { lifecycleState: doc.lifecycleState } : {}),
     updatedAt: doc.updatedAt.toISOString(),
     ...(doc.lastError !== undefined ? { lastError: doc.lastError } : {}),
   };
