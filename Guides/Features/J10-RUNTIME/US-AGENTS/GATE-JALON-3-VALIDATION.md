@@ -43,7 +43,7 @@
 
 ## 5. Livraison implémentation — preuve et verdict proposé à @09 (2026-12-29)
 
-- **PR #174** (ready-for-review) `vibe/jalon3-e06-e12-snapshots`, head **`b528ffa4`** — CI **verte 35/36** (run `52630584067`), WF-10 prouvé en Phase 3, non-régression Gate 1 / Gate 2 / Phase 3 / semi-E2E vertes.
+- **PR #174 MERGÉE `837304e`** (branche `vibe/jalon3-e06-e12-snapshots`, head final `4e87191`, CI run `52632771048` : 35 pass/1 skipping/0 fail, WF-10 ✓ vérifié dans le log Phase 3). Verdict @09 acté : **gate Jalon 3 VALIDÉE** — le head livré `b528ffa4` + correctifs CI `4e87191` : — CI **verte 35/36** (run `52630584067`), WF-10 prouvé en Phase 3, non-régression Gate 1 / Gate 2 / Phase 3 / semi-E2E vertes.
 - **US-J10-E06** : contrat additif `WorkflowRelease` (`origin`/`label`/`hiddenFromHistory`/`isActivePublished`/`referencedByActiveRun`, optionnels sans défaut zod), routes `POST /releases` (origin+label), `GET /releases` filtré, `POST .../restore` (crée `pre_restore` AVANT écrasement), `DELETE .../:id` (409 si active, masquage si run actif), rétention glissante **10 entrées** (J), marquage `isActivePublished` à l'activation (non-bloquant). Frontend : `J10SnapshotsPanel` (vN + origine + badge active + label, « Marquer une version » **inline** K, actions Restaurer/Supprimer protégées).
 - **US-J10-E12** : panneau Historique **dans le flux** — `absolute right-4 top-12` supprimé, colonne latérale flex (P10), Snapshot en haut conservé (C5).
 - **Insights §10** : 46 (E06), 47 (E12). i18n 6 locales. Tests : jest front 1352 verts, backend deployments 43 verts (dont 2 nouveaux E06).
