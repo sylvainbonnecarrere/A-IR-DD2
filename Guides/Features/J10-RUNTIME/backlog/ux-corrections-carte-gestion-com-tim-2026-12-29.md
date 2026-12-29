@@ -126,3 +126,18 @@ L'« Activer l'automatisation » a été INVENTÉ par transposition de la machin
 ### H6 — suivi (2026-12-29)
 - **Agents de test débloqués** : `webSearchParams.allowed_domains` renseigné sur l'agent « Gemini Studio » (workflow 69a329818569331e5e37a9b9) avec la valeur placeholder `['example.com']` — **à ajuster aux domaines réels** dans les paramètres de recherche web de l'agent. `max_uses` existant conservé.
 - **US à planifier (préoccupation nouvelles installations)** : un utilisateur fraîchement installé peut être bloqué de la même façon si ses prototypes/agents portent la capability 'Web Fetch Tool' sans `webSearchParams`, avec une erreur peu actionnable. US proposée : (a) ne pas attribuer par défaut la capability web fetch sans `webSearchParams`, (b) rendre l'erreur 422 `WEB_FETCH_GUARDRAILS_MISSING` **actionnable dans l'UI** (explication + lien vers les paramètres de recherche web de l'agent), (c) **scoper le garde-fou aux agents qui utilisent réellement web_fetch dans le graphe** — revue **@02-sécurité** requise pour (c).
+
+## Livraisons finales (2026-12-29, PR #173 head 628c61ea — CI verte 35/36)
+
+- [x] **H1-H5** livrés (`7b2a55ca`) : bandeau « Workflow Actuel » sur Gestion, Scheduling épuré
+  (icônes header + infos last/next run en lecture seule avec polling 15 s), Triggers&Webhooks
+  refondus (webhooks-only, modales sans CRON, bouton création header), nodes TIM (nom utilisateur
+  + spécialité, diode armé/désarmé, désarmé par défaut), persistance position corrigée
+  (`WorkflowNodeService.updateNode`).
+- [x] **Correctifs E2E** (`f9c22104`, `36e43a25`, `628c61ea`) : auth injectée avant goto,
+  réhydratation store Zustand, payload webhook strict (kind + name), testid `j10-trigger-test-<key>`.
+  Causes racines documentées dans **insight-45**.
+- [x] **H6** : agents de test débloqués (placeholder `example.com` à remplacer par les domaines réels) ;
+  US nouvelles installations à planifier (revue @02-sécurité pour le scoping du garde-fou).
+- Rapport final : `Guides/Features/J10-RUNTIME/rapport-ux-corrections-2026-12-29.md` (§7 = prompt @09).
+- PR #172 (Jalon 2) CI verte, en attente de validation gate @09 et d'autorisation de merge.
