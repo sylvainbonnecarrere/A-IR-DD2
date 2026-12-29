@@ -40,12 +40,14 @@
 2. **T3 (TimEventsPage)** : **J10 uniquement** — suppression du formulaire V1 local (`EventPrototype` / `useProvisionalPrototypeCollection`) au profit du domaine J10.
 3. **T2 (pages COM)** : **Pages simples + modales** — refonte de `ComApiPage`/`ComDatabasesPage` en pages simples de gestion de connexions (blocs + actions header + modales), éditeur HTTP/visualiseur POC non conservés.
 
-## Suivi d'implémentation
+## Suivi d'implémentation — TERMINÉ (2026-12-29)
 
-- [ ] C1 … C9 — **analysé**, implémentation point par point (agent canvas).
-- [ ] G1, G2, G3 — **analysé**, implémentation (agent frontend + règle UX Guides).
-- [ ] T1 … T3 — **analysé**, implémentation (agents COM/TIM).
-- [ ] Rapport de livraison dans `Guides/Features/J10-RUNTIME/` + prompt mis à jour (après résolution de tous les points).
+- [x] C1 … C9 — implémentés et validés (PR #173, CI 35/36).
+- [x] G1, G2, G3 — implémentés et validés (PR #173, CI 35/36).
+- [x] T1 … T3 — implémentés et validés (PR #173, CI 35/36), décisions utilisateur actées §Décisions.
+- [x] Rapport de livraison : `Guides/Features/J10-RUNTIME/rapport-ux-corrections-2026-12-29.md` (inclut le prompt mis à jour).
+
+Points reportés : affinage contrat snapshots v3 au Jalon 3 (insight-44), US backend COM séparée, ComConnectionsPage hors périmètre routeur.
 
 ## Analyse du code (2026-12-29, agents explore-canvas / explore-pages)
 
