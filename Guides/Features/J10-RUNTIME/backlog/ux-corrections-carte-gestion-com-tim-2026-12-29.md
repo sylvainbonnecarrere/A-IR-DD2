@@ -75,3 +75,18 @@
 **Tests à adapter (recensés par les agents)** : `WorkflowToolbar.j10-22.test.tsx`, `J10AtelierRunControls.test.tsx`, `J10TriggerNode.test.tsx`, `WorkflowCanvas.render.test.tsx` (inverser le test anti-refit), `WorkflowCanvas.drag-collision.test.tsx`, `WorkflowCanvas.hydration-trigger.test.tsx`, `BosWorkflowManagement.test.tsx`, `J10TriggersPanel.test.tsx`, `TimSchedulingPage.test.tsx`, E2E `EZIM.G1.triggers`, `EZIM.Gate1.parcours`, `EZIM.Jalon1.socle-transverse`.
 
 **Contraintes transverses :** aucune régression sur les gates Jalon 1/Jalon 2 (WF-01…WF-08, Gate 1/Gate 2) ; zero-secret intact ; commits conventionnels + insights §10 ; CI verte avant merge ; **rien n'est transmis à @09 pour l'instant**.
+
+---
+
+## Note de périmètre (lot T1-T3, 2026-12-29)
+
+- **`ComConnectionsPage` n'est PAS montée par le routeur actif**
+  (`RobotPageRouter.tsx`) : hors périmètre actif du lot T1-T3. Les routes COM
+  actives sont `/com/connections` → `ComApiPage` et `/com/databases` →
+  `ComDatabasesPage` (toutes deux refondues en pages simples + modales).
+- **Persistance backend COM** : les connexions API/BDD sont en mémoire locale
+  (POC, session). La persistance backend est trackée comme **US séparée**
+  (hors lot T1-T3) — aucune route backend n'existe pour les connexions COM.
+- **TimEventsPage** : formulaire V1 local (`EventPrototype` via
+  `useProvisionalPrototypeCollection`) **supprimé** — le domaine J10
+  (`J10TriggersPanel`) est l'unique source sur `/tim/triggers`.
