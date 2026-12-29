@@ -1,3 +1,21 @@
+/**
+ * @file components/workflow/J10TriggersPanel.tsx
+ * @description UX H3 (2026-12-29) — Panneau « Webhooks » de la page
+ * Triggers & Webhooks (/tim/triggers). Refonte complète :
+ * - presenting simple comme les prototypes/POC : blocs créés par
+ *   l'utilisateur avec bouton « Ajouter au workflow » ;
+ * - création/modification/suppression des blocs WEBHOOKS uniquement —
+ *   le CRON appartient EXCLUSIVEMENT à la page Scheduling (/tim/scheduling) ;
+ * - formulaire SANS CRON : nom + explication métier (description) ;
+ * - JARGON SUPPRIMÉ (enabled/deployed/breakpoint) : affichage UX simple
+ *   (diode armé/désarmé + libellés lisibles) ;
+ * - webhooks : nom + explication métier puis URL publique en lecture seule
+ *   avec copie/test après création — JAMAIS de secret.
+ *
+ * Le composant est utilisé par TimEventsPage (/tim/triggers). Les triggers
+ * CRON sont gérés par TimSchedulingPage (/tim/scheduling).
+ */
+
 import React, { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useDesignStore } from '../../stores/useDesignStore';
 import { useLocalization } from '../../hooks/useLocalization';
@@ -6,17 +24,22 @@ import {
   j10RuntimeService,
   type J10CreateTriggerInput,
   type J10Result,
-  type J10TriggerKind,
   type J10WorkflowTrigger,
 } from '../../services/j10RuntimeService';
-import { syncJ10TriggerNode } from '../../services/j10TriggerNode';
-import { NodePalette, type NodeTemplate } from './NodePalette';
-import { Modal } from '../UI';
+import { syncJ10TriggerNode, buildJ10TriggerV2Node } from '../../services/j10TriggerNode';
+import { WorkflowNodeService } from '../../services/workflowService';
+import { readStoredAuthDataForSession } from '../../utils/authSessionService';
+import { Modal, Button } from '../UI';
+import { EditIcon, TrashIcon, PlusIcon } from '../Icons';
 
 interface J10TriggersPanelProps {
   workflowId?: string | null;
   defaultCreateOpen?: boolean;
   onTriggerCreated?: (trigger: J10WorkflowTrigger) => void;
+  /** H3 : contrôle externe de la modale de création (bouton dans le header
+   *  de TimEventsPage). Si non fourni, le panel gère son propre état. */
+  createOpen?: boolean;
+  onCreateOpenChange?: (open: boolean) => void;
 }
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
@@ -42,6 +65,8 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
   workflowId: workflowIdProp,
   defaultCreateOpen = false,
   onTriggerCreated,
+  createOpen: createOpenProp,
+  onCreateOpenChange,
 }) => {
   const { t } = useLocalization();
   const storeWorkflowId = useDesignStore((state) => state.currentWorkflowId);
@@ -49,22 +74,22 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
   const validId = isValidJ10WorkflowId(workflowId);
   const [triggers, setTriggers] = useState<J10WorkflowTrigger[]>([]);
   const [loading, setLoading] = useState(false);
-  const [stale, setStale] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(defaultCreateOpen);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [kind, setKind] = useState<J10TriggerKind>('cron');
+  const [internalCreateOpen, setInternalCreateOpen] = useState(defaultCreateOpen);
+  // Contrôle externe (H3) ou interne.
+  const createOpen = createOpenProp !== undefined ? createOpenProp : internalCreateOpen;
+  const setCreateOpen = (open: boolean) => {
+    if (onCreateOpenChange) onCreateOpenChange(open);
+    else setInternalCreateOpen(open);
+  };
+  const [editing, setEditing] = useState<J10WorkflowTrigger | null>(null);
   const [name, setName] = useState('');
-  const [cronExpression, setCronExpression] = useState('* * * * *');
-  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  const [missedRuns, setMissedRuns] = useState<'skip' | 'runOnce'>('skip');
+  const [description, setDescription] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const failureText = useCallback(
     (failure: Failure, fallback: string) => {
-      if (failure.code === 'INVALID_CRON_EXPRESSION') return t('j10_trigger_error_invalid_cron');
-      if (failure.code === 'INVALID_TIMEZONE') return t('j10_trigger_error_invalid_timezone');
       if (failure.code === 'DEPLOYMENT_NOT_ACTIVE') return t('j10_trigger_error_deployment_inactive');
       if (failure.code === 'TRIGGER_DISARMED') return t('j10_trigger_disarmed_no_run');
       if (failure.code === 'VAULT_UNAVAILABLE') return t('j10_trigger_error_vault');
@@ -81,11 +106,12 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     setLoading(true);
     const result = await j10RuntimeService.listTriggers(workflowId);
     if (result.ok) {
-      setTriggers(Array.isArray(result.data.triggers) ? result.data.triggers : []);
-      setStale(false);
+      // H3 : la page Triggers & Webhooks n'affiche QUE les webhooks —
+      // les triggers CRON sont gérés par la page Scheduling.
+      const all = Array.isArray(result.data.triggers) ? result.data.triggers : [];
+      setTriggers(all.filter((trigger) => trigger.kind === 'webhook'));
     } else {
       const failure = result as Failure;
-      setStale(true);
       setNotice({ kind: 'error', text: failureText(failure, 'j10_trigger_error_list') });
     }
     setLoading(false);
@@ -94,58 +120,83 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
   useEffect(() => {
     setTriggers([]);
     setNotice(null);
-    setStale(false);
     void refresh();
   }, [refresh]);
 
-  const replaceTrigger = (trigger: J10WorkflowTrigger) => {
-    setTriggers((current) => current.map((candidate) => (candidate.triggerKey === trigger.triggerKey ? trigger : candidate)));
+  const openCreate = () => {
+    setEditing(null);
+    setName('');
+    setDescription('');
+    setCreateOpen(true);
   };
 
-  const createTriggerWithInput = async (input: J10CreateTriggerInput): Promise<boolean> => {
-    if (!validId || busyKey) return false;
-    setBusyKey('create');
+  const openEdit = (trigger: J10WorkflowTrigger) => {
+    setEditing(trigger);
+    setName(trigger.name ?? '');
+    setDescription((trigger as { description?: string }).description ?? '');
+    setCreateOpen(true);
+  };
+
+  const saveWebhook = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!validId || busyKey) return;
+    if (!name.trim()) {
+      setNotice({ kind: 'error', text: t('j10_webhook_name_required', 'Le nom est obligatoire.') });
+      return;
+    }
+    setBusyKey('save');
     setNotice(null);
-    const result = await j10RuntimeService.createTrigger(workflowId, input);
+    try {
+      if (editing) {
+        const result = await j10RuntimeService.updateTrigger(workflowId, editing.triggerKey, {
+          name: name.trim(),
+          ...(description.trim() ? { description: description.trim() } : {}),
+        } as Parameters<typeof j10RuntimeService.updateTrigger>[2]);
+        if (result.ok) {
+          setTriggers((current) =>
+            current.map((candidate) => (candidate.triggerKey === result.data.trigger.triggerKey ? result.data.trigger : candidate)),
+          );
+          setNotice({ kind: 'ok', text: t('j10_webhook_updated', 'Webhook mis à jour') });
+          setCreateOpen(false);
+        } else {
+          setNotice({ kind: 'error', text: failureText(result as Failure, 'j10_trigger_error_update') });
+        }
+      } else {
+        const input: J10CreateTriggerInput = {
+          kind: 'webhook',
+          name: name.trim(),
+          ...(description.trim() ? { description: description.trim() } : {}),
+        } as J10CreateTriggerInput;
+        const result = await j10RuntimeService.createTrigger(workflowId, input);
+        if (result.ok) {
+          const trigger = result.data.trigger;
+          setTriggers((current) => [...current.filter((c) => c.triggerKey !== trigger.triggerKey), trigger]);
+          syncJ10TriggerNode(trigger, workflowId);
+          onTriggerCreated?.(trigger);
+          setNotice({ kind: 'ok', text: t('j10_webhook_created', 'Webhook créé — URL publique disponible ci-dessous') });
+          setCreateOpen(false);
+        } else {
+          setNotice({ kind: 'error', text: failureText(result as Failure, 'j10_trigger_error_create') });
+        }
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const deleteWebhook = async (trigger: J10WorkflowTrigger) => {
+    if (!validId || busyKey) return;
+    if (!window.confirm(t('j10_webhook_delete_confirm', `Supprimer le webhook « ${trigger.name} » ?`))) return;
+    setBusyKey(trigger.triggerKey);
+    setNotice(null);
+    const result = await j10RuntimeService.deleteTrigger(workflowId, trigger.triggerKey);
     if (result.ok) {
-      const trigger = result.data.trigger;
-      setTriggers((current) => [...current.filter((candidate) => candidate.triggerKey !== trigger.triggerKey), trigger]);
-      syncJ10TriggerNode(trigger, workflowId);
-      onTriggerCreated?.(trigger);
-      setNotice({ kind: 'ok', text: t('j10_trigger_created') });
-      setName('');
-      setCreateOpen(false);
-      setPaletteOpen(false);
+      setTriggers((current) => current.filter((candidate) => candidate.triggerKey !== trigger.triggerKey));
+      setNotice({ kind: 'ok', text: t('j10_webhook_deleted', 'Webhook supprimé') });
     } else {
-      setNotice({ kind: 'error', text: failureText(result as Failure, 'j10_trigger_error_create') });
+      setNotice({ kind: 'error', text: failureText(result as Failure, 'j10_trigger_error_delete') });
     }
     setBusyKey(null);
-    return result.ok;
-  };
-
-  const createTrigger = async (event: FormEvent) => {
-    event.preventDefault();
-    const input: J10CreateTriggerInput =
-      kind === 'cron'
-        ? {
-            kind,
-            name: name.trim() || undefined,
-            cronExpression: cronExpression.trim(),
-            timezone: timezone.trim(),
-            missedRuns,
-          }
-        : { kind, name: name.trim() || undefined };
-    await createTriggerWithInput(input);
-  };
-
-  const addFromPalette = async (template: NodeTemplate) => {
-    if (template.id !== 'tim-trigger') return;
-    await createTriggerWithInput({
-      kind: 'cron',
-      cronExpression: '* * * * *',
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      missedRuns: 'skip',
-    });
   };
 
   const toggleArmed = async (trigger: J10WorkflowTrigger) => {
@@ -156,7 +207,9 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
       ? await j10RuntimeService.disarmTrigger(workflowId, trigger.triggerKey)
       : await j10RuntimeService.armTrigger(workflowId, trigger.triggerKey);
     if (result.ok) {
-      replaceTrigger(result.data.trigger);
+      setTriggers((current) =>
+        current.map((candidate) => (candidate.triggerKey === result.data.trigger.triggerKey ? result.data.trigger : candidate)),
+      );
       setNotice({
         kind: 'ok',
         text: result.data.trigger.armed ? t('j10_trigger_armed') : t('j10_trigger_disarmed_no_run'),
@@ -169,7 +222,7 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     setBusyKey(null);
   };
 
-  const testTrigger = async (trigger: J10WorkflowTrigger) => {
+  const testWebhook = async (trigger: J10WorkflowTrigger) => {
     if (!validId || busyKey) return;
     setBusyKey(trigger.triggerKey);
     setNotice(null);
@@ -177,9 +230,7 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     if (result.ok) {
       setNotice({
         kind: 'ok',
-        text: `${t(trigger.kind === 'webhook' ? 'j10_trigger_test_webhook_ok' : 'j10_trigger_test_cron_ok')} ${
-          result.data.runId ?? result.data.testDeliveryId
-        }`,
+        text: `${t('j10_webhook_test_ok', 'Test envoyé')} ${result.data.testDeliveryId ?? result.data.runId ?? ''}`,
       });
     } else {
       setNotice({ kind: 'error', text: failureText(result as Failure, 'j10_trigger_error_test') });
@@ -198,6 +249,39 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     }
   };
 
+  const addToWorkflow = async (trigger: J10WorkflowTrigger) => {
+    if (!validId || busyKey) return;
+    setBusyKey(trigger.triggerKey);
+    setNotice(null);
+    try {
+      const auth = readStoredAuthDataForSession();
+      if (!auth?.accessToken) {
+        setNotice({ kind: 'error', text: t('j10_trigger_error_auth_required', 'Connexion requise.') });
+        return;
+      }
+      // H4 : tout webhook/scheduler ajouté au workflow est DÉSARMÉ par
+      // défaut — l'utilisateur propose ensuite le bouton « Armer » sur le
+      // node carte. On désarme le trigger backend si nécessaire.
+      if (trigger.armed) {
+        const disarmResult = await j10RuntimeService.disarmTrigger(workflowId, trigger.triggerKey);
+        if (disarmResult.ok) {
+          trigger = disarmResult.data.trigger;
+        }
+      }
+      const node = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 });
+      await WorkflowNodeService.createNode(node, { isAuthenticated: true, token: auth.accessToken }, workflowId);
+      setTriggers((current) => current.map((c) => (c.triggerKey === trigger.triggerKey ? trigger : c)));
+      setNotice({
+        kind: 'ok',
+        text: t('j10_webhook_added_to_workflow', 'Webhook ajouté au workflow (désarmé — cliquez « Armer » sur le node pour l’activer)'),
+      });
+    } catch (err) {
+      setNotice({ kind: 'error', text: err instanceof Error ? err.message : t('j10_trigger_error_add') });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   if (!validId) {
     return (
       <section data-testid="j10-triggers-panel" className="rounded-lg border border-gray-700 bg-gray-900 p-4 text-sm text-gray-400">
@@ -207,129 +291,78 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
   }
 
   return (
-    <section data-testid="j10-triggers-panel" className="rounded-lg border border-amber-500/30 bg-gray-900 p-4 text-gray-100 shadow-lg">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-semibold text-amber-300">{t('j10_trigger_title')}</h2>
-          <p className="mt-1 max-w-2xl text-xs text-gray-400">{t('j10_trigger_distinctions')}</p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            data-testid="j10-trigger-refresh"
-            onClick={() => void refresh()}
-            disabled={loading || Boolean(busyKey)}
-            className="rounded border border-gray-600 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-800 disabled:opacity-50"
-          >
-            {t('j10_trigger_refresh')}
-          </button>
-          <button
-            type="button"
-            data-testid="j10-trigger-palette-open"
-            onClick={() => setPaletteOpen(true)}
-            className="rounded border border-amber-600 px-3 py-1.5 text-xs text-amber-300 hover:bg-amber-950"
-          >
-            {t('j10_trigger_palette_open')}
-          </button>
-          <button
-            type="button"
-            data-testid="j10-trigger-create-open"
-            onClick={() => setCreateOpen((current) => !current)}
-            className="rounded bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-500"
-          >
-            {t('j10_trigger_create_open')}
-          </button>
-        </div>
+    <section data-testid="j10-triggers-panel" className="text-gray-100" data-webhooks-only>
+      {/* H3 : boutons de création dans le header à gauche (TimEventsPage
+          les monte aussi — ici en fallback si le panel est utilisé seul). */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <Button
+          type="button"
+          variant="primary"
+          tone="red"
+          onClick={openCreate}
+          data-testid="j10-webhook-create-open"
+          className="flex items-center gap-2"
+        >
+          <PlusIcon className="w-4 h-4" />
+          {t('j10_webhook_create', 'Créer un webhook')}
+        </Button>
+        <button
+          type="button"
+          data-testid="j10-trigger-refresh"
+          onClick={() => void refresh()}
+          disabled={loading || Boolean(busyKey)}
+          className="rounded border border-gray-600 px-3 py-1.5 text-xs text-gray-300 hover:bg-gray-800 disabled:opacity-50"
+        >
+          {t('j10_trigger_refresh', 'Recharger')}
+        </button>
       </div>
 
-      {paletteOpen && (
-        <NodePalette
-          isOpen
-          templateIds={['tim-trigger']}
-          onToggle={() => setPaletteOpen(false)}
-          onNodeAdd={(template) => void addFromPalette(template)}
-        />
-      )}
-
-      {/* REPRISE : création de trigger/webhook en MODALE (modèle utilisateur).
-          Webhooks : nom + kind, puis URL publique en lecture seule avec copie/
-          test après création (déjà géré par la liste — jamais de secret). */}
-      <Modal isOpen={createOpen} onClose={() => setCreateOpen(false)} title={t('j10_trigger_create_open', 'Créer un trigger')} size="md">
-        <form onSubmit={createTrigger} className="grid gap-3 md:grid-cols-2" data-testid="j10-trigger-create-form">
-          <label className="text-xs text-gray-300">
-            {t('j10_trigger_kind')}
-            <select
-              data-testid="j10-trigger-kind"
-              value={kind}
-              onChange={(event) => setKind(event.target.value as J10TriggerKind)}
-              className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white"
-            >
-              <option value="cron">{t('j10_trigger_kind_cron')}</option>
-              <option value="webhook">{t('j10_trigger_kind_webhook')}</option>
-            </select>
-          </label>
-          <label className="text-xs text-gray-300">
-            {t('j10_trigger_name')}
+      {/* Modale de création / modification — SANS CRON (nom + explication). */}
+      <Modal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={editing ? t('j10_webhook_edit_title', 'Modifier le webhook') : t('j10_webhook_create_title', 'Créer un webhook')}
+        size="md"
+      >
+        <form onSubmit={saveWebhook} className="space-y-4" data-testid="j10-webhook-form">
+          <div>
+            <label htmlFor="webhook-name" className="block text-sm font-medium text-gray-300 mb-1">
+              {t('name', 'Nom')}
+            </label>
             <input
-              data-testid="j10-trigger-name"
+              id="webhook-name"
+              data-testid="j10-webhook-name"
+              type="text"
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={100}
-              className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white"
+              required
+              className="w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+              placeholder={t('j10_webhook_name_placeholder', 'Ex. Notification clients')}
             />
-          </label>
-          {kind === 'cron' && (
-            <>
-              <label className="text-xs text-gray-300">
-                {t('j10_trigger_cron_expression')}
-                <input
-                  data-testid="j10-trigger-cron-expression"
-                  value={cronExpression}
-                  onChange={(event) => setCronExpression(event.target.value)}
-                  required
-                  className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 font-mono text-sm text-white"
-                />
-              </label>
-              <label className="text-xs text-gray-300">
-                {t('j10_trigger_timezone')}
-                <input
-                  data-testid="j10-trigger-timezone"
-                  value={timezone}
-                  onChange={(event) => setTimezone(event.target.value)}
-                  required
-                  className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white"
-                />
-              </label>
-              <label className="text-xs text-gray-300">
-                {t('j10_trigger_missed_runs')}
-                <select
-                  data-testid="j10-trigger-missed-runs"
-                  value={missedRuns}
-                  onChange={(event) => setMissedRuns(event.target.value as 'skip' | 'runOnce')}
-                  className="mt-1 w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white"
-                >
-                  <option value="skip">{t('j10_trigger_missed_skip')}</option>
-                  <option value="runOnce">{t('j10_trigger_missed_run_once')}</option>
-                </select>
-              </label>
-            </>
-          )}
-          <div className="flex items-end justify-end gap-2 md:col-span-2">
-            <button
-              type="button"
-              onClick={() => setCreateOpen(false)}
-              className="rounded border border-gray-600 px-3 py-2 text-xs text-gray-300"
-            >
-              {t('cancel')}
-            </button>
-            <button
-              type="submit"
-              data-testid="j10-trigger-create-submit"
-              disabled={Boolean(busyKey)}
-              className="rounded bg-amber-600 px-4 py-2 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-50"
-            >
-              {t('j10_trigger_create_submit')}
-            </button>
+          </div>
+          <div>
+            <label htmlFor="webhook-description" className="block text-sm font-medium text-gray-300 mb-1">
+              {t('j10_webhook_description', 'Explication métier')}
+            </label>
+            <textarea
+              id="webhook-description"
+              data-testid="j10-webhook-description"
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              maxLength={500}
+              rows={3}
+              className="w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+              placeholder={t('j10_webhook_description_placeholder', 'À quoi sert ce webhook ?')}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
+              {t('cancel', 'Annuler')}
+            </Button>
+            <Button type="submit" variant="primary" tone="red" data-testid="j10-webhook-save" disabled={Boolean(busyKey)}>
+              {editing ? t('save', 'Enregistrer') : t('create', 'Créer')}
+            </Button>
           </div>
         </form>
       </Modal>
@@ -339,118 +372,82 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
           role="status"
           aria-live="polite"
           data-testid="j10-trigger-message"
-          className={`mt-4 rounded border px-3 py-2 text-sm ${
+          className={`mb-4 rounded border px-3 py-2 text-sm ${
             notice.kind === 'ok' ? 'border-emerald-700 bg-emerald-950/50 text-emerald-200' : 'border-red-700 bg-red-950/50 text-red-200'
           }`}
         >
           {notice.text}
         </div>
       )}
-      {stale && triggers.length > 0 && <div className="mt-3 text-xs text-amber-300">{t('j10_trigger_stale')}</div>}
+
       {loading && triggers.length === 0 ? (
         <div data-testid="j10-triggers-loading" className="py-6 text-center text-sm text-gray-400">
           {t('loading')}
         </div>
       ) : triggers.length === 0 ? (
         <div data-testid="j10-triggers-empty" className="py-6 text-center text-sm text-gray-400">
-          {t('j10_trigger_empty')}
+          <p className="mb-3">{t('j10_webhook_empty', 'Aucun webhook configuré.')}</p>
+          <Button type="button" variant="primary" tone="red" onClick={openCreate}>
+            <PlusIcon className="w-4 h-4 inline mr-1" />
+            {t('j10_webhook_create', 'Créer un webhook')}
+          </Button>
         </div>
       ) : (
-        <div className="mt-4 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" data-testid="j10-webhook-list">
           {triggers.map((trigger) => (
             <article
               key={trigger.triggerId}
               data-testid={`j10-trigger-item-${trigger.triggerKey}`}
-              data-status={trigger.status}
-              className="rounded border border-gray-700 bg-gray-950/50 p-4"
+              className="rounded-lg border border-gray-700 bg-gray-950/50 p-4"
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-medium text-white">{trigger.name}</h3>
-                    <span className="rounded-full bg-gray-800 px-2 py-0.5 text-[10px] uppercase text-gray-300">
-                      {t(`j10_trigger_kind_${trigger.kind}`)}
-                    </span>
-                    <span
-                      data-testid={`j10-trigger-status-${trigger.triggerKey}`}
-                      className={`rounded-full px-2 py-0.5 text-[10px] ${
-                        trigger.status === 'armed'
-                          ? 'bg-emerald-950 text-emerald-300'
-                          : trigger.status === 'disarmed'
-                            ? 'bg-gray-800 text-gray-300'
-                            : trigger.status === 'blocked'
-                              ? 'bg-red-950 text-red-300'
-                              : 'bg-amber-950 text-amber-300'
-                      }`}
-                    >
-                      {t(`j10_trigger_status_${trigger.status}`)}
-                    </span>
-                  </div>
-                  <div className="mt-1 break-all font-mono text-[10px] text-gray-500">{trigger.triggerKey}</div>
+              {/* Header du bloc : nom + diode armé/désarmé + icônes Modifier/Supprimer */}
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    data-testid={`j10-webhook-diode-${trigger.triggerKey}`}
+                    aria-hidden="true"
+                    className={`w-2 h-2 rounded-full flex-shrink-0 ${trigger.armed ? 'bg-emerald-400' : 'bg-gray-500'}`}
+                  />
+                  <h3 className="font-medium text-white truncate">{trigger.name}</h3>
+                  <span className="text-[10px] text-gray-500 flex-shrink-0">
+                    {trigger.armed ? t('j10_webhook_active', 'Actif') : t('j10_webhook_inactive', 'Inactif')}
+                  </span>
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex items-center gap-1 flex-shrink-0">
                   <button
                     type="button"
-                    data-testid={`j10-trigger-arm-toggle-${trigger.triggerKey}`}
-                    aria-pressed={trigger.armed}
-                    onClick={() => void toggleArmed(trigger)}
-                    disabled={Boolean(busyKey)}
-                    className={`rounded px-3 py-1.5 text-xs disabled:opacity-50 ${
-                      trigger.armed ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-700 text-gray-200'
-                    }`}
+                    onClick={() => openEdit(trigger)}
+                    data-testid={`j10-webhook-edit-${trigger.triggerKey}`}
+                    className="p-1 text-gray-400 hover:text-red-300 transition-colors"
+                    title={t('j10_scheduler_edit', 'Modifier')}
+                    aria-label={t('j10_scheduler_edit', 'Modifier')}
                   >
-                    {trigger.armed ? t('j10_trigger_disarm') : t('j10_trigger_arm')}
+                    <EditIcon className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
-                    data-testid={`j10-trigger-test-${trigger.triggerKey}`}
-                    onClick={() => void testTrigger(trigger)}
-                    disabled={Boolean(busyKey)}
-                    className="rounded bg-cyan-800 px-3 py-1.5 text-xs text-cyan-100 hover:bg-cyan-700 disabled:opacity-50"
+                    onClick={() => void deleteWebhook(trigger)}
+                    data-testid={`j10-webhook-delete-${trigger.triggerKey}`}
+                    className="p-1 text-gray-400 hover:text-red-400 transition-colors"
+                    title={t('delete', 'Supprimer')}
+                    aria-label={t('j10_webhook_delete', 'Supprimer le webhook')}
                   >
-                    {t('j10_trigger_test')}
+                    <TrashIcon className="w-4 h-4" />
                   </button>
                 </div>
               </div>
 
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-400">
-                <span>
-                  {t('j10_trigger_enabled_node')}: {trigger.enabled ? t('j10_runtime_value_yes') : t('j10_runtime_value_no')}
-                </span>
-                <span>
-                  {t('j10_trigger_armed_runtime')}: {trigger.armed ? t('j10_runtime_value_yes') : t('j10_runtime_value_no')}
-                </span>
-                <span>
-                  {t('j10_trigger_deployed')}: {trigger.deployed ? t('j10_runtime_value_yes') : t('j10_runtime_value_no')}
-                </span>
-              </div>
-
-              {trigger.kind === 'cron' && (
-                <div className="mt-3 grid gap-2 text-xs text-gray-300 md:grid-cols-2">
-                  <div className="rounded bg-gray-900 px-3 py-2 font-mono">
-                    {trigger.schedule} · {trigger.timezone} · {trigger.missedRuns}
-                  </div>
-                  <div className="rounded bg-gray-900 px-3 py-2">
-                    {t('j10_trigger_next_run')}:{' '}
-                    <span data-testid="j10-trigger-next-run" data-trigger-key={trigger.triggerKey}>
-                      {trigger.nextRunAt ? new Date(trigger.nextRunAt).toLocaleString() : t('tim_none')}
-                    </span>
-                  </div>
-                </div>
+              {(trigger as { description?: string }).description && (
+                <p className="text-xs text-gray-400 mb-2">{(trigger as { description?: string }).description}</p>
               )}
 
-              {trigger.lastRunAt && (
-                <div data-testid="j10-trigger-last-run" data-trigger-key={trigger.triggerKey} className="mt-2 text-[11px] text-gray-500">
-                  {t('j10_trigger_last_run')}: {new Date(trigger.lastRunAt).toLocaleString()}
-                </div>
-              )}
-
-              {trigger.kind === 'webhook' && trigger.webhookUrl && (
-                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              {/* URL publique en lecture seule + copie/test (jamais de secret). */}
+              {trigger.webhookUrl && (
+                <div className="flex flex-col gap-2 sm:flex-row mb-2">
                   <input
                     data-testid="j10-webhook-url"
                     data-trigger-key={trigger.triggerKey}
-                    aria-label={t('j10_trigger_webhook_url')}
+                    aria-label={t('j10_trigger_webhook_url', 'URL publique du webhook')}
                     readOnly
                     value={trigger.webhookUrl}
                     onFocus={(event) => event.currentTarget.select()}
@@ -458,14 +455,48 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
                   />
                   <button
                     type="button"
-                    data-testid={`j10-trigger-copy-${trigger.triggerKey}`}
+                    data-testid={`j10-webhook-copy-${trigger.triggerKey}`}
                     onClick={() => void copyWebhookUrl(trigger)}
                     className="rounded border border-gray-600 px-3 py-2 text-xs text-gray-200 hover:bg-gray-800"
                   >
-                    {copiedKey === trigger.triggerKey ? t('j10_trigger_webhook_copied') : t('j10_trigger_copy_url')}
+                    {copiedKey === trigger.triggerKey ? t('j10_trigger_webhook_copied') : t('j10_trigger_copy_url', 'Copier')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid={`j10-webhook-test-${trigger.triggerKey}`}
+                    onClick={() => void testWebhook(trigger)}
+                    disabled={Boolean(busyKey)}
+                    className="rounded bg-cyan-800 px-3 py-2 text-xs text-cyan-100 hover:bg-cyan-700 disabled:opacity-50"
+                  >
+                    {t('j10_webhook_test', 'Tester')}
                   </button>
                 </div>
               )}
+
+              {/* Actions du bloc : Armer/Désarmer + Ajouter au workflow. */}
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-800">
+                <button
+                  type="button"
+                  data-testid={`j10-trigger-arm-toggle-${trigger.triggerKey}`}
+                  aria-pressed={trigger.armed}
+                  onClick={() => void toggleArmed(trigger)}
+                  disabled={Boolean(busyKey)}
+                  className={`rounded px-3 py-1.5 text-xs disabled:opacity-50 ${
+                    trigger.armed ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-700 text-gray-200'
+                  }`}
+                >
+                  {trigger.armed ? t('j10_trigger_disarm', 'Désactiver') : t('j10_trigger_arm', 'Activer')}
+                </button>
+                <button
+                  type="button"
+                  data-testid={`j10-webhook-add-${trigger.triggerKey}`}
+                  onClick={() => void addToWorkflow(trigger)}
+                  disabled={Boolean(busyKey)}
+                  className="rounded border border-red-600/60 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60 disabled:opacity-50"
+                >
+                  {t('j10_webhook_add_to_workflow', 'Ajouter au workflow')}
+                </button>
+              </div>
             </article>
           ))}
         </div>

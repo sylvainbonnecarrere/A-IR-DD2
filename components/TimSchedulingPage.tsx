@@ -40,7 +40,7 @@ import { useAppShellStore } from '../stores/useAppShellStore';
 import { useLocalization } from '../hooks/useLocalization';
 import { Button, Card, Modal } from './UI';
 import { RobotIndicator } from './RobotPageChrome';
-import { PlusIcon, ClockIcon, CloseIcon } from './Icons';
+import { PlusIcon, ClockIcon, CloseIcon, EditIcon } from './Icons';
 import { isValidJ10WorkflowId, j10RuntimeService, type J10Result, type J10WorkflowTrigger } from '../services/j10RuntimeService';
 import { buildJ10TriggerV2Node } from '../services/j10TriggerNode';
 import { WorkflowNodeService, type PersistenceOptions } from '../services/workflowService';
@@ -283,45 +283,9 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
     setBusyKey(null);
   };
 
-  const toggleArmed = async (trigger: J10WorkflowTrigger) => {
-    if (!validId || busyKey) return;
-    setBusyKey(trigger.triggerKey);
-    setNotice(null);
-    const result = trigger.armed
-      ? await j10RuntimeService.disarmTrigger(workflowId, trigger.triggerKey)
-      : await j10RuntimeService.armTrigger(workflowId, trigger.triggerKey);
-    if (result.ok) {
-      replaceTrigger(result.data.trigger);
-      setNotice({
-        kind: 'ok',
-        text: result.data.trigger.armed ? t('j10_trigger_armed') : t('j10_trigger_disarmed_no_run'),
-      });
-    } else {
-      const failure = result as Failure;
-      setNotice({ kind: 'error', text: failureText(failure, 'j10_trigger_error_arm') });
-      if (failure.code === 'TRIGGER_ALREADY_ARMED' || failure.code === 'TRIGGER_ALREADY_DISARMED') await refresh();
-    }
-    setBusyKey(null);
-  };
-
-  const testTrigger = async (trigger: J10WorkflowTrigger) => {
-    if (!validId || busyKey) return;
-    setBusyKey(trigger.triggerKey);
-    setNotice(null);
-    const result = await j10RuntimeService.testTrigger(workflowId, trigger.triggerKey);
-    if (result.ok) {
-      setNotice({
-        kind: 'ok',
-        text: `${t(trigger.kind === 'webhook' ? 'j10_trigger_test_webhook_ok' : 'j10_trigger_test_cron_ok')} ${
-          result.data.runId ?? result.data.testDeliveryId
-        }`,
-      });
-    } else {
-      const failure = result as Failure;
-      setNotice({ kind: 'error', text: failureText(failure, 'j10_trigger_error_test') });
-    }
-    setBusyKey(null);
-  };
+  // H2 : les actions Armer/Désarmer/Tester sont retirées de la page
+  // (elles appartiennent au node scheduleur sur la carte du workflow).
+  // Les fonctions toggleArmed/testTrigger sont supprimées.
 
   // « ajouter au workflow » : le nœud V2 LIÉ au trigger est AUTO-CRÉÉ à la
   // création du trigger (#147, lié par `trigger.nodeId`) — le récupérer du
@@ -348,6 +312,12 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       if (!auth?.accessToken) {
         setNotice({ kind: 'error', text: t('j10_scheduler_auth_required', 'Connexion requise pour modifier le graphe.') });
         return;
+      }
+      // H4 : tout scheduler ajouté au workflow est DÉSARMÉ par défaut —
+      // l'utilisateur active via le bouton « Armer » sur le node carte.
+      if (trigger.armed) {
+        const disarmResult = await j10RuntimeService.disarmTrigger(workflowId, trigger.triggerKey);
+        if (disarmResult.ok) trigger = disarmResult.data.trigger;
       }
       const options: PersistenceOptions = { isAuthenticated: true, token: auth.accessToken };
       const graphNodes = await WorkflowNodeService.getNodesByWorkflow(workflowId, options);
@@ -625,15 +595,28 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                       <p className="text-xs text-gray-500 break-all font-mono">{trigger.triggerKey}</p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => void deleteScheduler(trigger)}
-                    data-testid={`j10-scheduler-delete-${trigger.triggerKey}`}
-                    className="p-1 text-gray-400 hover:text-red-400 transition-colors"
-                    title={t('delete', 'Supprimer')}
-                    aria-label={t('j10_scheduler_delete', 'Supprimer le scheduler')}
-                  >
-                    <CloseIcon className="w-4 h-4" />
-                  </button>
+                  {/* H2 : actions Modifier + Supprimer en ICONES dans le header
+                      du bloc (modèle cartes prototypes ARCHI). */}
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button
+                      onClick={() => openEditForm(trigger)}
+                      data-testid={`j10-scheduler-edit-${trigger.triggerKey}`}
+                      className="p-1 text-gray-400 hover:text-red-300 transition-colors"
+                      title={t('j10_scheduler_edit', 'Modifier')}
+                      aria-label={t('j10_scheduler_edit', 'Modifier')}
+                    >
+                      <EditIcon className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => void deleteScheduler(trigger)}
+                      data-testid={`j10-scheduler-delete-${trigger.triggerKey}`}
+                      className="p-1 text-gray-400 hover:text-red-400 transition-colors"
+                      title={t('delete', 'Supprimer')}
+                      aria-label={t('j10_scheduler_delete', 'Supprimer le scheduler')}
+                    >
+                      <CloseIcon className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2 text-sm">
@@ -712,16 +695,11 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                     </div>
                   )}
 
-                  {/* Buttons du bloc */}
+                  {/* H2 : les actions Armer/Désarmer/Tester appartiennent au
+                      NODE scheduleur sur la carte du workflow uniquement —
+                      retirées de la page. Seule « Ajouter au workflow »
+                      reste en bas du bloc. */}
                   <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-800">
-                    <button
-                      type="button"
-                      data-testid={`j10-scheduler-edit-${trigger.triggerKey}`}
-                      onClick={() => openEditForm(trigger)}
-                      className="rounded border border-red-600/60 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60"
-                    >
-                      {t('j10_scheduler_edit', 'Modifier')}
-                    </button>
                     <button
                       type="button"
                       data-testid={`j10-scheduler-add-${trigger.triggerKey}`}
@@ -735,27 +713,6 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                       className="rounded border border-red-600/60 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60 disabled:opacity-50"
                     >
                       {t('j10_scheduler_add_to_workflow', 'Ajouter au workflow')}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`j10-scheduler-arm-${trigger.triggerKey}`}
-                      aria-pressed={trigger.armed}
-                      onClick={() => void toggleArmed(trigger)}
-                      disabled={Boolean(busyKey)}
-                      className={`rounded px-3 py-1.5 text-xs disabled:opacity-50 ${
-                        trigger.armed ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-700 text-gray-200'
-                      }`}
-                    >
-                      {trigger.armed ? t('j10_trigger_disarm') : t('j10_trigger_arm')}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`j10-scheduler-test-${trigger.triggerKey}`}
-                      onClick={() => void testTrigger(trigger)}
-                      disabled={Boolean(busyKey)}
-                      className="rounded bg-red-800 px-3 py-1.5 text-xs text-red-100 hover:bg-red-700 disabled:opacity-50"
-                    >
-                      {t('j10_trigger_test')}
                     </button>
                   </div>
                 </div>

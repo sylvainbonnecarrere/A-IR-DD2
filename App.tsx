@@ -381,10 +381,10 @@ export function AppContent() {
               le toaster unifié s'ancre sous ce bloc (jamais par-dessus). */}
           <div id="app-header">
             <Header onOpenSettings={() => setSettingsModalOpen(true)} />
-            {/* US-J10-E03 (audit v3 §2.1) : bandeau « Workflow Actuel : <Nom> »
-                en lecture seule sur toutes les pages métier, hors « Gérer ses
-                workflows » (source unique de changement de workflow). */}
-            {currentResolvedRoute !== ROBOT_PAGE_ROUTE_IDS.bosWorkflowManagement && <GlobalWorkflowBanner />}
+            {/* US-J10-E03 + H1 (2026-12-29) : bandeau « Workflow Actuel : <Nom> »
+                en lecture seule sur TOUTES les pages métier, y compris
+                « Gérer ses workflows » (H1 — retourné par l'utilisateur). */}
+            <GlobalWorkflowBanner />
           </div>
           <div className="flex flex-1 overflow-hidden">
             <NavigationLayout currentPath={currentPath} onNavigate={handleRobotNavigation} />

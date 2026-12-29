@@ -87,6 +87,10 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
   const schedule = data.schedule ?? trigger?.schedule;
   const timezone = data.timezone ?? trigger?.timezone;
   const nextRunAt = trigger?.nextRunAt;
+  // H4 : spécialité affichée à côté du nom utilisateur (scheduler/webhook),
+  // pas « TIM + spécialité ».
+  const triggerKind = data.triggerKind ?? trigger?.kind ?? 'cron';
+  const specialtyLabel = triggerKind === 'webhook' ? t('j10_trigger_kind_webhook', 'Webhook') : t('j10_scheduler_specialty', 'Scheduler');
 
   // C7 : « éditer » → modale TriggerEditModal (pas de navigation).
   const handleEdit = useCallback(() => {
@@ -144,17 +148,22 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
         <NodeHandleSphere color={TIM_RED} />
       </Handle>
 
-      {/* C7 : header complet — badge + actions (minimize/edit/supprimer) comme V2AgentNode.
-          Le bouton éditer ouvre une modale (pas de navigation). */}
+      {/* H4 : header = nom utilisateur + spécialité + diode armé/désarmé
+          (rouge/verte) + actions (minimize/edit/supprimer). La mention
+          « noeud actif » sur fond vert est SUPPRIMÉE — remplacée par une
+          diode discrète. */}
       <div data-arc-agent-node="header-controls" className="mb-2 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-red-400">Tim · Scheduler</span>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5 min-w-0">
           <span
-            data-testid={`j10-trigger-node-enabled-${triggerKey}`}
-            className={`rounded-full px-2 py-0.5 text-[10px] ${armed ? 'bg-emerald-950 text-emerald-300' : 'bg-gray-800 text-gray-400'}`}
-          >
-            {armed ? t('j10_trigger_node_enabled') : t('j10_trigger_node_disabled')}
+            data-testid={`j10-trigger-node-diode-${triggerKey}`}
+            aria-hidden="true"
+            className={`w-2 h-2 rounded-full flex-shrink-0 ${armed ? 'bg-emerald-400' : 'bg-red-500'}`}
+          />
+          <span className="text-xs font-semibold text-red-300 truncate">
+            {displayName} · {specialtyLabel}
           </span>
+        </div>
+        <div className="flex items-center gap-1 flex-shrink-0">
           <button
             type="button"
             data-testid={`j10-trigger-node-minimize-${triggerKey}`}

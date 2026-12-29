@@ -1,20 +1,8 @@
 import { useCallback } from 'react';
 import { useDesignStore } from '../stores/useDesignStore';
 import { deleteWorkflowInstance, deleteWorkflowInstances, persistNodePosition } from '../services/appWorkflowPersistenceService';
-import { WorkflowService } from '../services/workflowService';
-import type { AgentBatchDeleteResult, AgentDeletionMediaPolicy, NodePositionUpdateOptions, V2WorkflowNode } from '../types';
-import type { PersistenceOptions } from '../services/workflowService';
-
-// C8 : TS n'inférère pas `updateNode` sur l'objet littéral WorkflowService
-// (limite d'inférence sur les objets volumineux). Cast ciblé pour l'appel V2.
-const workflowServiceV2 = WorkflowService as typeof WorkflowService & {
-  updateNode: (
-    nodeId: string,
-    updates: Partial<V2WorkflowNode>,
-    options: PersistenceOptions,
-    workflowId?: string,
-  ) => Promise<V2WorkflowNode>;
-};
+import { WorkflowNodeService } from '../services/workflowService';
+import type { AgentBatchDeleteResult, AgentDeletionMediaPolicy, NodePositionUpdateOptions } from '../types';
 
 /**
  * US-RC-11 (vague 1) — port `NodePersistenceActions` : regroupe les actions de
@@ -108,13 +96,16 @@ export function useNodePersistenceActions({ isAuthenticated, accessToken, resolv
         return;
       }
 
-      // C8 : nodes sans agentInstance (triggers) — persister via le service V2
-      // (`PUT /v2/nodes/:nodeId`) au lieu de `persistNodePosition` qui exige
-      // un instanceId. Le design store est déjà à jour via updateNode ci-dessus.
+      // H5/C8 : nodes sans agentInstance (triggers) — persister via
+      // `WorkflowNodeService.updateNode` (`PUT /v2/nodes/:nodeId`).
+      // CAUSE RACINE H5 : le cast C8 appelait `WorkflowService.updateNode`
+      // qui n'existe PAS (updateNode appartient à WorkflowNodeService) →
+      // undefined à runtime → position jamais persistée. Corrigé : appel
+      // direct typé sur WorkflowNodeService.
       if (!instanceId) {
         const workflowId = resolveCurrentWorkflowId();
         if (workflowId && isAuthenticated && accessToken) {
-          void workflowServiceV2.updateNode(nodeId, { position }, { isAuthenticated, token: accessToken }, workflowId).catch((err) => {
+          void WorkflowNodeService.updateNode(nodeId, { position }, { isAuthenticated, token: accessToken }, workflowId).catch((err) => {
             console.warn('[useNodePersistenceActions] V2 node position persist failed:', err);
           });
         }

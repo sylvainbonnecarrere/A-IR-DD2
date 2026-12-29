@@ -132,6 +132,8 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     useAppShellStore.getState().setCurrentPath('/tim/scheduling');
     mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
     designStoreMockState().workflows = [];
+    // H4 : addToWorkflow désarme le trigger si armé — mock par défaut ok.
+    mockedService.disarmTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...cronTrigger, armed: false } } });
   });
 
   it('liste vide : état explicite + CTA « Créer un scheduler »', async () => {
@@ -239,18 +241,17 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     jest.restoreAllMocks();
   });
 
-  it('armer/désarmer + tester appellent les routes #147', async () => {
+  it('H2 — les blocs schedule N’ONT PAS les boutons Armer/Tester (actions = node carte uniquement)', async () => {
     mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
-    mockedService.disarmTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...cronTrigger, armed: false } } });
-    mockedService.testTrigger.mockResolvedValue({ ok: true, data: { runId: 'run-1', testDeliveryId: 'test:1' } });
     render(<TimSchedulingPage />);
     await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
 
-    fireEvent.click(screen.getByTestId(`j10-scheduler-arm-${TRIGGER_KEY}`));
-    await waitFor(() => expect(mockedService.disarmTrigger).toHaveBeenCalledWith(WORKFLOW_ID, TRIGGER_KEY));
-
-    fireEvent.click(screen.getByTestId(`j10-scheduler-test-${TRIGGER_KEY}`));
-    await waitFor(() => expect(mockedService.testTrigger).toHaveBeenCalledWith(WORKFLOW_ID, TRIGGER_KEY));
+    // Les boutons arm/test sont RETIRÉS de la page (H2).
+    expect(screen.queryByTestId(`j10-scheduler-arm-${TRIGGER_KEY}`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`j10-scheduler-test-${TRIGGER_KEY}`)).not.toBeInTheDocument();
+    // Modifier est une icône dans le header du bloc.
+    expect(screen.getByTestId(`j10-scheduler-edit-${TRIGGER_KEY}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`j10-scheduler-delete-${TRIGGER_KEY}`)).toBeInTheDocument();
   });
 
   it('US-J10-24 — « ajouter au workflow » synchronise le nœud LIÉ du graphe V2 (jamais de doublon)', async () => {
