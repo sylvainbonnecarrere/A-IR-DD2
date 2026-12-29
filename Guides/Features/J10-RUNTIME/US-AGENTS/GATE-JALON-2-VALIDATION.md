@@ -31,6 +31,10 @@
 
 ## 4. Verdict de gate
 
-- **Verdict @09 :** ⬜ Validée ⬜ Validée avec modifications ⬜ Refusée
-- **Date / commentaire :** …
-- **Prochaine étape après validation :** implémentation des US du Jalon 2 (branches + PR draft + CI verte, gates WF-02…WF-09 prouvées), puis **Jalon 3** (snapshots unifiés, `Historique` dans le flux — US-J10-E06 + P10, gate `WF-10`).
+- **Verdict @09 : ✅ Validée avec recommandations — 2026-12-29.**
+- **Arbitrages actés** (recommandations retenues) :
+  - **F** : persistance de l'état serveur en champ **additif** avec défaut explicite, jamais de migration destructive (US-J10-E01).
+  - **G** : `SaveMode` manual/auto en **store UI local par défaut** (US-J10-E05).
+  - **H** : détection de l'`Error Trigger` confirmée avec **@17** ; mention d'activation automatique sans changement de cycle de vie (US-J10-E02).
+  - **I** : **`vN` remplace le hash 8 car. en vue principale**, hash en détail technique ; assertion du lien Monitoring Live au Jalon 4 (`WF-11`, US-J10-E11).
+- **Prochaine étape :** implémentation des US du Jalon 2 (branches + PR draft + CI verte, gates WF-02…WF-09 prouvées), puis **Jalon 3** (snapshots unifiés, `Historique` dans le flux — US-J10-E06/E12 + P10, gate `WF-10`) selon `GATE-JALON-3-VALIDATION.md`.
