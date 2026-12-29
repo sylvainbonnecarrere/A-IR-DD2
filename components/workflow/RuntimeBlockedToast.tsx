@@ -33,27 +33,24 @@ export const RuntimeBlockedToast: React.FC = () => {
     if (!notify) return;
     if (!readStoredAuthDataForSession()?.accessToken) return;
 
-    const statusKey = status ? `${status.status}:${status.causes.join(',')}:${status.mongoVersion ?? ''}` : 'none';
+    const causes = status && Array.isArray(status.causes) ? status.causes : [];
+    const statusKey = status ? `${status.status ?? 'unknown'}:${causes.join(',')}:${status.mongoVersion ?? ''}` : 'none';
     if (lastKeyRef.current === statusKey) return;
     lastKeyRef.current = statusKey;
 
     if (status?.status === 'blocked') {
-      const causes =
-        status.causes.length > 0
-          ? ` — ${status.causes
-              .map((cause) => {
-                const base = t(`j10_runtime_cause_${cause}`, cause);
-                return cause === 'MONGO_VERSION_UNSUPPORTED' && status.mongoVersion ? `${base} (${status.mongoVersion})` : base;
-              })
-              .join(', ')}`
-          : '';
+      const causeLabels = causes.map((cause) => {
+        const base = t(`j10_runtime_cause_${cause}`, cause);
+        return cause === 'MONGO_VERSION_UNSUPPORTED' && status.mongoVersion ? `${base} (${status.mongoVersion})` : base;
+      });
+      const causesLabel = causeLabels.length > 0 ? ` — ${causeLabels.join(', ')}` : '';
       notify.addNotification({
         id: 'runtime-blocked',
         type: 'error',
         tone: 'red',
         duration: 0, // persistant jusqu'à fermeture manuelle (v3 §2.2)
         title: t('j10_runtime_badge_blocked', 'Runtime bloqué'),
-        message: `${t('j10_runtime_toast_blocked_message', 'Problème runtime détecté — consultez BOS → Monitoring Live.')}${causes}`,
+        message: `${t('j10_runtime_toast_blocked_message', 'Problème runtime détecté — consultez BOS → Monitoring Live.')}${causesLabel}`,
       });
     } else if (status) {
       // Problème résolu (ou statut non bloquant) : on retire le toast persistant.
