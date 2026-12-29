@@ -6,6 +6,8 @@
 **Statut :** backlog consolidé publié ; les US sont **détaillées en format 13 sections** à l'ouverture de chaque jalon (règle des gates EZIM).
 
 > **Mise à jour 2026-12-29 :** référentiel unique = **`../audit-etats-header-snapshots-monitoring-airdd2-v3.md`** (arbitrages §9 intégrés : P1/P1b/P4/P6/P6b/P7/P8/P8b/P10 acceptés, P9/P11 reportés). Découpage jalons revu : **Jalon 1** socle transverse (US-J10-E09/E03/E04/E10 — US détaillées rédigées, gate `US-AGENTS/GATE-JALON-1-VALIDATION.md`), **Jalon 2** cycle de vie + sauvegarde (US-J10-E01/E02/E05 + P6/P6b), **Jalon 3** snapshots (US-J10-E06 + P10), **Jalon 4** Monitoring Live (US-J10-E07 + P7/P8/P8b). US-J10-E08 (spec E2E WF-01…WF-13) suit les gates de chaque jalon.
+>
+> **Mise à jour 2026-12-29 (bis) — Contrat zero-secret aperçu JSON I/O FIGÉ (@02, validé propriétaire) :** référentiel obligatoire **`../US-AGENTS/CONTRAT-ZERO-SECRET-APERCU-IO.md`** pour US-J10-E07/E13 (arbitrage N, gate Jalon 4 §3) : plafonds (4 Ko/node, 512/car, profondeur 4, 50 clés/objet, 20 éléments/tableau), denylist de clés + scan de valeurs, ordre **caviarder → tronquer → sérialiser**, taxonomie d'erreurs logguables `ZEROSECRET_*` (fail closed, compteurs exposables à l'UI), tests backend bloquants §3. **Point de vigilance signalé** (annexe A du contrat) : `GET /runs/:runId` sérialise `machineSnapshot.transcript` sans sanitisation visible à la lecture — solutions recommandées : correctif lecture immédiat avec E13, sanitisation à l'écriture, service `ZeroSecretSerializer` central. **À transmettre à l'agent Jalon 4 avant implémentation E13.**
 
 ## 1. Vue d'ensemble
 

@@ -1,6 +1,6 @@
 # US-J10-E13 — Monitoring Live onglet 2 : détails par node + aperçu JSON I/O zero-secret (audit v3 §6.2, P8 cadré) — Jalon 4
 
-**Référentiel obligatoire :** `../audit-etats-header-snapshots-monitoring-airdd2-v3.md` §6.2, §8 (`WF-11`), §9 (**P8 acceptée sous contrainte serveur**).
+**Référentiel obligatoire :** `../audit-etats-header-snapshots-monitoring-airdd2-v3.md` §6.2, §8 (`WF-11`), §9 (**P8 acceptée sous contrainte serveur**) ; **`CONTRAT-ZERO-SECRET-APERCU-IO.md`** (contrat figé @02 validé propriétaire 29/12/2026 — plafonds, denylist, taxonomie `ZEROSECRET_*`, tests bloquants, annexe A vigilance transcript).
 **Jalon :** 4. **Base code :** main `82289088`. **Branche :** `vibe/ux-review-2026-12-21`. **Prérequis :** gate Jalon 3 validée + US-J10-E07 (structure page).
 
 ## 1. Décision et objectif
