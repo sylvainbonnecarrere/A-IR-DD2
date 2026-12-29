@@ -114,3 +114,10 @@ Quatre sous-chantiers, vérifiés dans le code :
 2. ADR §4.6 rédigée avant toute US J11 qui s'appuie sur les arêtes.
 3. §4.7 (React Flow 12) soldé avant le démarrage du Jalon 4.
 4. Chaque US issue de cette analyse suit le format US-AGENTS avec DoD et tests ; §4.2 ne persisté **aucun** nouvel état.
+
+## Arbitrages propriétaire (29/12/2026)
+
+- **§4.2 validé**, avec cadrage renforcé : à traiter avec la première étape de **liaison entre nodes différents** et l'**intégration des nodes TIM avec les triggers et les états**. L'US devra imaginer des **use-cases simples et exhaustifs** (publié sans trigger armé, trigger armé sur workflow non publié, trigger désarmé après run, etc.) avant tout développement.
+- **§4.3 validé** : la sécurité du système passe **avant** les nouveautés COM/MCP. C'est la **prochaine grande étape de réflexion**, probablement **liée à §4.4** : les fonctions natives en sandbox API sont en réalité probablement des **MCP qu'il faudra créer** → mener la réflexion §4.3 + §4.4 + §4.9 en un chantier commun « sécurité + registre d'outils/MCP ».
+- **Jalon 3 validé** par l'architecte (gate Jalon 3, PR #174) : le séquencement §4.7 (React Flow 12) puis Jalon 4 peut être affiné en conséquence.
+- **Étape 1 (documentation) en pause** : en attente de validations et implémentations avant la fin de J10. Captures faites : capture-1 à 4, 7, 8 dans `screenshots/` + preuves E2E `EZIM-G1-03/` (CRON/webhook) ; GIF du parcours et captures restantes (supervision run, validation humaine, badge runtime) reportés.
