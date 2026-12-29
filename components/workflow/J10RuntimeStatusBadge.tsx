@@ -37,7 +37,11 @@ const TONE_CLASSES: Record<BadgeTone, string> = {
   unknown: 'border-gray-500/50 bg-gray-800/70 text-gray-400',
 };
 
-type TranslateFn = (key: string, fallbackOrParams?: string | Record<string, string | number>, params?: Record<string, string | number>) => string;
+type TranslateFn = (
+  key: string,
+  fallbackOrParams?: string | Record<string, string | number>,
+  params?: Record<string, string | number>,
+) => string;
 
 function causeLabel(t: TranslateFn, status: J10RuntimeStatus, cause: string): string {
   if (cause === 'MONGO_VERSION_UNSUPPORTED') {

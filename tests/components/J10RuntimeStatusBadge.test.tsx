@@ -21,7 +21,7 @@ jest.mock('../../hooks/useLocalization', () => ({
   useLocalization: () => ({
     t: (key: string, fallbackOrParams?: string | Record<string, string | number>, params?: Record<string, string | number>) => {
       let s = typeof fallbackOrParams === 'string' ? fallbackOrParams : key;
-      const p = typeof fallbackOrParams === 'object' && fallbackOrParams !== null ? fallbackOrParams : params ?? {};
+      const p = typeof fallbackOrParams === 'object' && fallbackOrParams !== null ? fallbackOrParams : (params ?? {});
       for (const [k, v] of Object.entries(p)) s = s.replaceAll(`{${k}}`, String(v));
       return s;
     },
