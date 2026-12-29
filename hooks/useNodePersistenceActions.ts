@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useDesignStore } from '../stores/useDesignStore';
 import { deleteWorkflowInstance, deleteWorkflowInstances, persistNodePosition } from '../services/appWorkflowPersistenceService';
+import { WorkflowService } from '../services/workflowService';
 import type { AgentBatchDeleteResult, AgentDeletionMediaPolicy, NodePositionUpdateOptions } from '../types';
 
 /**
@@ -91,7 +92,25 @@ export function useNodePersistenceActions({ isAuthenticated, accessToken, resolv
         updateAgentInstance(instanceId, { position });
       }
 
-      if (!options?.persist || !instanceId) {
+      if (!options?.persist) {
+        return;
+      }
+
+      // C8 : nodes sans agentInstance (triggers) — persister via le service V2
+      // (`PUT /v2/nodes/:nodeId`) au lieu de `persistNodePosition` qui exige
+      // un instanceId. Le design store est déjà à jour via updateNode ci-dessus.
+      if (!instanceId) {
+        const workflowId = resolveCurrentWorkflowId();
+        if (workflowId && isAuthenticated && accessToken) {
+          void WorkflowService.updateNode(
+            nodeId,
+            { position },
+            { isAuthenticated, token: accessToken },
+            workflowId,
+          ).catch((err) => {
+            console.warn('[useNodePersistenceActions] V2 node position persist failed:', err);
+          });
+        }
         return;
       }
 
@@ -105,7 +124,7 @@ export function useNodePersistenceActions({ isAuthenticated, accessToken, resolv
         updateAgentInstance,
       });
     },
-    [accessToken, isAuthenticated, updateAgentInstance, updateNode],
+    [accessToken, isAuthenticated, updateAgentInstance, updateNode, resolveCurrentWorkflowId],
   );
 
   return { handleDeleteNode, handleDeleteNodes, handleUpdateNodePosition };

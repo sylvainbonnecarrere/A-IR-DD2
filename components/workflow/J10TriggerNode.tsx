@@ -82,11 +82,12 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
         armed ? 'border-red-500' : 'border-red-900/60 opacity-80'
       } ${selected ? 'ring-2 ring-red-400' : ''}`}
     >
-      {/* Handles de connexion comme les nodes d'agent (sphères rouges TIM). */}
-      <Handle type="target" position={Position.Left} id="trigger-input" className="node-handle" style={{ left: -6 }}>
+      {/* C6 : handles alignés sur les agents (top: -8, comme connectionContracts.ts).
+          IDs trigger-input/trigger-output CONSERVÉS (edges persistés). */}
+      <Handle type="target" position={Position.Left} id="trigger-input" className="node-handle" style={{ left: -6, top: -8 }}>
         <NodeHandleSphere color={TIM_RED} />
       </Handle>
-      <Handle type="source" position={Position.Right} id="trigger-output" className="node-handle" style={{ right: -6 }}>
+      <Handle type="source" position={Position.Right} id="trigger-output" className="node-handle" style={{ right: -6, top: -8 }}>
         <NodeHandleSphere color={TIM_RED} />
       </Handle>
 
