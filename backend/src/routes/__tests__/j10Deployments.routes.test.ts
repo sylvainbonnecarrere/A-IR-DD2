@@ -940,3 +940,99 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
     });
   });
 });
+
+/**
+ * US-J10-E06 (Jalon 3, WF-10) — Test d'intégration du restore de snapshot.
+ * Couvre le parcours de bout en bout : graphe V2 → release → restore →
+ * 200 + snapshot `pre_restore` créé AVANT l'écrasement.
+ * Régression : WorkflowNodeV2.ownerId / WorkflowEdge.userId requis non
+ * fournis → 500 (capturé en local via reproduction API).
+ */
+describe('US-J10-E06 — Restore snapshot (WF-10)', () => {
+  let store: WorkflowRuntimeStore;
+  let app: Express;
+  let ownerId: string;
+  let token: string;
+
+  beforeAll(async () => {
+    await Promise.all([
+      Workflow.syncIndexes(),
+      WorkflowNodeV2.syncIndexes(),
+      WorkflowEdge.syncIndexes(),
+      WorkflowRelease.syncIndexes(),
+      AgentInstance.syncIndexes(),
+    ]);
+    const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    const user = await User.create({
+      email: `e06-restore-${suffix}@test.com`,
+      password: 'test-only-password-123',
+      username: `e06${suffix}`.slice(0, 30),
+    });
+    ownerId = user.id;
+    token = generateAccessToken({ sub: user.id, email: user.email, role: user.role });
+    store = new WorkflowRuntimeStore();
+    app = makeApp(store);
+  });
+
+  afterAll(async () => {
+    await Workflow.deleteMany({});
+    await WorkflowNodeV2.deleteMany({});
+    await WorkflowEdge.deleteMany({});
+    await WorkflowRelease.deleteMany({});
+    await AgentInstance.deleteMany({});
+    await User.deleteMany({ email: /e06-restore-/ });
+  });
+
+  it('POST /releases/:id/restore → 200 + pre_restore créé (réversibilité WF-10)', async () => {
+    // Seed workflow + graphe V2 valide (1 agent + 1 trigger + 1 arête).
+    const workflow = await seedWorkflow(ownerId);
+    const workflowId = workflow._id.toHexString();
+    await seedValidGraph(workflowId, ownerId);
+
+    // Créer une release via la route (origin manual = Marquer une version).
+    const createRes = await request(app)
+      .post(`/api/j10/workflows/${workflowId}/releases`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ origin: 'manual', label: 'Version de test' });
+    expect(createRes.status).toBe(201);
+    const releaseId = createRes.body.release.releaseId;
+    expect(createRes.body.release.origin).toBe('manual');
+
+    // Restore : doit retourner 200 et créer un snapshot pre_restore.
+    const restoreRes = await request(app)
+      .post(`/api/j10/workflows/${workflowId}/releases/${releaseId}/restore`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(restoreRes.status).toBe(200);
+    expect(restoreRes.body.restoredReleaseId).toBe(releaseId);
+    expect(restoreRes.body.preRestoreRelease).toBeTruthy();
+    expect(restoreRes.body.preRestoreRelease.origin).toBe('pre_restore');
+    expect(restoreRes.body.preRestoreRelease.hiddenFromHistory).toBe(false);
+
+    // Le pre_restore est persisté avec sa version monotone (> version de la release).
+    const preRestore = await WorkflowRelease.findOne({
+      releaseId: new mongoose.Types.ObjectId(restoreRes.body.preRestoreRelease.releaseId),
+    });
+    expect(preRestore).toBeTruthy();
+    expect(preRestore!.origin).toBe('pre_restore');
+    expect(preRestore!.version).toBeGreaterThan(createRes.body.release.version);
+
+    // Le graphe V2 a été restauré (nœuds recréés avec ownerId).
+    const nodes = await WorkflowNodeV2.find({ workflowId: new mongoose.Types.ObjectId(workflowId) });
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const node of nodes) {
+      expect(node.ownerId).toBeDefined();
+    }
+  });
+
+  it('POST /releases/:id/restore → 404 si release inconnue', async () => {
+    const workflow = await seedWorkflow(ownerId);
+    const workflowId = workflow._id.toHexString();
+    const res = await request(app)
+      .post(`/api/j10/workflows/${workflowId}/releases/${new mongoose.Types.ObjectId().toHexString()}/restore`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
+    expect(res.status).toBe(404);
+    expect(res.body.code).toBe('RELEASE_NOT_FOUND');
+  });
+});

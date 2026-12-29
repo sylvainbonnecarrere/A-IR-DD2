@@ -43,6 +43,7 @@ import { resolveCanvasDisplayMode } from './CanvasModeSelector';
 import { J10AuditPanel } from './J10AuditPanel';
 import { J10GraphIssuesError } from './J10GraphIssuesError';
 import { J10RunSupervisionPanel } from './J10RunSupervisionPanel';
+import { J10SnapshotsPanel } from './J10SnapshotsPanel';
 import { useNotificationsOptional } from '../../contexts/NotificationContext';
 
 const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled', 'timed_out', 'quarantined']);
@@ -416,12 +417,19 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       )}
 
       {/* US-J10-23 : la liste des runs s'affiche UNIQUEMENT en mode Historique
-          (segment « Historique » du sélecteur de mode — point d'entrée unique). */}
+          (segment « Historique » du sélecteur de mode — point d'entrée unique).
+          US-J10-E12 (P10) : panneau DANS LE FLUX — plus de `absolute right-4
+          top-12`, la colonne latérale flex (RobotPageRouter) le positionne à
+          droite du canevas sans recouvrir le bouton `S`, la minimap ni les toasts. */}
       {showHistoryPanel && historyVisible && (
         <div
           data-testid="j10-runs-history-panel"
-          className="absolute right-4 top-12 z-30 w-96 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+          className="w-96 flex-shrink-0 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
         >
+          {/* US-J10-E06 : snapshots unifiés (vN, origines, Marquer une version)
+              en haut du panneau Historique, au-dessus des runs. */}
+          <J10SnapshotsPanel />
+          <div className="my-2 border-t border-slate-700" />
           <p className="mb-1 px-1 text-[10px] font-semibold text-cyan-200">{t('workflow.j10.historyTitle', 'Historique des runs')}</p>
           {runsLoading && <p className="px-1 text-xs text-slate-400">{t('workflow.j10.historyLoading', 'Chargement…')}</p>}
           {runsError && (

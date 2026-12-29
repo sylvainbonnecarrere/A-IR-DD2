@@ -17,6 +17,7 @@ import { ROBOT_PAGE_ROUTE_IDS, resolveRobotPageRoute } from '../utils/robotPageR
 
 import { WorkflowToolbar } from './workflow/WorkflowToolbar';
 import { RuntimeBlockedToast } from './workflow/RuntimeBlockedToast';
+import { J10AtelierRunControls } from './workflow/J10AtelierRunControls';
 import { Button } from './UI';
 import { RobotIndicator } from './RobotPageChrome';
 
@@ -152,25 +153,32 @@ const WorkflowPage: React.FC<{
           runtime est signalé par un toast rouge persistant sous le header. */}
       <RuntimeBlockedToast />
 
-      {/* Workflow Canvas avec toutes les props nécessaires */}
-      <div className="flex-1 min-h-0">
-        <Suspense fallback={<RouteFallback message="Chargement du workflow..." />}>
-          <LazyWorkflowCanvas
-            agents={agents}
-            llmConfigs={llmConfigs}
-            onCanvasReady={onWorkflowCanvasReady}
-            onDeleteNode={onDeleteNode}
-            onUpdateNodeMessages={onUpdateNodeMessages}
-            onUpdateNodePosition={onUpdateNodePosition}
-            onToggleNodeMinimize={onToggleNodeMinimize}
-            onOpenImagePanel={onOpenImagePanel}
-            onOpenImageModificationPanel={onOpenImageModificationPanel}
-            onOpenVideoPanel={onOpenVideoPanel}
-            onOpenMapsPanel={onOpenMapsPanel}
-            onOpenFullscreen={onOpenFullscreen}
-            onAddToWorkflow={onAddToWorkflow}
-          />
-        </Suspense>
+      {/* US-J10-E12 (P10) : canevas + colonne latérale Historique DANS LE FLUX.
+          Le panneau Historique (J10AtelierRunControls variant="historyPanel")
+          est une colonne flex à droite du canevas qui réduit la largeur utile
+          de React Flow à l'ouverture — jamais de position absolute (ne recouvre
+          ni le bouton `S`, ni la minimap, ni les toasts). */}
+      <div className="flex-1 min-h-0 flex flex-row">
+        <div className="flex-1 min-w-0">
+          <Suspense fallback={<RouteFallback message="Chargement du workflow..." />}>
+            <LazyWorkflowCanvas
+              agents={agents}
+              llmConfigs={llmConfigs}
+              onCanvasReady={onWorkflowCanvasReady}
+              onDeleteNode={onDeleteNode}
+              onUpdateNodeMessages={onUpdateNodeMessages}
+              onUpdateNodePosition={onUpdateNodePosition}
+              onToggleNodeMinimize={onToggleNodeMinimize}
+              onOpenImagePanel={onOpenImagePanel}
+              onOpenImageModificationPanel={onOpenImageModificationPanel}
+              onOpenVideoPanel={onOpenVideoPanel}
+              onOpenMapsPanel={onOpenMapsPanel}
+              onOpenFullscreen={onOpenFullscreen}
+              onAddToWorkflow={onAddToWorkflow}
+            />
+          </Suspense>
+        </div>
+        <J10AtelierRunControls variant="historyPanel" className="flex-shrink-0" />
       </div>
     </div>
   );

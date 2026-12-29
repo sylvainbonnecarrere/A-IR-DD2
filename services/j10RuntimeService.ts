@@ -128,6 +128,9 @@ export interface J10RunDetail {
   trace: { seq: number; event: string; from: string; to: string }[];
 }
 
+/** US-J10-E06 (Jalon 3) : origines unifiées des snapshots. */
+export type J10SnapshotOrigin = 'published' | 'manual' | 'pre_restore' | 'run';
+
 export interface J10ReleaseSummary {
   releaseId: string;
   workflowId: string;
@@ -136,6 +139,12 @@ export interface J10ReleaseSummary {
   createdAt: string;
   validation: unknown;
   snapshot: unknown;
+  // US-J10-E06 (additif) : métadonnées de snapshot unifié.
+  origin?: J10SnapshotOrigin;
+  label?: string;
+  hiddenFromHistory?: boolean;
+  isActivePublished?: boolean;
+  referencedByActiveRun?: boolean;
 }
 
 export interface J10DeploymentState {
@@ -469,11 +478,36 @@ export const j10RuntimeService = {
     );
   },
 
-  /** GET /api/j10/workflows/:workflowId/releases — liste des releases (snapshot immuable). */
-  listReleases(workflowId: string): Promise<J10Result<{ releases: J10ReleaseSummary[] }>> {
+  /** GET /api/j10/workflows/:workflowId/releases — liste des releases (snapshot immuable).
+   *  US-J10-E06 : exclude hiddenFromHistory par défaut ; includeHidden=true pour inclure. */
+  listReleases(workflowId: string, includeHidden = false): Promise<J10Result<{ releases: J10ReleaseSummary[] }>> {
     const idGate = workflowIdGate(workflowId);
     if (idGate) return Promise.resolve(idGate);
-    return get<{ releases: J10ReleaseSummary[] }>(`/api/j10/workflows/${workflowId}/releases`);
+    const query = includeHidden ? '?includeHidden=true' : '';
+    return get<{ releases: J10ReleaseSummary[] }>(`/api/j10/workflows/${workflowId}/releases${query}`);
+  },
+
+  /** US-J10-E06 (WF-10) : restaure une release dans l'Atelier — crée un
+   *  snapshot `pre_restore` AVANT l'écrasement (réversibilité). */
+  restoreRelease(
+    workflowId: string,
+    releaseId: string,
+  ): Promise<J10Result<{ preRestoreRelease: J10ReleaseSummary; restoredReleaseId: string }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return post<{ preRestoreRelease: J10ReleaseSummary; restoredReleaseId: string }>(
+      `/api/j10/workflows/${workflowId}/releases/${encodeURIComponent(releaseId)}/restore`,
+      {},
+    );
+  },
+
+  /** US-J10-E06 : suppression protégée d'un snapshot.
+   *  409 RELEASE_ACTIVE_PUBLISHED si version active ; { hidden: true } si
+   *  referencedByActiveRun (purge différée après clôture du run). */
+  deleteRelease(workflowId: string, releaseId: string): Promise<J10Result<{ deleted?: boolean; hidden?: boolean; releaseId: string }>> {
+    const idGate = workflowIdGate(workflowId);
+    if (idGate) return Promise.resolve(idGate);
+    return del(`/api/j10/workflows/${workflowId}/releases/${encodeURIComponent(releaseId)}`);
   },
 
   /** GET /api/j10/workflows/:workflowId/deployments — état + acceptsNewTriggers (badge « Automatisation active »). */
