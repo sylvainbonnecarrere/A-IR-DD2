@@ -65,6 +65,9 @@ export default {
   j10_atelier_activated: 'Workshop activated — workflow in workshop mode',
   j10_atelier_not_disabled: 'Activate workshop is only for disabled workflows',
   j10_guest_note: 'Log in to publish or pilot this workflow',
+  j10_toast_success: 'Success',
+  j10_toast_warning: 'Warning',
+  j10_toast_error: 'Error',
   // US-J10-26 : graph invalid errors (blocking snapshot issues)
   j10_graph_cycle: 'Invalid graph: cycle detected',
   j10_graph_invalid_run: 'Invalid graph — run refused',

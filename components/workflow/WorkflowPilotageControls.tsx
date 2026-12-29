@@ -87,15 +87,22 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
 
   const toast = useCallback(
     (tone: 'green' | 'orange' | 'red', text: string) => {
+      // Title court + message détaillé — éviter le doublon visuel.
+      const title =
+        tone === 'green'
+          ? t('j10_toast_success', 'Succès')
+          : tone === 'orange'
+            ? t('j10_toast_warning', 'Attention')
+            : t('j10_toast_error', 'Erreur');
       notifications?.addNotification({
         id: `j10-pilotage-${workflowId}`,
         tone,
-        title: text,
+        title,
         message: text,
         duration: tone === 'red' ? 0 : 5000,
       });
     },
-    [notifications, workflowId],
+    [notifications, workflowId, t],
   );
 
   const run = useCallback(

@@ -65,6 +65,9 @@ export default {
   j10_atelier_activated: 'Atelier activé — workflow en mode workshop',
   j10_atelier_not_disabled: 'Activer l’atelier est réservé aux workflows désactivés',
   j10_guest_note: 'Connectez-vous pour publier ou piloter ce workflow',
+  j10_toast_success: 'Succès',
+  j10_toast_warning: 'Attention',
+  j10_toast_error: 'Erreur',
   // US-J10-26 : erreurs graphe invalide (issues de snapshot bloquantes)
   j10_graph_cycle: 'Graphe invalide : boucle détectée',
   j10_graph_invalid_run: 'Graphe invalide — run refusé',

@@ -125,6 +125,18 @@ async function createWorkflow(request: APIRequestContext, token: string, name: s
   return res.body._id;
 }
 
+/**
+ * Sélectionne le workflow créé comme workflow actif par défaut.
+ * Nécessaire car l'inscription crée un workflow par défaut
+ * (WorkflowSelfHealingService.createDefaultWorkflowForNewUser) — sans cette
+ * sélection, resolveActiveWorkflowId retourne le workflow par défaut et non
+ * celui créé par la spec.
+ */
+async function selectWorkflow(request: APIRequestContext, token: string, workflowId: string): Promise<void> {
+  const res = await api(request, 'POST', `/api/workflows/${workflowId}/select`, { token, body: {} });
+  expect([200, 201]).toContain(res.status);
+}
+
 async function getLifecycleState(request: APIRequestContext, token: string, workflowId: string): Promise<string | null> {
   const res = await api<DeploymentResponse>(request, 'GET', `/api/j10/workflows/${workflowId}/deployments`, { token });
   if (res.status !== 200) return null;
@@ -245,29 +257,26 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
       .toBeGreaterThan(0);
   });
 
-  test('WF-06 : flushBeforePublish — clic Publier émet POST /releases', async ({ page, request }) => {
+  test('WF-06 : flushBeforePublish — clic Publier émet POST /releases (422 graphe vide)', async ({ page, request }) => {
     const session = await registerUser(request);
     const workflowId = await createWorkflow(request, session.token, `WF06-${E2E_NAMESPACE}`);
+    // Sélectionner le workflow créé comme actif (l'inscription crée un workflow
+    // par défaut qui serait sinon résolu par resolveActiveWorkflowId).
+    await selectWorkflow(request, session.token, workflowId);
 
     await initAuth(page, session);
     await openWorkflowCanvas(page);
 
-    // Diagnostic : écouter TOUTES les requêtes POST/PUT.
-    const requests: string[] = [];
-    page.on('request', (req) => {
-      if (req.method() === 'POST' || req.method() === 'PUT') {
-        requests.push(`${req.method()} ${new URL(req.url()).pathname}`);
-      }
-    });
+    // Vérifier que le toolbar résout bien le workflow créé.
+    const toolbar = page.getByTestId('workflow-toolbar');
+    await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 15000 }).toBe(workflowId);
 
-    // Configurer waitForResponse AVANT le clic (timeout court pour diagnostic).
-    const publishResponsePromise = page
-      .waitForResponse(
-        (response) =>
-          response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
-        { timeout: 8000 },
-      )
-      .catch(() => null);
+    // Capturer la réponse POST /releases (graphe vide → 422 RELEASE_GRAPH_INVALID).
+    const publishResponsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
+      { timeout: 15000 },
+    );
 
     const publishMenu = page.getByTestId('workflow-header-publish-menu');
     await expect(publishMenu).toHaveAttribute('data-state', 'workshop');
@@ -278,23 +287,13 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await publishBtn.click();
 
     const publishResponse = await publishResponsePromise;
+    // Graphe vide → 422 RELEASE_GRAPH_INVALID. Le backend E01 a créé la ligne de
+    // déploiement en `publishing` via beginPublishingLifecycle puis réinitialise
+    // en `workshop` après échec.
+    expect(publishResponse.status()).toBe(422);
 
-    if (!publishResponse) {
-      // Attendre un peu pour capturer les toasts.
-      await page.waitForTimeout(1000);
-      const toastTexts = await page.getByTestId('notification-toast').allTextContents();
-      throw new Error(
-        `WF-06: Aucune requête POST /releases après clic Publier (timeout 8s).\n` +
-          `Requêtes POST/PUT capturées: ${JSON.stringify(requests)}\n` +
-          `Toasts visibles: ${JSON.stringify(toastTexts)}\n` +
-          `(Toast "Publication bloquée" → flushSave a échoué ; pas de toast → gate j10RuntimeService ou workflowId null)`,
-      );
-    }
-
-    expect([201, 422]).toContain(publishResponse.status());
-
-    // L'état serveur doit être résolu (jamais null) après la publication.
-    await expect.poll(async () => getLifecycleState(request, session.token, workflowId), { timeout: 15000 }).not.toBeNull();
+    // L'état serveur doit être résolu à `workshop` (jamais null) après l'échec.
+    await expect.poll(async () => getLifecycleState(request, session.token, workflowId), { timeout: 15000 }).toBe('workshop');
   });
 
   test('WF-07 : menu de publication affiche les actions contextuelles', async ({ page, request }) => {

@@ -84,9 +84,23 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
 
   const toast = useCallback(
     (tone: 'green' | 'orange' | 'red', message: string) => {
-      notifications?.addNotification({ id: 'workflow-lifecycle', tone, title: message, message, duration: tone === 'red' ? 0 : 5000 });
+      // Title court + message détaillé — éviter le doublon visuel (title affiché
+      // en h4 + message en p dans NotificationDisplay).
+      const title =
+        tone === 'green'
+          ? t('j10_toast_success', 'Succès')
+          : tone === 'orange'
+            ? t('j10_toast_warning', 'Attention')
+            : t('j10_toast_error', 'Erreur');
+      notifications?.addNotification({
+        id: 'workflow-lifecycle',
+        tone,
+        title,
+        message,
+        duration: tone === 'red' ? 0 : 5000,
+      });
     },
-    [notifications],
+    [notifications, t],
   );
 
   const publish = useCallback(async () => {

@@ -72,15 +72,22 @@ export function useWorkflowSave({
 
   const toast = useCallback(
     (tone: 'green' | 'orange' | 'red', message: string, duration?: number) => {
+      // Title court + message détaillé — éviter le doublon visuel.
+      const title =
+        tone === 'green'
+          ? t('j10_toast_success', 'Succès')
+          : tone === 'orange'
+            ? t('j10_toast_warning', 'Attention')
+            : t('j10_toast_error', 'Erreur');
       notifications?.addNotification({
         id: 'workflow-save', // déduplication : un seul toast de sauvegarde à la fois
         tone,
-        title: message,
+        title,
         message,
         duration: duration ?? (tone === 'red' ? 0 : 4000),
       });
     },
-    [notifications],
+    [notifications, t],
   );
 
   const performSave = useCallback(async (): Promise<boolean> => {
