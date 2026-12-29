@@ -76,7 +76,7 @@ Aucun broad catch ; le bandeau reflète fidèlement l'indisponibilité.
 
 ## 7. UX et texte utilisateur
 
-- Bandeau global visible : **Simulation** / **Runtime prêt** / **Runtime bloqué** (+ cause courte, ex. « Mongo < 7.0 »).
+- Bandeau global visible : **Simulation** / **Runtime prêt** / **Runtime bloqué** (+ cause courte, ex. « Mongo < {min}.0 » — seuil 7.0 en prod/dedicated, 6.0 en local/embedded depuis le 2026-12-29).
 - Panneau « Préparer le runtime » : 3 modes (démo / local réel / prod), commandes (`runtime:check`), liens runbooks ; jamais de secret saisi dans l'UI.
 - Textes : « Ce processus exécute des handlers stub — aucune automatisation réelle » (Simulation) ; « Runtime réel câblé (wired) » (prêt).
 - Interdit : lancer la preuve Gate 1 depuis l'UI en mode Simulation (bouton désactivé + tooltip).

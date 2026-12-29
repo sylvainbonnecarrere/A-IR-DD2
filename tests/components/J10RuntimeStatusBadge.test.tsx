@@ -19,7 +19,12 @@ import * as authSessionService from '../../utils/authSessionService';
 
 jest.mock('../../hooks/useLocalization', () => ({
   useLocalization: () => ({
-    t: (key: string, fallback?: string) => (typeof fallback === 'string' ? fallback : key),
+    t: (key: string, fallbackOrParams?: string | Record<string, string | number>, params?: Record<string, string | number>) => {
+      let s = typeof fallbackOrParams === 'string' ? fallbackOrParams : key;
+      const p = typeof fallbackOrParams === 'object' && fallbackOrParams !== null ? fallbackOrParams : params ?? {};
+      for (const [k, v] of Object.entries(p)) s = s.replaceAll(`{${k}}`, String(v));
+      return s;
+    },
   }),
 }));
 
@@ -107,11 +112,24 @@ describe('J10RuntimeStatusBadge (US-EZIM-G1-04)', () => {
     expect(badge).toHaveTextContent('STORAGE_NOT_WRITABLE');
   });
 
-  it('cause MONGO_VERSION_UNSUPPORTED : version affichée entre parenthèses', () => {
-    setRuntimeStatus({ ...BLOCKED_STATUS, storageWritable: true, mongoVersion: '6.0.14', causes: ['MONGO_VERSION_UNSUPPORTED'] }, 'fresh');
+  it('cause MONGO_VERSION_UNSUPPORTED (prod, seuil 7) : « Mongo < 7.0 » + version entre parenthèses', () => {
+    setRuntimeStatus(
+      { ...BLOCKED_STATUS, storageWritable: true, mongoVersion: '6.0.27', mongoMinimumMajor: 7, causes: ['MONGO_VERSION_UNSUPPORTED'] },
+      'fresh',
+    );
     render(<J10RuntimeStatusBadge />);
 
-    expect(screen.getByTestId('j10-runtime-status-badge')).toHaveTextContent('MONGO_VERSION_UNSUPPORTED (6.0.14)');
+    expect(screen.getByTestId('j10-runtime-status-badge')).toHaveTextContent('Mongo < 7.0 (6.0.27)');
+  });
+
+  it('cause MONGO_VERSION_UNSUPPORTED (local, seuil 6) : « Mongo < 6.0 » si version < 6', () => {
+    setRuntimeStatus(
+      { ...BLOCKED_STATUS, storageWritable: true, mongoVersion: '5.0.28', mongoMinimumMajor: 6, causes: ['MONGO_VERSION_UNSUPPORTED'] },
+      'fresh',
+    );
+    render(<J10RuntimeStatusBadge />);
+
+    expect(screen.getByTestId('j10-runtime-status-badge')).toHaveTextContent('Mongo < 6.0 (5.0.28)');
   });
 
   it('statut inconnu (jamais interrogé / backend down) : badge gris dédié', () => {

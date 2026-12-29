@@ -1035,7 +1035,7 @@ export default {
     'Stub-обробники: жодної реальної автоматизації. Нічого встановлювати не потрібно — fail-closed (активацію відхилено 422).',
   j10_runtime_prepare_mode_local_title: 'Локальний реальний режим',
   j10_runtime_prepare_mode_local_desc:
-    'У backend/.env: J10_EFFECT_HANDLERS=wired, J10_WORKER_MODE=embedded, J10_STORAGE_ROOT з правом запису, Mongo ≥ 7.0 + міграція 010 (npm run migrate:j10-runtime).',
+    'У backend/.env: J10_EFFECT_HANDLERS=wired, J10_WORKER_MODE=embedded, J10_STORAGE_ROOT з правом запису, Mongo ≥ 6.0 (≥ 7.0 рекомендовано) + міграція 010 (npm run migrate:j10-runtime).',
   j10_runtime_prepare_mode_prod_title: 'Продакшн-режим',
   j10_runtime_prepare_mode_prod_desc:
     'J10_WORKER_MODE=dedicated + окремий worker (npm run worker:j10), wired, Mongo ≥ 7.0, контрольований egress. Див. runbook.',
@@ -1051,7 +1051,7 @@ export default {
   j10_runtime_value_unknown: 'невідомо',
   j10_runtime_cause_STORAGE_NOT_WRITABLE: 'сховище недоступне для запису',
   j10_runtime_cause_MONGO_UNREACHABLE: 'Mongo недоступний',
-  j10_runtime_cause_MONGO_VERSION_UNSUPPORTED: 'Mongo < 7.0',
+  j10_runtime_cause_MONGO_VERSION_UNSUPPORTED: 'Mongo < {min}.0',
   j10_trigger_title: 'Тригери J10',
   j10_trigger_distinctions:
     'enabled: вузол графа · armed: запуск runtime · deployed: активний реліз · breakpoint: зупинка Atelier, Gate 2 (поза межами).',

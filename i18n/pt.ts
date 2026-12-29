@@ -1024,7 +1024,7 @@ export default {
   j10_runtime_prepare_mode_demo_desc: 'Handlers stub: nenhuma automação real. Nada a instalar — fail-closed (ativação recusada 422).',
   j10_runtime_prepare_mode_local_title: 'Modo local real',
   j10_runtime_prepare_mode_local_desc:
-    'Em backend/.env: J10_EFFECT_HANDLERS=wired, J10_WORKER_MODE=embedded, J10_STORAGE_ROOT gravável, Mongo ≥ 7.0 + migração 010 (npm run migrate:j10-runtime).',
+    'Em backend/.env: J10_EFFECT_HANDLERS=wired, J10_WORKER_MODE=embedded, J10_STORAGE_ROOT gravável, Mongo ≥ 6.0 (≥ 7.0 recomendado) + migração 010 (npm run migrate:j10-runtime).',
   j10_runtime_prepare_mode_prod_title: 'Modo produção',
   j10_runtime_prepare_mode_prod_desc:
     'J10_WORKER_MODE=dedicated + worker dedicado (npm run worker:j10), wired, Mongo ≥ 7.0, egress controlado. Veja o runbook.',
@@ -1040,7 +1040,7 @@ export default {
   j10_runtime_value_unknown: 'desconhecido',
   j10_runtime_cause_STORAGE_NOT_WRITABLE: 'armazenamento não gravável',
   j10_runtime_cause_MONGO_UNREACHABLE: 'Mongo inacessível',
-  j10_runtime_cause_MONGO_VERSION_UNSUPPORTED: 'Mongo < 7.0',
+  j10_runtime_cause_MONGO_VERSION_UNSUPPORTED: 'Mongo < {min}.0',
   j10_trigger_title: 'Triggers J10',
   j10_trigger_distinctions:
     'enabled: nó do grafo · armed: acionamento do runtime · deployed: release ativa · breakpoint: pausa do Atelier, Gate 2 (fora do escopo).',

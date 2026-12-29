@@ -87,7 +87,7 @@ export const J10RuntimePreparePanel: React.FC<J10RuntimePreparePanelProps> = ({ 
           <p className="text-gray-400">
             {t(
               'j10_runtime_prepare_mode_local_desc',
-              'Dans backend/.env : J10_EFFECT_HANDLERS=wired, J10_WORKER_MODE=embedded, J10_STORAGE_ROOT writable, Mongo ≥ 7.0 + migration 010 (npm run migrate:j10-runtime).',
+              'Dans backend/.env : J10_EFFECT_HANDLERS=wired, J10_WORKER_MODE=embedded, J10_STORAGE_ROOT writable, Mongo ≥ 6.0 (≥ 7.0 recommandé) + migration 010 (npm run migrate:j10-runtime).',
             )}
           </p>
         </section>

@@ -37,12 +37,17 @@ const TONE_CLASSES: Record<BadgeTone, string> = {
   unknown: 'border-gray-500/50 bg-gray-800/70 text-gray-400',
 };
 
-function causeLabel(t: (key: string, fallback?: string) => string, status: J10RuntimeStatus, cause: string): string {
-  const base = t(`j10_runtime_cause_${cause}`, cause);
-  if (cause === 'MONGO_VERSION_UNSUPPORTED' && status.mongoVersion) {
-    return `${base} (${status.mongoVersion})`;
+type TranslateFn = (key: string, fallbackOrParams?: string | Record<string, string | number>, params?: Record<string, string | number>) => string;
+
+function causeLabel(t: TranslateFn, status: J10RuntimeStatus, cause: string): string {
+  if (cause === 'MONGO_VERSION_UNSUPPORTED') {
+    // Seuil exposé par le backend (7 en prod/dedicated, 6 en local/embedded) —
+    // le libellé i18n interpole {min} ; repli 7.0 si le champ manque (contrat ancien).
+    const min = typeof status.mongoMinimumMajor === 'number' ? status.mongoMinimumMajor : 7;
+    const base = t(`j10_runtime_cause_${cause}`, 'Mongo < {min}.0', { min });
+    return status.mongoVersion ? `${base} (${status.mongoVersion})` : base;
   }
-  return base;
+  return t(`j10_runtime_cause_${cause}`, cause);
 }
 
 export const J10RuntimeStatusBadge: React.FC = () => {

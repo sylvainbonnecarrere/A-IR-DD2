@@ -223,6 +223,8 @@ export interface J10RuntimeStatus {
   workerMode: string;
   storageWritable: boolean;
   mongoVersion: string | null;
+  /** Seuil majeur Mongo appliqué par le backend (7 en prod/dedicated, 6 en local/embedded). */
+  mongoMinimumMajor: number;
   runtimeReady: boolean;
   status: J10RuntimeStatusCode;
   label: string;

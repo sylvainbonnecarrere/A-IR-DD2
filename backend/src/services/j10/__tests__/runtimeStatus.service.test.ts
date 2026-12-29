@@ -77,17 +77,62 @@ describe('US-EZIM-G1-04 — getJ10RuntimeStatus (agrégation lecture seule)', ()
     expect(status.mongoVersion).toBeNull();
   });
 
-  it('wired + Mongo < 7.0 → MONGO_VERSION_UNSUPPORTED', async () => {
+  it('wired + embedded (local) + Mongo 6.x → « Runtime prêt » (stack locale épinglée mongo:6.0), seuil exposé = 6', async () => {
     const status = await getJ10RuntimeStatus({
       isWired: () => true,
       workerMode: () => 'embedded',
       probeStorageWritable: async () => true,
-      probeMongoVersion: async () => '6.0.14',
+      probeMongoVersion: async () => '6.0.27',
+    });
+
+    expect(status.label).toBe('Runtime prêt');
+    expect(status.runtimeReady).toBe(true);
+    expect(status.causes).toEqual([]);
+    expect(status.mongoVersion).toBe('6.0.27');
+    expect(status.mongoMinimumMajor).toBe(6);
+  });
+
+  it('wired + embedded (local) + Mongo < 6.0 → MONGO_VERSION_UNSUPPORTED', async () => {
+    const status = await getJ10RuntimeStatus({
+      isWired: () => true,
+      workerMode: () => 'embedded',
+      probeStorageWritable: async () => true,
+      probeMongoVersion: async () => '5.0.28',
     });
 
     expect(status.label).toBe('Runtime bloqué');
     expect(status.causes).toEqual(['MONGO_VERSION_UNSUPPORTED']);
-    expect(status.mongoVersion).toBe('6.0.14');
+    expect(status.mongoVersion).toBe('5.0.28');
+    expect(status.mongoMinimumMajor).toBe(6);
+  });
+
+  it('wired + dedicated (prod) + Mongo 6.x → MONGO_VERSION_UNSUPPORTED (fail-closed prod : seuil 7.0 requis, inchangé)', async () => {
+    const status = await getJ10RuntimeStatus({
+      isWired: () => true,
+      workerMode: () => 'dedicated',
+      probeStorageWritable: async () => true,
+      probeMongoVersion: async () => '6.0.27',
+    });
+
+    expect(status.label).toBe('Runtime bloqué');
+    expect(status.runtimeReady).toBe(false);
+    expect(status.causes).toEqual(['MONGO_VERSION_UNSUPPORTED']);
+    expect(status.mongoVersion).toBe('6.0.27');
+    expect(status.mongoMinimumMajor).toBe(7);
+  });
+
+  it('wired + dedicated (prod) + Mongo >= 7.0 → « Runtime prêt », seuil exposé = 7', async () => {
+    const status = await getJ10RuntimeStatus({
+      isWired: () => true,
+      workerMode: () => 'dedicated',
+      probeStorageWritable: async () => true,
+      probeMongoVersion: async () => '8.0.4',
+    });
+
+    expect(status.label).toBe('Runtime prêt');
+    expect(status.runtimeReady).toBe(true);
+    expect(status.causes).toEqual([]);
+    expect(status.mongoMinimumMajor).toBe(7);
   });
 
   it('wired + storage KO + Mongo KO → causes cumulées (ordre stable)', async () => {
