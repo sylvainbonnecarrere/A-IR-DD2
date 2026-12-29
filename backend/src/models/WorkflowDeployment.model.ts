@@ -4,10 +4,7 @@ import {
   WorkflowDeploymentSchema,
   type WorkflowDeployment as WorkflowDeploymentContract,
 } from '../domain/workflow/workflowDeployment.contract';
-import {
-  WORKFLOW_LIFECYCLE_STATE_VALUES,
-  type WorkflowLifecycleState,
-} from '../domain/workflow/workflowLifecycle.contract';
+import { WORKFLOW_LIFECYCLE_STATE_VALUES, type WorkflowLifecycleState } from '../domain/workflow/workflowLifecycle.contract';
 
 /**
  * Modèle Mongoose `WorkflowDeployment` (US-J10-03, Phase 2) — persistance du
@@ -55,7 +52,15 @@ WorkflowDeploymentMongooseSchema.index({ status: 1, updatedAt: -1 }, { name: 'id
 export function toDeploymentContract(
   doc: Pick<
     IWorkflowDeployment,
-    'deploymentId' | 'workflowId' | 'status' | 'activeReleaseId' | 'maxConcurrentRuns' | 'killSwitch' | 'lifecycleState' | 'updatedAt' | 'lastError'
+    | 'deploymentId'
+    | 'workflowId'
+    | 'status'
+    | 'activeReleaseId'
+    | 'maxConcurrentRuns'
+    | 'killSwitch'
+    | 'lifecycleState'
+    | 'updatedAt'
+    | 'lastError'
   >,
 ): WorkflowDeploymentContract {
   return {

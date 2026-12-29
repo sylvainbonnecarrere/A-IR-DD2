@@ -239,7 +239,10 @@ describe('US-J10-E01 — Routes cycle de vie (Jalon 2)', () => {
       targetNodeId: new mongoose.Types.ObjectId(),
       edgeType: 'default',
     });
-    const publishRes = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
+    const publishRes = await request(app)
+      .post(`/api/j10/workflows/${WORKFLOW_ID}/releases`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({});
     expect(publishRes.status).toBe(422);
 
     const getRes = await request(app).get(`/api/j10/workflows/${WORKFLOW_ID}/deployments`).set('Authorization', `Bearer ${token}`);
