@@ -252,12 +252,22 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await initAuth(page, session);
     await openWorkflowCanvas(page);
 
-    // Capturer la réponse POST /releases autour du clic Publier.
-    const publishResponsePromise = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
-      { timeout: 30_000 },
-    );
+    // Diagnostic : écouter TOUTES les requêtes POST/PUT.
+    const requests: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' || req.method() === 'PUT') {
+        requests.push(`${req.method()} ${new URL(req.url()).pathname}`);
+      }
+    });
+
+    // Configurer waitForResponse AVANT le clic (timeout court pour diagnostic).
+    const publishResponsePromise = page
+      .waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith(`/workflows/${workflowId}/releases`),
+        { timeout: 8000 },
+      )
+      .catch(() => null);
 
     const publishMenu = page.getByTestId('workflow-header-publish-menu');
     await expect(publishMenu).toHaveAttribute('data-state', 'workshop');
@@ -268,8 +278,19 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await publishBtn.click();
 
     const publishResponse = await publishResponsePromise;
-    // 201 = release créée ; 422 = graphe vide invalide (route créée le deployment
-    // via beginPublishingLifecycle puis réinitialise l'état — backend E01).
+
+    if (!publishResponse) {
+      // Attendre un peu pour capturer les toasts.
+      await page.waitForTimeout(1000);
+      const toastTexts = await page.getByTestId('notification-toast').allTextContents();
+      throw new Error(
+        `WF-06: Aucune requête POST /releases après clic Publier (timeout 8s).\n` +
+          `Requêtes POST/PUT capturées: ${JSON.stringify(requests)}\n` +
+          `Toasts visibles: ${JSON.stringify(toastTexts)}\n` +
+          `(Toast "Publication bloquée" → flushSave a échoué ; pas de toast → gate j10RuntimeService ou workflowId null)`,
+      );
+    }
+
     expect([201, 422]).toContain(publishResponse.status());
 
     // L'état serveur doit être résolu (jamais null) après la publication.
