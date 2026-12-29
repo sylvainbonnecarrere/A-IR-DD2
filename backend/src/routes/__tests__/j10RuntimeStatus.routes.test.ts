@@ -160,6 +160,7 @@ describe('US-EZIM-G1-04 — GET /api/j10/runtime/status', () => {
       'causes',
       'effectHandlers',
       'label',
+      'mongoMinimumMajor',
       'mongoVersion',
       'runtimeReady',
       'status',

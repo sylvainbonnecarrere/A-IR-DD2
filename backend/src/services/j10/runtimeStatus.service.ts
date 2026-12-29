@@ -26,10 +26,18 @@ import { resolveJ10WorkerMode, type J10WorkerMode } from './workerMode';
  *
  * Labels (contrat US) :
  * - `Simulation` : handlers stub — aucune automatisation réelle ne tourne ;
- * - `Runtime prêt` : wired + stockage writable + Mongo joignable en version >= 7
- *   (prérequis Gate 0, cf. `runtime:check`) ;
+ * - `Runtime prêt` : wired + stockage writable + Mongo joignable au-dessus du
+ *   seuil du mode actif (voir `resolveJ10MongoMinimumMajor`) ;
  * - `Runtime bloqué` : wired mais prérequis manquants — `causes` porte des codes
  *   courts SANS secret ni chemin absolu.
+ *
+ * Seuil Mongo dépendant du mode (aligné sur le CLI `runtime:check`,
+ * `backend/scripts/runtime/runtime-utils.cjs` — incohérence corrigée le
+ * 2026-12-29, cf. `guides/FEATURES/J10-RUNTIME/erreurs/2026-12-29-...`) :
+ * - `dedicated` (prod) : **>= 7.0 requis** (prérequis Gate 0, fail-closed) ;
+ * - `embedded` (local/dev) : **>= 6.0 requis** — la stack locale du projet est
+ *   épinglée à `mongo:6.0` (`backend/docker/docker-compose.yml`), aucun code
+ *   J10 n'utilise de fonctionnalité spécifique à Mongo >= 7.
  *
  * Les sondes ne lèvent jamais : une sonde KO dégrade le statut (200
  * `Runtime bloqué`), elle ne produit pas de 500.
@@ -49,14 +57,27 @@ export interface J10RuntimeStatus {
   workerMode: J10WorkerMode;
   storageWritable: boolean;
   mongoVersion: string | null;
+  /** Seuil majeur effectivement appliqué (7 en prod/dedicated, 6 en local/embedded) — exposé pour l'UI, sans secret. */
+  mongoMinimumMajor: number;
   runtimeReady: boolean;
   status: J10RuntimeStatusCode;
   label: J10RuntimeStatusLabel;
   causes: J10RuntimeBlockedCause[];
 }
 
-/** Prérequis Mongo du runtime réel (Gate 0 : `runtime:check` exige >= 7.0). */
-export const J10_MONGO_MINIMUM_MAJOR = 7;
+/** Prérequis Mongo du runtime réel en PRODUCTION (`dedicated`) — Gate 0 : `runtime:check` exige >= 7.0, fail-closed. */
+export const J10_MONGO_MINIMUM_MAJOR_PROD = 7;
+
+/** Prérequis Mongo en LOCAL (`embedded`) : la stack dev du projet est épinglée à mongo:6.0 (docker-compose). */
+export const J10_MONGO_MINIMUM_MAJOR_LOCAL = 6;
+
+/** Alias historique conservé (seuil prod) — préférer `resolveJ10MongoMinimumMajor`. */
+export const J10_MONGO_MINIMUM_MAJOR = J10_MONGO_MINIMUM_MAJOR_PROD;
+
+/** Seuil majeur applicable selon le mode worker (prod = dedicated, cf. CLI `runtime:check`). */
+export function resolveJ10MongoMinimumMajor(workerMode: J10WorkerMode): number {
+  return workerMode === 'dedicated' ? J10_MONGO_MINIMUM_MAJOR_PROD : J10_MONGO_MINIMUM_MAJOR_LOCAL;
+}
 
 export interface J10RuntimeStatusDeps {
   /** Défaut : flag de câblage du process (même source que le garde 422 RUNTIME_NOT_WIRED). */
@@ -67,6 +88,7 @@ export interface J10RuntimeStatusDeps {
   probeStorageWritable?: () => Promise<boolean>;
   /** Défaut : `serverInfo()` sur la connexion mongoose courante (null si injoignable). */
   probeMongoVersion?: () => Promise<string | null>;
+  /** Défaut : `resolveJ10MongoMinimumMajor(workerMode)` (7 en dedicated/prod, 6 en embedded/local). */
   mongoMinimumMajor?: number;
 }
 
@@ -93,11 +115,11 @@ export async function getJ10RuntimeStatus(deps: J10RuntimeStatusDeps = {}): Prom
   const resolveWorkerMode = deps.workerMode ?? resolveJ10WorkerMode;
   const probeStorageWritable = deps.probeStorageWritable ?? probeJ10StorageRootWritable;
   const probeMongoVersion = deps.probeMongoVersion ?? defaultProbeMongoVersion;
-  const mongoMinimumMajor = deps.mongoMinimumMajor ?? J10_MONGO_MINIMUM_MAJOR;
 
   const wired = isWired();
   const effectHandlers: J10RuntimeEffectHandlers = wired ? 'wired' : 'stub';
   const workerMode = resolveWorkerMode();
+  const mongoMinimumMajor = deps.mongoMinimumMajor ?? resolveJ10MongoMinimumMajor(workerMode);
 
   const [storageWritable, mongoVersion] = await Promise.all([probeStorageWritable(), probeMongoVersion()]);
 
@@ -107,6 +129,7 @@ export async function getJ10RuntimeStatus(deps: J10RuntimeStatusDeps = {}): Prom
       workerMode,
       storageWritable,
       mongoVersion,
+      mongoMinimumMajor,
       runtimeReady: false,
       status: 'simulation',
       label: 'Simulation',
@@ -135,6 +158,7 @@ export async function getJ10RuntimeStatus(deps: J10RuntimeStatusDeps = {}): Prom
     workerMode,
     storageWritable,
     mongoVersion,
+    mongoMinimumMajor,
     runtimeReady,
     status: runtimeReady ? 'ready' : 'blocked',
     label: runtimeReady ? 'Runtime prêt' : 'Runtime bloqué',

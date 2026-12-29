@@ -27,7 +27,7 @@ Le faux provider HTTP en CI est étiqueté « protocole » et ne vaut pas preuve
 
 ## Mode 2 — LOCAL RÉEL (handlers wired + Credential Vault résolu)
 
-- Config : `J10_EFFECT_HANDLERS=wired`, `J10_WORKER_MODE=embedded`, `J10_STORAGE_ROOT` writable, Mongo ≥ 7.0, migration 010.
+- Config : `J10_EFFECT_HANDLERS=wired`, `J10_WORKER_MODE=embedded`, `J10_STORAGE_ROOT` writable, Mongo ≥ 6.0 (stack locale épinglée `mongo:6.0` ; ≥ 7.0 recommandé, et **requis en production** — seuil appliqué par mode depuis le 2026-12-29, cf. `erreurs/2026-12-29-runtime-bloque-mongo-version-seuil-local.md`), migration 010.
 - Credential : vault de test (CI) ou **vrai provider** (poste opérateur) — référence vault uniquement dans les logs.
 - Commandes :
   1. `runtime:check -- --json` → `effectHandlers: "wired"`, `mongo >= 7.0`, `migration010: true`.
