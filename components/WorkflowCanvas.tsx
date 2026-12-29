@@ -173,7 +173,8 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
 
   // ⭐ V2: the design store is the canonical workflow identity source.
   const designCurrentWorkflowId = useDesignStore((state) => state.currentWorkflowId);
-  const viewportFitHistory = useDesignStore((state) => state.viewportFitHistory);
+  // C9 : viewportFitHistory neutralisé pour la décision de fitView, mais
+  // markWorkflowViewportFit est encore appelé après un fit réussi (trace).
   const markWorkflowViewportFit = useDesignStore((state) => state.markWorkflowViewportFit);
   const clearWorkflowViewportFit = useDesignStore((state) => state.clearWorkflowViewportFit);
   // US-J10-E02 : résolution canonique du workflow courant — même source que le
@@ -638,8 +639,10 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
       return undefined;
     }
 
-    const persistedSignature = viewportFitHistory[workflowId];
-    if (persistedSignature === signature || workflowFitSignatureRef.current === signature) {
+    // C9 : vrai fitView au retour sur le workflow une fois les nodes disponibles.
+    // Le check viewportFitHistory est NEUTRALISÉ — on fit toujours au montage
+    // (les tests qui imposaient l'absence de refit doivent être inversés).
+    if (workflowFitSignatureRef.current === signature) {
       return undefined;
     }
 
@@ -650,7 +653,7 @@ const WorkflowCanvasInner = memo(function WorkflowCanvasInner(props: WorkflowCan
     requestInitialViewportFit();
 
     return undefined;
-  }, [actualNodes, clearWorkflowViewportFit, requestInitialViewportFit, viewportFitHistory, workflowId]);
+  }, [actualNodes, clearWorkflowViewportFit, requestInitialViewportFit, workflowId]);
 
   const resolveDroppedNodePosition = useCallback(
     (nodeId: string, desiredPosition: { x: number; y: number }, draggedNodeSize?: { width?: number; height?: number }) => {
