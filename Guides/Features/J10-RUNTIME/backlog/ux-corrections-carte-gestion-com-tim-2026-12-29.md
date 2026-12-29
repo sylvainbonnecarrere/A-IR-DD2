@@ -34,6 +34,12 @@
 | **T2** | Création/modification en modales | Tous les processus de **création ou modification** de ces blocs doivent se faire dans des **modales**, comme sur la page prototypes d'**ARCHI**. |
 | **T3** | TIM : ordre et formulaires | Remettre de l'ordre dans les pages TIM et **refaire des formulaires simples en modale**, clairs et intuitifs — inspiration **Mistral Studio** pour les webhooks. |
 
+## Décisions utilisateur actées (2026-12-29, lot T)
+
+1. **T1-T2 (COM) — source de données** : **Local POC + US backend séparée** — stockage local provisoire pour le POC, UX (blocs + modales) implémentée maintenant, persistance backend tracked comme US séparée (aucun backend connexions n'existe).
+2. **T3 (TimEventsPage)** : **J10 uniquement** — suppression du formulaire V1 local (`EventPrototype` / `useProvisionalPrototypeCollection`) au profit du domaine J10.
+3. **T2 (pages COM)** : **Pages simples + modales** — refonte de `ComApiPage`/`ComDatabasesPage` en pages simples de gestion de connexions (blocs + actions header + modales), éditeur HTTP/visualiseur POC non conservés.
+
 ## Suivi d'implémentation
 
 - [ ] C1 … C9 — **analysé**, implémentation point par point (agent canvas).
