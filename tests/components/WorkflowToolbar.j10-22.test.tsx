@@ -93,7 +93,9 @@ jest.mock('../../services/workflowIdResolver', () => ({
 
 jest.mock('../../components/workflow/J10AtelierRunControls', () => ({
   J10AtelierRunControls: ({ variant }: { variant: string }) => (
-    <div data-testid={`j10-atelier-run-controls-${variant}`} />
+    <div data-testid={`j10-atelier-run-controls-${variant}`}>
+      {variant !== 'historyPanel' && <button data-testid="j10-launch-button">Tester</button>}
+    </div>
   ),
 }));
 
@@ -161,5 +163,11 @@ describe('WorkflowToolbar US-J10-22 + UX corrections C1-C5', () => {
   it('US-J10-E09 — panneau Historique monté HORS dropdown', () => {
     render(<WorkflowToolbar />);
     expect(screen.getByTestId('j10-atelier-run-controls-historyPanel')).toBeInTheDocument();
+  });
+
+  it('CI — contrôles de run (j10-launch-button) réaffectés dans la toolbar (variant runControls)', () => {
+    render(<WorkflowToolbar />);
+    expect(screen.getByTestId('j10-atelier-run-controls-runControls')).toBeInTheDocument();
+    expect(screen.getByTestId('j10-launch-button')).toBeInTheDocument();
   });
 });

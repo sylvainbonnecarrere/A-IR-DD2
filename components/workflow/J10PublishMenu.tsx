@@ -251,10 +251,7 @@ export const J10PublishMenu: React.FC<J10PublishMenuProps> = ({ className = '' }
             data-status={lifecycleState}
             className="flex items-center gap-2 rounded-md border border-slate-700 bg-slate-900/60 px-3 py-2 mb-1"
           >
-            <span
-              aria-hidden="true"
-              className={`w-2 h-2 rounded-full ${DIODE_CLASS[ui.diode]} ${locked ? 'animate-pulse' : ''}`}
-            />
+            <span aria-hidden="true" className={`w-2 h-2 rounded-full ${DIODE_CLASS[ui.diode]} ${locked ? 'animate-pulse' : ''}`} />
             <span className="text-sm font-medium text-gray-200">{t(statusLabel.key, statusLabel.fallback)}</span>
           </div>
 

@@ -540,8 +540,9 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   // Preuve « protocole » : le run CRON a réellement appelé le faux provider LLM local.
   expect(await fakeLlmCalls(request)).toBeGreaterThan(callsBeforeCron);
 
-  // Observation UI : mode Historique → le run CRON est listé.
+  // Observation UI : mode Historique (C5 : dropdown → ouvrir le panneau) → le run CRON est listé.
   await page.getByTestId('canvas-mode-history').click();
+  await page.getByTestId('j10-history-open-panel').click();
   await expect(page.getByTestId(`j10-run-history-item-${cronRunId}`)).toBeVisible({ timeout: 30_000 });
   await capture(page, '06-run-cron-observable-ui');
 

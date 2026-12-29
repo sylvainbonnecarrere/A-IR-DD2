@@ -315,9 +315,10 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
       refreshToken: session.refreshToken,
     });
     await page.goto('/');
-    // US-J10-23 : plus de bouton dédié `j10-runs-history-toggle` — la liste des
-    // runs s'affiche via le segment « Historique » du sélecteur de mode.
+    // US-J10-23 / C5 : la liste des runs s'affiche via le dropdown « Historique »
+    // (clic sur « Ouvrir le panneau Historique »).
     await page.getByTestId('canvas-mode-history').click();
+    await page.getByTestId('j10-history-open-panel').click();
     await page.getByTestId(`j10-run-history-item-${created.runId}`).click();
 
     const artifactTestId = `j10-artifact-${firstArtifact.sha256.slice(0, 8)}`;

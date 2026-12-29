@@ -173,10 +173,12 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           </div>
         </div>
 
-        {/* Droite : triplet Atelier | Publication | Historique (C2/C3).
-            C3 : Atelier sans sous-menu — les contrôles de run sont réaffectés
-            dans le panneau Historique (J10AtelierRunControls variant="historyPanel"). */}
+        {/* Droite : contrôles de run (mode Atelier) + triplet Atelier | Publication | Historique (C2/C3).
+            C3/CI : les contrôles de run (j10-launch-button etc.) sont réaffectés ici,
+            visibles en mode Atelier uniquement (cachés en Supervision via readOnly
+            interne de J10AtelierRunControls). */}
         <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-2 shrink-0">
+          <J10AtelierRunControls variant="runControls" />
           <CanvasModeSelector className="ml-1" />
         </div>
       </div>

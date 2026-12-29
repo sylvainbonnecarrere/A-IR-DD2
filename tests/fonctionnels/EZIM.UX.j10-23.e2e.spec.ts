@@ -369,8 +369,9 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
     )
     .toBe(true);
 
-  // Mode Historique : la liste des runs s'affiche sans bouton dédié.
+  // Mode Historique (C5 : dropdown → ouvrir le panneau) : la liste des runs s'affiche.
   await page.getByTestId('canvas-mode-history').click();
+  await page.getByTestId('j10-history-open-panel').click();
   const historyItem = page.getByTestId(`j10-run-history-item-${runId}`);
   await expect(historyItem).toBeVisible({ timeout: 30_000 });
 
