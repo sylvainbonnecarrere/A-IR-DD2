@@ -145,6 +145,15 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
     void refresh();
   }, [refresh]);
 
+  // Polling automatique : lastRunAt / nextRunAt évoluent côté serveur
+  // (exécutions CRON) sans interaction utilisateur. Sans refresh périodique,
+  // les blocs Scheduling restent figés sur les données du montage.
+  useEffect(() => {
+    if (!validId) return;
+    const interval = setInterval(() => void refresh(), 15_000);
+    return () => clearInterval(interval);
+  }, [validId, refresh]);
+
   // ?edit=<triggerKey> (navigation SPA via useAppShellStore) : le bouton
   // « éditer » du node CRON rouge ouvre le formulaire Scheduling pré-rempli.
   // Le param est CONSOMMÉ (retour à /tim/scheduling) pour ne pas rouvrir le

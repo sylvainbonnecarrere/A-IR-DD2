@@ -168,7 +168,7 @@ describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
     render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
     await waitFor(() => expect(screen.getByTestId(`j10-trigger-item-${webhookTrigger.triggerKey}`)).toBeInTheDocument());
 
-    fireEvent.click(screen.getByTestId(`j10-webhook-test-${webhookTrigger.triggerKey}`));
+    fireEvent.click(screen.getByTestId(`j10-trigger-test-${webhookTrigger.triggerKey}`));
     await waitFor(() => {
       expect(mockedService.testTrigger).toHaveBeenCalledWith(WORKFLOW_ID, webhookTrigger.triggerKey);
     });

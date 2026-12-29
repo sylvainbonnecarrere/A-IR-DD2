@@ -228,7 +228,7 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     if (result.ok) {
       setNotice({
         kind: 'ok',
-        text: `${t('j10_webhook_test_ok', 'Test envoyé')} ${result.data.testDeliveryId ?? result.data.runId ?? ''}`,
+        text: t('j10_webhook_test_ok', 'Test webhook envoyé (202)') + ` — ${result.data.testDeliveryId ?? result.data.runId ?? ''}`,
       });
     } else {
       setNotice({ kind: 'error', text: failureText(result as Failure, 'j10_trigger_error_test') });
@@ -442,7 +442,7 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
                   </button>
                   <button
                     type="button"
-                    data-testid={`j10-webhook-test-${trigger.triggerKey}`}
+                    data-testid={`j10-trigger-test-${trigger.triggerKey}`}
                     onClick={() => void testWebhook(trigger)}
                     disabled={Boolean(busyKey)}
                     className="rounded bg-cyan-800 px-3 py-2 text-xs text-cyan-100 hover:bg-cyan-700 disabled:opacity-50"
