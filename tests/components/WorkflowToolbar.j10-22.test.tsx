@@ -160,9 +160,11 @@ describe('WorkflowToolbar US-J10-22 + UX corrections C1-C5', () => {
     expect(screen.getByTestId('workflow-card-menu')).toBeInTheDocument();
   });
 
-  it('US-J10-E09 — panneau Historique monté HORS dropdown', () => {
+  it('US-J10-E12 (P10) — panneau Historique RETIRÉ du toolbar (colonne latérale flex dans RobotPageRouter)', () => {
     render(<WorkflowToolbar />);
-    expect(screen.getByTestId('j10-atelier-run-controls-historyPanel')).toBeInTheDocument();
+    // E12 : le panneau Historique n'est PLUS monté dans le toolbar — il est en
+    // colonne latérale flex à droite du canevas (RobotPageRouter), dans le flux.
+    expect(screen.queryByTestId('j10-atelier-run-controls-historyPanel')).not.toBeInTheDocument();
   });
 
   it('REPRISE — header = triplet uniquement : contrôles de run RETIRÉS du header', () => {

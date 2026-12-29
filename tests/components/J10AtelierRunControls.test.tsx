@@ -35,6 +35,11 @@ jest.mock('../../services/j10RuntimeService', () => ({
     downloadRunArtifact: jest.fn(),
     downloadWorkspaceArtifact: jest.fn(),
     deleteRun: jest.fn(),
+    // US-J10-E06 : snapshots unifiés (J10SnapshotsPanel).
+    listReleases: jest.fn(),
+    createRelease: jest.fn(),
+    restoreRelease: jest.fn(),
+    deleteRelease: jest.fn(),
   },
 }));
 
@@ -71,6 +76,11 @@ const mockedService = j10RuntimeService as unknown as {
   downloadRunArtifact: jest.Mock;
   downloadWorkspaceArtifact: jest.Mock;
   deleteRun: jest.Mock;
+  // US-J10-E06 : snapshots unifiés (J10SnapshotsPanel).
+  listReleases: jest.Mock;
+  createRelease: jest.Mock;
+  restoreRelease: jest.Mock;
+  deleteRelease: jest.Mock;
 };
 
 const runEvent = (runId: string, seq: number, payload: Record<string, unknown>): RuntimeEventEnvelope => ({
@@ -122,6 +132,8 @@ describe('J10AtelierRunControls (US-J10-11 partie A + US-J10-23 historique/suppr
     });
     mockedService.getDeployment.mockResolvedValue({ ok: true, data: { deployment: null, acceptsNewTriggers: false, audit: [] } });
     mockedService.listWorkflowRuns.mockResolvedValue({ ok: true, data: { runs: [], limit: 20, nextCursor: null } });
+    // US-J10-E06 : snapshots unifiés — liste vide par défaut.
+    mockedService.listReleases.mockResolvedValue({ ok: true, data: { releases: [] } });
     mockedService.listRunArtifacts.mockResolvedValue({ ok: true, data: { runId: RUN_ID, artifacts: [] } });
     mockedService.listWorkspaceArtifacts.mockResolvedValue({
       ok: true,
@@ -270,10 +282,12 @@ describe('J10AtelierRunControls (US-J10-11 partie A + US-J10-23 historique/suppr
 
     // Le panneau est visible dès le mode Historique, sans clic sur un toggle.
     expect(screen.getByTestId('j10-runs-history-panel')).toBeTruthy();
-    // Liste à taille fixe + scroller.
-    const list = screen.getByTestId('j10-runs-history-panel').querySelector('ul');
-    expect(list?.className).toContain('h-64');
-    expect(list?.className).toContain('overflow-y-auto');
+    // Liste des runs à taille fixe + scroller (US-J10-23). Le panneau contient
+    // AUSSI le ul des snapshots (E06, max-h-48) — cibler le ul des runs (h-64).
+    const panel = screen.getByTestId('j10-runs-history-panel');
+    const runList = Array.from(panel.querySelectorAll('ul')).find((ul) => ul.className.includes('h-64'));
+    expect(runList?.className).toContain('h-64');
+    expect(runList?.className).toContain('overflow-y-auto');
     await waitFor(() => expect(mockedService.listWorkflowRuns).toHaveBeenCalledWith(WORKFLOW_ID, { limit: 20 }));
 
     const item = await screen.findByTestId(`j10-run-history-item-${RUN_ID}`);

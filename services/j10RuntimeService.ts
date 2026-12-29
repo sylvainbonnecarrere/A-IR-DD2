@@ -489,7 +489,10 @@ export const j10RuntimeService = {
 
   /** US-J10-E06 (WF-10) : restaure une release dans l'Atelier — crée un
    *  snapshot `pre_restore` AVANT l'écrasement (réversibilité). */
-  restoreRelease(workflowId: string, releaseId: string): Promise<J10Result<{ preRestoreRelease: J10ReleaseSummary; restoredReleaseId: string }>> {
+  restoreRelease(
+    workflowId: string,
+    releaseId: string,
+  ): Promise<J10Result<{ preRestoreRelease: J10ReleaseSummary; restoredReleaseId: string }>> {
     const idGate = workflowIdGate(workflowId);
     if (idGate) return Promise.resolve(idGate);
     return post<{ preRestoreRelease: J10ReleaseSummary; restoredReleaseId: string }>(

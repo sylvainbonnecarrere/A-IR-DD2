@@ -22,11 +22,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useDesignStore } from '../../stores/useDesignStore';
 import { useLocalization } from '../../hooks/useLocalization';
 import { useNotificationsOptional } from '../../contexts/NotificationContext';
-import {
-  j10RuntimeService,
-  type J10ReleaseSummary,
-  type J10SnapshotOrigin,
-} from '../../services/j10RuntimeService';
+import { j10RuntimeService, type J10ReleaseSummary, type J10SnapshotOrigin } from '../../services/j10RuntimeService';
 import { sanitizeHtml } from '../../utils/sanitizeHtml';
 
 const ORIGIN_LABELS: Record<J10SnapshotOrigin, string> = {
@@ -176,9 +172,7 @@ export const J10SnapshotsPanel: React.FC = () => {
   return (
     <div data-testid="j10-snapshots-panel" className="space-y-2">
       <div className="flex items-center justify-between">
-        <p className="px-1 text-[10px] font-semibold text-cyan-200">
-          {t('workflow.j10.snapshotsTitle', 'Snapshots (versions)')}
-        </p>
+        <p className="px-1 text-[10px] font-semibold text-cyan-200">{t('workflow.j10.snapshotsTitle', 'Snapshots (versions)')}</p>
         <button
           type="button"
           data-testid="j10-mark-version"
