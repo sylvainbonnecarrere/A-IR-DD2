@@ -16,9 +16,9 @@
 
 ## 2. Critères de gate (après implémentation des 4 US)
 
-- [ ] **WF-02 à WF-08** verts en CI (`tests/fonctionnels/EZIM.Jalon2.cycle-vie.e2e.spec.ts`). **WF-09 reportée — voir §5.**
-- [ ] Non-régression : `j10-e2e-gate1-parcours`, `j10-e2e-gate2-preuve`, G1-02/G1-03/G2-04, semi-E2E anti-leak.
-- [ ] 0 erreur console ; CI verte au head de chaque PR ; ≥1 insight §10 par US livrée ; zero-secret intact.
+- [x] **WF-02 à WF-08** verts en CI (`EZIM.Jalon2.cycle-vie.e2e.spec.ts`, run `52548912646`, Phase 3 20 passed) — PR #172 mergée `39faaee`. **WF-09 reporté — voir §5.**
+- [x] Non-régression : `j10-e2e-gate1-parcours`, `j10-e2e-gate2-preuve`, G1-02/G1-03/G2-04, semi-E2E anti-leak — tous verts au head #172 (35 pass/1 skipping/0 fail).
+- [x] 0 erreur console ; CI verte au head ; insights 41/42/43 au §10 ; zero-secret intact (gates Anti-Secret/No Secret In localStorage/Vault Only Decrypt verts). Lot UX complémentaire : PR #173 mergée `6e79eaa` (rebasée post-#172, CI 35 pass/1 skipping/0 fail au head `fb594fe`).
 
 ## 3. Points d'arbitrage à trancher par @09 **avant** validation
 
@@ -31,7 +31,7 @@
 
 ## 4. Verdict de gate
 
-- **Verdict @09 : ✅ Validée avec recommandations — 2026-12-29.**
+- **Verdict @09 : ✅ VALIDÉE — 2026-12-29. Gate Jalon 2 actée : WF-02…WF-08 verts en CI, PR #172 mergée `39faaee` + PR #173 `6e79eaa`. Revue assistant confirmee (commentaires PR #172/#173).**
 - **Arbitrages actés** (recommandations retenues) :
   - **F** : persistance de l'état serveur en champ **additif** avec défaut explicite, jamais de migration destructive (US-J10-E01).
   - **G** : `SaveMode` manual/auto en **store UI local par défaut** (US-J10-E05).
