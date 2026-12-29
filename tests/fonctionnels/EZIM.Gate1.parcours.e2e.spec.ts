@@ -178,15 +178,6 @@ async function openCanvas(page: Page): Promise<void> {
   await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toMatch(OBJECT_ID_RE);
 }
 
-async function openTimTriggers(page: Page): Promise<void> {
-  await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
-  await page
-    .locator('button')
-    .filter({ hasText: /Triggers & Webhooks|tim_triggers_webhooks/ })
-    .click();
-  await expect(page.getByTestId('j10-triggers-panel')).toBeVisible({ timeout: 30_000 });
-}
-
 interface TriggerSummary {
   triggerKey: string;
   name: string;
@@ -202,22 +193,33 @@ async function listTriggers(request: APIRequestContext, session: Session, workfl
 }
 
 async function createCronTriggerViaUi(page: Page, request: APIRequestContext, session: Session, workflowId: string) {
-  await openTimTriggers(page);
-  await page.getByTestId('j10-trigger-create-open').click();
-  await page.getByTestId('j10-trigger-kind').selectOption('cron');
-  await page.getByTestId('j10-trigger-name').fill('E2E Gate 1 every minute');
-  await page.getByTestId('j10-trigger-cron-expression').fill('* * * * *');
-  await page.getByTestId('j10-trigger-timezone').fill('UTC');
-  await page.getByTestId('j10-trigger-missed-runs').selectOption('skip');
+  // REPRISE H3 : le CRON appartient à la page Scheduling (/tim/scheduling),
+  // PAS à la page Triggers (webhooks-only). Création via la modale Scheduling.
+  await page.goto('/');
+  await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
+  await page
+    .locator('button')
+    .filter({ hasText: /Scheduling|tim_scheduling/ })
+    .click();
+  const pageRoot = page.getByTestId('j10-scheduling-page');
+  await expect(pageRoot).toBeVisible({ timeout: 30_000 });
+
+  await page.getByTestId('j10-scheduler-create').first().click();
+  await expect(page.getByTestId('j10-scheduler-form')).toBeVisible();
+  await page.getByTestId('j10-scheduler-name').fill('E2E Gate 1 every minute');
+  await page.getByTestId('j10-scheduler-preset').selectOption('minutes');
+  await page.getByTestId('j10-scheduler-preset-value').fill('1');
+  await page.getByTestId('j10-scheduler-timezone').fill('UTC');
   const responsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/triggers'),
   );
-  await page.getByTestId('j10-trigger-create-submit').click();
+  await page.getByTestId('j10-scheduler-submit').click();
   const response = await responsePromise;
   expect(response.status()).toBe(201);
   const body = (await response.json()) as { trigger: TriggerSummary & { triggerKey: string } };
   const triggerKey = body.trigger.triggerKey;
-  await expect(page.getByTestId(`j10-trigger-item-${triggerKey}`)).toBeVisible();
+  // La modale se ferme après submit ; le bloc scheduler est visible.
+  await expect(page.getByTestId(`j10-scheduler-block-${triggerKey}`)).toBeVisible({ timeout: 30_000 });
   // Le nœud V2 lié est auto-créé à la création du trigger (#147) — vérifié côté graphe.
   await expect
     .poll(
@@ -497,16 +499,18 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   await expect(page.getByTestId('j10-deactivate-button')).toBeVisible({ timeout: 30_000 });
   await capture(page, '05-automation-activee');
 
-  // --- Étape 8 : trigger CRON minimal armé (déjà créé via UI) — s'assurer qu'il est armé. ---
+  // --- Étape 8 : trigger CRON minimal armé (créé via modale Scheduling) —
+  // s'assurer qu'il est armé. REPRISE H2/H3 : l'armement se fait via l'API
+  // (les boutons arm des pages ont été retirés — ils appartiennent au node carte). ---
   const triggers = await listTriggers(request, session, workflowId);
   const cronTrigger = triggers.find((trigger) => trigger.triggerKey === triggerKey);
   expect(cronTrigger).toBeDefined();
   if (!cronTrigger!.armed) {
-    const armResponsePromise = page.waitForResponse((response) =>
-      response.url().endsWith(`/triggers/${encodeURIComponent(triggerKey)}/arm`),
-    );
-    await page.getByTestId(`j10-trigger-arm-toggle-${triggerKey}`).click();
-    expect((await armResponsePromise).status()).toBe(200);
+    const armResponse = await api(request, 'POST', `/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}/arm`, {
+      token: session.token,
+      body: {},
+    });
+    expect(armResponse.status).toBe(200);
   }
 
   // --- Étape 9 : observer le run CRON (UI + GET runs de contrôle) ; le faux provider « protocole » prouve l'exécution. ---
