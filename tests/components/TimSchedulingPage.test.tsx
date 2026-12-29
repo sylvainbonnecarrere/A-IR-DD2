@@ -278,37 +278,33 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     expect(setNodesArg[0].id).toBe(cronTrigger.nodeId);
   });
 
-  it('US-J10-25 — sélecteur multi-workflow : switch scope les appels API sur le workflow choisi', async () => {
-    const otherWorkflowId = '64b2f0c1a2b3c4d5e6f70811';
+  it('US-J10-E03 — pas de sélecteur multi-workflow : la page scope les appels API sur le workflow courant du store', async () => {
     designStoreMockState().workflows = [
       { _id: WORKFLOW_ID, name: 'Workflow courant' },
-      { _id: otherWorkflowId, name: 'Autre workflow' },
+      { _id: '64b2f0c1a2b3c4d5e6f70811', name: 'Autre workflow' },
     ];
     render(<TimSchedulingPage />);
-    const select = (await screen.findByTestId('j10-scheduling-workflow-select')) as HTMLSelectElement;
-    // Défaut = workflow courant du canvas.
-    expect(select.value).toBe(WORKFLOW_ID);
+    // US-J10-E03 (audit v3 §2.1) : le sélecteur multi-workflows est RETIRÉ
+    expect(screen.queryByTestId('j10-scheduling-workflow-select')).toBeNull();
+    // Le scoping reste sur le workflow courant du design store
     await waitFor(() => expect(mockedService.listTriggers).toHaveBeenCalledWith(WORKFLOW_ID));
-
-    fireEvent.change(select, { target: { value: otherWorkflowId } });
-    await waitFor(() => expect(mockedService.listTriggers).toHaveBeenCalledWith(otherWorkflowId));
   });
 
-  it('US-J10-25 — « ajouter au workflow » désactivé quand le workflow scopé n’est pas celui du canvas', async () => {
-    const otherWorkflowId = '64b2f0c1a2b3c4d5e6f70811';
-    designStoreMockState().workflows = [
-      { _id: WORKFLOW_ID, name: 'Workflow courant' },
-      { _id: otherWorkflowId, name: 'Autre workflow' },
-    ];
-    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+  it('US-J10-E03 / P1/P1b — contraintes CRON visibles AVANT soumission (secondes multiple de 60, fixe répétée chaque année)', async () => {
     render(<TimSchedulingPage />);
-    await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
+    fireEvent.click(screen.getByTestId('j10-scheduler-create'));
+    const form = await screen.findByTestId('j10-scheduler-form');
+    expect(form).toBeTruthy();
 
-    fireEvent.change(screen.getByTestId('j10-scheduling-workflow-select'), { target: { value: otherWorkflowId } });
-    await waitFor(() => expect(mockedService.listTriggers).toHaveBeenCalledWith(otherWorkflowId));
+    // P1 : preset « secondes » — hint « multiple de 60 — précision à la minute »
+    fireEvent.change(screen.getByTestId('j10-scheduler-preset'), { target: { value: 'secondes' } });
+    const secondsHint = await screen.findByTestId('j10-scheduler-seconds-hint');
+    expect(secondsHint).toHaveTextContent('multiple de 60');
 
-    const addButton = screen.getByTestId(`j10-scheduler-add-${TRIGGER_KEY}`) as HTMLButtonElement;
-    expect(addButton.disabled).toBe(true);
+    // P1b (option A) : preset « fixe » — hint « répétée chaque année »
+    fireEvent.change(screen.getByTestId('j10-scheduler-preset'), { target: { value: 'fixe' } });
+    const fixedHint = await screen.findByTestId('j10-scheduler-fixed-hint');
+    expect(fixedHint).toHaveTextContent('répétée chaque année');
   });
 
   it('?edit=<triggerKey> (navigation SPA) ouvre le formulaire pré-rempli', async () => {

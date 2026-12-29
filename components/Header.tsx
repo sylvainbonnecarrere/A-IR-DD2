@@ -35,7 +35,7 @@ export const Header = ({ onOpenSettings }: HeaderProps) => {
 
   return (
     <>
-      <header className="flex items-center justify-between p-3 border-b border-gray-800 bg-black/80 backdrop-blur-sm">
+      <header className="flex items-center justify-between p-3 border-b border-gray-800 bg-black/80 backdrop-blur-sm h-16 box-border">
         <LogoIcon />
 
         <div className="flex items-center space-x-3">

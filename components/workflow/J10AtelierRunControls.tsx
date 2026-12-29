@@ -95,9 +95,18 @@ function newIdempotencyKey(): string {
 
 interface J10AtelierRunControlsProps {
   className?: string;
+  // US-J10-E09 (audit v3 §4.1) : variantes pour le header épuré —
+  // 'runControls' = uniquement les boutons/statut de run (dropdown Atelier) ;
+  // 'historyPanel' = uniquement le panneau Historique (monté hors dropdown) ;
+  // 'full' (défaut) = comportement historique inchangé (tests existants).
+  variant?: 'full' | 'runControls' | 'historyPanel';
 }
 
-export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ className = '' }) => {
+export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ className = '', variant = 'full' }) => {
+  // US-J10-E09 : variantes d'affichage (voir props variant) — calculées en tête
+  // pour piloter aussi le chargement des runs et les testids uniques.
+  const showRunControls = variant !== 'historyPanel';
+  const showHistoryPanel = variant !== 'runControls';
   const { t } = useLocalization();
   const notify = useNotificationsOptional();
   const viewMode = useCanvasViewStore((state) => state.viewMode);
@@ -165,10 +174,11 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   }, [workflowId]);
 
   useEffect(() => {
-    if (historyVisible) {
+    // US-J10-E09 : seule l'instance « historyPanel » charge la liste des runs.
+    if (historyVisible && showHistoryPanel) {
       void loadRuns();
     }
-  }, [historyVisible, loadRuns]);
+  }, [historyVisible, loadRuns, showHistoryPanel]);
 
   const handleLaunch = useCallback(async () => {
     if (!workflowId || launching) return;
@@ -329,8 +339,16 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
   const replayLabel = isFailureTerminal ? t('workflow.j10.resumeFromFailure') : t('workflow.j10.replayIdentical');
   const replayTitle = isFailureTerminal ? t('workflow.j10.resumeFromFailureTitle') : t('workflow.j10.replayIdenticalTitle');
 
+  // US-J10-E09 : variantes d'affichage (voir props variant).
+
   return (
-    <div className={`flex items-center gap-2 flex-shrink-0 ${className}`} data-testid="j10-atelier-run-controls">
+    <div
+      className={`flex items-center gap-2 flex-shrink-0 ${className}`}
+      data-testid={variant === 'full' ? 'j10-atelier-run-controls' : `j10-atelier-run-controls-${variant}`}
+      data-variant={variant}
+    >
+      {showRunControls && (
+        <>
       {!readOnly && (
         <button
           type="button"
@@ -395,9 +413,12 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
         </span>
       ) : null}
 
+      </>
+      )}
+
       {/* US-J10-23 : la liste des runs s'affiche UNIQUEMENT en mode Historique
           (segment « Historique » du sélecteur de mode — point d'entrée unique). */}
-      {historyVisible && (
+      {showHistoryPanel && historyVisible && (
         <div
           data-testid="j10-runs-history-panel"
           className="absolute right-4 top-12 z-30 w-96 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"

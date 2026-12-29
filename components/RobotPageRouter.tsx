@@ -16,6 +16,7 @@ import { publishHydrationComponentReady } from '../utils/hydrationComponentReadi
 import { ROBOT_PAGE_ROUTE_IDS, resolveRobotPageRoute } from '../utils/robotPageRouting';
 
 import { WorkflowToolbar } from './workflow/WorkflowToolbar';
+import { RuntimeBlockedToast } from './workflow/RuntimeBlockedToast';
 import { Button } from './UI';
 import { RobotIndicator } from './RobotPageChrome';
 
@@ -147,6 +148,9 @@ const WorkflowPage: React.FC<{
       {/* ⭐ US-J7-13 : barre de commandes V2 en flux layout (h-12 retiré du conteneur canvas,
             le viewport React Flow n'est pas déplacé) — uniquement sur les pages carte */}
       <WorkflowToolbar className="shrink-0" />
+      {/* US-J10-E09/E04 : le badge runtime ayant quitté le header, un problème
+          runtime est signalé par un toast rouge persistant sous le header. */}
+      <RuntimeBlockedToast />
 
       {/* Workflow Canvas avec toutes les props nécessaires */}
       <div className="flex-1 min-h-0">

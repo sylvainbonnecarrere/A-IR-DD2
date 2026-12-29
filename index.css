@@ -3,6 +3,13 @@
 @tailwind components;
 @tailwind utilities;
 
+/* US-J10-E04 (audit v3 §2.2) : hauteur de référence du header applicatif
+   (Header = h-16). Le toaster unifié s'ancre sous #app-header mesuré en
+   runtime ; cette variable sert de repli CSS. */
+:root {
+  --header-height: 64px;
+}
+
 /* Custom animations */
 @layer utilities {
   @keyframes fadeIn {

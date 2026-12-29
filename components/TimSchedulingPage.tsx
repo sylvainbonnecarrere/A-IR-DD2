@@ -90,16 +90,14 @@ async function copyText(text: string): Promise<void> {
 export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigateToWorkflow }) => {
   const { t } = useLocalization();
   const storeWorkflowId = useDesignStore((state) => state.currentWorkflowId);
-  // US-J10-25 (insight-25 prop. 2) : la liste des workflows est chargée au boot
-  // de l'app (`loadUserWorkflows` dans l'orchestrateur d'hydratation) — la page
-  // la lit sans effet de bord et permet de CHOISIR le workflow scopé.
-  const workflows = useDesignStore((state) => state.workflows);
-  const [selectedWorkflowId, setSelectedWorkflowId] = useState<string | null>(null);
-  const workflowId = selectedWorkflowId ?? storeWorkflowId ?? '';
+  // US-J10-E03 (audit v3 §2.1) : le workflow scopé EST le workflow courant du
+  // store design — le sélecteur multi-workflows est RETIRÉ (source unique de
+  // changement = « Gérer ses workflows »). Tous les appels ci-dessous sont
+  // donc automatiquement scopés au workflow courant.
+  const workflowId = storeWorkflowId ?? '';
   const validId = isValidJ10WorkflowId(workflowId);
-  // Les nœuds du store design appartiennent au workflow du CANVAS : « ajouter au
-  // workflow » n'est possible que si le workflow scopé EST celui du canvas.
-  const isCanvasWorkflow = !selectedWorkflowId || selectedWorkflowId === storeWorkflowId;
+  // Le workflow scopé est par construction celui du canvas.
+  const isCanvasWorkflow = true;
 
   const defaultTimezone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
 
@@ -408,26 +406,8 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
               <h1 className="text-xl font-bold text-white">{t('tim_scheduling', 'Scheduling')}</h1>
               <p className="text-gray-400 text-sm">{t('tim_scheduling_desc', 'Planifier exécutions récurrentes')}</p>
             </div>
-            {/* US-J10-25 : sélecteur multi-workflow (affiché quand l'utilisateur
-                possède plusieurs workflows) — la page scope triggers/runs sur le
-                workflow choisi, défaut = workflow courant du canvas. */}
-            {workflows.length > 1 && (
-              <select
-                data-testid="j10-scheduling-workflow-select"
-                value={workflowId}
-                onChange={(event) => setSelectedWorkflowId(event.target.value)}
-                aria-label={t('j10_scheduling_workflow_select', 'Workflow')}
-                className="max-w-56 rounded border border-red-900/60 bg-gray-800 px-2 py-1 text-sm text-red-200"
-              >
-                {workflows
-                  .filter((workflow) => Boolean(workflow._id))
-                  .map((workflow) => (
-                    <option key={workflow._id} value={workflow._id}>
-                      {workflow.name || workflow._id}
-                    </option>
-                  ))}
-              </select>
-            )}
+            {/* US-J10-E03 : plus de sélecteur multi-workflow — le bandeau global
+                « Workflow Actuel : <Nom> » (lecture seule) porte l'info. */}
           </div>
           <RobotIndicator color="red" robotId={RobotId.Tim} subtitle={t('temporal_specialist')} />
         </div>
@@ -498,10 +478,24 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                     >
                       <option value="minutes">{t('j10_scheduler_preset_minutes', 'Toutes les XXX minutes')}</option>
                       <option value="heures">{t('j10_scheduler_preset_heures', 'Toutes les XXX heures')}</option>
-                      <option value="secondes">{t('j10_scheduler_preset_secondes', 'Toutes les XXX secondes')}</option>
-                      <option value="fixe">{t('j10_scheduler_preset_fixe', 'Date/heure fixe')}</option>
+                      {/* US-J10-E03 / P1 : la contrainte est visible AVANT soumission. */}
+                      <option value="secondes">{`${t('j10_scheduler_preset_secondes', 'Toutes les XXX secondes')} — ${t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}`}</option>
+                      {/* US-J10-E03 / P1b (option A) : récurrence annuelle explicite. */}
+                      <option value="fixe">{`${t('j10_scheduler_preset_fixe', 'Date/heure fixe')} — ${t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}`}</option>
                     </select>
                   </label>
+
+                  {/* Rappels de contrainte sous le preset sélectionné (v3 §2.1). */}
+                  {form.preset === 'secondes' && (
+                    <p data-testid="j10-scheduler-seconds-hint" className="md:col-span-2 text-xs text-amber-300">
+                      {t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}
+                    </p>
+                  )}
+                  {form.preset === 'fixe' && (
+                    <p data-testid="j10-scheduler-fixed-hint" className="md:col-span-2 text-xs text-amber-300">
+                      {t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}
+                    </p>
+                  )}
 
                   {form.preset !== 'fixe' ? (
                     <label className="block text-sm font-medium text-gray-300">
