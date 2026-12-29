@@ -73,10 +73,7 @@ async function createPreRestoreSnapshot(
     .lean();
   const toHide = snapshots.slice(PRE_RESTORE_RETENTION_LIMIT);
   if (toHide.length > 0) {
-    await WorkflowRelease.updateMany(
-      { _id: { $in: toHide.map((doc) => doc._id) } },
-      { $set: { hiddenFromHistory: true } },
-    );
+    await WorkflowRelease.updateMany({ _id: { $in: toHide.map((doc) => doc._id) } }, { $set: { hiddenFromHistory: true } });
   }
   return { release };
 }
@@ -159,11 +156,7 @@ async function replaceGraphFromSnapshot(workflowId: string, snapshot: ReleaseSna
  * Restaure une release dans l'Atelier du workflow.
  * Crée un snapshot `pre_restore` AVANT l'écrasement (réversibilité, WF-10).
  */
-export async function restoreSnapshotToAtelier(
-  workflowId: string,
-  releaseId: string,
-  userId: string,
-): Promise<RestoreSnapshotResult> {
+export async function restoreSnapshotToAtelier(workflowId: string, releaseId: string, userId: string): Promise<RestoreSnapshotResult> {
   const targetDoc = await WorkflowRelease.findOne({
     releaseId: new mongoose.Types.ObjectId(releaseId),
     workflowId: new mongoose.Types.ObjectId(workflowId),

@@ -30,7 +30,9 @@ import {
   ReleaseNetworkPolicySchema,
   ReleaseSnapshotIsolatedNodesPolicySchema,
   ReleaseTimeoutsSchema,
+  SnapshotOriginSchema,
   buildWorkflowRelease,
+  type SnapshotOrigin,
   type WorkflowRelease as WorkflowReleaseContract,
 } from '../domain/workflow/workflowRelease.contract';
 
@@ -266,8 +268,14 @@ async function createReleaseFromDraft(
   const version = (last?.version ?? 0) + 1;
 
   // US-J10-E06 (additif) : origine + libellé du snapshot unifié.
-  const origin = (options.origin as 'manual' | 'published' | 'pre_restore' | 'run' | undefined) ?? 'manual';
-  const label = typeof options.label === 'string' && options.label.trim().length > 0 ? options.label.trim() : undefined;
+  // VALIDATION RUNTIME zod (CodeQL js/sql-injection) : `options` est le body
+  // utilisateur (Record<string, unknown>) — ne JAMAIS caster sans valider.
+  // Seules les valeurs validées par SnapshotOriginSchema sont utilisées dans
+  // les queries Mongoose.
+  const originParse = SnapshotOriginSchema.safeParse(options.origin);
+  const origin: SnapshotOrigin = originParse.success ? originParse.data : 'manual';
+  const labelParse = z.string().trim().min(1).max(120).safeParse(options.label);
+  const label = labelParse.success ? labelParse.data : undefined;
   const hiddenFromHistory = origin === 'run';
 
   let release: WorkflowReleaseContract;
@@ -321,16 +329,16 @@ async function createReleaseFromDraft(
 /** US-J10-E06 (arbitrage J) : rétention glissante — garde les 10 plus récentes
  *  snapshots de l'origine donnée, masque (hiddenFromHistory) les plus anciennes
  *  au-delà de 10. Les snapshots `published`/`manual` ne sont JAMAIS touchés. */
-async function applySlidingRetention(
-  workflowId: string,
-  origin: 'pre_restore' | 'run',
-  session: unknown,
-): Promise<void> {
+async function applySlidingRetention(workflowId: string, origin: 'pre_restore' | 'run', session: unknown): Promise<void> {
+  // CodeQL js/sql-injection : whitelist explicite — la query ne dépend que de
+  // valeurs littérales validées, jamais d'une valeur utilisateur brute.
+  const RETENTION_ORIGINS = new Set(['pre_restore', 'run']);
+  if (!RETENTION_ORIGINS.has(origin)) return;
   const RETENTION_LIMIT = 10;
   const workflowObjectId = new mongoose.Types.ObjectId(workflowId);
   const snapshots = await WorkflowRelease.find({
     workflowId: workflowObjectId,
-    origin,
+    origin: origin as 'pre_restore' | 'run',
     hiddenFromHistory: { $ne: true },
   })
     .sort({ version: -1 })

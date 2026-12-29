@@ -148,6 +148,27 @@ test.describe('Jalon 3 — WF-10 snapshots unifiés & Historique dans le flux', 
     const session = await registerUser(request);
     const workflowId = await defaultWorkflowId(request, session);
 
+    // Setup graphe : une release exige un graphe V2 NON VIDE (sinon 422
+    // RELEASE_GRAPH_INVALID — « no persisted V2 nodes »). Créer un prototype +
+    // une instance agent (pattern EZIM.Gate1.parcours) pour peupler le graphe.
+    const prototypeRes = await api<{ _id?: string; id?: string }>(request, 'POST', '/api/agent-prototypes', {
+      token: session.token,
+      body: { name: 'Proto Jalon 3 E2E', llmProvider: 'openai', llmModel: 'gpt-5', robotId: 'AR_001' },
+    });
+    expect(prototypeRes.status).toBe(201);
+    const prototypeId = String(prototypeRes.body._id ?? prototypeRes.body.id);
+    expect(prototypeId).toMatch(OBJECT_ID_RE);
+    const instanceRes = await api(request, 'POST', `/api/workflows/${workflowId}/instances/from-prototype`, {
+      token: session.token,
+      body: {
+        prototypeId,
+        position: { x: 640, y: 320 },
+        name: 'Agent Jalon 3',
+        configuration_json: { llmProvider: 'openai', llmModel: 'gpt-5' },
+      },
+    });
+    expect([201, 200]).toContain(instanceRes.status);
+
     // --- Setup : une release `published` (v1) puis une `manual` (v2). ---
     // v1 : release créée puis activée → marque isActivePublished + origin published.
     const v1 = await createRelease(request, session, workflowId, { origin: 'published' });
