@@ -15,12 +15,15 @@
  *   - Mode invité : ligne « Connectez-vous pour publier ou piloter ce workflow »
  *     au lieu d'un vide silencieux (P6b) — aucune requête j10 en invité.
  *
- * Actions depuis la card (sans aller sur l'atelier) : activer/désactiver
- * l'automatisation, activer l'atelier, publier — appels `j10RuntimeService`.
+ * Actions depuis la card (sans aller sur l'atelier) : publier / désactiver
+ * l'automatisation, activer l'atelier — appels `j10RuntimeService`.
+ * G3 : le bouton legacy « Activer l'automatisation » (activateDeployment) est
+ * remplacé par « Publier » (createRelease) pour les états modifiables — aligné
+ * sur le menu de publication de la carte workflow. Publier ≠ Activer (G1-02).
  * Jamais de kill switch implicite : la désactivation n'active JAMAIS
  * l'arrêt d'urgence. L'Arrêt d'urgence reste confiné à Monitoring Live (P7).
  *
- * Testids stables : `j10-pilotage-<workflowId>-badge`, `-activate`, `-deactivate`,
+ * Testids stables : `j10-pilotage-<workflowId>-badge`, `-deactivate`,
  * `-activate-atelier`, `-publish`, `-kill-on`, `-kill-clear`,
  * `workflow-version-<workflowId>`, `j10-guest-note-<workflowId>`.
  */
@@ -126,21 +129,6 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
     },
     [busy, refresh, t, validId, toast],
   );
-
-  const activate = useCallback(() => {
-    void run(async () => {
-      const result = await j10RuntimeService.activateDeployment(workflowId);
-      if (!result.ok) {
-        const failure = result as Extract<typeof result, { ok: false }>;
-        return {
-          ok: false,
-          message: failure.code === 'RUNTIME_NOT_WIRED' ? t('j10_deploy_runtime_not_wired') : failure.message || t('j10_deploy_error'),
-        };
-      }
-      const version = result.data.release?.version;
-      return { ok: true, message: t('j10_deploy_activated_toast', { version: version ? `v${version}` : '' }) };
-    });
-  }, [run, t, workflowId]);
 
   const deactivate = useCallback(() => {
     if (typeof window !== 'undefined' && !window.confirm(t('j10_deploy_confirm_deactivate'))) return;
@@ -329,15 +317,19 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
               {t('j10_deploy_deactivate')}
             </button>
           ) : (
+            // G3 : états modifiables (workshop / publish_failed / legacy) →
+            // bouton « Publier » (createRelease), aligné sur le menu de publication
+            // de la carte workflow. Jamais le bouton legacy « Activer l'automatisation ».
+            // Publier ≠ Activer (G1-02) : l'activation des triggers reste sur la carte canvas.
             <button
               type="button"
-              onClick={activate}
-              disabled={busy || notWired}
-              data-testid={`j10-pilotage-${workflowId}-activate`}
-              title={notWired ? t('j10_deploy_runtime_not_wired') : undefined}
-              className="px-2 py-1 rounded text-[10px] bg-emerald-700/70 text-emerald-100 hover:bg-emerald-600/70 transition-colors disabled:opacity-50"
+              onClick={publish}
+              disabled={busy || lifecycleState === 'publishing'}
+              data-testid={`j10-publish-${workflowId}`}
+              title={lifecycleState === 'publishing' ? t('j10_lifecycle_publishing', 'Publication…') : undefined}
+              className="px-2 py-1 rounded text-[10px] bg-indigo-700/70 text-indigo-100 hover:bg-indigo-600/70 transition-colors disabled:opacity-50"
             >
-              {t('j10_deploy_activate')}
+              {t('j10_deploy_publish')}
             </button>
           )}
           {deployment &&

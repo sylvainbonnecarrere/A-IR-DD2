@@ -1,12 +1,12 @@
 /**
- * Tests US-EZIM-G2-04 — WorkflowPilotageControls (poste de pilotage par workflow
- * dans la page Gestion) :
- * - badge « automatisation » DISTINCT de la sélection (deux états indépendants) ;
- * - badge « Automatisation inactive » sans déploiement / status inactive ;
- * - badge « Automatisation active (hash) » avec hash court de la release active ;
+ * Tests US-EZIM-G2-04 + US-J10-E11 + G3 — WorkflowPilotageControls (poste de
+ * pilotage par workflow dans la page Gestion) :
+ * - badge d'état de cycle de vie (diode + libellé LIFECYCLE_UI) DISTINCT de la
+ *   sélection (deux états indépendants) ;
+ * - badge legacy « Automatisation inactive/active/pause/erreur » en fallback ;
  * - badge « Arrêt d'urgence actif » quand killSwitch = true (#150) ;
- * - badge « En pause/erreur » quand status = paused_error ;
- * - actions : Activer / Désactiver / Arrêt d'urgence ON / lever (raison obligatoire) ;
+ * - actions : Publier (G3 — remplace « Activer l'automatisation »),
+ *   Désactiver, Activer l'atelier (disabled, WF-05), Arrêt d'urgence ON/lever ;
  * - erreurs mappées en messages i18n.
  */
 import React from 'react';
@@ -23,7 +23,8 @@ jest.mock('../../services/j10RuntimeService', () => ({
   j10RuntimeService: {
     getDeployment: jest.fn(),
     listReleases: jest.fn(),
-    activateDeployment: jest.fn(),
+    createRelease: jest.fn(),
+    activateAtelier: jest.fn(),
     deactivateDeployment: jest.fn(),
     enableKillSwitch: jest.fn(),
     clearKillSwitch: jest.fn(),
@@ -63,7 +64,8 @@ jest.mock('../../utils/authSessionService', () => ({
 const mockedService = j10RuntimeService as unknown as {
   getDeployment: jest.Mock;
   listReleases: jest.Mock;
-  activateDeployment: jest.Mock;
+  createRelease: jest.Mock;
+  activateAtelier: jest.Mock;
   deactivateDeployment: jest.Mock;
   enableKillSwitch: jest.Mock;
   clearKillSwitch: jest.Mock;
@@ -114,15 +116,15 @@ function mockReleases(releases: unknown[] = []) {
   });
 }
 
-describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
+describe('WorkflowPilotageControls — US-EZIM-G2-04 + E11 + G3', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (authSessionService.readStoredAuthDataForSession as jest.Mock).mockReturnValue({ accessToken: 'token' });
     (backendReachability.isBackendDown as jest.Mock).mockReturnValue(false);
   });
 
-  it('badge « Automatisation inactive » quand le workflow n’a pas de déploiement actif', async () => {
-    mockDeployment({ status: 'inactive', activeReleaseId: null });
+  it('badge legacy « Automatisation inactive » quand le workflow n’a pas de déploiement actif', async () => {
+    mockDeployment({ status: 'inactive', activeReleaseId: null, lifecycleState: undefined });
     mockReleases([]);
 
     render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
@@ -132,19 +134,19 @@ describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
     });
   });
 
-  it('badge « Automatisation active (hash) » avec hash court de la release active', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: false });
+  it('badge lifecycle « En ligne » (published) avec diode verte', async () => {
+    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, lifecycleState: 'published' });
     mockReleases();
 
     render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-badge-active`)).toHaveTextContent('Automatisation active (aaaaaaaa)');
+      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-badge-published`)).toBeInTheDocument();
     });
   });
 
   it('badge « Arrêt d’urgence actif » quand killSwitch = true (#150)', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true });
+    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true, lifecycleState: undefined });
     mockReleases();
 
     render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
@@ -155,7 +157,7 @@ describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
   });
 
   it('badge « En pause/erreur » quand status = paused_error', async () => {
-    mockDeployment({ status: 'paused_error', activeReleaseId: RELEASE_ID });
+    mockDeployment({ status: 'paused_error', activeReleaseId: RELEASE_ID, lifecycleState: undefined });
     mockReleases();
 
     render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
@@ -165,55 +167,81 @@ describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
     });
   });
 
-  it('bouton « Activer l’automatisation » présent quand pas active, absent quand active', async () => {
-    mockDeployment({ status: 'inactive', activeReleaseId: null });
+  it('G3 — bouton « Publier » présent pour état modifiable (workshop), absent « Activer l’automatisation »', async () => {
+    mockDeployment({ status: 'inactive', activeReleaseId: null, lifecycleState: 'workshop' });
     mockReleases([]);
 
-    const { unmount } = render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
+    render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-activate`)).toBeInTheDocument();
+      expect(screen.getByTestId(`j10-publish-${WORKFLOW_ID}`)).toBeInTheDocument();
     });
+    expect(screen.queryByTestId(`j10-pilotage-${WORKFLOW_ID}-activate`)).not.toBeInTheDocument();
     expect(screen.queryByTestId(`j10-pilotage-${WORKFLOW_ID}-deactivate`)).not.toBeInTheDocument();
-    unmount();
+  });
 
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID });
+  it('G3 — bouton « Désactiver » présent quand published (actif)', async () => {
+    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, lifecycleState: 'published' });
     mockReleases();
+
     render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
 
     await waitFor(() => {
       expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-deactivate`)).toBeInTheDocument();
     });
-    expect(screen.queryByTestId(`j10-pilotage-${WORKFLOW_ID}-activate`)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(`j10-publish-${WORKFLOW_ID}`)).not.toBeInTheDocument();
   });
 
-  it('clic Activer → activateDeployment appelé', async () => {
-    mockDeployment({ status: 'inactive', activeReleaseId: null });
+  it('G3 — clic Publier → createRelease appelé', async () => {
+    mockDeployment({ status: 'inactive', activeReleaseId: null, lifecycleState: 'workshop' });
     mockReleases([]);
-    mockedService.activateDeployment.mockResolvedValue({
+    mockedService.createRelease.mockResolvedValue({
       ok: true,
-      data: { deployment: { status: 'active' }, release: { version: 4 }, auditId: 'audit-1' },
+      data: { release: { version: 4, contentHash: 'b'.repeat(64) } },
     });
 
     render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
 
     await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-activate`)).toBeInTheDocument();
+      expect(screen.getByTestId(`j10-publish-${WORKFLOW_ID}`)).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-activate`));
+    fireEvent.click(screen.getByTestId(`j10-publish-${WORKFLOW_ID}`));
 
     await waitFor(() => {
-      expect(mockedService.activateDeployment).toHaveBeenCalledWith(WORKFLOW_ID);
+      expect(mockedService.createRelease).toHaveBeenCalledWith(WORKFLOW_ID, {});
+    });
+  });
+
+  it('G3 — bouton Publier désactivé pendant publishing (verrouillé temporaire)', async () => {
+    mockDeployment({ status: 'inactive', activeReleaseId: null, lifecycleState: 'publishing' });
+    mockReleases([]);
+
+    render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`j10-publish-${WORKFLOW_ID}`)).toBeDisabled();
+    });
+  });
+
+  it('WF-05 — carte Désactivé : Activer l’atelier + Publier', async () => {
+    mockDeployment({ status: 'inactive', activeReleaseId: null, lifecycleState: 'disabled' });
+    mockReleases([]);
+
+    render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId(`j10-activate-atelier-${WORKFLOW_ID}`)).toBeInTheDocument();
+      expect(screen.getByTestId(`j10-publish-${WORKFLOW_ID}`)).toBeInTheDocument();
     });
   });
 
   it('clic Désactiver → deactivateDeployment appelé (après confirm)', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID });
+    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, lifecycleState: 'published' });
     mockReleases();
     mockedService.deactivateDeployment.mockResolvedValue({
       ok: true,
-      data: { deployment: { status: 'inactive' }, acceptsNewTriggers: false, runningRuns: 2 },
+      data: { status: 'inactive', acceptsNewTriggers: false, runningRuns: 2 },
     });
     jest.spyOn(window, 'confirm').mockReturnValue(true);
 
@@ -231,7 +259,7 @@ describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
   });
 
   it('clic « Arrêt d’urgence » → enableKillSwitch appelé', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: false });
+    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: false, lifecycleState: 'published' });
     mockReleases();
     mockedService.enableKillSwitch.mockResolvedValue({ ok: true, data: { deployment: { killSwitch: true } } });
 
@@ -249,7 +277,7 @@ describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
   });
 
   it('clic lever « Arrêt d’urgence » → clearKillSwitch avec raison obligatoire', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true });
+    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true, lifecycleState: 'published' });
     mockReleases();
     mockedService.clearKillSwitch.mockResolvedValue({ ok: true, data: { deployment: { killSwitch: false } } });
     jest.spyOn(window, 'prompt').mockReturnValue('incident résolu');
@@ -268,7 +296,7 @@ describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
   });
 
   it('lever kill switch annulé si raison vide', async () => {
-    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true });
+    mockDeployment({ status: 'active', activeReleaseId: RELEASE_ID, killSwitch: true, lifecycleState: 'published' });
     mockReleases();
     jest.spyOn(window, 'prompt').mockReturnValue('');
 
@@ -282,22 +310,6 @@ describe('US-EZIM-G2-04 — WorkflowPilotageControls', () => {
 
     await waitFor(() => {
       expect(mockedService.clearKillSwitch).not.toHaveBeenCalled();
-    });
-  });
-
-  it('erreur activate mappée en message i18n (RUNTIME_NOT_WIRED)', async () => {
-    mockDeployment({ status: 'inactive', activeReleaseId: null }, { runtimeWired: false });
-    mockReleases([]);
-    mockedService.activateDeployment.mockResolvedValue({ ok: false, kind: 'unprocessable', code: 'RUNTIME_NOT_WIRED' });
-
-    render(<WorkflowPilotageControls workflowId={WORKFLOW_ID} />);
-
-    await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-activate`)).toBeInTheDocument();
-    });
-    // Le bouton est désactivé quand runtimeWired === false (après refresh).
-    await waitFor(() => {
-      expect(screen.getByTestId(`j10-pilotage-${WORKFLOW_ID}-activate`)).toBeDisabled();
     });
   });
 

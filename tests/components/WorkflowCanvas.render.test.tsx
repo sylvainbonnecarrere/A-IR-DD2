@@ -361,7 +361,7 @@ describe('WorkflowCanvas render smoke test', () => {
     }
   });
 
-  it('does not reapply the initial viewport fit when the same workflow is revisited on route re-entry', () => {
+  it('C9 — réapplique le fitView initial quand le même workflow est revisité (route re-entry)', () => {
     jest.useFakeTimers();
 
     try {
@@ -402,8 +402,9 @@ describe('WorkflowCanvas render smoke test', () => {
         jest.advanceTimersByTime(300);
       });
 
-      expect(reactFlowMock.setCenter).toHaveBeenCalledTimes(1);
-      expect(reactFlowMock.setViewport).toHaveBeenCalledTimes(1);
+      // C9 : le fitView est RÉAPPLIQUÉ au retour (viewportFitHistory neutralisé)
+      expect(reactFlowMock.setCenter).toHaveBeenCalledTimes(2);
+      expect(reactFlowMock.setViewport).toHaveBeenCalledTimes(2);
     } finally {
       document.body.innerHTML = '';
       jest.runOnlyPendingTimers();

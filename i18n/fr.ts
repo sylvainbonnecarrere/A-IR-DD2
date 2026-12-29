@@ -68,6 +68,20 @@ export default {
   j10_toast_success: 'Succès',
   j10_toast_warning: 'Attention',
   j10_toast_error: 'Erreur',
+  // UX corrections C4 : bloc de statut du menu de publication
+  j10_status_to_publish: 'À publier',
+  j10_status_publishing: 'Publication en cours',
+  j10_status_published: 'Publié',
+  j10_status_published_partial: 'Publié/partiel à vérifier',
+  j10_status_publish_failed: 'En erreur',
+  j10_status_inactive: 'Inactif',
+  // UX corrections C5 : bouton Snapshot + panneau Historique
+  j10_snapshot_create: 'Snapshot',
+  j10_snapshot_created: 'Snapshot créé : v{version}',
+  j10_history_open_panel: 'Ouvrir le panneau Historique',
+  // UX corrections C7 : modale d'édition du trigger
+  j10_trigger_edit_modal_title: 'Modifier le trigger',
+  j10_trigger_key: 'Clé',
   // US-J10-26 : erreurs graphe invalide (issues de snapshot bloquantes)
   j10_graph_cycle: 'Graphe invalide : boucle détectée',
   j10_graph_invalid_run: 'Graphe invalide — run refusé',
@@ -1021,6 +1035,8 @@ export default {
 
   // Pages
   page_bos_manage_workflows_title: 'Gérer vos workflows',
+  bos_management_tab_workflows: 'Mes workflows',
+  bos_management_tab_supervision: 'Supervision',
   page_bos_manage_workflows_description: 'Créez et basculez entre plusieurs workflows',
 
   // Buttons & Navigation
@@ -1521,4 +1537,42 @@ export default {
   j10_scheduler_auth_required: 'Connexion requise pour modifier le graphe.',
   tim_local_events_notice:
     'Les événements ci-dessous restent locaux à la session UI. Les triggers J10 ci-dessus sont persistés et pilotés par le backend.',
+  // UX T1-T3 : pages COM (connexions API / BDD) + TIM triggers
+  com_api_page_title: 'Connexions API',
+  com_api_page_description: 'Gérez vos connexions API pour vos workflows',
+  com_api_new: 'Nouvelle connexion',
+  com_api_empty: 'Aucune connexion API pour le moment',
+  com_api_empty_hint: 'Créez votre première connexion avec le bouton ci-dessus.',
+  com_api_create_title: 'Nouvelle connexion API',
+  com_api_edit_title: 'Modifier la connexion API',
+  com_api_method: 'Méthode',
+  com_api_format: 'Format',
+  com_api_url: 'URL',
+  com_api_auth: 'Authentification',
+  com_api_name_required: 'Le nom est obligatoire.',
+  com_api_url_required: "L'URL est obligatoire.",
+  com_api_delete_confirm: 'Supprimer cette connexion API ?',
+  com_api_deleted: 'Connexion supprimée',
+  com_api_created: 'Connexion créée',
+  com_api_updated: 'Connexion mise à jour',
+  com_db_page_title: 'Connexions BDD',
+  com_db_page_description: 'Gérez vos connexions bases de données',
+  com_db_new: 'Nouvelle connexion',
+  com_db_empty: 'Aucune connexion BDD pour le moment',
+  com_db_empty_hint: 'Créez votre première connexion avec le bouton ci-dessus.',
+  com_db_create_title: 'Nouvelle connexion BDD',
+  com_db_edit_title: 'Modifier la connexion BDD',
+  com_db_provider: 'SGBD',
+  com_db_port: 'Port',
+  com_db_host: 'Hôte',
+  com_db_username: 'Utilisateur',
+  com_db_password: 'Mot de passe',
+  com_db_name_required: 'Le nom est obligatoire.',
+  com_db_host_required: "L'hôte est obligatoire.",
+  com_db_delete_confirm: 'Supprimer cette connexion BDD ?',
+  com_db_deleted: 'Connexion supprimée',
+  com_db_created: 'Connexion créée',
+  com_db_updated: 'Connexion mise à jour',
+  tim_triggers_title: 'Triggers & Webhooks',
+  tim_triggers_description: 'Gestion des triggers et webhooks J10',
 };

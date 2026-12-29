@@ -3,8 +3,8 @@
  * - charte TIM rouge (bordure/fond), handles source + target (sphères) ;
  * - affiche : nom du trigger (repli triggerKey si sans nom), cron lisible +
  *   brute, badge armé/désarmé, prochain lancement ;
- * - boutons : éditer (navigation SPA vers /tim/scheduling?edit=<key>),
- *   armer/désarmer, tester — testids `j10-trigger-node-<action>-<key>`.
+ * - header complet (C7) : minimize/restore, éditer (modale), supprimer (confirmation) ;
+ * - boutons : armer/désarmer, tester — testids `j10-trigger-node-<action>-<key>`.
  */
 import React from 'react';
 
@@ -28,6 +28,8 @@ jest.mock('../../services/j10RuntimeService', () => ({
     armTrigger: jest.fn(),
     disarmTrigger: jest.fn(),
     testTrigger: jest.fn(),
+    updateTrigger: jest.fn(),
+    deleteTrigger: jest.fn(),
   },
 }));
 
@@ -37,9 +39,30 @@ jest.mock('../../hooks/useLocalization', () => ({
   }),
 }));
 
+const mockDeleteNode = jest.fn();
+const mockToggleNodeMinimized = jest.fn();
+let mockIsMinimized = false;
+
 jest.mock('../../stores/useDesignStore', () => ({
-  useDesignStore: (selector?: (state: { currentWorkflowId: string | null }) => unknown) =>
-    selector ? selector({ currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800' }) : { currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800' },
+  useDesignStore: Object.assign(
+    (selector?: (state: { currentWorkflowId: string | null }) => unknown) =>
+      selector ? selector({ currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800' }) : { currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800' },
+    {
+      getState: () => ({ deleteNode: mockDeleteNode, currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800' }),
+    },
+  ),
+}));
+
+jest.mock('../../stores/useRuntimeStore', () => ({
+  useRuntimeStore: (
+    selector?: (state: { getIsNodeMinimized: (id: string) => boolean; toggleNodeMinimized: (id: string) => void }) => unknown,
+  ) =>
+    selector
+      ? selector({
+          getIsNodeMinimized: () => mockIsMinimized,
+          toggleNodeMinimized: mockToggleNodeMinimized,
+        })
+      : { getIsNodeMinimized: () => mockIsMinimized, toggleNodeMinimized: mockToggleNodeMinimized },
 }));
 
 const mockedService = j10RuntimeService as unknown as {
@@ -47,9 +70,12 @@ const mockedService = j10RuntimeService as unknown as {
   armTrigger: jest.Mock;
   disarmTrigger: jest.Mock;
   testTrigger: jest.Mock;
+  updateTrigger: jest.Mock;
+  deleteTrigger: jest.Mock;
 };
 
 const TRIGGER_KEY = 'cron:11111111-2222-3333-4444-555555555555';
+const NODE_ID = 'node-123';
 
 const baseData = {
   robotId: 'Tim',
@@ -85,13 +111,14 @@ const armedTrigger = {
 };
 
 function renderNode(data: Record<string, unknown> = baseData) {
-  const props = { data, selected: false } as unknown as NodeProps<ReactFlowAgentNodeData>;
+  const props = { data, selected: false, id: NODE_ID } as unknown as NodeProps<ReactFlowAgentNodeData>;
   return render(<J10TriggerNode {...props} />);
 }
 
 describe('J10TriggerNode — node CRON rouge (US-J10-23)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIsMinimized = false;
     mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [armedTrigger] } });
   });
 
@@ -110,7 +137,7 @@ describe('J10TriggerNode — node CRON rouge (US-J10-23)', () => {
     expect(screen.getByText('toutes les 15 minutes')).toBeTruthy();
     expect(screen.getByText('*/15 * * * *', { exact: false })).toBeTruthy();
     // Badge armé (état runtime fetché via listTriggers).
-    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-enabled-${TRIGGER_KEY}`)).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-diode-${TRIGGER_KEY}`)).toBeTruthy());
     expect(screen.getByTestId(`j10-trigger-node-next-run-${TRIGGER_KEY}`)).toBeTruthy();
   });
 
@@ -120,16 +147,62 @@ describe('J10TriggerNode — node CRON rouge (US-J10-23)', () => {
     expect(screen.getAllByText(TRIGGER_KEY, { exact: false }).length).toBeGreaterThan(0);
   });
 
-  it('bouton éditer → navigation SPA vers /tim/scheduling?edit=<key>', () => {
+  it('C7 — bouton éditer → ouvre la modale TriggerEditModal (pas de navigation)', async () => {
     renderNode();
+    // Attendre que le trigger soit chargé (listTriggers async)
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-diode-${TRIGGER_KEY}`)).toBeTruthy());
     fireEvent.click(screen.getByTestId(`j10-trigger-node-edit-${TRIGGER_KEY}`));
-    expect(useAppShellStore.getState().currentPath).toBe(`/tim/scheduling?edit=${encodeURIComponent(TRIGGER_KEY)}`);
+    // La modale s'ouvre (titre avec fallback 'Modifier le trigger')
+    await waitFor(() => expect(screen.getByText('Modifier le trigger')).toBeInTheDocument());
+    // Pas de navigation SPA
+    expect(useAppShellStore.getState().currentPath).toBe('/bos/dashboard');
+  });
+
+  it('C7 — modale : soumission appelle updateTrigger et ferme la modale', async () => {
+    mockedService.updateTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...armedTrigger, name: 'Nouveau nom' } } });
+    renderNode();
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-diode-${TRIGGER_KEY}`)).toBeTruthy());
+    fireEvent.click(screen.getByTestId(`j10-trigger-node-edit-${TRIGGER_KEY}`));
+    await waitFor(() => expect(screen.getByTestId('j10-trigger-edit-name-input')).toBeInTheDocument());
+    // Modifier le nom
+    fireEvent.change(screen.getByTestId('j10-trigger-edit-name-input'), { target: { value: 'Nouveau nom' } });
+    fireEvent.click(screen.getByTestId('j10-trigger-edit-save'));
+    await waitFor(() =>
+      expect(mockedService.updateTrigger).toHaveBeenCalledWith('64b2f0c1a2b3c4d5e6f70800', TRIGGER_KEY, {
+        name: 'Nouveau nom',
+        timezone: 'UTC',
+      }),
+    );
+    // La modale se ferme après save
+    await waitFor(() => expect(screen.queryByText('Modifier le trigger')).not.toBeInTheDocument());
+  });
+
+  it('C7 — bouton minimize → toggleNodeMinimized appelé', async () => {
+    renderNode();
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-diode-${TRIGGER_KEY}`)).toBeTruthy());
+    fireEvent.click(screen.getByTestId(`j10-trigger-node-minimize-${TRIGGER_KEY}`));
+    expect(mockToggleNodeMinimized).toHaveBeenCalledWith(NODE_ID);
+  });
+
+  it('C7 — bouton supprimer → ConfirmationModal puis deleteTrigger + deleteNode', async () => {
+    mockedService.deleteTrigger.mockResolvedValue({ ok: true, data: { triggerKey: TRIGGER_KEY, deleted: true } });
+    renderNode();
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-diode-${TRIGGER_KEY}`)).toBeTruthy());
+    fireEvent.click(screen.getByTestId(`j10-trigger-node-delete-${TRIGGER_KEY}`));
+    // La modale de confirmation s'ouvre (titre + bouton confirm)
+    await waitFor(() => expect(screen.getAllByText('Supprimer').length).toBeGreaterThan(0));
+    // Confirmer la suppression (le bouton de la modale, pas le titre)
+    const buttons = screen.getAllByText('Supprimer');
+    const confirmButton = buttons[buttons.length - 1];
+    fireEvent.click(confirmButton);
+    await waitFor(() => expect(mockedService.deleteTrigger).toHaveBeenCalledWith('64b2f0c1a2b3c4d5e6f70800', TRIGGER_KEY));
+    await waitFor(() => expect(mockDeleteNode).toHaveBeenCalledWith(NODE_ID));
   });
 
   it('bouton armer/désarmer → route #147 (trigger armé → disarm)', async () => {
     mockedService.disarmTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...armedTrigger, armed: false } } });
     renderNode();
-    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-enabled-${TRIGGER_KEY}`)).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-diode-${TRIGGER_KEY}`)).toBeTruthy());
 
     fireEvent.click(screen.getByTestId(`j10-trigger-node-arm-${TRIGGER_KEY}`));
     await waitFor(() => expect(mockedService.disarmTrigger).toHaveBeenCalledWith('64b2f0c1a2b3c4d5e6f70800', TRIGGER_KEY));
@@ -138,7 +211,7 @@ describe('J10TriggerNode — node CRON rouge (US-J10-23)', () => {
   it('bouton tester → route #147', async () => {
     mockedService.testTrigger.mockResolvedValue({ ok: true, data: { runId: 'run-1', testDeliveryId: 'test:1' } });
     renderNode();
-    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-enabled-${TRIGGER_KEY}`)).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-node-diode-${TRIGGER_KEY}`)).toBeTruthy());
 
     fireEvent.click(screen.getByTestId(`j10-trigger-node-test-${TRIGGER_KEY}`));
     await waitFor(() => expect(mockedService.testTrigger).toHaveBeenCalledWith('64b2f0c1a2b3c4d5e6f70800', TRIGGER_KEY));

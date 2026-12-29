@@ -110,9 +110,11 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
       data-testid="workflow-toolbar"
       data-workflow-id={workflowId ?? undefined}
     >
-      <div className="flex min-h-12 flex-wrap items-center gap-4 px-4 py-2">
-        {/* Gauche : Workflow Actuel + kebab « menu de la carte » (US-J10-E09). */}
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
+      <div className="flex min-h-12 flex-nowrap items-center gap-4 px-4 py-2">
+        {/* Gauche : Workflow Actuel + kebab « menu de la carte » (US-J10-E09).
+            C1 : flex-nowrap pour verrouiller l'ordre visuel (actions à gauche,
+            triplet à droite) — pas d'inversion perceptionnelle au flex-wrap. */}
+        <div className="flex min-w-0 flex-nowrap items-center gap-3 shrink-0">
           <div className="text-sm truncate w-56 shrink-0">
             <span className="text-gray-500">{t('workflow.current')}:</span>
             <span
@@ -171,9 +173,12 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           </div>
         </div>
 
-        {/* Droite : triplet Atelier | menu de publication | Historique (US-J10-E02/E09). */}
-        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-          <CanvasModeSelector className="ml-1" atelierMenu={<J10AtelierRunControls variant="runControls" />} />
+        {/* Droite : triplet Atelier | Publication | Historique uniquement
+            (REPRISE 2026-12-29 — modèle utilisateur : le header ne garde que
+            le triplet, les contrôles de run/Tester sont RETIRÉS du header —
+            Snapshot dans Historique ; les runs se lancent via l'API ou TIM). */}
+        <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-2 shrink-0">
+          <CanvasModeSelector className="ml-1" />
         </div>
       </div>
 

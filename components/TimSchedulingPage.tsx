@@ -38,9 +38,9 @@ import { RobotId } from '../types';
 import { useDesignStore } from '../stores/useDesignStore';
 import { useAppShellStore } from '../stores/useAppShellStore';
 import { useLocalization } from '../hooks/useLocalization';
-import { Button, Card } from './UI';
+import { Button, Card, Modal } from './UI';
 import { RobotIndicator } from './RobotPageChrome';
-import { PlusIcon, ClockIcon, CloseIcon } from './Icons';
+import { PlusIcon, ClockIcon, CloseIcon, EditIcon } from './Icons';
 import { isValidJ10WorkflowId, j10RuntimeService, type J10Result, type J10WorkflowTrigger } from '../services/j10RuntimeService';
 import { buildJ10TriggerV2Node } from '../services/j10TriggerNode';
 import { WorkflowNodeService, type PersistenceOptions } from '../services/workflowService';
@@ -144,6 +144,15 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
     setNotice(null);
     void refresh();
   }, [refresh]);
+
+  // Polling automatique : lastRunAt / nextRunAt évoluent côté serveur
+  // (exécutions CRON) sans interaction utilisateur. Sans refresh périodique,
+  // les blocs Scheduling restent figés sur les données du montage.
+  useEffect(() => {
+    if (!validId) return;
+    const interval = setInterval(() => void refresh(), 15_000);
+    return () => clearInterval(interval);
+  }, [validId, refresh]);
 
   // ?edit=<triggerKey> (navigation SPA via useAppShellStore) : le bouton
   // « éditer » du node CRON rouge ouvre le formulaire Scheduling pré-rempli.
@@ -283,45 +292,9 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
     setBusyKey(null);
   };
 
-  const toggleArmed = async (trigger: J10WorkflowTrigger) => {
-    if (!validId || busyKey) return;
-    setBusyKey(trigger.triggerKey);
-    setNotice(null);
-    const result = trigger.armed
-      ? await j10RuntimeService.disarmTrigger(workflowId, trigger.triggerKey)
-      : await j10RuntimeService.armTrigger(workflowId, trigger.triggerKey);
-    if (result.ok) {
-      replaceTrigger(result.data.trigger);
-      setNotice({
-        kind: 'ok',
-        text: result.data.trigger.armed ? t('j10_trigger_armed') : t('j10_trigger_disarmed_no_run'),
-      });
-    } else {
-      const failure = result as Failure;
-      setNotice({ kind: 'error', text: failureText(failure, 'j10_trigger_error_arm') });
-      if (failure.code === 'TRIGGER_ALREADY_ARMED' || failure.code === 'TRIGGER_ALREADY_DISARMED') await refresh();
-    }
-    setBusyKey(null);
-  };
-
-  const testTrigger = async (trigger: J10WorkflowTrigger) => {
-    if (!validId || busyKey) return;
-    setBusyKey(trigger.triggerKey);
-    setNotice(null);
-    const result = await j10RuntimeService.testTrigger(workflowId, trigger.triggerKey);
-    if (result.ok) {
-      setNotice({
-        kind: 'ok',
-        text: `${t(trigger.kind === 'webhook' ? 'j10_trigger_test_webhook_ok' : 'j10_trigger_test_cron_ok')} ${
-          result.data.runId ?? result.data.testDeliveryId
-        }`,
-      });
-    } else {
-      const failure = result as Failure;
-      setNotice({ kind: 'error', text: failureText(failure, 'j10_trigger_error_test') });
-    }
-    setBusyKey(null);
-  };
+  // H2 : les actions Armer/Désarmer/Tester sont retirées de la page
+  // (elles appartiennent au node scheduleur sur la carte du workflow).
+  // Les fonctions toggleArmed/testTrigger sont supprimées.
 
   // « ajouter au workflow » : le nœud V2 LIÉ au trigger est AUTO-CRÉÉ à la
   // création du trigger (#147, lié par `trigger.nodeId`) — le récupérer du
@@ -348,6 +321,12 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       if (!auth?.accessToken) {
         setNotice({ kind: 'error', text: t('j10_scheduler_auth_required', 'Connexion requise pour modifier le graphe.') });
         return;
+      }
+      // H4 : tout scheduler ajouté au workflow est DÉSARMÉ par défaut —
+      // l'utilisateur active via le bouton « Armer » sur le node carte.
+      if (trigger.armed) {
+        const disarmResult = await j10RuntimeService.disarmTrigger(workflowId, trigger.triggerKey);
+        if (disarmResult.ok) trigger = disarmResult.data.trigger;
       }
       const options: PersistenceOptions = { isAuthenticated: true, token: auth.accessToken };
       const graphNodes = await WorkflowNodeService.getNodesByWorkflow(workflowId, options);
@@ -439,145 +418,145 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       </div>
 
       <div className="p-6 space-y-6">
-        {/* Formulaire création / modification */}
-        {formOpen && (
-          <Card className="p-6 border border-red-600/60 bg-red-950/10">
-            <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-              <PlusIcon className="w-5 h-5 mr-2 text-red-400" />
-              <span>
-                {form.mode === 'edit'
-                  ? t('j10_scheduler_edit_title', 'Modifier le scheduler')
-                  : t('j10_scheduler_create_title', 'Créer un scheduler')}
-              </span>
-            </h3>
-            <form data-testid="j10-scheduler-form" onSubmit={(event) => void submitForm(event)} className="grid gap-4 md:grid-cols-2">
-              <label className="block text-sm font-medium text-gray-300">
-                {t('j10_scheduler_name', 'Nom (obligatoire)')}
-                <input
-                  type="text"
-                  data-testid="j10-scheduler-name"
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  maxLength={120}
-                  required
-                  className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white placeholder-gray-400 focus:outline-none focus:border-red-500"
-                  placeholder={t('j10_scheduler_name_placeholder', 'Ex. Rapport de nuit')}
-                />
-              </label>
+        {/* REPRISE : formulaire création / modification en MODALE (modèle
+            utilisateur — TIM formulaires en modale). */}
+        <Modal
+          isOpen={formOpen}
+          onClose={() => setFormOpen(false)}
+          title={
+            form.mode === 'edit'
+              ? t('j10_scheduler_edit_title', 'Modifier le scheduler')
+              : t('j10_scheduler_create_title', 'Créer un scheduler')
+          }
+          size="lg"
+        >
+          <form data-testid="j10-scheduler-form" onSubmit={(event) => void submitForm(event)} className="grid gap-4 md:grid-cols-2">
+            <label className="block text-sm font-medium text-gray-300">
+              {t('j10_scheduler_name', 'Nom (obligatoire)')}
+              <input
+                type="text"
+                data-testid="j10-scheduler-name"
+                value={form.name}
+                onChange={(event) => setForm({ ...form, name: event.target.value })}
+                maxLength={120}
+                required
+                className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white placeholder-gray-400 focus:outline-none focus:border-red-500"
+                placeholder={t('j10_scheduler_name_placeholder', 'Ex. Rapport de nuit')}
+              />
+            </label>
 
-              {/* Édition d'un webhook : nom seul, pas de champs CRON. */}
-              {form.mode === 'create' || form.kind === 'cron' ? (
-                <>
+            {/* Édition d'un webhook : nom seul, pas de champs CRON. */}
+            {form.mode === 'create' || form.kind === 'cron' ? (
+              <>
+                <label className="block text-sm font-medium text-gray-300">
+                  {t('j10_scheduler_preset', 'Planification')}
+                  <select
+                    data-testid="j10-scheduler-preset"
+                    value={form.preset}
+                    onChange={(event) => setForm({ ...form, preset: event.target.value as CronPresetKind })}
+                    className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
+                  >
+                    <option value="minutes">{t('j10_scheduler_preset_minutes', 'Toutes les XXX minutes')}</option>
+                    <option value="heures">{t('j10_scheduler_preset_heures', 'Toutes les XXX heures')}</option>
+                    {/* US-J10-E03 / P1 : la contrainte est visible AVANT soumission. */}
+                    <option value="secondes">{`${t('j10_scheduler_preset_secondes', 'Toutes les XXX secondes')} — ${t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}`}</option>
+                    {/* US-J10-E03 / P1b (option A) : récurrence annuelle explicite. */}
+                    <option value="fixe">{`${t('j10_scheduler_preset_fixe', 'Date/heure fixe')} — ${t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}`}</option>
+                  </select>
+                </label>
+
+                {/* Rappels de contrainte sous le preset sélectionné (v3 §2.1). */}
+                {form.preset === 'secondes' && (
+                  <p data-testid="j10-scheduler-seconds-hint" className="md:col-span-2 text-xs text-amber-300">
+                    {t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}
+                  </p>
+                )}
+                {form.preset === 'fixe' && (
+                  <p data-testid="j10-scheduler-fixed-hint" className="md:col-span-2 text-xs text-amber-300">
+                    {t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}
+                  </p>
+                )}
+
+                {form.preset !== 'fixe' ? (
                   <label className="block text-sm font-medium text-gray-300">
-                    {t('j10_scheduler_preset', 'Planification')}
-                    <select
-                      data-testid="j10-scheduler-preset"
-                      value={form.preset}
-                      onChange={(event) => setForm({ ...form, preset: event.target.value as CronPresetKind })}
-                      className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
-                    >
-                      <option value="minutes">{t('j10_scheduler_preset_minutes', 'Toutes les XXX minutes')}</option>
-                      <option value="heures">{t('j10_scheduler_preset_heures', 'Toutes les XXX heures')}</option>
-                      {/* US-J10-E03 / P1 : la contrainte est visible AVANT soumission. */}
-                      <option value="secondes">{`${t('j10_scheduler_preset_secondes', 'Toutes les XXX secondes')} — ${t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}`}</option>
-                      {/* US-J10-E03 / P1b (option A) : récurrence annuelle explicite. */}
-                      <option value="fixe">{`${t('j10_scheduler_preset_fixe', 'Date/heure fixe')} — ${t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}`}</option>
-                    </select>
-                  </label>
-
-                  {/* Rappels de contrainte sous le preset sélectionné (v3 §2.1). */}
-                  {form.preset === 'secondes' && (
-                    <p data-testid="j10-scheduler-seconds-hint" className="md:col-span-2 text-xs text-amber-300">
-                      {t('j10_scheduler_preset_seconds_hint', 'multiple de 60 — précision à la minute')}
-                    </p>
-                  )}
-                  {form.preset === 'fixe' && (
-                    <p data-testid="j10-scheduler-fixed-hint" className="md:col-span-2 text-xs text-amber-300">
-                      {t('j10_scheduler_preset_fixed_recurrence', 'répétée chaque année')}
-                    </p>
-                  )}
-
-                  {form.preset !== 'fixe' ? (
-                    <label className="block text-sm font-medium text-gray-300">
-                      {t('j10_scheduler_preset_value', 'XXX (valeur)')}
-                      <input
-                        type="number"
-                        data-testid="j10-scheduler-preset-value"
-                        value={form.value}
-                        onChange={(event) => setForm({ ...form, value: event.target.value })}
-                        min="1"
-                        className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
-                      />
-                    </label>
-                  ) : (
-                    <label className="block text-sm font-medium text-gray-300">
-                      {t('j10_scheduler_datetime', 'Date et heure')}
-                      <input
-                        type="datetime-local"
-                        data-testid="j10-scheduler-datetime"
-                        value={form.datetimeLocal}
-                        onChange={(event) => setForm({ ...form, datetimeLocal: event.target.value })}
-                        className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
-                      />
-                    </label>
-                  )}
-
-                  <label className="block text-sm font-medium text-gray-300">
-                    {t('j10_trigger_timezone', 'Timezone IANA')}
+                    {t('j10_scheduler_preset_value', 'XXX (valeur)')}
                     <input
-                      type="text"
-                      data-testid="j10-scheduler-timezone"
-                      value={form.timezone}
-                      onChange={(event) => setForm({ ...form, timezone: event.target.value })}
-                      required
+                      type="number"
+                      data-testid="j10-scheduler-preset-value"
+                      value={form.value}
+                      onChange={(event) => setForm({ ...form, value: event.target.value })}
+                      min="1"
                       className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
                     />
                   </label>
+                ) : (
+                  <label className="block text-sm font-medium text-gray-300">
+                    {t('j10_scheduler_datetime', 'Date et heure')}
+                    <input
+                      type="datetime-local"
+                      data-testid="j10-scheduler-datetime"
+                      value={form.datetimeLocal}
+                      onChange={(event) => setForm({ ...form, datetimeLocal: event.target.value })}
+                      className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
+                    />
+                  </label>
+                )}
 
-                  {/* Expression CRON générée + lisible */}
-                  <div
-                    className="md:col-span-2 rounded border border-red-900/60 bg-gray-950/60 px-3 py-2"
-                    data-testid="j10-scheduler-cron-preview"
-                  >
-                    {generatedCron && generatedCron.ok ? (
-                      <p className="text-sm text-gray-200">
-                        <span className="text-red-300">{generatedCron.lisible}</span>
-                        <span className="ml-2 font-mono text-xs text-gray-400">{generatedCron.expression}</span>
-                        <span className="ml-2 text-xs text-gray-500">{form.timezone || defaultTimezone}</span>
-                      </p>
-                    ) : (
-                      <p className="text-sm text-gray-500">
-                        {generatedCronError
-                          ? t(`j10_scheduler_preset_error_${generatedCronError}`, generatedCronError)
-                          : t('j10_scheduler_cron_preview_hint', 'L’expression CRON sera générée depuis le preset.')}
-                      </p>
-                    )}
-                  </div>
-                </>
-              ) : null}
+                <label className="block text-sm font-medium text-gray-300">
+                  {t('j10_trigger_timezone', 'Timezone IANA')}
+                  <input
+                    type="text"
+                    data-testid="j10-scheduler-timezone"
+                    value={form.timezone}
+                    onChange={(event) => setForm({ ...form, timezone: event.target.value })}
+                    required
+                    className="mt-1 w-full px-3 py-2 bg-gray-800 border border-red-900/60 rounded text-white focus:outline-none focus:border-red-500"
+                  />
+                </label>
 
-              {formError && (
-                <p data-testid="j10-scheduler-form-error" className="md:col-span-2 text-sm text-red-300">
-                  {formError}
-                </p>
-              )}
-
-              <div className="md:col-span-2 flex justify-end space-x-3">
-                <Button variant="secondary" onClick={() => setFormOpen(false)}>
-                  {t('cancel')}
-                </Button>
-                <Button
-                  type="submit"
-                  data-testid="j10-scheduler-submit"
-                  className="bg-red-600 hover:bg-red-700 text-white"
-                  disabled={busyKey === 'form'}
+                {/* Expression CRON générée + lisible */}
+                <div
+                  className="md:col-span-2 rounded border border-red-900/60 bg-gray-950/60 px-3 py-2"
+                  data-testid="j10-scheduler-cron-preview"
                 >
-                  {form.mode === 'edit' ? t('j10_scheduler_save', 'Enregistrer') : t('j10_scheduler_create_submit', 'Créer le scheduler')}
-                </Button>
-              </div>
-            </form>
-          </Card>
-        )}
+                  {generatedCron && generatedCron.ok ? (
+                    <p className="text-sm text-gray-200">
+                      <span className="text-red-300">{generatedCron.lisible}</span>
+                      <span className="ml-2 font-mono text-xs text-gray-400">{generatedCron.expression}</span>
+                      <span className="ml-2 text-xs text-gray-500">{form.timezone || defaultTimezone}</span>
+                    </p>
+                  ) : (
+                    <p className="text-sm text-gray-500">
+                      {generatedCronError
+                        ? t(`j10_scheduler_preset_error_${generatedCronError}`, generatedCronError)
+                        : t('j10_scheduler_cron_preview_hint', 'L’expression CRON sera générée depuis le preset.')}
+                    </p>
+                  )}
+                </div>
+              </>
+            ) : null}
+
+            {formError && (
+              <p data-testid="j10-scheduler-form-error" className="md:col-span-2 text-sm text-red-300">
+                {formError}
+              </p>
+            )}
+
+            <div className="md:col-span-2 flex justify-end space-x-3">
+              <Button variant="secondary" onClick={() => setFormOpen(false)}>
+                {t('cancel')}
+              </Button>
+              <Button
+                type="submit"
+                data-testid="j10-scheduler-submit"
+                className="bg-red-600 hover:bg-red-700 text-white"
+                disabled={busyKey === 'form'}
+              >
+                {form.mode === 'edit' ? t('j10_scheduler_save', 'Enregistrer') : t('j10_scheduler_create_submit', 'Créer le scheduler')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
 
         {notice && (
           <div
@@ -625,15 +604,28 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                       <p className="text-xs text-gray-500 break-all font-mono">{trigger.triggerKey}</p>
                     </div>
                   </div>
-                  <button
-                    onClick={() => void deleteScheduler(trigger)}
-                    data-testid={`j10-scheduler-delete-${trigger.triggerKey}`}
-                    className="p-1 text-gray-400 hover:text-red-400 transition-colors"
-                    title={t('delete', 'Supprimer')}
-                    aria-label={t('j10_scheduler_delete', 'Supprimer le scheduler')}
-                  >
-                    <CloseIcon className="w-4 h-4" />
-                  </button>
+                  {/* H2 : actions Modifier + Supprimer en ICONES dans le header
+                      du bloc (modèle cartes prototypes ARCHI). */}
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button
+                      onClick={() => openEditForm(trigger)}
+                      data-testid={`j10-scheduler-edit-${trigger.triggerKey}`}
+                      className="p-1 text-gray-400 hover:text-red-300 transition-colors"
+                      title={t('j10_scheduler_edit', 'Modifier')}
+                      aria-label={t('j10_scheduler_edit', 'Modifier')}
+                    >
+                      <EditIcon className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => void deleteScheduler(trigger)}
+                      data-testid={`j10-scheduler-delete-${trigger.triggerKey}`}
+                      className="p-1 text-gray-400 hover:text-red-400 transition-colors"
+                      title={t('delete', 'Supprimer')}
+                      aria-label={t('j10_scheduler_delete', 'Supprimer le scheduler')}
+                    >
+                      <CloseIcon className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-2 text-sm">
@@ -712,16 +704,11 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                     </div>
                   )}
 
-                  {/* Buttons du bloc */}
+                  {/* H2 : les actions Armer/Désarmer/Tester appartiennent au
+                      NODE scheduleur sur la carte du workflow uniquement —
+                      retirées de la page. Seule « Ajouter au workflow »
+                      reste en bas du bloc. */}
                   <div className="flex flex-wrap gap-2 pt-2 border-t border-gray-800">
-                    <button
-                      type="button"
-                      data-testid={`j10-scheduler-edit-${trigger.triggerKey}`}
-                      onClick={() => openEditForm(trigger)}
-                      className="rounded border border-red-600/60 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60"
-                    >
-                      {t('j10_scheduler_edit', 'Modifier')}
-                    </button>
                     <button
                       type="button"
                       data-testid={`j10-scheduler-add-${trigger.triggerKey}`}
@@ -735,27 +722,6 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                       className="rounded border border-red-600/60 px-3 py-1.5 text-xs text-red-300 hover:bg-red-950/60 disabled:opacity-50"
                     >
                       {t('j10_scheduler_add_to_workflow', 'Ajouter au workflow')}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`j10-scheduler-arm-${trigger.triggerKey}`}
-                      aria-pressed={trigger.armed}
-                      onClick={() => void toggleArmed(trigger)}
-                      disabled={Boolean(busyKey)}
-                      className={`rounded px-3 py-1.5 text-xs disabled:opacity-50 ${
-                        trigger.armed ? 'bg-emerald-800 text-emerald-100' : 'bg-gray-700 text-gray-200'
-                      }`}
-                    >
-                      {trigger.armed ? t('j10_trigger_disarm') : t('j10_trigger_arm')}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`j10-scheduler-test-${trigger.triggerKey}`}
-                      onClick={() => void testTrigger(trigger)}
-                      disabled={Boolean(busyKey)}
-                      className="rounded bg-red-800 px-3 py-1.5 text-xs text-red-100 hover:bg-red-700 disabled:opacity-50"
-                    >
-                      {t('j10_trigger_test')}
                     </button>
                   </div>
                 </div>

@@ -10,7 +10,6 @@ import BosMediaModal from '@/components/modals/BosMediaModal';
 import LlmUsagePanel from '@/components/bos/LlmUsagePanel';
 import CreerWorkflowDialog from '@/components/modals/CreerWorkflowDialog';
 import EditWorkflowDialog from '@/components/modals/EditWorkflowDialog';
-import { J10TriggersPanel } from '@/components/workflow/J10TriggersPanel';
 
 /**
  * BOS Workflow Management Page
@@ -43,6 +42,8 @@ const BosWorkflowManagementPage: React.FC = () => {
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [switchSuccess, setSwitchSuccess] = useState<string | null>(null);
+  // G2 : onglets sous le header (modèle PhilFunctionsPage) — montage conditionnel.
+  const [activeTab, setActiveTab] = useState<'workflows' | 'supervision'>('workflows');
   const activeWorkflow = workflows.find((workflow) => workflow._id === currentWorkflowId) ?? workflows[0] ?? null;
 
   useEffect(() => {
@@ -256,87 +257,122 @@ const BosWorkflowManagementPage: React.FC = () => {
         </div>
       </div>
 
-      {/* J8-SEC / US-SEC-10 : mini panneau read-only des métriques usage LLM (coût estimé côté client) */}
-      <LlmUsagePanel />
+      {/* G2 : onglets sous le header (modèle PhilFunctionsPage) — montage conditionnel.
+          « Mes workflows » (défaut) : grille WorkflowCard. « Supervision » : LlmUsagePanel. */}
+      <div className="flex gap-0 border-b border-gray-700/50 flex-shrink-0 px-4 pt-2 items-center" data-testid="bos-management-tabs">
+        <button
+          type="button"
+          data-testid="bos-management-tab-workflows"
+          onClick={() => setActiveTab('workflows')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors border-b-2 ${
+            activeTab === 'workflows'
+              ? 'text-yellow-400 border-yellow-500 bg-yellow-950/30'
+              : 'text-gray-400 border-transparent hover:text-gray-300 hover:bg-gray-800/40'
+          }`}
+        >
+          {t('bos_management_tab_workflows', 'Mes workflows')}
+        </button>
+        <button
+          type="button"
+          data-testid="bos-management-tab-supervision"
+          onClick={() => setActiveTab('supervision')}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors border-b-2 ${
+            activeTab === 'supervision'
+              ? 'text-yellow-400 border-yellow-500 bg-yellow-950/30'
+              : 'text-gray-400 border-transparent hover:text-gray-300 hover:bg-gray-800/40'
+          }`}
+        >
+          {t('bos_management_tab_supervision', 'Supervision')}
+        </button>
+      </div>
 
-      {activeWorkflow && (
-        <div className="px-6 pt-4" data-testid="j10-management-triggers">
-          <J10TriggersPanel workflowId={activeWorkflow._id} />
-        </div>
-      )}
+      {/* G1 : les triggers/webhooks sont gérés UNIQUEMENT par TIM (TimEventsPage).
+          Ne pas réintroduire J10TriggersPanel ici — règle UX APP_DESIGN.md. */}
 
-      {/* Error Message */}
-      {error && <div className="p-4 bg-red-900/30 border-l-4 border-red-500 text-red-200 m-4">{error}</div>}
+      {activeTab === 'workflows' && (
+        <>
+          {/* Error Message */}
+          {error && <div className="p-4 bg-red-900/30 border-l-4 border-red-500 text-red-200 m-4">{error}</div>}
 
-      {/* ⭐ V5: Success Feedback after workflow switch */}
-      {switchSuccess && (
-        <div className="p-4 bg-green-900/30 border-l-4 border-green-500 text-green-200 m-4 transition-opacity">
-          ✅ Workflow « {switchSuccess} » {t('workflow_card_active').toLowerCase()}
-        </div>
-      )}
+          {/* ⭐ V5: Success Feedback after workflow switch */}
+          {switchSuccess && (
+            <div className="p-4 bg-green-900/30 border-l-4 border-green-500 text-green-200 m-4 transition-opacity">
+              ✅ Workflow « {switchSuccess} » {t('workflow_card_active').toLowerCase()}
+            </div>
+          )}
 
-      {/* API Error Message */}
-      {workflowLoadError && (
-        <div className="p-4 bg-red-900/30 border-l-4 border-red-500 text-red-200 m-4">
-          {t('error_load_workflows')}: {workflowLoadError}
-        </div>
-      )}
+          {/* API Error Message */}
+          {workflowLoadError && (
+            <div className="p-4 bg-red-900/30 border-l-4 border-red-500 text-red-200 m-4">
+              {t('error_load_workflows')}: {workflowLoadError}
+            </div>
+          )}
 
-      {/* Loading State */}
-      {isLoadingWorkflows && !workflows.length ? (
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-gray-400 animate-pulse">{t('loading')}...</div>
-        </div>
-      ) : null}
+          {/* Loading State */}
+          {isLoadingWorkflows && !workflows.length ? (
+            <div className="flex-1 flex items-center justify-center">
+              <div className="text-gray-400 animate-pulse">{t('loading')}...</div>
+            </div>
+          ) : null}
 
-      {/* Workflows Grid */}
-      <div className="flex-1 overflow-auto p-6">
-        {workflows.length === 0 ? (
-          <div className="text-center text-gray-400 py-12">
-            {isLoadingWorkflows ? (
-              <p className="animate-pulse">⏳ {t('loading')}...</p>
-            ) : workflowLoadError ? (
-              <div>
-                <p className="text-red-400 mb-4">
-                  ❌ {t('error_load_workflows')}: {workflowLoadError}
-                </p>
-                <Button type="button" onClick={handleRetryLoad} variant="primary" tone="yellow">
-                  🔄 {t('retry') || 'Réessayer'}
-                </Button>
+          {/* Workflows Grid */}
+          <div className="flex-1 overflow-auto p-6" data-testid="bos-management-workflows-grid">
+            {workflows.length === 0 ? (
+              <div className="text-center text-gray-400 py-12">
+                {isLoadingWorkflows ? (
+                  <p className="animate-pulse">⏳ {t('loading')}...</p>
+                ) : workflowLoadError ? (
+                  <div>
+                    <p className="text-red-400 mb-4">
+                      ❌ {t('error_load_workflows')}: {workflowLoadError}
+                    </p>
+                    <Button type="button" onClick={handleRetryLoad} variant="primary" tone="yellow">
+                      🔄 {t('retry') || 'Réessayer'}
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <p>📭 {t('no_workflows_found') || 'Aucun workflow trouvé'}</p>
+                    <p className="text-sm mt-2">{t('click_create_to_start')}</p>
+                  </>
+                )}
               </div>
             ) : (
-              <>
-                <p>📭 {t('no_workflows_found') || 'Aucun workflow trouvé'}</p>
-                <p className="text-sm mt-2">{t('click_create_to_start')}</p>
-              </>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {workflows.map((workflow) => {
+                  // ⭐ RÈGLE MÉTIER: Calculate deletion constraints
+                  const isLastWorkflow = workflows.length === 1;
+                  const isActiveWorkflow = workflow._id === currentWorkflowId;
+                  const canDelete = !isLastWorkflow && !isActiveWorkflow;
+
+                  return (
+                    <WorkflowCard
+                      key={workflow._id}
+                      workflow={workflow}
+                      isActive={isActiveWorkflow}
+                      isDeleting={isDeleting === workflow._id}
+                      isEditing={editingWorkflowId === workflow._id}
+                      isLastWorkflow={isLastWorkflow}
+                      canDelete={canDelete}
+                      onSelect={() => handleSelect(workflow._id)}
+                      onEdit={() => setEditingWorkflowId(workflow._id)}
+                      onDelete={() => handleDelete(workflow._id)}
+                    />
+                  );
+                })}
+              </div>
             )}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {workflows.map((workflow) => {
-              // ⭐ RÈGLE MÉTIER: Calculate deletion constraints
-              const isLastWorkflow = workflows.length === 1;
-              const isActiveWorkflow = workflow._id === currentWorkflowId;
-              const canDelete = !isLastWorkflow && !isActiveWorkflow;
+        </>
+      )}
 
-              return (
-                <WorkflowCard
-                  key={workflow._id}
-                  workflow={workflow}
-                  isActive={isActiveWorkflow}
-                  isDeleting={isDeleting === workflow._id}
-                  isEditing={editingWorkflowId === workflow._id}
-                  isLastWorkflow={isLastWorkflow}
-                  canDelete={canDelete}
-                  onSelect={() => handleSelect(workflow._id)}
-                  onEdit={() => setEditingWorkflowId(workflow._id)}
-                  onDelete={() => handleDelete(workflow._id)}
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
+      {/* G2 : onglet Supervision — LlmUsagePanel en montage conditionnel
+          (la requête usage n'est lancée que si l'onglet est ouvert). */}
+      {activeTab === 'supervision' && (
+        <div className="flex-1 overflow-auto p-6" data-testid="bos-management-supervision-panel">
+          <LlmUsagePanel />
+        </div>
+      )}
 
       {/* Create Dialog */}
       <CreerWorkflowDialog isOpen={showCreateDialog} onClose={() => setShowCreateDialog(false)} onCreate={handleCreate} />

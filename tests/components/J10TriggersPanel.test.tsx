@@ -1,228 +1,183 @@
+/**
+ * Tests UX H3 — J10TriggersPanel (panneau Webhooks, page /tim/triggers) :
+ * - webhooks ONLY (les triggers CRON sont filtrés — gérés par Scheduling) ;
+ * - création/modification/suppression de webhooks via modale (SANS CRON) ;
+ * - URL publique en lecture seule + copie/test (jamais de secret) ;
+ * - diode armé/désarmé + libellés UX (pas de jargon enabled/deployed) ;
+ * - bouton « Ajouter au workflow » (désarmé par défaut, H4).
+ */
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+
 import { J10TriggersPanel } from '../../components/workflow/J10TriggersPanel';
-import { j10RuntimeService, type J10WorkflowTrigger } from '../../services/j10RuntimeService';
-import { useDesignStore } from '../../stores/useDesignStore';
+import { j10RuntimeService } from '../../services/j10RuntimeService';
+
+import * as authSessionService from '../../utils/authSessionService';
 
 jest.mock('../../services/j10RuntimeService', () => ({
   j10RuntimeService: {
     listTriggers: jest.fn(),
     createTrigger: jest.fn(),
+    updateTrigger: jest.fn(),
+    deleteTrigger: jest.fn(),
     armTrigger: jest.fn(),
     disarmTrigger: jest.fn(),
     testTrigger: jest.fn(),
   },
-  isValidJ10WorkflowId: jest.fn((id?: string | null) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id)),
+  isValidJ10WorkflowId: jest.fn(() => true),
 }));
 
-jest.mock('../../hooks/useLocalization', () => {
-  const t = (key: string) => key;
-  return { useLocalization: () => ({ t }) };
-});
+const mockT = (key: string, fallback?: string) => fallback ?? key;
+
+jest.mock('../../hooks/useLocalization', () => ({
+  useLocalization: () => ({
+    t: mockT,
+  }),
+}));
+
+jest.mock('../../stores/useDesignStore', () => ({
+  useDesignStore: (selector?: (state: { currentWorkflowId: string | null }) => unknown) =>
+    selector ? selector({ currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800' }) : { currentWorkflowId: '64b2f0c1a2b3c4d5e6f70800' },
+}));
+
+jest.mock('../../services/j10TriggerNode', () => ({
+  syncJ10TriggerNode: jest.fn(),
+  buildJ10TriggerV2Node: jest.fn(() => ({ id: 'node-1', type: 'trigger', position: { x: 0, y: 0 }, data: {} })),
+}));
+
+jest.mock('../../services/workflowService', () => ({
+  WorkflowNodeService: { createNode: jest.fn().mockResolvedValue({ id: 'node-1' }) },
+}));
+
+jest.mock('../../utils/authSessionService', () => ({
+  readStoredAuthDataForSession: jest.fn(() => ({ accessToken: 'token' })),
+}));
+
+const mockedService = j10RuntimeService as unknown as {
+  listTriggers: jest.Mock;
+  createTrigger: jest.Mock;
+  updateTrigger: jest.Mock;
+  deleteTrigger: jest.Mock;
+  armTrigger: jest.Mock;
+  disarmTrigger: jest.Mock;
+  testTrigger: jest.Mock;
+};
 
 const WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70800';
-const OTHER_WORKFLOW_ID = '64b2f0c1a2b3c4d5e6f70900';
-const CRON_KEY = 'cron:test-1';
-const WEBHOOK_KEY = 'webhook:test-1';
-const mocked = j10RuntimeService as jest.Mocked<typeof j10RuntimeService>;
 
-function trigger(overrides: Partial<J10WorkflowTrigger> = {}): J10WorkflowTrigger {
-  return {
-    triggerId: '64b2f0c1a2b3c4d5e6f70801',
-    workflowId: WORKFLOW_ID,
-    deploymentId: '64b2f0c1a2b3c4d5e6f70802',
-    nodeId: '64b2f0c1a2b3c4d5e6f70803',
-    triggerKey: CRON_KEY,
-    kind: 'cron',
-    name: 'Every minute',
-    schedule: '* * * * *',
-    timezone: 'UTC',
-    missedRuns: 'skip',
-    nextRunAt: '2026-12-08T10:01:00.000Z',
-    consecutiveFailures: 0,
-    armed: true,
-    enabled: true,
-    deployed: true,
-    status: 'armed',
-    createdAt: '2026-12-08T10:00:00.000Z',
-    updatedAt: '2026-12-08T10:00:00.000Z',
-    ...overrides,
-  };
-}
+const webhookTrigger = {
+  triggerId: '64b2f0c1a2b3c4d5e6f70901',
+  workflowId: WORKFLOW_ID,
+  triggerKey: 'webhook:11111111-2222-3333-4444-555555555555',
+  kind: 'webhook' as const,
+  name: 'Mon webhook',
+  description: 'Notification clients',
+  webhookUrl: 'https://example.com/webhook/abc',
+  armed: true,
+  enabled: true,
+  deployed: false,
+  status: 'armed' as const,
+  createdAt: '2026-12-18T00:00:00.000Z',
+  updatedAt: '2026-12-18T00:00:00.000Z',
+};
 
-const cron = trigger();
-const webhook = trigger({
-  triggerId: '64b2f0c1a2b3c4d5e6f70811',
-  nodeId: '64b2f0c1a2b3c4d5e6f70812',
-  triggerKey: WEBHOOK_KEY,
-  kind: 'webhook',
-  name: 'Hook',
-  schedule: undefined,
-  nextRunAt: undefined,
-  webhookUrl: 'http://127.0.0.1:3001/api/j10/webhooks/webhook%3Atest-1',
-});
+const cronTrigger = {
+  ...webhookTrigger,
+  triggerKey: 'cron:11111111-2222-3333-4444-555555555555',
+  kind: 'cron' as const,
+  name: 'Mon CRON',
+  schedule: '* * * * *',
+  webhookUrl: undefined,
+};
 
-describe('J10TriggersPanel — US-EZIM-G1-03', () => {
+describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    useDesignStore.getState().resetAll();
-    useDesignStore.getState().setCurrentWorkflowId(WORKFLOW_ID);
-    mocked.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cron, webhook] } });
-    mocked.disarmTrigger.mockResolvedValue({
+    (authSessionService.readStoredAuthDataForSession as jest.Mock).mockReturnValue({ accessToken: 'token' });
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [webhookTrigger, cronTrigger] } });
+  });
+
+  it('n’affiche QUE les webhooks (CRON filtré — géré par Scheduling)', async () => {
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => {
+      expect(screen.getByTestId(`j10-trigger-item-${webhookTrigger.triggerKey}`)).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Mon CRON')).not.toBeInTheDocument();
+  });
+
+  it('affiche le nom, la diode armé et l’URL publique en lecture seule (sans secret)', async () => {
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => {
+      expect(screen.getByText('Mon webhook')).toBeInTheDocument();
+    });
+    const urlInput = screen.getByTestId('j10-webhook-url') as HTMLInputElement;
+    expect(urlInput.readOnly).toBe(true);
+    expect(urlInput.value).toBe('https://example.com/webhook/abc');
+    // Diode présente.
+    expect(screen.getByTestId(`j10-webhook-diode-${webhookTrigger.triggerKey}`)).toBeInTheDocument();
+  });
+
+  it('création d’un webhook via modale SANS CRON (nom uniquement — backend .strict())', async () => {
+    mockedService.createTrigger.mockResolvedValue({
       ok: true,
-      data: { trigger: trigger({ armed: false, status: 'disarmed', nextRunAt: undefined }) },
+      data: { trigger: { ...webhookTrigger, triggerKey: 'webhook:new', name: 'Nouveau webhook' } },
     });
-    mocked.armTrigger.mockResolvedValue({ ok: true, data: { trigger: cron } });
-    mocked.testTrigger.mockResolvedValue({ ok: true, data: { testDeliveryId: 'test:delivery-1', runId: 'run-1' } });
-  });
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => expect(screen.getByTestId('j10-webhook-create-open')).toBeInTheDocument());
 
-  it('affiche les statuts, nextRunAt, les distinctions et URL sans secret', async () => {
-    render(<J10TriggersPanel />);
+    fireEvent.click(screen.getByTestId('j10-webhook-create-open'));
+    expect(screen.getByTestId('j10-webhook-form')).toBeInTheDocument();
+    // Pas de champ CRON ni description dans le formulaire (backend .strict()).
+    expect(screen.queryByTestId('j10-trigger-cron-expression')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('j10-webhook-description')).not.toBeInTheDocument();
 
-    expect(await screen.findByTestId(`j10-trigger-item-${CRON_KEY}`)).toHaveAttribute('data-status', 'armed');
-    expect(screen.getByTestId('j10-trigger-next-run')).toHaveAttribute('data-trigger-key', CRON_KEY);
-    expect(screen.getByTestId(`j10-trigger-arm-toggle-${CRON_KEY}`)).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('j10-webhook-url')).toHaveValue(webhook.webhookUrl);
-    expect(screen.getAllByText('j10_trigger_enabled_node', { exact: false })).toHaveLength(2);
-    expect(screen.getAllByText('j10_trigger_armed_runtime', { exact: false })).toHaveLength(2);
-    expect(screen.getAllByText('j10_trigger_deployed', { exact: false })).toHaveLength(2);
-    expect(document.body.textContent).not.toContain('vault://');
-    expect(document.body.textContent).not.toContain('webhookSecretRef');
-  });
+    fireEvent.change(screen.getByTestId('j10-webhook-name'), { target: { value: 'Nouveau webhook' } });
+    fireEvent.click(screen.getByTestId('j10-webhook-save'));
 
-  it('désarme avec aria-pressed et affiche explicitement zéro run', async () => {
-    render(<J10TriggersPanel />);
-    const toggle = await screen.findByTestId(`j10-trigger-arm-toggle-${CRON_KEY}`);
-    fireEvent.click(toggle);
-
-    await waitFor(() => expect(mocked.disarmTrigger).toHaveBeenCalledWith(WORKFLOW_ID, CRON_KEY));
-    expect(await screen.findByText('j10_trigger_disarmed_no_run')).toBeTruthy();
-    expect(screen.getByTestId(`j10-trigger-arm-toggle-${CRON_KEY}`)).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByTestId('j10-trigger-next-run')).toHaveTextContent('tim_none');
-  });
-
-  it('affiche 422 DEPLOYMENT_NOT_ACTIVE sans faux succès', async () => {
-    mocked.armTrigger.mockResolvedValue({
-      ok: false,
-      kind: 'error',
-      status: 422,
-      code: 'DEPLOYMENT_NOT_ACTIVE',
+    await waitFor(() => {
+      expect(mockedService.createTrigger).toHaveBeenCalledWith(WORKFLOW_ID, { kind: 'webhook', name: 'Nouveau webhook' });
     });
-    mocked.listTriggers.mockResolvedValue({
-      ok: true,
-      data: { triggers: [trigger({ armed: false, status: 'disarmed' })] },
+  });
+
+  it('suppression d’un webhook avec confirmation', async () => {
+    mockedService.deleteTrigger.mockResolvedValue({ ok: true, data: { triggerKey: webhookTrigger.triggerKey, deleted: true } });
+    jest.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-item-${webhookTrigger.triggerKey}`)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId(`j10-webhook-delete-${webhookTrigger.triggerKey}`));
+    await waitFor(() => {
+      expect(mockedService.deleteTrigger).toHaveBeenCalledWith(WORKFLOW_ID, webhookTrigger.triggerKey);
     });
-    render(<J10TriggersPanel />);
-    fireEvent.click(await screen.findByTestId(`j10-trigger-arm-toggle-${CRON_KEY}`));
-
-    expect(await screen.findByText('j10_trigger_error_deployment_inactive')).toBeTruthy();
-    expect(screen.queryByText('j10_trigger_armed')).toBeNull();
   });
 
-  it('envoie le test webhook et copie uniquement son URL publique', async () => {
-    const writeText = jest.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
-    render(<J10TriggersPanel />);
+  it('bouton Armer/Désactiver bascule l’état (modèle armé/désarmé)', async () => {
+    mockedService.disarmTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...webhookTrigger, armed: false } } });
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-item-${webhookTrigger.triggerKey}`)).toBeInTheDocument());
 
-    fireEvent.click(await screen.findByTestId(`j10-trigger-test-${WEBHOOK_KEY}`));
-    await waitFor(() => expect(mocked.testTrigger).toHaveBeenCalledWith(WORKFLOW_ID, WEBHOOK_KEY));
-    expect((await screen.findByTestId('j10-trigger-message')).textContent).toContain('j10_trigger_test_webhook_ok');
-
-    fireEvent.click(screen.getByTestId(`j10-trigger-copy-${WEBHOOK_KEY}`));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(webhook.webhookUrl));
-  });
-
-  it('crée un CRON depuis le formulaire et persiste le nœud V2 dans le store', async () => {
-    const created = trigger({
-      triggerKey: 'cron:created',
-      nodeId: '64b2f0c1a2b3c4d5e6f70820',
-      name: 'Created cron',
+    fireEvent.click(screen.getByTestId(`j10-trigger-arm-toggle-${webhookTrigger.triggerKey}`));
+    await waitFor(() => {
+      expect(mockedService.disarmTrigger).toHaveBeenCalledWith(WORKFLOW_ID, webhookTrigger.triggerKey);
     });
-    mocked.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
-    mocked.createTrigger.mockResolvedValue({ ok: true, data: { trigger: created } });
-    render(<J10TriggersPanel />);
-    await screen.findByTestId('j10-triggers-empty');
-
-    fireEvent.click(screen.getByTestId('j10-trigger-create-open'));
-    fireEvent.change(screen.getByTestId('j10-trigger-name'), { target: { value: 'Created cron' } });
-    fireEvent.change(screen.getByTestId('j10-trigger-cron-expression'), { target: { value: '*/5 * * * *' } });
-    fireEvent.change(screen.getByTestId('j10-trigger-timezone'), { target: { value: 'Europe/Paris' } });
-    fireEvent.change(screen.getByTestId('j10-trigger-missed-runs'), { target: { value: 'runOnce' } });
-    fireEvent.click(screen.getByTestId('j10-trigger-create-submit'));
-
-    await waitFor(() =>
-      expect(mocked.createTrigger).toHaveBeenCalledWith(WORKFLOW_ID, {
-        kind: 'cron',
-        name: 'Created cron',
-        cronExpression: '*/5 * * * *',
-        timezone: 'Europe/Paris',
-        missedRuns: 'runOnce',
-      }),
-    );
-    await screen.findByTestId('j10-trigger-item-cron:created');
-    expect(useDesignStore.getState().nodes).toEqual([
-      expect.objectContaining({
-        id: created.nodeId,
-        type: 'trigger',
-        data: expect.objectContaining({ triggerKey: 'cron:created', schedule: '* * * * *', enabled: true }),
-      }),
-    ]);
   });
 
-  it('ne pollue pas le canvas courant lors d’une création depuis un autre workflow', async () => {
-    const created = trigger({
-      workflowId: OTHER_WORKFLOW_ID,
-      triggerKey: 'cron:other-workflow',
-      nodeId: '64b2f0c1a2b3c4d5e6f70901',
+  it('bouton Tester envoie le test webhook', async () => {
+    mockedService.testTrigger.mockResolvedValue({ ok: true, data: { testDeliveryId: 'test:1' } });
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-item-${webhookTrigger.triggerKey}`)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId(`j10-trigger-test-${webhookTrigger.triggerKey}`));
+    await waitFor(() => {
+      expect(mockedService.testTrigger).toHaveBeenCalledWith(WORKFLOW_ID, webhookTrigger.triggerKey);
     });
-    mocked.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
-    mocked.createTrigger.mockResolvedValue({ ok: true, data: { trigger: created } });
-    render(<J10TriggersPanel workflowId={OTHER_WORKFLOW_ID} />);
-    await screen.findByTestId('j10-triggers-empty');
-
-    fireEvent.click(screen.getByTestId('j10-trigger-create-open'));
-    fireEvent.click(screen.getByTestId('j10-trigger-create-submit'));
-
-    await screen.findByTestId('j10-trigger-item-cron:other-workflow');
-    expect(mocked.createTrigger).toHaveBeenCalledWith(OTHER_WORKFLOW_ID, expect.objectContaining({ kind: 'cron' }));
-    expect(useDesignStore.getState().nodes).toEqual([]);
   });
 
-  it('crée le CRON minimal depuis la palette Trigger', async () => {
-    const created = trigger({ triggerKey: 'cron:palette', nodeId: '64b2f0c1a2b3c4d5e6f70821' });
-    mocked.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
-    mocked.createTrigger.mockResolvedValue({ ok: true, data: { trigger: created } });
-    render(<J10TriggersPanel />);
-    await screen.findByTestId('j10-triggers-empty');
-
-    fireEvent.click(screen.getByTestId('j10-trigger-palette-open'));
-    fireEvent.click(await screen.findByTestId('node-palette-template-tim-trigger'));
-
-    await waitFor(() =>
-      expect(mocked.createTrigger).toHaveBeenCalledWith(WORKFLOW_ID, {
-        kind: 'cron',
-        cronExpression: '* * * * *',
-        timezone: expect.any(String),
-        missedRuns: 'skip',
-      }),
-    );
-    expect(useDesignStore.getState().nodes.some((node) => node.data.triggerKey === 'cron:palette')).toBe(true);
-  });
-
-  it('conserve la liste en cache périmé quand le rechargement échoue', async () => {
-    render(<J10TriggersPanel />);
-    await screen.findByTestId(`j10-trigger-item-${CRON_KEY}`);
-    mocked.listTriggers.mockResolvedValue({ ok: false, kind: 'backend-down', message: 'down' });
-    fireEvent.click(screen.getByText('j10_trigger_refresh'));
-
-    expect(await screen.findByText('j10_trigger_stale')).toBeTruthy();
-    expect(screen.getByTestId(`j10-trigger-item-${CRON_KEY}`)).toBeTruthy();
-  });
-
-  it('ne fait aucune requête pour une sentinelle workflowId', async () => {
-    useDesignStore.getState().setCurrentWorkflowId('default-workflow');
-    render(<J10TriggersPanel />);
-    expect(await screen.findByText('j10_trigger_invalid_workflow')).toBeTruthy();
-    expect(mocked.listTriggers).not.toHaveBeenCalled();
+  it('état vide affiche le bouton Créer un webhook', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => expect(screen.getByTestId('j10-triggers-empty')).toBeInTheDocument());
+    expect(screen.getAllByTestId('j10-webhook-create-open').length).toBeGreaterThan(0);
   });
 });

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { useDesignStore } from '../stores/useDesignStore';
 import { deleteWorkflowInstance, deleteWorkflowInstances, persistNodePosition } from '../services/appWorkflowPersistenceService';
+import { WorkflowNodeService } from '../services/workflowService';
 import type { AgentBatchDeleteResult, AgentDeletionMediaPolicy, NodePositionUpdateOptions } from '../types';
 
 /**
@@ -91,7 +92,23 @@ export function useNodePersistenceActions({ isAuthenticated, accessToken, resolv
         updateAgentInstance(instanceId, { position });
       }
 
-      if (!options?.persist || !instanceId) {
+      if (!options?.persist) {
+        return;
+      }
+
+      // H5/C8 : nodes sans agentInstance (triggers) — persister via
+      // `WorkflowNodeService.updateNode` (`PUT /v2/nodes/:nodeId`).
+      // CAUSE RACINE H5 : le cast C8 appelait `WorkflowService.updateNode`
+      // qui n'existe PAS (updateNode appartient à WorkflowNodeService) →
+      // undefined à runtime → position jamais persistée. Corrigé : appel
+      // direct typé sur WorkflowNodeService.
+      if (!instanceId) {
+        const workflowId = resolveCurrentWorkflowId();
+        if (workflowId && isAuthenticated && accessToken) {
+          void WorkflowNodeService.updateNode(nodeId, { position }, { isAuthenticated, token: accessToken }, workflowId).catch((err) => {
+            console.warn('[useNodePersistenceActions] V2 node position persist failed:', err);
+          });
+        }
         return;
       }
 
@@ -105,7 +122,7 @@ export function useNodePersistenceActions({ isAuthenticated, accessToken, resolv
         updateAgentInstance,
       });
     },
-    [accessToken, isAuthenticated, updateAgentInstance, updateNode],
+    [accessToken, isAuthenticated, updateAgentInstance, updateNode, resolveCurrentWorkflowId],
   );
 
   return { handleDeleteNode, handleDeleteNodes, handleUpdateNodePosition };

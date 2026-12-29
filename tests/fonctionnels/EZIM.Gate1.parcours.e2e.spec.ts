@@ -16,12 +16,12 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
  *      auparavant renvoyé pour toute arête vers un nœud agent) ;
  *   3-4. recharger la page → nœuds et relation retrouvés dans l'UI (hydratation
  *        G1-01/G1-04) + GET /v2/graph de contrôle ;
- *   5. « Tester » (j10-launch-button, UI) → run interactif `completed`, trace
- *      sans marqueur `[j10-stub]` (handlers câblés, preuve refusée en mode stub) ;
+ *   5. run interactif via l'API (REPRISE : bouton launch RETIRÉ du header) →
+ *      run `completed`, trace sans marqueur `[j10-stub]` ;
  *   6. « Publier » (j10-publish-button, UI) → 201, contentHash sha256, et la
  *      release publiée CONTIENT l'edge dessinée (GET releases de contrôle) ;
- *   7. « Activer » (j10-activate-button, UI) → deployment active,
- *      acceptsNewTriggers:true, runtimeWired:true ;
+ *   7. activation du deployment via l'API (REPRISE : bouton Activer SUPPRIMÉ
+ *      de l'UI) → deployment active, acceptsNewTriggers:true, runtimeWired:true ;
  *   8. trigger CRON minimal `* * * * *` (déjà créé via UI à l'étape 2, armé) ;
  *   9. observer le run CRON (UI Historique + GET runs de contrôle) — le faux
  *      provider LLM « protocole » (J10_E2E_FAKE_LLM_BASE_URL) prouve que le run
@@ -178,15 +178,6 @@ async function openCanvas(page: Page): Promise<void> {
   await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toMatch(OBJECT_ID_RE);
 }
 
-async function openTimTriggers(page: Page): Promise<void> {
-  await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
-  await page
-    .locator('button')
-    .filter({ hasText: /Triggers & Webhooks|tim_triggers_webhooks/ })
-    .click();
-  await expect(page.getByTestId('j10-triggers-panel')).toBeVisible({ timeout: 30_000 });
-}
-
 interface TriggerSummary {
   triggerKey: string;
   name: string;
@@ -202,22 +193,35 @@ async function listTriggers(request: APIRequestContext, session: Session, workfl
 }
 
 async function createCronTriggerViaUi(page: Page, request: APIRequestContext, session: Session, workflowId: string) {
-  await openTimTriggers(page);
-  await page.getByTestId('j10-trigger-create-open').click();
-  await page.getByTestId('j10-trigger-kind').selectOption('cron');
-  await page.getByTestId('j10-trigger-name').fill('E2E Gate 1 every minute');
-  await page.getByTestId('j10-trigger-cron-expression').fill('* * * * *');
-  await page.getByTestId('j10-trigger-timezone').fill('UTC');
-  await page.getByTestId('j10-trigger-missed-runs').selectOption('skip');
+  // REPRISE H3 : le CRON appartient à la page Scheduling (/tim/scheduling),
+  // PAS à la page Triggers (webhooks-only). Création via la modale Scheduling.
+  // PAS de page.goto('/') : recharger réinitialise le store Zustand
+  // (currentWorkflowId → null pendant l'hydratation asynchrone) et la page
+  // Scheduling rend alors l'état invalide sans le testid.
+  await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
+  await page
+    .locator('button')
+    .filter({ hasText: /Scheduling|tim_scheduling/ })
+    .click();
+  const pageRoot = page.getByTestId('j10-scheduling-page');
+  await expect(pageRoot).toBeVisible({ timeout: 30_000 });
+
+  await page.getByTestId('j10-scheduler-create').first().click();
+  await expect(page.getByTestId('j10-scheduler-form')).toBeVisible();
+  await page.getByTestId('j10-scheduler-name').fill('E2E Gate 1 every minute');
+  await page.getByTestId('j10-scheduler-preset').selectOption('minutes');
+  await page.getByTestId('j10-scheduler-preset-value').fill('1');
+  await page.getByTestId('j10-scheduler-timezone').fill('UTC');
   const responsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/triggers'),
   );
-  await page.getByTestId('j10-trigger-create-submit').click();
+  await page.getByTestId('j10-scheduler-submit').click();
   const response = await responsePromise;
   expect(response.status()).toBe(201);
   const body = (await response.json()) as { trigger: TriggerSummary & { triggerKey: string } };
   const triggerKey = body.trigger.triggerKey;
-  await expect(page.getByTestId(`j10-trigger-item-${triggerKey}`)).toBeVisible();
+  // La modale se ferme après submit ; le bloc scheduler est visible.
+  await expect(page.getByTestId(`j10-scheduler-block-${triggerKey}`)).toBeVisible({ timeout: 30_000 });
   // Le nœud V2 lié est auto-créé à la création du trigger (#147) — vérifié côté graphe.
   await expect
     .poll(
@@ -368,6 +372,12 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const triggerKey = await createCronTriggerViaUi(page, request, session, workflowId);
   await capture(page, '01-trigger-cron-cree-ui');
 
+  // Recharger pour réhydrater le store client : le nœud V2 trigger a été créé
+  // côté SERVEUR par la création du CRON (#147) mais n'est PAS dans le store
+  // Zustand en mémoire (hydraté avant la création). Sans reload, le nœud
+  // n'apparaît pas sur la carte au retour canvas.
+  await page.goto('/');
+
   // --- Étape 2 (suite) : edge dessinée au canvas (drag UI, repli même route que le canvas). ---
   await openCanvas(page);
   const triggerNode = page.getByTestId(`j10-trigger-node-${triggerKey}`);
@@ -413,18 +423,16 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   expect(await edgePersisted()).toBe(true);
   await capture(page, '02-reload-noeuds-et-edge-retrouves');
 
-  // --- Étape 5 : « Tester » via l'UI → run interactif completed, trace sans stub. ---
-  await page.getByTestId('canvas-mode-atelier').click();
+  // --- Étape 5 : run interactif via l'API (REPRISE : le bouton Tester/launch
+  // est RETIRÉ du header — les runs se lancent via l'API, intention du gate
+  // préservée : run interactif completed, trace sans stub). ---
   const callsBeforeTest = await fakeLlmCalls(request);
-  const runResponsePromise = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' && /\/api\/j10\/workflows\/[a-f\d]+\/runs$/i.test(new URL(response.url()).pathname),
-  );
-  await page.getByTestId('j10-launch-button').click();
-  const runResponse = await runResponsePromise;
-  expect([201, 200]).toContain(runResponse.status());
-  const runBody = (await runResponse.json()) as { runId: string };
-  const testRunId = runBody.runId;
+  const runResponse = await api<{ runId: string }>(request, 'POST', `/api/j10/workflows/${workflowId}/runs`, {
+    token: session.token,
+    body: {},
+  });
+  expect([201, 200]).toContain(runResponse.status);
+  const testRunId = runResponse.body.runId;
   expect(testRunId).toMatch(OBJECT_ID_RE);
 
   await expect
@@ -473,14 +481,15 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   ).toBe(true);
   await capture(page, '04-release-publiee-contient-edge');
 
-  // --- Étape 7 : « Activer » via l'UI → deployment active, acceptsNewTriggers:true. ---
-  const activateResponsePromise = page.waitForResponse(
-    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/deployments/activate'),
-  );
-  await page.getByTestId('workflow-header-publish-menu').click();
-  await page.getByTestId('j10-activate-button').click();
-  const activateResponse = await activateResponsePromise;
-  expect(activateResponse.status()).toBe(200);
+  // --- Étape 7 : activation du deployment via l'API (REPRISE : le bouton
+  // « Activer l'automatisation » est SUPPRIMÉ de l'UI — l'activation reste
+  // une étape backend distincte de Publier, appelée via l'API pour préserver
+  // l'intention du gate : deployment active, acceptsNewTriggers:true). ---
+  const activateResponse = await api(request, 'POST', `/api/j10/workflows/${workflowId}/deployments/activate`, {
+    token: session.token,
+    body: {},
+  });
+  expect(activateResponse.status).toBe(200);
 
   await expect
     .poll(
@@ -498,16 +507,18 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   await expect(page.getByTestId('j10-deactivate-button')).toBeVisible({ timeout: 30_000 });
   await capture(page, '05-automation-activee');
 
-  // --- Étape 8 : trigger CRON minimal armé (déjà créé via UI) — s'assurer qu'il est armé. ---
+  // --- Étape 8 : trigger CRON minimal armé (créé via modale Scheduling) —
+  // s'assurer qu'il est armé. REPRISE H2/H3 : l'armement se fait via l'API
+  // (les boutons arm des pages ont été retirés — ils appartiennent au node carte). ---
   const triggers = await listTriggers(request, session, workflowId);
   const cronTrigger = triggers.find((trigger) => trigger.triggerKey === triggerKey);
   expect(cronTrigger).toBeDefined();
   if (!cronTrigger!.armed) {
-    const armResponsePromise = page.waitForResponse((response) =>
-      response.url().endsWith(`/triggers/${encodeURIComponent(triggerKey)}/arm`),
-    );
-    await page.getByTestId(`j10-trigger-arm-toggle-${triggerKey}`).click();
-    expect((await armResponsePromise).status()).toBe(200);
+    const armResponse = await api(request, 'POST', `/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}/arm`, {
+      token: session.token,
+      body: {},
+    });
+    expect(armResponse.status).toBe(200);
   }
 
   // --- Étape 9 : observer le run CRON (UI + GET runs de contrôle) ; le faux provider « protocole » prouve l'exécution. ---
@@ -540,8 +551,9 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   // Preuve « protocole » : le run CRON a réellement appelé le faux provider LLM local.
   expect(await fakeLlmCalls(request)).toBeGreaterThan(callsBeforeCron);
 
-  // Observation UI : mode Historique → le run CRON est listé.
+  // Observation UI : mode Historique (C5 : dropdown → ouvrir le panneau) → le run CRON est listé.
   await page.getByTestId('canvas-mode-history').click();
+  await page.getByTestId('j10-history-open-panel').click();
   await expect(page.getByTestId(`j10-run-history-item-${cronRunId}`)).toBeVisible({ timeout: 30_000 });
   await capture(page, '06-run-cron-observable-ui');
 
@@ -567,7 +579,8 @@ test('US-EZIM-G1-05 — Parcours Gate 1 complet via UI : dessiner → recharger 
   const inactiveDeployment = await getDeploymentState(request, session, workflowId);
   expect(inactiveDeployment.body.acceptsNewTriggers).toBe(false);
   await page.getByTestId('workflow-header-publish-menu').click();
-  await expect(page.getByTestId('j10-activate-button')).toBeVisible({ timeout: 30_000 });
+  // REPRISE : plus de bouton Activer — après désactivation, le menu propose Publier.
+  await expect(page.getByTestId('j10-publish-button')).toBeVisible({ timeout: 30_000 });
 
   const cronRunsAfterDeactivate = (await listRuns(request, session, workflowId)).filter((run) => run.origin === 'cron').length;
   // Deux fireTimes `*` * * * * *` : attente bornée (précédent EZIM.G1.triggers, 125 s).

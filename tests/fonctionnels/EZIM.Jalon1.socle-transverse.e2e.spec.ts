@@ -227,6 +227,11 @@ test('WF-13 — Workflow Actuel lecture seule + TIM Scheduling sans sélecteur +
   await page.getByTestId('j10-scheduler-preset').selectOption('fixe');
   await expect(page.getByTestId('j10-scheduler-fixed-hint')).toContainText('répétée chaque année');
 
+  // REPRISE R5 : le formulaire scheduler est une MODALE — la fermer (Échap)
+  // AVANT de naviguer (openCanvas clique la sidebar, bloquée par l'overlay).
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('j10-scheduler-form')).toHaveCount(0);
+
   // Le bandeau global est présent aussi sur la Carte des Workflows
   await openCanvas(page);
   await expect(page.getByTestId('global-workflow-banner')).toBeVisible();

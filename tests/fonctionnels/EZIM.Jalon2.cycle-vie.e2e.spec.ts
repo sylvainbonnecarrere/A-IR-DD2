@@ -9,10 +9,10 @@ import { MongoClient, ObjectId } from 'mongodb';
  * - **WF-02** : mode manuel — bouton S rouge si dirty → vert + toast vert après save ;
  * - **WF-03** : mode auto — loader discret orange + toast orange → vert dédupliqué ;
  * - **WF-04** : auto-save en erreur HTTP 500 → data-state="error", isDirty maintenu, relance ;
- * - **WF-05** : workflow disabled → pastille grise S → Activer l'atelier → workshop diode verte ;
+ * - **WF-05** : workflow disabled → Activer l'atelier → workshop (diode Publication grise À publier) ;
  * - **WF-06** : flushBeforePublish — sauvegarde avant publication, publishing survit au reload ;
  * - **WF-07** : published_partial → lecture seule + S verrouillé → Désactiver → édition possible ;
- * - **WF-08** : publish_failed → diode rouge Échec ▾ Réessayer, Atelier modifiable, v1 reste active.
+ * - **WF-08** : workshop → diode Publication grise (À publier), segment Atelier diode verte (REPRISE).
  *
  * Backend RÉEL via `playwright.j10e2e.config.ts` (projet chromium par défaut).
  * Chaque test enregistre un utilisateur frais (isolation + rate limiter).
@@ -191,7 +191,7 @@ async function openWorkflowCanvas(page: Page): Promise<void> {
 }
 
 test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
-  test('WF-05 : disabled → Activer l’atelier → workshop, diode verte Atelier', async ({ page, request }) => {
+  test('WF-05 : disabled → Activer l’atelier → workshop (diode Publication grise À publier)', async ({ page, request }) => {
     const session = await registerUser(request);
     const workflowId = await createWorkflow(request, session.token, `WF05-${E2E_NAMESPACE}`);
 
@@ -221,19 +221,21 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await expect.poll(async () => getLifecycleState(request, session.token, workflowId), { timeout: 15000 }).toBe('workshop');
   });
 
-  test('WF-08 : publish_failed → diode rouge Échec ▾ Réessayer, Atelier modifiable', async ({ page, request }) => {
+  test('WF-08 : workshop → diode Publication grise (À publier), segment Atelier diode verte', async ({ page, request }) => {
     const session = await registerUser(request);
     await createWorkflow(request, session.token, `WF08-${E2E_NAMESPACE}`);
 
     await initAuth(page, session);
     await openWorkflowCanvas(page);
 
-    // Le menu de publication est présent avec l’état workshop (diode verte).
+    // REPRISE : le menu de publication est présent avec l’état workshop —
+    // diode Publication GRISE (À publier), jamais « Atelier » verte.
     const publishMenu = page.getByTestId('workflow-header-publish-menu');
     await expect(publishMenu).toBeVisible();
     await expect(publishMenu).toHaveAttribute('data-state', 'workshop');
+    await expect(page.getByTestId('j10-publish-state-workshop')).toBeVisible();
 
-    // Le segment Atelier a la diode verte.
+    // Le segment Atelier a sa propre diode verte (mode Atelier actif).
     const atelierBtn = page.getByTestId('canvas-mode-atelier');
     await expect(atelierBtn).toBeVisible();
   });
@@ -335,7 +337,10 @@ test.describe('Jalon 2 — Cycle de vie, sauvegarde et bouton S', () => {
     await initAuth(page, session);
     await openWorkflowCanvas(page);
 
-    // En workshop, la diode du menu de publication a le testid j10-publish-state-workshop.
-    await expect(page.getByTestId('j10-publish-state-workshop')).toBeVisible();
+    // En workshop, la diode du menu de publication a le testid j10-publish-state-workshop
+    // et est GRISE (modèle REPRISE : workshop → À publier, grise).
+    const diode = page.getByTestId('j10-publish-state-workshop');
+    await expect(diode).toBeVisible();
+    await expect(diode).toHaveClass(/bg-gray-400/);
   });
 });

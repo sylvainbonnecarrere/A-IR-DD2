@@ -284,8 +284,9 @@ test("US-EZIM-G2-05 — Preuve Gate 2 : identifier en < 60 s workflow, release, 
   // 1. Ouvrir le workflow.
   await openCanvas(page);
 
-  // 2. Mode Historique.
+  // 2. Mode Historique (C5 : dropdown → ouvrir le panneau).
   await page.getByTestId('canvas-mode-history').click();
+  await page.getByTestId('j10-history-open-panel').click();
   const historyItem = page.getByTestId(`j10-run-history-item-${runId}`);
   await expect(historyItem).toBeVisible({ timeout: 30_000 });
 

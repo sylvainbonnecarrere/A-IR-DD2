@@ -118,27 +118,72 @@ async function openTimTriggers(page: Page, session: Session): Promise<void> {
   await expect(page.getByTestId('j10-triggers-panel')).toBeVisible({ timeout: 30_000 });
 }
 
-async function createTriggerViaUi(
-  page: Page,
-  input: { kind: 'cron' | 'webhook'; name: string; cronExpression?: string },
-): Promise<Trigger> {
-  await page.getByTestId('j10-trigger-create-open').click();
-  await page.getByTestId('j10-trigger-kind').selectOption(input.kind);
-  await page.getByTestId('j10-trigger-name').fill(input.name);
-  if (input.kind === 'cron') {
-    await page.getByTestId('j10-trigger-cron-expression').fill(input.cronExpression ?? '* * * * *');
-    await page.getByTestId('j10-trigger-timezone').fill('UTC');
-    await page.getByTestId('j10-trigger-missed-runs').selectOption('skip');
-  }
+// REPRISE H3 : la page Triggers est WEBHOOKS-ONLY (pas de CRON, pas de
+// sélecteur de kind). Le CRON appartient à la page Scheduling.
+
+async function createWebhookViaUi(page: Page, name: string): Promise<Trigger> {
+  // Modale webhook de la page Triggers (bouton header à gauche).
+  // Backend .strict() : SEULS kind + name sont acceptés (PAS de description).
+  await page.getByTestId('j10-webhook-create-header').click();
+  await expect(page.getByTestId('j10-webhook-form')).toBeVisible();
+  await page.getByTestId('j10-webhook-name').fill(name);
   const responsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/triggers'),
   );
-  await page.getByTestId('j10-trigger-create-submit').click();
+  await page.getByTestId('j10-webhook-save').click();
   const response = await responsePromise;
   expect(response.status()).toBe(201);
   const body = (await response.json()) as { trigger: Trigger };
   await expect(page.getByTestId(`j10-trigger-item-${body.trigger.triggerKey}`)).toBeVisible();
   return body.trigger;
+}
+
+async function createCronViaSchedulingUi(page: Page, session: Session, name: string): Promise<Trigger> {
+  // Le CRON est créé via la page Scheduling (/tim/scheduling) et sa modale.
+  // L'injection auth est OBLIGATOIRE avant goto : sans token, loadUserWorkflows
+  // échoue, currentWorkflowId reste null, la page rend l'état invalide.
+  await page.addInitScript((auth) => {
+    localStorage.setItem(
+      'auth_data_v1',
+      JSON.stringify({
+        user: auth.user,
+        accessToken: auth.token,
+        refreshToken: auth.refreshToken,
+      }),
+    );
+  }, session);
+  await page.goto('/');
+  await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
+  await page
+    .locator('button')
+    .filter({ hasText: /Scheduling|tim_scheduling/ })
+    .click();
+  const pageRoot = page.getByTestId('j10-scheduling-page');
+  await expect(pageRoot).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('j10-scheduler-create').first().click();
+  await expect(page.getByTestId('j10-scheduler-form')).toBeVisible();
+  await page.getByTestId('j10-scheduler-name').fill(name);
+  await page.getByTestId('j10-scheduler-preset').selectOption('minutes');
+  await page.getByTestId('j10-scheduler-preset-value').fill('1');
+  await page.getByTestId('j10-scheduler-timezone').fill('UTC');
+  const responsePromise = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/triggers'),
+  );
+  await page.getByTestId('j10-scheduler-submit').click();
+  const response = await responsePromise;
+  expect(response.status()).toBe(201);
+  const body = (await response.json()) as { trigger: Trigger };
+  await expect(page.getByTestId(`j10-scheduler-block-${body.trigger.triggerKey}`)).toBeVisible({ timeout: 30_000 });
+  return body.trigger;
+}
+
+async function armTriggerApi(request: APIRequestContext, session: Session, workflowId: string, triggerKey: string, armed: boolean) {
+  const action = armed ? 'arm' : 'disarm';
+  const res = await api(request, 'POST', `/api/j10/workflows/${workflowId}/triggers/${encodeURIComponent(triggerKey)}/${action}`, {
+    token: session.token,
+    body: {},
+  });
+  expect(res.status).toBe(200);
 }
 
 async function refreshTriggers(page: Page): Promise<void> {
@@ -227,7 +272,7 @@ async function readWebhookSecret(triggerKey: string): Promise<string> {
 
 test.setTimeout(300_000);
 
-test('CRON UI : création, armement, fire idempotent puis zéro run pendant 2 min après désarmement', async ({
+test('CRON UI : création (Scheduling), armement API, fire idempotent puis zéro run pendant 2 min après désarmement', async ({
   request,
   page,
 }: {
@@ -236,11 +281,14 @@ test('CRON UI : création, armement, fire idempotent puis zéro run pendant 2 mi
 }) => {
   const session = await registerUser(request);
   const workflowId = await activeWorkflowId(request, session);
-  await openTimTriggers(page, session);
 
-  const created = await createTriggerViaUi(page, { kind: 'cron', name: 'E2E every minute', cronExpression: '* * * * *' });
+  // REPRISE H3 : le CRON est créé via la page Scheduling (modale), l'armement
+  // via l'API (les boutons arm des pages ont été retirés en H2 — ils
+  // appartiennent au node carte). Intention du gate préservée.
+  const created = await createCronViaSchedulingUi(page, session, 'E2E every minute');
   expect(created.workflowId).toBe(workflowId);
-  await expect(page.getByTestId('j10-trigger-next-run')).toBeVisible();
+  // Le bloc scheduler affiche le prochain lancement.
+  await expect(page.getByTestId(`j10-scheduler-next-run-${created.triggerKey}`)).toBeVisible({ timeout: 30_000 });
 
   const graph = await api<{ nodes: Array<{ type: string; data?: { triggerKey?: string } }> }>(
     request,
@@ -253,19 +301,13 @@ test('CRON UI : création, armement, fire idempotent puis zéro run pendant 2 mi
   expect(JSON.stringify(graph.body)).not.toContain('webhookSecretRef');
   expect(JSON.stringify(graph.body)).not.toContain('vault://');
 
-  let responsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/triggers/${encodeURIComponent(created.triggerKey)}/disarm`),
-  );
-  await page.getByTestId(`j10-trigger-arm-toggle-${created.triggerKey}`).click();
-  expect((await responsePromise).status()).toBe(200);
+  // Désarmer via l'API (le trigger est armé par défaut à la création backend).
+  await armTriggerApi(request, session, workflowId, created.triggerKey, false);
 
   await activateDeployment(request, session, workflowId);
 
-  responsePromise = page.waitForResponse((response) => response.url().endsWith(`/triggers/${encodeURIComponent(created.triggerKey)}/arm`));
-  const armToggle = page.getByTestId(`j10-trigger-arm-toggle-${created.triggerKey}`);
-  await armToggle.click();
-  expect((await responsePromise).status()).toBe(200);
-  await expect(armToggle).toHaveAttribute('aria-pressed', 'true');
+  // Réarmer via l'API.
+  await armTriggerApi(request, session, workflowId, created.triggerKey, true);
 
   const firstRun = await waitForCronRun(request, session, workflowId);
   expect(firstRun.triggerKey).toBe(created.triggerKey);
@@ -280,18 +322,14 @@ test('CRON UI : création, armement, fire idempotent puis zéro run pendant 2 mi
       return result.body.triggers.find((trigger) => trigger.triggerKey === created.triggerKey)?.lastRunAt ?? null;
     })
     .toBeTruthy();
-  await refreshTriggers(page);
-  await expect(page.getByTestId('j10-trigger-last-run')).toBeVisible();
+  // Vérification UI sur la page Scheduling : dernier run affiché.
+  await expect(page.getByTestId(`j10-scheduler-last-run-${created.triggerKey}`)).toBeVisible({ timeout: 30_000 });
   await capture(page, '01-cron-arme-run-et-prochain-lancement');
 
-  responsePromise = page.waitForResponse((response) =>
-    response.url().endsWith(`/triggers/${encodeURIComponent(created.triggerKey)}/disarm`),
-  );
-  await armToggle.click();
-  expect((await responsePromise).status()).toBe(200);
-  await expect(armToggle).toHaveAttribute('aria-pressed', 'false');
+  // Désarmer via l'API.
+  await armTriggerApi(request, session, workflowId, created.triggerKey, false);
   const countAfterDisarm = (await listRuns(request, session, workflowId, 'cron')).length;
-  const lastRunBeforeWait = await page.getByTestId('j10-trigger-last-run').innerText();
+  const lastRunBeforeWait = await page.getByTestId(`j10-scheduler-last-run-${created.triggerKey}`).innerText();
   await capture(page, '02-cron-desarme-apres-premier-run');
 
   await page.waitForTimeout(125_000);
@@ -299,8 +337,7 @@ test('CRON UI : création, armement, fire idempotent puis zéro run pendant 2 mi
   const runsAfterWait = await listRuns(request, session, workflowId, 'cron');
   expect(runsAfterWait).toHaveLength(countAfterDisarm);
   expect(runsAfterWait.some((run) => run.runId === firstRun.runId)).toBe(true);
-  await refreshTriggers(page);
-  await expect(page.getByTestId('j10-trigger-last-run')).toHaveText(lastRunBeforeWait);
+  await expect(page.getByTestId(`j10-scheduler-last-run-${created.triggerKey}`)).toHaveText(lastRunBeforeWait);
   await capture(page, '03-cron-desarme-deux-minutes-sans-nouveau-run');
   await test.info().attach('runs-cron-avant-apres-desarmement.json', {
     contentType: 'application/json',
@@ -323,7 +360,7 @@ test('Webhook UI : URL copiable, double POST signé idempotent et test 202 sans 
   const workflowId = await activeWorkflowId(request, session);
   await openTimTriggers(page, session);
 
-  const created = await createTriggerViaUi(page, { kind: 'webhook', name: 'E2E webhook' });
+  const created = await createWebhookViaUi(page, 'E2E webhook');
   expect(created.workflowId).toBe(workflowId);
   await activateDeployment(request, session, workflowId);
 
@@ -342,7 +379,7 @@ test('Webhook UI : URL copiable, double POST signé idempotent et test 202 sans 
   expect(webhookUrl).toContain(`/api/j10/webhooks/${encodeURIComponent(created.triggerKey)}`);
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.getByTestId(`j10-trigger-copy-${created.triggerKey}`).click();
+  await page.getByTestId(`j10-webhook-copy-${created.triggerKey}`).click();
   await expect(page.getByTestId('j10-trigger-message')).toContainText('URL webhook copiée');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(webhookUrl);
   await capture(page, '04-webhook-url-copiee');
