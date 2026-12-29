@@ -28,6 +28,9 @@
 
 ## 4. Verdict de gate
 
-- **Verdict @09 :** ⬜ Validée ⬜ Validée avec modifications ⬜ Refusée
-- **Date / commentaire :** …
-- **Prochaine étape après validation :** implémentation des US du Jalon 3 (branches + PR draft + CI verte, gate `WF-10` prouvée), puis **Jalon 4** (`BOS → Monitoring Live` 2 onglets — US-J10-E07 + P7/P8/P8b, gates `WF-11`, `WF-12` lien).
+- **Verdict @09 : ✅ Validée avec recommandations — 2026-12-29.**
+- **Arbitrages actés** (recommandations retenues) :
+  - **J** : rétention glissante fixée à **10 entrées** sur `pre_restore` et `run` (US-J10-E06).
+  - **K** : **« Marquer une version » inline** dans le panneau `Historique`, séparé de `S` (US-J10-E06).
+  - **L** : purge différée des snapshots `run` référencés par le **worker de clôture de run** (@16 à confirmer à l'implémentation, US-J10-E06).
+- **Prochaine étape :** implémentation des US du Jalon 3 (branches + PR draft + CI verte, gate `WF-10` prouvée), puis **Jalon 4** (`BOS → Monitoring Live` 2 onglets — US-J10-E07/E13 + P7/P8/P8b, gates `WF-11`, `WF-12` lien) selon `GATE-JALON-4-VALIDATION.md`.
