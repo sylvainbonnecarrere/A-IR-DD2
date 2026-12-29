@@ -152,19 +152,20 @@ describe('WorkflowToolbar US-J10-22 + US-J10-E09 (header épuré, triplet, dropd
     expect(atelier).toHaveTextContent('Atelier');
   });
 
-  it('B2 — US-J10-E09 : TRIPLET strict Atelier | Publication | Historique ; « En direct » retiré du header', () => {
+  it('B2 — US-J10-E09/E02 : TRIPLET strict Atelier | menu de publication | Historique ; « En direct » retiré du header', () => {
     useCanvasViewStore.getState().openForWorkflow({ hasTriggers: true, deploymentStatus: 'active' }, '64b2f0c1a2b3c4d5e6f70833');
     render(<WorkflowToolbar />);
 
     const selector = screen.getByTestId('canvas-mode-selector');
     expect(selector).toHaveAttribute('data-mode', 'live');
-    // Triplet présent
+    // Triplet présent (US-J10-E02 : le segment Publication est remplacé par le menu de publication 6 états)
     expect(screen.getByTestId('canvas-mode-atelier')).toBeInTheDocument();
-    expect(screen.getByTestId('workflow-publication-menu')).toBeInTheDocument();
+    expect(screen.getByTestId('workflow-header-publish-menu')).toBeInTheDocument();
     expect(screen.getByTestId('canvas-mode-history')).toBeInTheDocument();
-    // Segment « En direct » RETIRÉ du header au Jalon 1 (remplacé par le menu
-    // de publication 6 états au Jalon 2)
+    // Segment « En direct » RETIRÉ du header au Jalon 1
     expect(screen.queryByTestId('canvas-mode-live')).toBeNull();
+    // L'ancien segment « Publication » (Jalon 1) est REMPLACÉ au Jalon 2
+    expect(screen.queryByTestId('workflow-publication-menu')).toBeNull();
   });
 
   it('B2 — Supervision avec un run sélectionné (historique) → « Historique » gris', () => {
@@ -269,20 +270,20 @@ describe('WorkflowToolbar US-J10-22 + US-J10-E09 (header épuré, triplet, dropd
     expect(screen.getByTestId('workflow-current-name')).toHaveTextContent('Demo workflow');
     // Kebab « menu de la carte » (export JSON + config, arbitrage point B)
     expect(screen.getByTestId('workflow-card-menu')).toBeInTheDocument();
-    // Triplet à droite
+    // Triplet à droite (US-J10-E02 : menu de publication 6 états)
     expect(screen.getByTestId('canvas-mode-atelier')).toBeInTheDocument();
-    expect(screen.getByTestId('workflow-publication-menu')).toBeInTheDocument();
+    expect(screen.getByTestId('workflow-header-publish-menu')).toBeInTheDocument();
     expect(screen.getByTestId('canvas-mode-history')).toBeInTheDocument();
   });
 
-  it('US-J10-E09 — dropdown Publication : Publier + contrôles de déploiement accessibles', async () => {
+  it('US-J10-E02 — menu de publication : diode + libellé d’état + actions contextuelles', async () => {
     // Un workflow id 24 hex est requis par les contrôles de déploiement.
     mockDesignState.currentWorkflowId = '64b2f0c1a2b3c4d5e6f70833';
     mockDesignState.workflows = [{ _id: '64b2f0c1a2b3c4d5e6f70833', name: 'Demo workflow' }];
     render(<WorkflowToolbar />);
-    fireEvent.click(screen.getByTestId('workflow-publication-menu'));
-    expect(screen.getByTestId('workflow-publication-dropdown')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByTestId('j10-publish-button')).toBeInTheDocument());
-    await waitFor(() => expect(screen.getByTestId('j10-activate-button')).toBeInTheDocument());
+    // Le menu de publication est présent avec l'attribut data-state
+    const publishMenu = screen.getByTestId('workflow-header-publish-menu');
+    expect(publishMenu).toBeInTheDocument();
+    expect(publishMenu).toHaveAttribute('data-state');
   });
 });

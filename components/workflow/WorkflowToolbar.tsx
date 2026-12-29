@@ -14,10 +14,6 @@ import { resolveActiveWorkflowId } from '../../services/workflowIdResolver';
 
 import { J10AtelierRunControls } from './J10AtelierRunControls';
 
-import { J10PublishReleaseControls } from './J10PublishReleaseControls';
-
-import { J10DeploymentControls } from './J10DeploymentControls';
-
 import { CanvasModeSelector } from './CanvasModeSelector';
 
 interface WorkflowToolbarProps {
@@ -175,18 +171,9 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
           </div>
         </div>
 
-        {/* Droite : triplet Atelier | Publication | Historique (US-J10-E09). */}
+        {/* Droite : triplet Atelier | menu de publication | Historique (US-J10-E02/E09). */}
         <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-          <CanvasModeSelector
-            className="ml-1"
-            atelierMenu={<J10AtelierRunControls variant="runControls" />}
-            publicationMenu={
-              <>
-                <J10PublishReleaseControls />
-                <J10DeploymentControls />
-              </>
-            }
-          />
+          <CanvasModeSelector className="ml-1" atelierMenu={<J10AtelierRunControls variant="runControls" />} />
         </div>
       </div>
 

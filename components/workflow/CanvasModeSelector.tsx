@@ -10,14 +10,12 @@
  *                   demandée — gris.
  *
  * US-J10-E09 (audit v3 §4.1, Jalon 1) : le sélecteur devient le TRIPLET du
- * header épuré — **Atelier | Publication | Historique** :
- * - le segment « En direct » (`live`) est RETIRÉ du header au Jalon 1 (son
- *   remplacement par le menu de publication 6 états est au Jalon 2) ;
- * - **Atelier** bascule le mode et ouvre le dropdown des contrôles de run
- *   (`atelierMenu`) — les essais restent accessibles sans polluer le header ;
- * - **Publication** ouvre le dropdown `publicationMenu` (Publier + cycle de
- *   déploiement) ;
- * - **Historique** ouvre la vue Supervision + la liste des runs.
+ * header épuré — **Atelier | Publication | Historique**.
+ *
+ * US-J10-E02 (Jalon 2) : le segment « Publication » est REMPLACÉ par le menu de
+ * publication 6 états (`J10PublishMenu`) avec diode + libellé d'état + actions
+ * contextuelles. Le segment **Atelier** affiche la diode d'état (§3) avec
+ * infobulle exacte par état (§5).
  *
  * `resolveCanvasDisplayMode` reste exporté pour le panneau Historique
  * (J10AtelierRunControls).
@@ -27,7 +25,11 @@ import React, { useEffect, useRef, useState } from 'react';
 
 import { useCanvasViewStore, type CanvasViewMode } from '../../stores/useCanvasViewStore';
 import { useJ10RunOverlayStore } from '../../stores/useJ10RunOverlayStore';
+import { useDesignStore } from '../../stores/useDesignStore';
 import { useLocalization } from '../../hooks/useLocalization';
+import { useWorkflowLifecycle } from '../../hooks/useWorkflowLifecycle';
+import { J10PublishMenu } from './J10PublishMenu';
+import { LIFECYCLE_UI, LIFECYCLE_ATELIER_TOOLTIP } from '../../types/workflow/lifecycle.contract';
 
 export type CanvasDisplayMode = 'atelier' | 'live' | 'history';
 
@@ -66,23 +68,30 @@ const MODE_TONE: Record<CanvasDisplayMode, { bandeau: string; actif: string; ina
   },
 };
 
+const DIODE_CLASS: Record<string, string> = {
+  green: 'bg-emerald-400',
+  orange: 'bg-amber-400',
+  red: 'bg-red-400',
+  gray: 'bg-gray-400',
+};
+
 interface CanvasModeSelectorProps {
   className?: string;
   /** US-J10-E09 : dropdown Atelier (contrôles de run J10). */
   atelierMenu?: React.ReactNode;
-  /** US-J10-E09 : dropdown Publication (Publier + déploiement). */
-  publicationMenu?: React.ReactNode;
 }
 
 const SEGMENT_BASE = 'flex items-center gap-1.5 rounded px-2 py-0.5 text-xs font-medium border transition-colors duration-200';
 
-export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ className = '', atelierMenu, publicationMenu }) => {
+export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ className = '', atelierMenu }) => {
   const { t } = useLocalization();
   const viewMode = useCanvasViewStore((state) => state.viewMode);
   const setViewMode = useCanvasViewStore((state) => state.setViewMode);
   const historyRequested = useCanvasViewStore((state) => state.historyRequested);
   const setHistoryRequested = useCanvasViewStore((state) => state.setHistoryRequested);
   const activeRunId = useJ10RunOverlayStore((state) => state.activeRunId);
+  const workflowId = useDesignStore((state) => state.currentWorkflowId);
+  const { lifecycleState } = useWorkflowLifecycle({ workflowId, pollMs: 5000 });
 
   const mode = resolveCanvasDisplayMode(viewMode, activeRunId, historyRequested);
   const tone = MODE_TONE[mode];
@@ -91,21 +100,18 @@ export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ classNam
   // fermés au clic extérieur ou Échap (jamais en toggle : un clic répétée sur
   // le trigger ne referme pas le menu, ce qui préserve les parcours E2E).
   const [atelierOpen, setAtelierOpen] = useState(false);
-  const [publicationOpen, setPublicationOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!atelierOpen && !publicationOpen) return;
+    if (!atelierOpen) return;
     const onPointerDown = (event: MouseEvent) => {
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setAtelierOpen(false);
-        setPublicationOpen(false);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setAtelierOpen(false);
-        setPublicationOpen(false);
       }
     };
     document.addEventListener('mousedown', onPointerDown);
@@ -114,7 +120,12 @@ export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ classNam
       document.removeEventListener('mousedown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [atelierOpen, publicationOpen]);
+  }, [atelierOpen]);
+
+  // US-J10-E02 §5 : infobulle Atelier exacte par état.
+  const atelierTooltip = lifecycleState ? LIFECYCLE_ATELIER_TOOLTIP[lifecycleState] || undefined : undefined;
+  const atelierDisabled = lifecycleState === 'publishing';
+  const atelierDiode = lifecycleState ? LIFECYCLE_UI[lifecycleState].diode : 'gray';
 
   return (
     <div
@@ -125,22 +136,30 @@ export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ classNam
       role="group"
       aria-label={t('workflow.viewMode.label')}
     >
-      {/* Atelier : mode + dropdown des contrôles de run (US-J10-E09). */}
+      {/* Atelier : mode + diode d'état + dropdown des contrôles de run (US-J10-E02/E09). */}
       <div className="relative">
         <button
           type="button"
           data-testid="canvas-mode-atelier"
           data-active={mode === 'atelier'}
+          data-lifecycle-state={lifecycleState ?? undefined}
           aria-current={mode === 'atelier' ? 'true' : undefined}
           aria-expanded={atelierOpen}
+          disabled={atelierDisabled}
+          title={atelierTooltip}
           onClick={() => {
             setViewMode('atelier');
             setAtelierOpen(true);
-            setPublicationOpen(false);
           }}
-          className={`${SEGMENT_BASE} ${mode === 'atelier' ? MODE_TONE.atelier.actif : MODE_TONE.atelier.inactif}`}
+          className={`${SEGMENT_BASE} ${mode === 'atelier' ? MODE_TONE.atelier.actif : MODE_TONE.atelier.inactif} ${
+            atelierDisabled ? 'opacity-50 cursor-not-allowed' : ''
+          }`}
         >
-          <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+          <span
+            data-testid={lifecycleState ? `j10-atelier-diode-${lifecycleState}` : undefined}
+            aria-hidden="true"
+            className={`w-1.5 h-1.5 rounded-full ${DIODE_CLASS[atelierDiode]}`}
+          />
           {t('workflow.viewMode.atelier')}
         </button>
         {atelierOpen && atelierMenu && (
@@ -153,29 +172,8 @@ export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ classNam
         )}
       </div>
 
-      {/* Publication : dropdown Publier + cycle de déploiement (US-J10-E09). */}
-      <div className="relative">
-        <button
-          type="button"
-          data-testid="workflow-publication-menu"
-          aria-expanded={publicationOpen}
-          onClick={() => {
-            setPublicationOpen(true);
-            setAtelierOpen(false);
-          }}
-          className={`${SEGMENT_BASE} text-indigo-300/80 hover:bg-indigo-600/20 border-transparent`}
-        >
-          {t('workflow.publicationMenu', 'Publication')} ▾
-        </button>
-        {publicationOpen && publicationMenu && (
-          <div
-            data-testid="workflow-publication-dropdown"
-            className="absolute left-0 top-full z-40 mt-1 min-w-64 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-lg space-y-2"
-          >
-            {publicationMenu}
-          </div>
-        )}
-      </div>
+      {/* US-J10-E02 : menu de publication 6 états (remplace le segment Publication Jalon 1). */}
+      <J10PublishMenu />
 
       {/* Historique : vue Supervision + liste des runs. ORDRE IMPORTANT :
           setViewMode réinitialise historyRequested — toujours setViewMode
@@ -189,7 +187,6 @@ export const CanvasModeSelector: React.FC<CanvasModeSelectorProps> = ({ classNam
           setViewMode('supervision');
           setHistoryRequested(true);
           setAtelierOpen(false);
-          setPublicationOpen(false);
         }}
         className={`${SEGMENT_BASE} ${mode === 'history' ? MODE_TONE.history.actif : MODE_TONE.history.inactif}`}
       >
