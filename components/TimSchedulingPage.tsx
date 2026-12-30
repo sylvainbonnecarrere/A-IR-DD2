@@ -34,7 +34,8 @@ import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from
 
 import { z } from 'zod';
 
-import { RobotId } from '../types';
+import { RobotId, type V2WorkflowNode } from '../types';
+import { LIFECYCLE_UI, type WorkflowLifecycleState } from '../types/workflow/lifecycle.contract';
 import { useDesignStore } from '../stores/useDesignStore';
 import { useAppShellStore } from '../stores/useAppShellStore';
 import { useLocalization } from '../hooks/useLocalization';
@@ -109,6 +110,10 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   const [form, setForm] = useState<SchedulerFormState>(() => initialForm(defaultTimezone));
   const [formOpen, setFormOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // US-QA-TIM point 3 : nodes V2 du workflow courant (comptage des instances
+  // par trigger sur la carte) + état de publication résolu serveur (header).
+  const [canvasNodes, setCanvasNodes] = useState<V2WorkflowNode[]>([]);
+  const [lifecycleState, setLifecycleState] = useState<WorkflowLifecycleState | null>(null);
 
   const failureText = useCallback(
     (failure: Failure, fallback: string) => {
@@ -126,10 +131,28 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   const refresh = useCallback(async () => {
     if (!validId) {
       setTriggers([]);
+      setCanvasNodes([]);
+      setLifecycleState(null);
       return;
     }
     setLoading(true);
-    const result = await j10RuntimeService.listTriggers(workflowId);
+    const auth = readStoredAuthDataForSession();
+    // US-QA-TIM point 3 : lecture parallèle triggers + graphe V2 (instances
+    // par trigger sur la carte) + état de deployment (lifecycleState). Un
+    // échec de lecture graphe/deployment ne bloque pas la liste des triggers.
+    const [result, nodes, deploymentResult] = await Promise.all([
+      j10RuntimeService.listTriggers(workflowId),
+      auth?.accessToken
+        ? WorkflowNodeService.getNodesByWorkflow(workflowId, { isAuthenticated: true, token: auth.accessToken }).catch(
+            () => [] as V2WorkflowNode[],
+          )
+        : Promise.resolve([] as V2WorkflowNode[]),
+      j10RuntimeService.getDeployment(workflowId),
+    ]);
+    setCanvasNodes(nodes);
+    if (deploymentResult.ok) {
+      setLifecycleState(deploymentResult.data.deployment?.lifecycleState ?? null);
+    }
     if (result.ok) {
       setTriggers(Array.isArray(result.data.triggers) ? result.data.triggers : []);
     } else {
@@ -384,6 +407,25 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
             <div>
               <h1 className="text-xl font-bold text-white">{t('tim_scheduling', 'Scheduling')}</h1>
               <p className="text-gray-400 text-sm">{t('tim_scheduling_desc', 'Planifier exécutions récurrentes')}</p>
+              {/* US-QA-TIM point 3 : statut en cours du workflow (état de
+                  publication résolu serveur, diode Publication du modèle
+                  confirmé) dans le header de page. */}
+              {lifecycleState && (
+                <span
+                  data-testid="j10-scheduling-workflow-status"
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-gray-700 bg-gray-800 px-2 py-0.5 text-xs text-gray-300"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-2 h-2 rounded-full ${
+                      { green: 'bg-emerald-400', orange: 'bg-orange-400', red: 'bg-red-500', gray: 'bg-gray-500' }[
+                        LIFECYCLE_UI[lifecycleState].diode
+                      ]
+                    }`}
+                  />
+                  {t(LIFECYCLE_UI[lifecycleState].labelKey, LIFECYCLE_UI[lifecycleState].labelFallback)}
+                </span>
+              )}
             </div>
             {/* US-J10-E03 : plus de sélecteur multi-workflow — le bandeau global
                 « Workflow Actuel : <Nom> » (lecture seule) porte l'info. */}
@@ -642,14 +684,24 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                     >
                       {t(`j10_trigger_status_${trigger.status}`)}
                     </span>
+                    {/* US-QA-TIM point 3 : « Déployé sur la carte : N » (nodes
+                        V2 portant ce triggerKey via GET /v2/graph) + « Armés :
+                        N » (parmi ces instances — l'armement est porté par le
+                        trigger backend, toutes les instances suivent son état).
+                        Remplace le badge Déployé/Non déployé (release). */}
                     <span
-                      className={`px-2 py-1 rounded text-xs font-medium border ${
-                        trigger.deployed ? 'bg-red-950/60 text-red-300 border-red-600/60' : 'bg-gray-800 text-gray-400 border-gray-700'
-                      }`}
-                      data-testid={`j10-scheduler-deployed-${trigger.triggerKey}`}
+                      className="px-2 py-1 rounded text-xs font-medium border bg-gray-800 text-gray-300 border-gray-700"
+                      data-testid={`j10-scheduler-deployed-on-canvas-${trigger.triggerKey}`}
                     >
-                      {trigger.deployed ? t('j10_scheduler_deployed', 'Déployé') : t('j10_scheduler_not_deployed', 'Non déployé')}
-                      {trigger.deployed && trigger.activeReleaseId ? ` · ${trigger.activeReleaseId.slice(-8)}` : ''}
+                      {t('j10_scheduler_deployed_on_canvas', 'Déployé sur la carte')}:{' '}
+                      {canvasNodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length}
+                    </span>
+                    <span
+                      className="px-2 py-1 rounded text-xs font-medium border bg-gray-800 text-gray-300 border-gray-700"
+                      data-testid={`j10-scheduler-armed-count-${trigger.triggerKey}`}
+                    >
+                      {t('j10_scheduler_armed_count', 'Armés')}:{' '}
+                      {trigger.armed ? canvasNodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length : 0}
                     </span>
                     <span className="px-2 py-1 rounded text-xs bg-gray-800 text-gray-300 border border-gray-700">
                       {t('j10_scheduler_run_count', 'Runs')}: {trigger.runCount ?? 0}

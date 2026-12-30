@@ -12,6 +12,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { J10TriggersPanel } from '../../components/workflow/J10TriggersPanel';
 import { j10RuntimeService } from '../../services/j10RuntimeService';
+import { buildJ10TriggerV2Node } from '../../services/j10TriggerNode';
+
+const buildJ10TriggerV2NodeMock = buildJ10TriggerV2Node as unknown as jest.Mock;
 
 import * as authSessionService from '../../utils/authSessionService';
 
@@ -46,8 +49,15 @@ jest.mock('../../services/j10TriggerNode', () => ({
   buildJ10TriggerV2Node: jest.fn(() => ({ id: 'node-1', type: 'trigger', position: { x: 0, y: 0 }, data: {} })),
 }));
 
+const mockGetNodesByWorkflow = jest.fn();
+const mockCreateNode = jest.fn();
+
 jest.mock('../../services/workflowService', () => ({
-  WorkflowNodeService: { createNode: jest.fn().mockResolvedValue({ id: 'node-1' }) },
+  WorkflowNodeService: {
+    // US-QA-TIM point 2 : comptage des instances existantes (suffixe numérique).
+    getNodesByWorkflow: (...args: unknown[]) => mockGetNodesByWorkflow(...args),
+    createNode: (...args: unknown[]) => mockCreateNode(...args),
+  },
 }));
 
 jest.mock('../../utils/authSessionService', () => ({
@@ -96,6 +106,10 @@ describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
     jest.clearAllMocks();
     (authSessionService.readStoredAuthDataForSession as jest.Mock).mockReturnValue({ accessToken: 'token' });
     mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [webhookTrigger, cronTrigger] } });
+    // H4 : addToWorkflow désarme le trigger si armé — mock par défaut ok.
+    mockedService.disarmTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...webhookTrigger, armed: false } } });
+    mockGetNodesByWorkflow.mockResolvedValue([]);
+    mockCreateNode.mockResolvedValue({ id: 'node-1' });
   });
 
   it('n’affiche QUE les webhooks (CRON filtré — géré par Scheduling)', async () => {
@@ -180,5 +194,37 @@ describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
     await waitFor(() => expect(screen.getByTestId('j10-triggers-empty')).toBeInTheDocument());
     // QA 2026-12-30 : le bouton Créer n'est plus dans le panneau (header de page).
     expect(screen.queryByTestId('j10-webhook-create-open')).toBeNull();
+  });
+
+  it('US-QA-TIM point 2 — « Ajouter au workflow » demande le nom d’instance (modale) puis crée le node avec data.name', async () => {
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-item-${webhookTrigger.triggerKey}`)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId(`j10-webhook-add-${webhookTrigger.triggerKey}`));
+    // La modale de nom d'instance s'ouvre, pré-remplie avec le nom du trigger.
+    const input = (await screen.findByTestId('j10-instance-name-input')) as HTMLInputElement;
+    expect(input.value).toBe('Mon webhook');
+    expect(mockCreateNode).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: 'Notification clients 2' } });
+    fireEvent.click(screen.getByTestId('j10-instance-name-confirm'));
+
+    await waitFor(() => expect(mockCreateNode).toHaveBeenCalled());
+    expect(buildJ10TriggerV2NodeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ triggerKey: webhookTrigger.triggerKey }),
+      WORKFLOW_ID,
+      { x: 240, y: 80 },
+      'Notification clients 2',
+    );
+  });
+
+  it('US-QA-TIM point 2 — suffixe numérique par défaut si une instance du même trigger est déjà sur la carte', async () => {
+    mockGetNodesByWorkflow.mockResolvedValue([{ id: 'n1', data: { triggerKey: webhookTrigger.triggerKey } }]);
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
+    await waitFor(() => expect(screen.getByTestId(`j10-trigger-item-${webhookTrigger.triggerKey}`)).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId(`j10-webhook-add-${webhookTrigger.triggerKey}`));
+    const input = (await screen.findByTestId('j10-instance-name-input')) as HTMLInputElement;
+    expect(input.value).toBe('Mon webhook 2');
   });
 });

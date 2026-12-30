@@ -30,6 +30,8 @@ jest.mock('../../services/j10RuntimeService', () => ({
     armTrigger: jest.fn(),
     disarmTrigger: jest.fn(),
     testTrigger: jest.fn(),
+    // US-QA-TIM point 3 : état de deployment (lifecycleState du header de page).
+    getDeployment: jest.fn(),
   },
   isValidJ10WorkflowId: (id?: string | null) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id),
 }));
@@ -100,6 +102,7 @@ const mockedService = j10RuntimeService as unknown as {
   armTrigger: jest.Mock;
   disarmTrigger: jest.Mock;
   testTrigger: jest.Mock;
+  getDeployment: jest.Mock;
 };
 
 const cronTrigger = {
@@ -134,6 +137,12 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     designStoreMockState().workflows = [];
     // H4 : addToWorkflow désarme le trigger si armé — mock par défaut ok.
     mockedService.disarmTrigger.mockResolvedValue({ ok: true, data: { trigger: { ...cronTrigger, armed: false } } });
+    // US-QA-TIM point 3 : graphe V2 vide + pas de deployment par défaut.
+    mockGetNodesByWorkflow.mockResolvedValue([]);
+    mockedService.getDeployment.mockResolvedValue({
+      ok: true,
+      data: { deployment: null, acceptsNewTriggers: false, audit: [] },
+    });
   });
 
   it('liste vide : état explicite + CTA « Créer un scheduler »', async () => {
@@ -142,8 +151,13 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     expect(screen.getAllByTestId('j10-scheduler-create').length).toBeGreaterThan(0);
   });
 
-  it('bloc scheduler : nom, cron lisible + brute, badge déployé, nombre de runs, activité', async () => {
+  it('bloc scheduler : nom, cron lisible + brute, badges carte (US-QA-TIM point 3), nombre de runs, activité', async () => {
     mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [cronTrigger] } });
+    // 2 instances du même triggerKey sur la carte du workflow.
+    mockGetNodesByWorkflow.mockResolvedValue([
+      { id: 'n1', data: { triggerKey: TRIGGER_KEY } },
+      { id: 'n2', data: { triggerKey: TRIGGER_KEY } },
+    ]);
     render(<TimSchedulingPage />);
 
     const block = await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
@@ -151,10 +165,31 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     expect(block.textContent).toContain('toutes les 15 minutes');
     expect(block.textContent).toContain('*/15 * * * *');
     expect(block.textContent).toContain('42');
-    expect(screen.getByTestId(`j10-scheduler-deployed-${TRIGGER_KEY}`).textContent).toContain('Déployé');
+    // US-QA-TIM point 3 : « Déployé sur la carte : 2 » + « Armés : 2 »
+    // (trigger.armed = true → toutes les instances suivent l’état armé).
+    await waitFor(() => expect(screen.getByTestId(`j10-scheduler-deployed-on-canvas-${TRIGGER_KEY}`).textContent).toContain('2'));
+    expect(screen.getByTestId(`j10-scheduler-armed-count-${TRIGGER_KEY}`).textContent).toContain('2');
     expect(screen.getByTestId(`j10-scheduler-status-${TRIGGER_KEY}`)).toBeTruthy();
     expect(screen.getByTestId(`j10-scheduler-next-run-${TRIGGER_KEY}`)).toBeTruthy();
     expect(screen.getByTestId(`j10-scheduler-last-run-${TRIGGER_KEY}`)).toBeTruthy();
+  });
+
+  it('US-QA-TIM point 3 — header de page : statut du workflow (lifecycleState résolu serveur)', async () => {
+    mockedService.getDeployment.mockResolvedValue({
+      ok: true,
+      data: { deployment: { lifecycleState: 'published' }, acceptsNewTriggers: true, audit: [] },
+    });
+    render(<TimSchedulingPage />);
+    const status = await screen.findByTestId('j10-scheduling-workflow-status');
+    expect(status.textContent).toContain('Publié');
+  });
+
+  it('US-QA-TIM point 3 — badges carte : trigger désarmé → Armés : 0', async () => {
+    mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [{ ...cronTrigger, armed: false }] } });
+    mockGetNodesByWorkflow.mockResolvedValue([{ id: 'n1', data: { triggerKey: TRIGGER_KEY } }]);
+    render(<TimSchedulingPage />);
+    await waitFor(() => expect(screen.getByTestId(`j10-scheduler-deployed-on-canvas-${TRIGGER_KEY}`).textContent).toContain('1'));
+    expect(screen.getByTestId(`j10-scheduler-armed-count-${TRIGGER_KEY}`).textContent).toContain('0');
   });
 
   it('formulaire création : nom obligatoire + preset minutes → expression générée + lisible', async () => {

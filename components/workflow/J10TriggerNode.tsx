@@ -7,13 +7,18 @@
  *
  * Affiche : nom du trigger (repli triggerKey pour les graphes existants sans
  * nom), cron lisible + expression brute, badge armé/désarmé, prochain lancement.
- * Header complet (C7) : badge + actions (minimize/restore, éditer → modale,
- * supprimer) comme V2AgentNode. Boutons (nodrag) : armer/désarmer, tester.
+ * Header complet (C7) : diode + actions (plein écran US-QA-TIM n°5,
+ * minimize/restore, éditer → modale, retirer du workflow) comme V2AgentNode.
+ * Boutons (nodrag) : armer/désarmer, tester (webhook uniquement, point 6).
+ *
+ * US-QA-TIM : la suppression depuis la carte retire UNIQUEMENT le node du
+ * graphe V2 (jamais deleteTrigger — le prototype reste sur les pages TIM) ;
+ * le nom affiché = nom d'instance (data.name, point 2) puis nom du trigger.
  *
  * Testids : `j10-trigger-node-<key>` (stable), `j10-trigger-node-enabled-<key>`
  * (badge, stable), `j10-trigger-node-edit-<key>`, `j10-trigger-node-arm-<key>`,
- * `j10-trigger-node-test-<key>`, `j10-trigger-node-delete-<key>`,
- * `j10-trigger-node-minimize-<key>`.
+ * `j10-trigger-node-test-<key>` (webhook only), `j10-trigger-node-delete-<key>`,
+ * `j10-trigger-node-minimize-<key>`, `j10-trigger-node-fullscreen-<key>`.
  */
 
 import React, { memo, useCallback, useEffect, useState } from 'react';
@@ -23,6 +28,9 @@ import { useLocalization } from '../../hooks/useLocalization';
 import { useDesignStore } from '../../stores/useDesignStore';
 import { useRuntimeStore } from '../../stores/useRuntimeStore';
 import { j10RuntimeService, type J10WorkflowTrigger } from '../../services/j10RuntimeService';
+import { WorkflowNodeService } from '../../services/workflowService';
+import { readStoredAuthDataForSession } from '../../utils/authSessionService';
+import { useNotificationsOptional } from '../../contexts/NotificationContext';
 import { describeCronExpression } from '../../utils/j10CronPresets';
 import { ConfirmationModal } from '../modals/ConfirmationModal';
 import NodeHandleSphere from './NodeHandleSphere';
@@ -49,6 +57,12 @@ const CloseIcon = (props: React.SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
+const ExpandIcon = (props: React.SVGProps<SVGSVGElement>) => (
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+  </svg>
+);
+
 const EditIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -63,6 +77,9 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
   const workflowId = useDesignStore((state) => state.currentWorkflowId);
   const isMinimized = useRuntimeStore((state) => state.getIsNodeMinimized(id));
   const toggleNodeMinimized = useRuntimeStore((state) => state.toggleNodeMinimized);
+  // US-QA-TIM point 5 : icône « Ouvrir en plein écran » (pattern V2AgentNode).
+  const setFullscreenChatNodeId = useRuntimeStore((state) => state.setFullscreenChatNodeId);
+  const notify = useNotificationsOptional();
   const [trigger, setTrigger] = useState<J10WorkflowTrigger | null>(null);
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -102,40 +119,86 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
     toggleNodeMinimized(id);
   }, [id, toggleNodeMinimized]);
 
-  // C7 : suppression du trigger (avec confirmation).
+  // US-QA-TIM point 5 : plein écran (pattern V2AgentNode.handleFullscreen).
+  const handleFullscreen = useCallback(() => {
+    setFullscreenChatNodeId?.(id);
+  }, [id, setFullscreenChatNodeId]);
+
+  // C7 : suppression du node (avec confirmation).
   const handleDeleteClick = useCallback(() => {
     setDeleteConfirmOpen(true);
   }, []);
 
+  // US-QA-TIM point 1 (CRITIQUE) : la suppression DEPUIS LA CARTE ne retire que
+  // le node du graphe V2 persisté (DELETE /api/workflows/:id/v2/nodes/:nodeId,
+  // pattern useNodePersistenceActions.handleDeleteNode) — JAMAIS deleteTrigger :
+  // le trigger/prototype reste géré sur les pages TIM et ré-ajoutable.
   const handleConfirmDelete = useCallback(async () => {
     if (!workflowId) return;
-    const result = await j10RuntimeService.deleteTrigger(workflowId, triggerKey);
-    if (result.ok) {
+    const auth = readStoredAuthDataForSession();
+    if (!auth?.accessToken) return;
+    try {
+      await WorkflowNodeService.deleteNode(id, { isAuthenticated: true, token: auth.accessToken }, workflowId);
       setDeleteConfirmOpen(false);
       // Supprimer le node du graphe via le design store
       const { deleteNode } = useDesignStore.getState();
       deleteNode(id);
+    } catch {
+      notify?.addNotification({
+        type: 'error',
+        tone: 'red',
+        title: t('j10_trigger_node_delete_error', 'Retrait impossible'),
+        message: t('j10_trigger_node_delete_error_message', 'Le node n’a pas pu être retiré du workflow. Réessayez.'),
+        duration: 5000,
+      });
     }
-  }, [workflowId, triggerKey, id]);
+  }, [workflowId, id, notify, t]);
+
+  // US-QA-TIM point 6 (b) : toute erreur arm/test → toast explicite actionnable,
+  // jamais d'erreur console nue. DEPLOYMENT_NOT_ACTIVE (422) → inviter à
+  // publier/activer le workflow avant d'armer ce trigger.
+  const notifyRuntimeError = useCallback(
+    (failure: { code?: string; message?: string }) => {
+      if (!notify) return;
+      const deploymentInactive = failure.code === 'DEPLOYMENT_NOT_ACTIVE';
+      notify.addNotification({
+        type: 'error',
+        tone: 'red',
+        title: deploymentInactive
+          ? t('j10_trigger_error_deployment_title', 'Workflow non publié')
+          : t('j10_trigger_error_runtime_title', 'Action impossible'),
+        message: deploymentInactive
+          ? t('j10_trigger_error_deployment_message', 'Publiez/activez le workflow avant d’armer ce trigger.')
+          : t('j10_trigger_error_runtime_message', 'Réessayez ou vérifiez l’état du workflow.'),
+        duration: 6000,
+      });
+    },
+    [notify, t],
+  );
 
   const handleArmToggle = useCallback(async () => {
     if (!workflowId) return;
     const result = armed
       ? await j10RuntimeService.disarmTrigger(workflowId, triggerKey)
       : await j10RuntimeService.armTrigger(workflowId, triggerKey);
-    if (result.ok) setTrigger(result.data.trigger);
-  }, [workflowId, triggerKey, armed]);
+    if (result.ok) {
+      setTrigger(result.data.trigger);
+    } else {
+      notifyRuntimeError(result as Extract<typeof result, { ok: false }>);
+    }
+  }, [workflowId, triggerKey, armed, notifyRuntimeError]);
 
   const handleTest = useCallback(async () => {
     if (!workflowId) return;
-    await j10RuntimeService.testTrigger(workflowId, triggerKey);
-  }, [workflowId, triggerKey]);
+    const result = await j10RuntimeService.testTrigger(workflowId, triggerKey);
+    if (!result.ok) notifyRuntimeError(result as Extract<typeof result, { ok: false }>);
+  }, [workflowId, triggerKey, notifyRuntimeError]);
 
   return (
     <div
       data-arc-agent-node="shell"
       data-testid={`j10-trigger-node-${triggerKey}`}
-      className={`min-w-[220px] max-w-[280px] rounded-lg border-2 bg-red-950/30 p-4 text-gray-100 shadow-lg ${
+      className={`min-w-80 rounded-lg border-2 bg-red-950/30 p-3 text-gray-100 shadow-lg ${
         armed ? 'border-red-500' : 'border-red-900/60 opacity-80'
       } ${selected ? 'ring-2 ring-red-400' : ''} ${isMinimized ? 'max-h-12 overflow-hidden' : ''}`}
     >
@@ -149,10 +212,14 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
       </Handle>
 
       {/* H4 : header = nom utilisateur + spécialité + diode armé/désarmé
-          (rouge/verte) + actions (minimize/edit/supprimer). La mention
-          « noeud actif » sur fond vert est SUPPRIMÉE — remplacée par une
-          diode discrète. */}
-      <div data-arc-agent-node="header-controls" className="mb-2 flex items-center justify-between gap-2 rounded bg-black px-2 py-1">
+          (rouge/verte) + actions (plein écran/minimize/edit/supprimer).
+          US-QA-TIM point 5 : fond noir PLEIN LARGEUR full-bleed (coins hauts
+          arrondis uniquement, plus de boîte en retrait) — le root est en p-3,
+          le header déborde donc de -mx-3 -mt-3. */}
+      <div
+        data-arc-agent-node="header-controls"
+        className="-mx-3 -mt-3 mb-2 flex items-center justify-between gap-2 rounded-t-lg bg-black px-3 py-1.5"
+      >
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             data-testid={`j10-trigger-node-diode-${triggerKey}`}
@@ -162,6 +229,16 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
           <span className="text-xs font-semibold text-white truncate">{specialtyLabel}</span>
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
+          <button
+            type="button"
+            data-testid={`j10-trigger-node-fullscreen-${triggerKey}`}
+            onClick={handleFullscreen}
+            className="nodrag rounded p-1 text-[10px] text-red-300 hover:bg-red-950/60"
+            title={t('open_fullscreen', 'Ouvrir en plein écran')}
+            aria-label={t('open_fullscreen', 'Ouvrir en plein écran')}
+          >
+            <ExpandIcon />
+          </button>
           <button
             type="button"
             data-testid={`j10-trigger-node-minimize-${triggerKey}`}
@@ -194,7 +271,7 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
           </button>
         </div>
       </div>
-      <div className="font-medium text-white">{displayName}</div>
+      <div className="font-semibold text-white">{displayName}</div>
       <div className="mt-1 break-all font-mono text-[10px] text-gray-500">{triggerKey}</div>
       {!isMinimized && (
         <>
@@ -226,14 +303,19 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
             >
               {armed ? t('j10_trigger_disarm') : t('j10_trigger_arm')}
             </button>
-            <button
-              type="button"
-              data-testid={`j10-trigger-node-test-${triggerKey}`}
-              onClick={() => void handleTest()}
-              className="rounded bg-red-700 px-2 py-1 text-[10px] text-red-100 hover:bg-red-600"
-            >
-              {t('j10_trigger_test')}
-            </button>
+            {/* US-QA-TIM point 6 (a) : « Tester » = WEBHOOK UNIQUEMENT (le test
+                d'un scheduler cron renvoie 422 DEPLOYMENT_NOT_ACTIVE) — masqué
+                sur les nodes cron. */}
+            {triggerKind === 'webhook' && (
+              <button
+                type="button"
+                data-testid={`j10-trigger-node-test-${triggerKey}`}
+                onClick={() => void handleTest()}
+                className="rounded bg-red-700 px-2 py-1 text-[10px] text-red-100 hover:bg-red-600"
+              >
+                {t('j10_trigger_test')}
+              </button>
+            )}
           </div>
         </>
       )}
@@ -249,14 +331,18 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
         />
       )}
 
-      {/* C7 : confirmation de suppression du trigger. */}
+      {/* US-QA-TIM point 1 : confirmation = retrait DU NODE du workflow (le
+          trigger/prototype reste sur les pages TIM, ré-ajoutable). */}
       <ConfirmationModal
         isOpen={deleteConfirmOpen}
         onCancel={() => setDeleteConfirmOpen(false)}
         onConfirm={() => void handleConfirmDelete()}
-        title={t('confirm_delete', 'Supprimer')}
-        message={t('j10_trigger_delete_confirm', `Supprimer le trigger « ${displayName} » ?`)}
-        confirmText={t('delete', 'Supprimer')}
+        title={t('j10_trigger_node_delete_title', 'Retirer du workflow')}
+        message={t(
+          'j10_trigger_node_delete_confirm',
+          `Retirer « ${displayName} » du workflow ? Le trigger reste disponible sur les pages TIM.`,
+        )}
+        confirmText={t('j10_trigger_node_delete_confirm_action', 'Retirer du workflow')}
         cancelText={t('cancel', 'Annuler')}
         variant="danger"
       />

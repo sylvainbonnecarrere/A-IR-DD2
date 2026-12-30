@@ -87,6 +87,9 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
   const [editing, setEditing] = useState<J10WorkflowTrigger | null>(null);
   const [name, setName] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // US-QA-TIM point 2 : modale « Ajouter au workflow » — nom d'instance.
+  const [instanceTarget, setInstanceTarget] = useState<J10WorkflowTrigger | null>(null);
+  const [instanceName, setInstanceName] = useState('');
 
   const failureText = useCallback(
     (failure: Failure, fallback: string) => {
@@ -241,8 +244,37 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     }
   };
 
+  // US-QA-TIM point 2 (étape 1) : ouvrir la modale de nom d'instance avant
+  // l'ajout au workflow. Défaut = nom du trigger + suffixe numérique si des
+  // instances du même trigger sont déjà sur la carte.
   const addToWorkflow = async (trigger: J10WorkflowTrigger) => {
     if (!validId || busyKey) return;
+    const auth = readStoredAuthDataForSession();
+    if (!auth?.accessToken) {
+      setNotice({ kind: 'error', text: t('j10_trigger_error_auth_required', 'Connexion requise.') });
+      return;
+    }
+    let defaultName = trigger.name;
+    try {
+      const nodes = await WorkflowNodeService.getNodesByWorkflow(workflowId, {
+        isAuthenticated: true,
+        token: auth.accessToken,
+      });
+      const sameKey = nodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length;
+      if (sameKey > 0) defaultName = `${trigger.name} ${sameKey + 1}`;
+    } catch {
+      // repli : nom du trigger sans suffixe
+    }
+    setInstanceName(defaultName);
+    setInstanceTarget(trigger);
+  };
+
+  // US-QA-TIM point 2 (étape 2) : création effective du node avec le nom
+  // d'instance (data.name, additif optionnel sans défaut zod).
+  const confirmAddToWorkflow = async () => {
+    let trigger = instanceTarget;
+    if (!trigger || !validId || busyKey) return;
+    const trimmedName = instanceName.trim() || trigger.name;
     setBusyKey(trigger.triggerKey);
     setNotice(null);
     try {
@@ -260,8 +292,9 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
           trigger = disarmResult.data.trigger;
         }
       }
-      const node = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 });
+      const node = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 }, trimmedName);
       await WorkflowNodeService.createNode(node, { isAuthenticated: true, token: auth.accessToken }, workflowId);
+      setInstanceTarget(null);
       setTriggers((current) => current.map((c) => (c.triggerKey === trigger.triggerKey ? trigger : c)));
       setNotice({
         kind: 'ok',
@@ -329,6 +362,49 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
             </Button>
             <Button type="submit" variant="primary" tone="red" data-testid="j10-webhook-save" disabled={Boolean(busyKey)}>
               {editing ? t('save', 'Enregistrer') : t('create', 'Créer')}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* US-QA-TIM point 2 : modale « Ajouter au workflow » — nom d'instance
+          (défaut = nom du trigger + suffixe numérique). */}
+      <Modal
+        isOpen={instanceTarget !== null}
+        onClose={() => setInstanceTarget(null)}
+        title={t('j10_instance_name_title', 'Ajouter au workflow')}
+        size="md"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void confirmAddToWorkflow();
+          }}
+          className="space-y-4"
+          data-testid="j10-instance-name-form"
+        >
+          <div>
+            <label htmlFor="instance-name" className="block text-sm font-medium text-gray-300 mb-1">
+              {t('j10_instance_name_label', 'Nom de l’instance sur la carte')}
+            </label>
+            <input
+              id="instance-name"
+              data-testid="j10-instance-name-input"
+              type="text"
+              value={instanceName}
+              onChange={(event) => setInstanceName(event.target.value)}
+              maxLength={100}
+              required
+              className="w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+              placeholder={t('j10_instance_name_placeholder', 'Ex. Notification clients 2')}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setInstanceTarget(null)}>
+              {t('cancel', 'Annuler')}
+            </Button>
+            <Button type="submit" variant="primary" tone="red" data-testid="j10-instance-name-confirm" disabled={Boolean(busyKey)}>
+              {t('j10_instance_name_confirm', 'Ajouter au workflow')}
             </Button>
           </div>
         </form>
