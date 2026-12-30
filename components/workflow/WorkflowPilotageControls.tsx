@@ -176,29 +176,11 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
     });
   }, [run, t, workflowId]);
 
-  const killOn = useCallback(() => {
-    void run(async () => {
-      const result = await j10RuntimeService.enableKillSwitch(workflowId);
-      if (!result.ok) {
-        const failure = result as Extract<typeof result, { ok: false }>;
-        return { ok: false, message: failure.message || t('j10_deploy_error') };
-      }
-      return { ok: true };
-    });
-  }, [run, t, workflowId]);
-
-  const killClear = useCallback(() => {
-    const reason = typeof window !== 'undefined' ? window.prompt(t('j10_deploy_reason_prompt')) : null;
-    if (!reason || reason.trim().length === 0) return;
-    void run(async () => {
-      const result = await j10RuntimeService.clearKillSwitch(workflowId, { reason: reason.trim() });
-      if (!result.ok) {
-        const failure = result as Extract<typeof result, { ok: false }>;
-        return { ok: false, message: failure.message || t('j10_deploy_error') };
-      }
-      return { ok: true };
-    });
-  }, [run, t, workflowId]);
+  // US-J10-E07 (Jalon 4, arbitrage O / P7) : le kill switch (Arrêt d'urgence)
+  // est CONFINÉ à BOS → Monitoring Live. Les boutons kill-on/kill-clear sont
+  // RETIRÉS des cartes Gestion — Désactiver (arrêt normal) reste conservé.
+  // Aucune action urgente n'est perdue : l'Arrêt d'urgence est accessible
+  // sur la page Monitoring Live (j10-kill-switch-toggle).
 
   if (!validId) return null;
 
@@ -332,31 +314,6 @@ const WorkflowPilotageControls: React.FC<WorkflowPilotageControlsProps> = ({ wor
               {t('j10_deploy_publish')}
             </button>
           )}
-          {deployment &&
-            deployment.status !== 'not_configured' &&
-            !disabled &&
-            (killSwitchOn ? (
-              <button
-                type="button"
-                onClick={killClear}
-                disabled={busy}
-                data-testid={`j10-pilotage-${workflowId}-kill-clear`}
-                className="px-2 py-1 rounded text-[10px] bg-red-800/80 text-red-100 hover:bg-red-700/80 transition-colors disabled:opacity-50"
-              >
-                {t('j10_deploy_kill_clear')}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={killOn}
-                disabled={busy}
-                data-testid={`j10-pilotage-${workflowId}-kill-on`}
-                title={t('j10_deploy_kill_hint')}
-                className="px-2 py-1 rounded text-[10px] bg-red-950/60 text-red-300 border border-red-800/60 hover:bg-red-900/60 transition-colors disabled:opacity-50"
-              >
-                {t('j10_deploy_kill_on')}
-              </button>
-            ))}
         </div>
       )}
 

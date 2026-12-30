@@ -90,7 +90,9 @@ export const ROBOT_MENU_DATA: RobotMenuItem[] = [
         id: RobotId.Bos,
         name: 'bos_monitoring_live',
         iconComponent: HeartbeatIcon,
-        path: '/bos/monitoring',
+        // US-J10-E07 (Jalon 4) : renommé Monitoring Live — route dédiée
+        // /bos/monitoring-live (2 onglets), distincte de la supervision canvas.
+        path: '/bos/monitoring-live',
         description: 'bos_monitoring_live_desc',
       },
       {

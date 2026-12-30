@@ -52,6 +52,8 @@ const LazyTimSchedulingPage = lazy(async () => {
   return { default: module.TimSchedulingPage };
 });
 const LazyBosWorkflowManagementPage = lazy(() => import('./BosWorkflowManagementPage'));
+// US-J10-E07 (Jalon 4) : page BOS → Monitoring Live (2 onglets).
+const LazyBosMonitoringLivePage = lazy(() => import('./bos/BosMonitoringLivePage'));
 const LazyBosMediaModal = lazy(() => import('./modals/BosMediaModal'));
 
 interface RobotPageRouterProps {
@@ -331,6 +333,14 @@ export const RobotPageRouter: React.FC<RobotPageRouterProps> = ({
           headerActions={bosMediaHeaderAction}
           {...workflowProps}
         />
+      );
+    case ROBOT_PAGE_ROUTE_IDS.bosMonitoringLive:
+      return (
+        <Suspense fallback={<RouteFallback />}>
+          <div className="h-full">
+            <LazyBosMonitoringLivePage />
+          </div>
+        </Suspense>
       );
     case ROBOT_PAGE_ROUTE_IDS.bosWorkflowManagement:
       return (

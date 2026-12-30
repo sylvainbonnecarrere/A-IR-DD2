@@ -25,6 +25,7 @@ import { AgentTurnTrace } from '../models/AgentTurnTrace.model';
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 
 import { buildReleaseSnapshotFromGraph, computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilder';
+import { buildZeroSecretPreview } from '../services/j10/zeroSecretSerializer.service';
 
 import { computeReleaseContentHash } from '../domain/workflow/releaseHash';
 
@@ -632,6 +633,87 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         error: error instanceof Error ? error.message : String(error),
       });
       return res.status(500).json({ error: 'Erreur lors de la lecture du run', code: 'RUN_READ_FAILED' });
+    }
+  });
+
+  /**
+   * GET /api/j10/runs/:runId/nodes/:nodeId/io-preview
+   * US-J10-E13 (Jalon 4, arbitrage N) — aperçu JSON I/O d'un node, CONFORME au
+   * contrat zero-secret figé (`CONTRAT-ZERO-SECRET-APERCU-IO.md`) :
+   * - sanitisation PARTAGÉE (`ZeroSecretSerializer`) : denylist de clés +
+   *   scan de secrets en valeur, ordre caviarder → tronquer → sérialiser,
+   *   plafonds actés (16 Ko absolu / 4 Ko I/O / 512 car. / prof 5 / 50 clés /
+   *   20 él.) — amendement A1-A4 ;
+   * - FAIL CLOSED : 500 `ZEROSECRET_PREVIEW_UNAVAILABLE` si la sanitisation
+   *   échoue — JAMAIS le payload brut ;
+   * - ownership 403 `RUN_FORBIDDEN` / 404 `RUN_NOT_FOUND` (anti-oracle) ;
+   * - ANNEXE A : n'utilise JAMAIS `machineSnapshot.transcript` brut — les
+   *   events sont passés par le sanitizer partagé. La route GET /runs/:runId
+   *   (transcript brut) N'EST PAS modifiée dans cette PR (correctif lecture
+   *   en PR séparée après E13, séquencement à trancher avec @03).
+   * - Réponse : { runId, nodeId, preview, truncated, originalSize,
+   *   previewSize, redactions (noms de clés, jamais valeurs), codes }.
+   */
+  router.get('/runs/:runId/nodes/:nodeId/io-preview', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+    try {
+      const runParamsResult = runIdParamSchema.safeParse(req.params.runId);
+      const nodeId = typeof req.params.nodeId === 'string' ? req.params.nodeId.trim() : '';
+      if (!runParamsResult.success || nodeId.length === 0 || nodeId.length > 160) {
+        return res.status(400).json({ error: 'Paramètres invalides', code: 'INVALID_PARAMS' });
+      }
+      const user = req.user as IUser;
+      const runId = runParamsResult.data;
+
+      const run = await WorkflowRun.findOne({ runId: new mongoose.Types.ObjectId(runId) });
+      if (!run) {
+        return res.status(404).json({ error: 'Run introuvable', code: 'RUN_NOT_FOUND' });
+      }
+      if (run.ownerUserId.toHexString() !== String(user.id)) {
+        return res.status(403).json({ error: 'Run appartenant à un autre utilisateur', code: 'RUN_FORBIDDEN' });
+      }
+
+      // Events du run filterés sur le node — JAMAIS le transcript brut
+      // (annexe A). Les payloads passent par le sanitizer partagé.
+      const events = await WorkflowRunEvent.find({ runId: new mongoose.Types.ObjectId(runId) })
+        .sort({ seq: 1 })
+        .lean();
+      const nodeEvents = events.filter((event) => {
+        const payload = event.payload as { nodeId?: string } | undefined;
+        return payload?.nodeId === nodeId;
+      });
+
+      // Aperçu I/O : inputs/outputs des events du node, sanitizés.
+      const ioPayload = nodeEvents.map((event) => ({
+        seq: event.seq,
+        type: event.type,
+        payload: event.payload,
+      }));
+
+      let previewResult;
+      try {
+        previewResult = buildZeroSecretPreview(ioPayload, { runId, nodeId });
+      } catch (sanitizeError) {
+        // FAIL CLOSED : 500 typée, jamais le payload brut.
+        const code = (sanitizeError as { code?: string }).code ?? 'ZEROSECRET_PREVIEW_UNAVAILABLE';
+        logger.warn('[J10WorkflowRunsRoute] io-preview sanitisation échouée', { runId, nodeId, code });
+        return res.status(500).json({ error: 'Aperçu zero-secret indisponible', code });
+      }
+
+      return res.status(200).json({
+        runId,
+        nodeId,
+        preview: previewResult.preview,
+        truncated: previewResult.truncated,
+        originalSize: previewResult.originalSize,
+        previewSize: previewResult.previewSize,
+        redactions: previewResult.redactions,
+        codes: previewResult.codes,
+      });
+    } catch (error) {
+      logger.error('[J10WorkflowRunsRoute] GET /runs/:runId/nodes/:nodeId/io-preview error', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return res.status(500).json({ error: 'Erreur lors de la lecture de l’aperçu I/O', code: 'IO_PREVIEW_READ_FAILED' });
     }
   });
 

@@ -56,3 +56,28 @@ Règle P6 n°3 : « Toute US qui change un écran met à jour la page `docs/` co
 ## 5. Exécution
 
 **Aucune phase P0–P6 lancée.** Aucune modification applicative. En attente de décision du propriétaire sur l'ordre de reprise après les jalons.
+
+---
+
+## TODO §2b — Jalon 4 implémenté (PR en cours, branche `vibe/jalon4-e07-e13-monitoring`)
+
+**Règle P6 n°3 / prompt Jalon 4 §2b** : `docs/` n'existe pas (P3 en pause) →
+**ne pas créer `docs/`**. TODO déposé ici à la place :
+
+- [ ] **À reprendre quand P3 reprendra** : créer `docs/monitoring-live.md`
+  (BOS → Monitoring Live, 2 onglets — US-J10-E07/E13) et mettre à jour les
+  pages « Gérer les workflows » (retrait Arrêt d'urgence des cartes, P7/O) et
+  carte workflow (toast rouge + lien WF-12).
+- [ ] **Captures P4 à refaire** (`npm run docs:screenshots`) : Monitoring Live
+  (2 onglets), Gestion (cartes sans arrêt d'urgence), carte workflow (toast
+  rouge + lien), menu latéral renommé (`/bos/monitoring-live`).
+- [ ] **7 chemins protégés** (backlog J1-docs §4) : **non impactés** par le
+  Jalon 4 — vérifié, aucun déplacement de fichiers `Guides/`.
+- [ ] Ne pas toucher aux `@see Guides/WIP/*` morts de
+  `workflow.controller.ts` (résolu en P5, hors scope code Jalon 4).
+
+Implémentation livrée : page Monitoring Live (2 onglets, onglet 1 complet),
+WF-12 (lien toast rouge), confinement kill switch (P7/O), auteur lisible
+(P8b). Contrat P8 (caviardage JSON I/O) : proposition soumise à @02 —
+`Guides/Features/J10-RUNTIME/PROPOSITION-CONTRAT-P8-zero-secret-json-io.md`.
+

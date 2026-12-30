@@ -8,7 +8,7 @@ import { requireAuth } from '../middleware/auth.middleware';
 
 import { j10RunsRateLimiter } from '../middleware/rateLimiter';
 
-import { IUser } from '../models/User.model';
+import { IUser, User } from '../models/User.model';
 
 import { Workflow } from '../models/Workflow.model';
 
@@ -98,8 +98,10 @@ const auditLimitQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).optional().default(50),
 });
 
-/** Sérialisation WHITELIST du journal d'audit (aucun champ interne, aucun secret). */
-function serializeAuditEntry(entry: IWorkflowDeploymentAudit) {
+/** Sérialisation WHITELIST du journal d'audit (aucun champ interne, aucun secret).
+ *  US-J10-E07 (P8b) : authorDisplayName résolu depuis User (username ou identifiant
+ *  court stable) — jamais les 8 derniers caractères bruts de l'id. */
+function serializeAuditEntry(entry: IWorkflowDeploymentAudit, authorDisplayName?: string | null) {
   return {
     auditId: entry.auditId.toHexString(),
     action: entry.action,
@@ -107,6 +109,10 @@ function serializeAuditEntry(entry: IWorkflowDeploymentAudit) {
     toReleaseId: entry.toReleaseId ? entry.toReleaseId.toHexString() : null,
     ...(entry.reason !== undefined ? { reason: entry.reason } : {}),
     authorUserId: entry.authorUserId.toHexString(),
+    // P8b : nom d'affichage lisible (username User, repli identifiant court stable).
+    ...(authorDisplayName !== undefined && authorDisplayName !== null
+      ? { authorDisplayName }
+      : { authorDisplayName: entry.authorUserId.toHexString().slice(0, 8) }),
     occurredAt: entry.occurredAt.toISOString(),
   };
 }
@@ -1229,7 +1235,7 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
         deployment: serializeDeployment(deployment),
         acceptsNewTriggers: deploymentAcceptsNewTriggers(deployment),
         runtimeWired: isRuntimeWired(),
-        audit: audit.map(serializeAuditEntry),
+        audit: audit.map((entry) => serializeAuditEntry(entry)),
       });
     } catch (error) {
       logger.error('[J10DeploymentsRoute] GET .../deployments error', {
@@ -1269,7 +1275,21 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
       const audit = await store.listDeploymentAudit(workflowId, queryResult.data.limit);
-      return res.status(200).json({ audits: audit.map(serializeAuditEntry) });
+      // US-J10-E07 (P8b) : résolution des auteurs lisibles — jointure User en une
+      // requête (username), repli identifiant court stable (8 car. de l'id).
+      const authorIds = [...new Set(audit.map((entry) => entry.authorUserId.toHexString()))]
+        .filter((id) => mongoose.Types.ObjectId.isValid(id))
+        .map((id) => new mongoose.Types.ObjectId(id));
+      const authors =
+        authorIds.length > 0
+          ? await User.find({ _id: { $in: authorIds } })
+              .select('username')
+              .lean()
+          : [];
+      const authorNameById = new Map(authors.map((author) => [author._id.toHexString(), author.username ?? null]));
+      return res.status(200).json({
+        audits: audit.map((entry) => serializeAuditEntry(entry, authorNameById.get(entry.authorUserId.toHexString()))),
+      });
     } catch (error) {
       logger.error('[J10DeploymentsRoute] GET .../deployments/audit error', {
         error: error instanceof Error ? error.message : String(error),
