@@ -71,11 +71,14 @@ jest.mock('../../stores/useDesignStore', () => {
 
 const mockGetNodesByWorkflow = jest.fn();
 const mockCreateNode = jest.fn();
+const mockUpdateNode = jest.fn();
 
 jest.mock('../../services/workflowService', () => ({
   WorkflowNodeService: {
     getNodesByWorkflow: (...args: unknown[]) => mockGetNodesByWorkflow(...args),
     createNode: (...args: unknown[]) => mockCreateNode(...args),
+    // US-QA-TIM point 2 : nom d'instance appliqué au nœud lié (PUT /v2/nodes).
+    updateNode: (...args: unknown[]) => mockUpdateNode(...args),
   },
 }));
 
@@ -143,6 +146,9 @@ describe('TimSchedulingPage (US-J10-23)', () => {
       ok: true,
       data: { deployment: null, acceptsNewTriggers: false, audit: [] },
     });
+    mockUpdateNode.mockImplementation((id: string, updates: { data?: Record<string, unknown> }) =>
+      Promise.resolve({ id, type: 'trigger', position: { x: 240, y: 80 }, data: updates.data }),
+    );
   });
 
   it('liste vide : état explicite + CTA « Créer un scheduler »', async () => {
@@ -305,10 +311,22 @@ describe('TimSchedulingPage (US-J10-23)', () => {
     await screen.findByTestId(`j10-scheduler-block-${TRIGGER_KEY}`);
 
     fireEvent.click(screen.getByTestId(`j10-scheduler-add-${TRIGGER_KEY}`));
+    // US-QA-TIM point 2 : la modale de nom d'instance s'ouvre (défaut = nom du
+    // trigger), puis confirmation.
+    const input = (await screen.findByTestId('j10-instance-name-input')) as HTMLInputElement;
+    expect(input.value).toBe('Rapport de nuit');
+    fireEvent.click(screen.getByTestId('j10-instance-name-confirm'));
     await waitFor(() => expect(designStoreMockState().setNodes).toHaveBeenCalled());
 
     // Le nœud LIÉ est synchronisé depuis le graphe V2 — AUCUNE création (pas de doublon).
     expect(mockCreateNode).not.toHaveBeenCalled();
+    // US-QA-TIM point 2 : le nom d'instance est appliqué au nœud lié via updateNode.
+    expect(mockUpdateNode).toHaveBeenCalledWith(
+      cronTrigger.nodeId,
+      expect.objectContaining({ data: expect.objectContaining({ name: 'Rapport de nuit' }) }),
+      expect.objectContaining({ isAuthenticated: true }),
+      WORKFLOW_ID,
+    );
     const setNodesArg = designStoreMockState().setNodes.mock.calls[0][0] as Array<{ id: string }>;
     expect(setNodesArg).toHaveLength(1);
     expect(setNodesArg[0].id).toBe(cronTrigger.nodeId);

@@ -114,6 +114,10 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   // par trigger sur la carte) + état de publication résolu serveur (header).
   const [canvasNodes, setCanvasNodes] = useState<V2WorkflowNode[]>([]);
   const [lifecycleState, setLifecycleState] = useState<WorkflowLifecycleState | null>(null);
+  // US-QA-TIM point 2 : modale « Ajouter au workflow » — nom d'instance
+  // (aussi sur la page Scheduling, comme le panel Triggers & Webhooks).
+  const [instanceTarget, setInstanceTarget] = useState<J10WorkflowTrigger | null>(null);
+  const [instanceName, setInstanceName] = useState('');
 
   const failureText = useCallback(
     (failure: Failure, fallback: string) => {
@@ -325,6 +329,9 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   // créer un DOUBLON (bug exposé par l'hydratation US-J10-24 au reload, qui
   // restaurait les DEUX nœuds). Ne créer via POST /v2/nodes qu'en repli si le
   // nœud lié est absent du graphe.
+  // US-QA-TIM point 2 (étape 1) : ouvrir la modale de nom d'instance avant
+  // l'ajout au workflow — même comportement que le panel Triggers & Webhooks
+  // (défaut = nom du trigger + suffixe numérique si des instances existent).
   const addToWorkflow = async (trigger: J10WorkflowTrigger) => {
     if (!validId || busyKey) return;
     if (!isCanvasWorkflow) {
@@ -337,6 +344,24 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       setNotice({ kind: 'ok', text: t('j10_scheduler_already_on_graph', 'Ce scheduler est déjà sur la carte du workflow.') });
       return;
     }
+    const auth = readStoredAuthDataForSession();
+    if (!auth?.accessToken) {
+      setNotice({ kind: 'error', text: t('j10_scheduler_auth_required', 'Connexion requise pour modifier le graphe.') });
+      return;
+    }
+    const sameKey = state.nodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length;
+    setInstanceName(sameKey > 0 ? `${trigger.name} ${sameKey + 1}` : trigger.name);
+    setInstanceTarget(trigger);
+  };
+
+  // US-QA-TIM point 2 (étape 2) : ajout effectif avec le nom d'instance
+  // (data.name additif — le nœud lié du graphe V2 reçoit aussi le nom via
+  // PUT /v2/nodes/:nodeId pour que prototype et instance soient différenciés).
+  const confirmAddToWorkflow = async () => {
+    const target = instanceTarget;
+    if (!target || !validId || busyKey) return;
+    let trigger = target;
+    const trimmedName = instanceName.trim() || trigger.name;
     setBusyKey(trigger.triggerKey);
     setNotice(null);
     try {
@@ -355,17 +380,25 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       const graphNodes = await WorkflowNodeService.getNodesByWorkflow(workflowId, options);
       const linkedNode = graphNodes.find((node) => node.id === trigger.nodeId || node.data?.triggerKey === trigger.triggerKey);
       if (linkedNode) {
-        const nodes = state.nodes.filter((node) => node.id !== linkedNode.id && node.data?.triggerKey !== trigger.triggerKey);
-        useDesignStore.getState().setNodes([...nodes, linkedNode]);
+        const renamed =
+          linkedNode.data?.name !== trimmedName
+            ? await WorkflowNodeService.updateNode(linkedNode.id, { data: { ...linkedNode.data, name: trimmedName } }, options, workflowId)
+            : linkedNode;
+        const nodes = useDesignStore
+          .getState()
+          .nodes.filter((node) => node.id !== renamed.id && node.data?.triggerKey !== trigger.triggerKey);
+        useDesignStore.getState().setNodes([...nodes, renamed]);
+        setInstanceTarget(null);
         setNotice({ kind: 'ok', text: t('j10_scheduler_added_to_workflow', 'Nœud trigger ajouté au workflow.') });
         return;
       }
       // Repli : création si le nœud lié est absent du graphe V2.
-      const triggerCount = state.nodes.filter((node) => node.type === 'trigger').length;
-      const draft = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 + triggerCount * 140 });
+      const triggerCount = useDesignStore.getState().nodes.filter((node) => node.type === 'trigger').length;
+      const draft = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 + triggerCount * 140 }, trimmedName);
       const persisted = await WorkflowNodeService.createNode(draft, options, workflowId);
-      const nodes = state.nodes.filter((node) => node.data?.triggerKey !== trigger.triggerKey);
+      const nodes = useDesignStore.getState().nodes.filter((node) => node.data?.triggerKey !== trigger.triggerKey);
       useDesignStore.getState().setNodes([...nodes, persisted]);
+      setInstanceTarget(null);
       setNotice({ kind: 'ok', text: t('j10_scheduler_added_to_workflow', 'Nœud trigger ajouté au workflow.') });
     } catch (error) {
       setNotice({
@@ -595,6 +628,49 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                 disabled={busyKey === 'form'}
               >
                 {form.mode === 'edit' ? t('j10_scheduler_save', 'Enregistrer') : t('j10_scheduler_create_submit', 'Créer le scheduler')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+
+        {/* US-QA-TIM point 2 : modale « Ajouter au workflow » — nom d'instance
+            (mêmes testids que le panel Triggers & Webhooks). */}
+        <Modal
+          isOpen={instanceTarget !== null}
+          onClose={() => setInstanceTarget(null)}
+          title={t('j10_instance_name_title', 'Ajouter au workflow')}
+          size="md"
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void confirmAddToWorkflow();
+            }}
+            className="space-y-4"
+            data-testid="j10-instance-name-form"
+          >
+            <div>
+              <label htmlFor="scheduler-instance-name" className="block text-sm font-medium text-gray-300 mb-1">
+                {t('j10_instance_name_label', 'Nom de l’instance sur la carte')}
+              </label>
+              <input
+                id="scheduler-instance-name"
+                data-testid="j10-instance-name-input"
+                type="text"
+                value={instanceName}
+                onChange={(event) => setInstanceName(event.target.value)}
+                maxLength={100}
+                required
+                className="w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                placeholder={t('j10_instance_name_placeholder', 'Ex. Notification clients 2')}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setInstanceTarget(null)}>
+                {t('cancel', 'Annuler')}
+              </Button>
+              <Button type="submit" variant="primary" tone="red" data-testid="j10-instance-name-confirm" disabled={Boolean(busyKey)}>
+                {t('j10_instance_name_confirm', 'Ajouter au workflow')}
               </Button>
             </div>
           </form>

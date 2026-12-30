@@ -218,10 +218,16 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
     .toBe(true);
   expect(triggerKey).toMatch(/.+/);
   await expect(page.getByTestId(`j10-scheduler-block-${triggerKey}`)).toBeVisible();
-  await expect(page.getByTestId(`j10-scheduler-block-${triggerKey}`)).toContainText('Non déployé');
+  // US-QA-TIM point 3 : l'ancien badge « Non déployé » est remplacé par les
+  // badges carte — 0 instance sur le graphe V2 avant l'ajout au workflow.
+  await expect(page.getByTestId(`j10-scheduler-deployed-on-canvas-${triggerKey}`)).toContainText('Déployé sur la carte : 0');
+  await expect(page.getByTestId(`j10-scheduler-armed-count-${triggerKey}`)).toContainText('Armés : 0');
 
   // --- 2. « ajouter au workflow » : nœud trigger persisté sur le graphe V2 ---
   await page.getByTestId(`j10-scheduler-add-${triggerKey}`).click();
+  // US-QA-TIM point 2 : modale de nom d'instance avant l'ajout (défaut pré-rempli).
+  await expect(page.getByTestId('j10-instance-name-form')).toBeVisible();
+  await page.getByTestId('j10-instance-name-confirm').click();
   await expect
     .poll(async () => {
       const graph = await api<{ nodes: GraphNode[] }>(request, 'GET', `/api/workflows/${workflowId}/v2/graph`, {
@@ -230,6 +236,11 @@ test('US-J10-23 — Scheduling → node CRON rouge → edge persistée → suppr
       return graph.status === 200 && graph.body.nodes.some((node) => node.data?.triggerKey === triggerKey);
     })
     .toBe(true);
+  // Le badge « Déployé sur la carte » passe à 1 après le refresh de la page
+  // (polling 15 s de TimSchedulingPage — US-QA-TIM point 3).
+  await expect(page.getByTestId(`j10-scheduler-deployed-on-canvas-${triggerKey}`)).toContainText('Déployé sur la carte : 1', {
+    timeout: 30_000,
+  });
 
   // --- 3. Node CRON ROUGE visible sur la carte (navigation SPA, store intact),
   //        handles source + target ---
