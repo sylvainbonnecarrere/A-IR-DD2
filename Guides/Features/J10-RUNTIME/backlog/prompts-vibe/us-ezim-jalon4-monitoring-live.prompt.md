@@ -27,6 +27,19 @@
 - **Annexe A — vigilance transcript brut** : `GET /runs/:runId` (`j10WorkflowRuns.routes.ts`) sérialise `AgentTurnTrace.machineSnapshot.transcript` sans sanitisation → **ne JAMAIS utiliser ce transcript brut pour l’aperçu E13**. Correctif lecture = solution ① : même fonction partagée de caviardage/troncature sur toute sérialisation de transcript + tests zero-secret sur cette route. Solutions ② (sanitisation à l’écriture) et ③ (`ZeroSecretSerializer` central toutes routes j10) = **hors Jalon 4** (chantier sécurité §4.3/4.4/4.9) → à signaler dans l’insight §10, ne pas implémenter maintenant.
 - **Séquencement proposé du correctif lecture transcript** (à trancher avec @03, arbitrage propriétaire) : **PR séparée dédiée juste après E13** (route différente, tests zero-secret propres), ou commit distinct dans la PR E13 si petit.
 
+## 1c. Revue @02 de la proposition P8 (`REVUE-02-CONTRAT-P8.md`, main `d687239` — commit proposition `2d857725` sur ta branche) : amendements A1–A4 BLOQUANTS avant toute implémentation E13
+
+**Verdict @02 : validation CONDITIONNELLE.** Validé tel quel : route `GET /api/j10/workflows/:workflowId/runs/:runId/nodes/:nodeId/io-preview` (requireAuth + `j10RunsRateLimiter` 60/min + montage `/api/j10`), ownership 404 inexistant / 403 autre propriétaire (anti-oracle), réponse whitelistée, `redactions` = noms de clés seuls.
+
+- **A1 — scan de secrets en VALEUR** (trou principal) : ajouter les motifs du contrat figé §2.2 (`sk-[A-Za-z0-9_-]{16,}`, `Bearer \S+`, PEM `-----BEGIN … PRIVATE KEY-----`, `AKIA[0-9A-Z]{16}`, `ghp_[A-Za-z0-9]{30,}`, `xox[baprs]-`, JWT `eyJ…`, URLs `://user:pass@`) → `"[REDACTED]"` + tests dédiés (secret en valeur sous clé anodine, tous niveaux).
+- **A2 — matching de clés** : **substring insensible à la casse sur le nom de clé** (pas chemin pointillé exact), en réutilisant/étendant `RUNTIME_EVENT_SENSITIVE_KEYS` (`runtimeEvent.contract.ts`).
+- **A3 — liste de clés à compléter** : `session`, `jwt`, `credential`, `id_token`, `proxy-authorization`, `x-auth-token`, `passphrase`, `accesskey` + PII existante `email`, `userId`, `username`, `fullName`.
+- **A4 — gouvernance du contrat figé** : taxonomie `ZEROSECRET_*` + logs métadonnées seules (jamais la valeur), **fail closed** `500 ZEROSECRET_PREVIEW_UNAVAILABLE` (jamais le payload brut), ordre **caviarder → tronquer → sérialiser** + test d’ordre, compteurs `originalSize`/`previewSize`.
+- **Plafonds — ARBITRAGE PROPRIÉTAIRE EN COURS, ne pas figer dans le code avant son verdict** : ta proposition (16 Ko total / 4 Ko par I/O / 50 entrées / prof 5, plafonds 512/car et 20/tableau supprimés) vs contrat figé (4 Ko/node, 512/car, prof 4, 50 clés, 20 él.). Position @02 : 16 Ko OK comme plafond absolu **si** 512 car./champ et 20 él./tableau sont conservés, prof 5 OK. Le propriétaire tranche (arbitrage N).
+- **Annexe A** : aucun champ additif ne doit sérialiser `machineSnapshot.transcript` brut — endpoint dédié sur events sanitizés = bonne option ; tout champ additif passe par le même sanitizer.
+- **Tests §5 de la revue** à ajouter : secrets en valeur (A1), variantes de casse/imbrication (A2), clés A3, test d’ordre (A4), fail-closed (500 typé, pas de payload), aucun secret dans les logs, compteurs présents.
+- **Règle d’arrêt** : **ne commence AUCUNE implémentation E13** tant que (a) A1–A4 + tests §5 intégrés dans la proposition P8 et re-validés par @02, et (b) plafonds arbitrés par le propriétaire. Insight §10 : la revue @02, les amendements intégrés, les points en attente d’arbitrage. Séquencement correctif lecture transcript : à trancher avec @03 (proposition : PR séparée après E13).
+
 ## 2. Tests et gate
 
 - Spec E2E Jalon 4 : WF-11 (2 onglets peuplés) + WF-12 (lien) ; tests backend zero-secret bloquants pour le caviardage (N/P8).
