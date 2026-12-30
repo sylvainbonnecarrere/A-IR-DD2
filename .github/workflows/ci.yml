@@ -952,6 +952,26 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
 
+  doc-links:
+    name: Doc Links Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+
+      # Règle de gouvernance P6 n°5 (lot 1 P5-b, 2026-12-30) : contrôle bloquant des liens
+      # relatifs markdown sur la documentation vivante (archive 90-archive/ exclue par design :
+      # snapshots figés — voir en-tête de scripts/ci/check-doc-links.mjs).
+      - name: Gate — aucun lien relatif cassé dans la doc vivante
+        run: node scripts/ci/check-doc-links.mjs --strict
+
   report:
     name: CI Run Report
     needs:
@@ -973,6 +993,7 @@ jobs:
       - j10-terminology-gate
       - j10-agent-turn-gate
       - lockfile-dual-npm-ci
+      - doc-links
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

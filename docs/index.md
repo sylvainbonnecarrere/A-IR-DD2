@@ -13,7 +13,7 @@ Bienvenue dans la documentation utilisateur d'A-IR-DD2, la plateforme visuelle d
 | Créer son premier workflow | [premier-workflow.md](premier-workflow.md) — tutoriel 10 minutes |
 | Comprendre le vocabulaire de l'écran | [glossaire.md](glossaire.md) |
 | Résoudre un problème | [depannage.md](depannage.md) |
-| Découvrir une fonctionnalité | [fonctionnalites/](fonctionnalites/) — 10 pages par sujet |
+| Découvrir une fonctionnalité | [fonctionnalites/](fonctionnalites/) — 11 pages par sujet |
 | Suivre un scénario complet | [cas-usage/](cas-usage/) — 3 scénarios de bout en bout |
 | Superviser les runs en direct | [monitoring-live.md](monitoring-live.md) — BOS → Monitoring Live |
 

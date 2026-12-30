@@ -14,5 +14,6 @@ Une page par sujet, au même format : *À quoi ça sert* → *Comment faire* →
 | 8 | [connexions-api-bdd.md](connexions-api-bdd.md) | Connexions API et BDD — **POC état local** |
 | 9 | [medias-memoire-sauvegarde.md](medias-memoire-sauvegarde.md) | Médias, mémoire, sauvegarde invité/authentifié |
 | 10 | [securite-utilisateur.md](securite-utilisateur.md) | Sécurité : où vont les clés, ce que voit le navigateur |
+| 11 | [multi-workflows.md](multi-workflows.md) | Gérer plusieurs workflows (Workflow Actuel, défaut, bascule) — ajout P5-b lot 2 |
 
 Page transverse : [../monitoring-live.md](../monitoring-live.md) — BOS → Monitoring Live (2 onglets).
