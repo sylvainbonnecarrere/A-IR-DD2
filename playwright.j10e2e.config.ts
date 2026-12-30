@@ -117,7 +117,12 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: ['**/EZIM.G1.triggers.e2e.spec.ts', '**/EZIM.Gate1.parcours.e2e.spec.ts', '**/EZIM.Gate2.preuve.e2e.spec.ts'],
+      testIgnore: [
+        '**/EZIM.G1.triggers.e2e.spec.ts',
+        '**/EZIM.Gate1.parcours.e2e.spec.ts',
+        '**/EZIM.Gate2.preuve.e2e.spec.ts',
+        '**/EZIM.Jalon5.replay-global.e2e.spec.ts',
+      ],
       use: {
         ...devices['Desktop Chrome'],
       },
@@ -138,6 +143,17 @@ export default defineConfig({
       // serait refusée (assert runtimeWired===true en tête de spec).
       name: 'chromium-gate1-parcours',
       testMatch: '**/EZIM.Gate1.parcours.e2e.spec.ts',
+      use: {
+        ...devices['Desktop Chrome'],
+      },
+    },
+    {
+      // US-J10-E08 (Jalon 5 / E5) : replay global WF-01…WF-13, UNIQUEMENT dans
+      // le job CI `j10-e2e-wf-replay-global`. Exclue du projet `chromium`
+      // (testIgnore) pour ne pas doubler la durée de Phase 3 : le job dédié
+      // tourne à chaque CI et constitue la preuve globale unique.
+      name: 'chromium-wf-replay',
+      testMatch: '**/EZIM.Jalon5.replay-global.e2e.spec.ts',
       use: {
         ...devices['Desktop Chrome'],
       },
