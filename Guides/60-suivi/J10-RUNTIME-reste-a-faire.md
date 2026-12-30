@@ -105,6 +105,8 @@ concis (scan entropie = faux positifs possibles).
 
 ## Priorisation @09 — 2026-12-30 (post gates Jalon 1→5 validées, main `5d5993f`)
 
+- **🔴 BLOQUANT (QA 2026-12-30, avant le point 5 et avant J5/J6)** : chantier TIM `us-j10-qa-tim-nodes-independance-ux.prompt.md` — indépendance trigger/node (bug critique : supprimer le node carte supprime le prototype), modale nom d'instance, page Scheduling (Déployé sur la carte : N / Armés : N / statut lifecycle en header), dimensions node (largeur+typo = agents, hauteur = moitié), header noir pleine largeur + plein écran, Tester masqué sur cron + toasts arm/test. À lancer AVANT `us-j10-sec-l1-l4-h6-chantier-securite.prompt.md`.
+
 Ordre proposé pour la suite :
 
 1. **Merge #189 (P3 docs) + lancement P5/P6** (agent doc, handoff prêt `us-j1-docs-p5-p6-rangement-gouvernance.prompt.md`) — docs-only, aucun risque. *(en attente autorisation merge @09)*
