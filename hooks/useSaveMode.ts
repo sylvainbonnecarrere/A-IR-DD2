@@ -20,8 +20,24 @@ import { useAuth } from './useAuth';
 import { API_BASE_URL } from '../config/api.config';
 import { isBackendDown } from '../utils/backendReachability';
 import { useSaveModeStore, SaveMode, loadGuestSaveMode, saveGuestSaveMode } from '../stores/useSaveModeStore';
+import { useWorkflowSaveStore } from '../stores/useWorkflowSaveStore';
 
 const DEFAULT_SAVE_MODE: SaveMode = 'manual';
+
+/**
+ * US-QA point 4 (2026-12-30) : UNE SEULE source de vérité pour le mode de
+ * sauvegarde — la préférence (`useSaveModeStore`, chargée depuis l'API pour un
+ * utilisateur authentifié, depuis `localStorage['guest_save_mode']` pour un
+ * guest) est propagée à `useWorkflowSaveStore`, lu par le bouton S ET
+ * l'auto-save (`useWorkflowSave`). `useWorkflowSaveStore.setSaveMode` n'avait
+ * aucun caller : le bouton ne suivait pas la préférence persistée sans
+ * rechargement. La synchro est inconditionnelle : pour un guest, la pref EST
+ * le localStorage (fallback guest uniquement) ; pour un authentifié, la pref
+ * API l'emporte sur le localStorage.
+ */
+function syncWorkflowSaveMode(mode: SaveMode): void {
+  useWorkflowSaveStore.getState().setSaveMode(mode);
+}
 
 interface UseSaveModeReturn {
   saveMode: SaveMode;
@@ -46,6 +62,7 @@ export function useSaveMode(): UseSaveModeReturn {
         // on garde le mode par défaut, rechargé au retour du backend via la sonde.
         if (isBackendDown()) {
           initialize(DEFAULT_SAVE_MODE);
+          syncWorkflowSaveMode(DEFAULT_SAVE_MODE);
           setLoading(false);
           return;
         }
@@ -63,8 +80,10 @@ export function useSaveMode(): UseSaveModeReturn {
             const data = await response.json();
             const mode = data.preferences?.saveMode || DEFAULT_SAVE_MODE;
             initialize(mode);
+            syncWorkflowSaveMode(mode);
           } else {
             initialize(DEFAULT_SAVE_MODE);
+            syncWorkflowSaveMode(DEFAULT_SAVE_MODE);
           }
         } catch (err) {
           // QA 2026-12-07 : TypeError "Failed to fetch" = erreur réseau (backend down, déjà
@@ -74,6 +93,7 @@ export function useSaveMode(): UseSaveModeReturn {
             console.warn('[useSaveMode] Failed to load from API:', err);
           }
           initialize(DEFAULT_SAVE_MODE);
+          syncWorkflowSaveMode(DEFAULT_SAVE_MODE);
         } finally {
           setLoading(false);
         }
@@ -81,6 +101,7 @@ export function useSaveMode(): UseSaveModeReturn {
         // Mode invité: charger depuis localStorage
         const mode = loadGuestSaveMode();
         initialize(mode);
+        syncWorkflowSaveMode(mode);
       }
     };
 
@@ -111,6 +132,7 @@ export function useSaveMode(): UseSaveModeReturn {
 
           // ⭐ IMPORTANT: Met à jour le store GLOBAL
           setStoreSaveMode(mode);
+          syncWorkflowSaveMode(mode);
         } catch (err) {
           console.error('[useSaveMode] Failed to save to API:', err);
           throw err;
@@ -121,6 +143,7 @@ export function useSaveMode(): UseSaveModeReturn {
         // Mode invité: sauvegarder dans localStorage
         saveGuestSaveMode(mode);
         setStoreSaveMode(mode);
+        syncWorkflowSaveMode(mode);
       }
     },
     [isAuthenticated, accessToken, setStoreSaveMode, setLoading],

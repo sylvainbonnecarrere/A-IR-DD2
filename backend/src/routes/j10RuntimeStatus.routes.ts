@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from 'express';
 
 import { requireAuth } from '../middleware/auth.middleware';
 
-import { j10RunsRateLimiter } from '../middleware/rateLimiter';
+import { j10RunsReadRateLimiter } from '../middleware/rateLimiter';
 
 import { getJ10RuntimeStatus, type J10RuntimeStatus } from '../services/j10/runtimeStatus.service';
 
@@ -28,16 +28,20 @@ import { logger } from '../services/logger';
 
 export interface J10RuntimeStatusRouterDeps {
   rateLimiter?: RequestHandler;
+  /** Limiter LECTURE (défaut : j10RunsReadRateLimiter 300/min ; repli sur le limiter injecté en test). */
+  readRateLimiter?: RequestHandler;
   /** Défaut : `getJ10RuntimeStatus` avec les sondes réelles du process. */
   getStatus?: () => Promise<J10RuntimeStatus>;
 }
 
 export function createJ10RuntimeStatusRouter(deps: J10RuntimeStatusRouterDeps = {}): Router {
   const router = Router();
-  const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+  // US-QA point 6 : les GET (lectures pollées Supervision) utilisent le read limiter
+  // séparé (300/min) ; en test, le limiter injecté reste la référence pour les DEUX.
+  const readRateLimiter = deps.readRateLimiter ?? deps.rateLimiter ?? j10RunsReadRateLimiter;
   const getStatus = deps.getStatus ?? (() => getJ10RuntimeStatus());
 
-  router.get('/runtime/status', requireAuth, rateLimiter, async (_req, res) => {
+  router.get('/runtime/status', requireAuth, readRateLimiter, async (_req, res) => {
     try {
       const status = await getStatus();
       res.status(200).json(status);

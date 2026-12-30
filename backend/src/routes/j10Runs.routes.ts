@@ -4,7 +4,7 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.middleware';
-import { j10RunsRateLimiter } from '../middleware/rateLimiter';
+import { j10RunsRateLimiter, j10RunsReadRateLimiter } from '../middleware/rateLimiter';
 import { IUser } from '../models/User.model';
 import { toRunContract, WorkflowRun } from '../models/WorkflowRun.model';
 import { WorkflowQueueJob } from '../models/WorkflowQueueJob.model';
@@ -73,6 +73,8 @@ export interface J10RunsRouterDeps {
   store?: WorkflowRuntimeStore;
   /** Rate limiter (défaut : j10RunsRateLimiter, 60 req/min/user) — injectable en test. */
   rateLimiter?: RequestHandler;
+  /** Limiter LECTURE (défaut : j10RunsReadRateLimiter 300/min ; repli sur le limiter injecté en test). */
+  readRateLimiter?: RequestHandler;
 }
 
 function sendArtifactError(res: Response, error: unknown, operation: string): Response {
@@ -98,6 +100,9 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
   const artifacts = deps.artifacts ?? new ArtifactResolver(workspace);
   const store = deps.store ?? new WorkflowRuntimeStore(undefined, workspace);
   const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+  // US-QA point 6 : les GET (lectures pollées Supervision) utilisent le read limiter
+  // séparé (300/min) ; en test, le limiter injecté reste la référence pour les DEUX.
+  const readRateLimiter = deps.readRateLimiter ?? deps.rateLimiter ?? j10RunsReadRateLimiter;
 
   async function loadOwnedRun(req: Request, res: Response) {
     const paramsResult = runIdParamSchema.safeParse(req.params.runId);
@@ -118,7 +123,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
     return { runId: paramsResult.data, run };
   }
 
-  router.get('/:runId/artifacts', requireAuth, rateLimiter, async (req, res) => {
+  router.get('/:runId/artifacts', requireAuth, readRateLimiter, async (req, res) => {
     try {
       const loaded = await loadOwnedRun(req, res);
       if (!loaded) return;
@@ -129,7 +134,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
     }
   });
 
-  router.get('/:runId/artifacts/content', requireAuth, rateLimiter, async (req, res) => {
+  router.get('/:runId/artifacts/content', requireAuth, readRateLimiter, async (req, res) => {
     try {
       const loaded = await loadOwnedRun(req, res);
       if (!loaded) return;
@@ -292,7 +297,7 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
    *   étapes `run:waiting_human` non résolues, US-EZIM-G2-03 — tous additifs optionnels)
    * - 400 INVALID_PARAMS / 403 RUN_FORBIDDEN / 404 RUN_NOT_FOUND
    */
-  router.get('/:runId/trace', requireAuth, rateLimiter, async (req, res) => {
+  router.get('/:runId/trace', requireAuth, readRateLimiter, async (req, res) => {
     try {
       const loaded = await loadOwnedRun(req, res);
       if (!loaded) return;

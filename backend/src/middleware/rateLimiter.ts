@@ -160,6 +160,46 @@ export function createJ10RunsRateLimiter(max: number = resolveJ10RunsRateLimitPe
 
 export const j10RunsRateLimiter = createJ10RunsRateLimiter();
 
+/**
+ * Rate limiter LECTURE des routes J10-RUNTIME (US-QA point 6, 2026-12-30) :
+ * SÉPARÉ du limiter de mutation `j10RunsRateLimiter` (60 req/min) pour que les
+ * lectures pollées par le panneau Supervision ne soient pas bridées (429 console
+ * récurrents bloquants DoD §8). Par utilisateur (clé = userId JWT, repli IP via
+ * ipKeyGenerator), **300 req/min** par défaut (50 en `NODE_ENV=test`).
+ * Configurable par env `J10_RUNS_READ_RATE_LIMIT_PER_MIN` (pattern insight-27 A3).
+ * Les lectures sont idempotentes et l'ownership (404/403 anti-oracle) est
+ * inchangé — pas d'énumération supplémentaire possible au-delà de l'existant.
+ * Réponse 429 JSON stable (même contrat que le limiter de mutation).
+ */
+export function resolveJ10RunsReadRateLimitPerMin(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.J10_RUNS_READ_RATE_LIMIT_PER_MIN;
+  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+  if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  return env.NODE_ENV === 'test' ? 50 : 300;
+}
+
+export function createJ10RunsReadRateLimiter(max: number = resolveJ10RunsReadRateLimitPerMin()): RateLimitRequestHandler {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max,
+    keyGenerator: (req) => {
+      const user = req.user as IUser | undefined;
+      if (user?.id) return `user:${user.id}`;
+      return req.ip ? ipKeyGenerator(req.ip) : 'unknown';
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      const user = req.user as IUser | undefined;
+      logger.warn('[J10 runs read] Rate limit exceeded', { userId: user?.id ?? null });
+      res.set('Retry-After', '60');
+      res.status(429).json({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+    },
+  });
+}
+
+export const j10RunsReadRateLimiter = createJ10RunsReadRateLimiter();
+
 export function createJ10TriggerTestRateLimiter(max = process.env.NODE_ENV === 'test' ? 100 : 10): RateLimitRequestHandler {
   return rateLimit({
     windowMs: 60 * 1000,

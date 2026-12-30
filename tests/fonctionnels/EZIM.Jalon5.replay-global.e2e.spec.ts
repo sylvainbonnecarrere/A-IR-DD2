@@ -226,16 +226,13 @@ test.describe('Jalon 5 / E5 — Replay global WF-01…WF-13 (US-J10-E08)', () =>
   test('WF-03 — mode auto-save : loader discret (workflow-save-indicator) à la place du bouton S', async ({ page, request }) => {
     const session = await registerUser(request);
     await createWorkflow(request, session.token, `WF03-${E2E_NAMESPACE}`);
+    // US-QA point 4 (PR #193) : pour un utilisateur AUTHENTIFIÉ, la pref API
+    // (`PUT /api/user-settings`) EST la source de vérité — `useSaveMode`
+    // (monté par `useWorkflowSave`) la charge au montage du canvas et la
+    // propage au store du bouton S. Le localStorage `guest_save_mode` n'est
+    // plus le fallback des authentifiés : configurer le mode via l'API.
+    await setSaveMode(request, session.token, 'auto');
     await initAuth(page, session);
-    // Le bouton de sauvegarde lit `useWorkflowSaveStore.saveMode`, initialisé
-    // AU MONTAGE depuis localStorage['guest_save_mode'] (stores/useWorkflowSaveStore.ts:66).
-    // La préférence API `PUT /api/user-settings` alimente le store DISTINCT
-    // `useSaveModeStore` (SettingsModal) — la définir avant le chargement de
-    // l'app simule un mode auto persisté. Écart applicatif signalé dans le
-    // dossier de gate (synchronisation live absent — hors scope E08).
-    await page.addInitScript(() => {
-      localStorage.setItem('guest_save_mode', 'auto');
-    });
     await openWorkflowCanvas(page);
 
     // Mode auto + modifiable (workshop, fallback deployment null) → loader

@@ -20,6 +20,7 @@ import { useWorkflowSaveStore } from '../stores/useWorkflowSaveStore';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotificationsOptional } from '../contexts/NotificationContext';
 import { useLocalization } from '../hooks/useLocalization';
+import { useSaveMode } from '../hooks/useSaveMode';
 import { PersistenceService } from '../services/persistenceService';
 import { isBackendDown } from '../utils/backendReachability';
 import type { V2WorkflowNode, V2WorkflowEdge } from '../types';
@@ -57,6 +58,11 @@ export function useWorkflowSave({
   const { t } = useLocalization();
   const notifications = useNotificationsOptional();
   const { isAuthenticated, accessToken } = useAuth();
+  // US-QA point 4 : charger la préférence persistée de mode de sauvegarde AU
+  // MONTAGE du canvas (sinon elle n'est lue que lorsque Settings est ouvert) ;
+  // useSaveMode propage le mode à useWorkflowSaveStore (bouton S + auto-save)
+  // sans rechargement. En invité : lecture localStorage uniquement, aucune requête.
+  useSaveMode();
   const nodes = useDesignStore((state) => state.nodes);
   const edges = useDesignStore((state) => state.edges);
   const designWorkflowId = useDesignStore((state) => state.currentWorkflowId);

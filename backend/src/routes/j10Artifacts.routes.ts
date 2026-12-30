@@ -2,7 +2,7 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import path from 'path';
 import { z } from 'zod';
 import { requireAuth } from '../middleware/auth.middleware';
-import { j10RunsRateLimiter } from '../middleware/rateLimiter';
+import { j10RunsReadRateLimiter } from '../middleware/rateLimiter';
 import { toCompatibleArtifactRef } from '../domain/workflow/artifactRef.contract';
 import { Workflow } from '../models/Workflow.model';
 import type { IUser } from '../models/User.model';
@@ -21,6 +21,8 @@ const artifactContentQuerySchema = z.object({
 export interface J10ArtifactsRouterDeps {
   artifacts?: ArtifactResolver;
   rateLimiter?: RequestHandler;
+  /** Limiter LECTURE (défaut : j10RunsReadRateLimiter 300/min ; repli sur le limiter injecté en test). */
+  readRateLimiter?: RequestHandler;
 }
 
 function sendWorkspaceArtifactError(res: Response, error: unknown, operation: string): Response {
@@ -40,7 +42,9 @@ function sendWorkspaceArtifactError(res: Response, error: unknown, operation: st
 export function createJ10ArtifactsRouter(deps: J10ArtifactsRouterDeps = {}): Router {
   const router = Router();
   const artifacts = deps.artifacts ?? getDefaultArtifactResolver();
-  const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+  // US-QA point 6 : les GET (lectures pollées Supervision) utilisent le read limiter
+  // séparé (300/min) ; en test, le limiter injecté reste la référence pour les DEUX.
+  const readRateLimiter = deps.readRateLimiter ?? deps.rateLimiter ?? j10RunsReadRateLimiter;
 
   async function loadOwnedWorkflow(req: Request, res: Response): Promise<string | null> {
     const parsed = workflowIdParamSchema.safeParse(req.params.workflowId);
@@ -61,7 +65,7 @@ export function createJ10ArtifactsRouter(deps: J10ArtifactsRouterDeps = {}): Rou
     return parsed.data;
   }
 
-  router.get('/:workflowId/artifacts', requireAuth, rateLimiter, async (req, res) => {
+  router.get('/:workflowId/artifacts', requireAuth, readRateLimiter, async (req, res) => {
     try {
       const workflowId = await loadOwnedWorkflow(req, res);
       if (!workflowId) return;
@@ -81,7 +85,7 @@ export function createJ10ArtifactsRouter(deps: J10ArtifactsRouterDeps = {}): Rou
     }
   });
 
-  router.get('/:workflowId/artifacts/content', requireAuth, rateLimiter, async (req, res) => {
+  router.get('/:workflowId/artifacts/content', requireAuth, readRateLimiter, async (req, res) => {
     try {
       const workflowId = await loadOwnedWorkflow(req, res);
       if (!workflowId) return;

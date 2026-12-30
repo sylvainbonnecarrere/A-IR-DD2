@@ -101,7 +101,7 @@ concis (scan entropie = faux positifs possibles).
 
 - **QA 2026-12-30, point 6 (429)** : `GET /api/j10/runs/:id` et `GET /api/j10/workflows/:id/deployments` renvoient 429 (Too Many Requests) car `j10RunsRateLimiter` 60/min s'applique aussi aux lectures pollees par le panneau Supervision. Non bloquant pour les gates (@09 : traiter plus tard) — piste : rate limiter lecture séparé plus permissif (ex. 300/min) sur les GET, 60/min conservé sur les mutations, revue @02 avant changement de posture.
 
-- **Bug applicatif repéré en E08 (replay WF, hors scope, lecture seule)** : synchro live du mode sauvegarde du bouton S — `WorkflowSaveButton` lit `saveMode` depuis `useWorkflowSaveStore` (init au montage depuis `localStorage['guest_save_mode']`) ; la préférence API (`PUT /api/user-settings`) alimente `useSaveModeStore` (SettingsModal) et `useWorkflowSaveStore.setSaveMode` n'a **aucun caller** → le mode du bouton ne suit pas la préférence persistée sans rechargement. À investiguer (proposé @06/@18) — cf. recommandations Jalon 5 §1.6 + insight-50.
+- ~~**Bug applicatif repéré en E08 (replay WF, hors scope, lecture seule)**~~ **RÉSOLU par PR #193 (2026-12-30)** : synchro live du mode sauvegarde du bouton S — `WorkflowSaveButton` lit `saveMode` depuis `useWorkflowSaveStore` (init au montage depuis `localStorage['guest_save_mode']`) ; la préférence API (`PUT /api/user-settings`) alimente `useSaveModeStore` (SettingsModal) et `useWorkflowSaveStore.setSaveMode` n'a **aucun caller** → le mode du bouton ne suit pas la préférence persistée sans rechargement. À investiguer (proposé @06/@18) — cf. recommandations Jalon 5 §1.6 + insight-50.
 
 ## Priorisation @09 — 2026-12-30 (post gates Jalon 1→5 validées, main `5d5993f`)
 
@@ -109,8 +109,8 @@ Ordre proposé pour la suite :
 
 1. **Merge #189 (P3 docs) + lancement P5/P6** (agent doc, handoff prêt `us-j1-docs-p5-p6-rangement-gouvernance.prompt.md`) — docs-only, aucun risque. *(en attente autorisation merge @09)*
 2. **US sécu zero-secret annexe A** : correctif lecture `GET /runs/:runId` — transcript brut jamais exposé (sanitizer partagé Jalon 4, ordre caviarder→tronquer→sérialiser, fail-closed `500 ZEROSECRET_PREVIEW_UNAVAILABLE`, tests §3 du contrat) — PR séparée, @03, revue @02. **À faire avant J11** et avant toute exposition de la route.
-3. **US QA 429** : rate limiter lecture séparé (GET ~300/min) vs mutations (60/min) sur les routes j10 runs/deployments — corrige les erreurs console 429 du panneau Supervision (point QA 6) — revue @02 avant changement de posture.
-4. **Fix bouton S** : synchro live du mode sauvegarde (`useWorkflowSaveStore.setSaveMode` sans caller) — petit fix front + tests (@06/@18) ; peut être embarqué avec le point 3 (US « Supervision/save UX »).
+3. ~~**US QA 429**~~ **FAIT par PR #193 (2026-12-30)** : rate limiter lecture séparé (GET ~300/min, env `J10_RUNS_READ_RATE_LIMIT_PER_MIN`) vs mutations (60/min) sur les 14 routes GET des 7 routeurs j10 — corrige les erreurs console 429 du panneau Supervision (point QA 6) — revue @02 demandée en commentaire PR.
+4. ~~**Fix bouton S**~~ **FAIT par PR #193 (2026-12-30)** : synchro live du mode sauvegarde (`useSaveMode` → `useWorkflowSaveStore.setSaveMode`, 7 sites + montage dans `useWorkflowSave`) — embarqué avec le point 3 dans la même PR, tests composants séparés.
 5. **L1–L4 + H6 avec @02** — bloquent COM backend/MCP (condition non négociable §4.3) : L1 apiKey `llm-configs` + `optionalAuth` local-llm/lmstudio, L2 JWT localStorage→cookie HttpOnly, L3 CSP enforce, L4 egress staging (ops, 2 commandes) ; H6 web_fetch = revue @02 avant cadrage.
 6. **Use-cases triggers PM/QA** (externe, owner) → seul bloqueur restant de **J11-MEDIAS** (verdict E5 acté #188 ; handoff prêt `us-ezim-jalon5-verdict-e5-j11.prompt.md`). Pas d'ouverture J11 avant.
 7. **Arbitrage L** (@16) : purge différée des snapshots `run` par le worker de clôture — à trancher (peu coûteux, masquage `hiddenFromHistory` déjà en place).
