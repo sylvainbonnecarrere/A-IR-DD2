@@ -92,3 +92,5 @@ concis (scan entropie = faux positifs possibles).
 - **H6 web_fetch** : US « nouvelles installations » (capability sans `webSearchParams`, 422 actionnable UI, scoping du garde-fou) — **revue @02-sécurité requise avant cadrage** ; garde-fou non affaibli.
 - **Arbitrage L (Jalon 3)** : purge différée des snapshots `run` par le worker de clôture de run — à confirmer avec @16 (masquage `hiddenFromHistory` déjà en place, non bloquant pour WF-10).
 - PR #175 (docs J1-docs + analyse gains partie 1) : revue VALIDÉE, CI verte head `7c23829` — **à merger sur autorisation @09**.
+
+- **Licence P0 (2026-12-30)** : MIT annoncée publiquement (badge README + §licence), aucun `LICENSE` sur main, aucune validation propriétaire explicite enregistrée → **EN ATTENTE confirmation @09**. Process lancé : PR #179 (P0, CI verte), #180 (P1, CI verte), #181 (livraison/handoff, Gate 1 Parcours en fail = flake docker connu insight-27 A4 → rerun). 5 questions d'arbitrage dans PR #180 (découpage P5, archivage 22 historiques, langue README P2, captures P4 manuelles vs script, règle P6 n°2) — bloquent P3–P5.

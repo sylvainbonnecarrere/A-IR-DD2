@@ -90,3 +90,5 @@ Un document `historique` ne reçoit plus de modification ; il est lié depuis le
 ## 7. Hors périmètre (renvoyé à l'étape 2 — analyse des gains Partie 1)
 
 Ligne d'état dérivée « publié · triggers armés » (§4.2), sécurité JWT/CSP/`apiKey`/endpoints locaux (§4.3), tests des 11 fonctions natives du sandbox (§4.4), ADR relations entre nodes (§4.6), migration React Flow 12 (§4.7), bandeau d'indicateurs globaux (§4.8), registre d'outils unique (§4.9), libellés mineurs (§4.10). Ces points seront évalués dans le plan de faisabilité ajouté au backlog de clôture J10.
+
+> **État 2026-12-30** : licence **MIT annoncée publiquement** (badge README + §licence) mais **pas de validation propriétaire explicite enregistrée** et pas de fichier `LICENSE` sur main → P0 retenu **EN ATTENTE** de confirmation propriétaire. Process launched : PR #179 (P0 LICENSE MIT + hotfix README, CI verte), #180 (P1), #181 (livraison + handoff).
