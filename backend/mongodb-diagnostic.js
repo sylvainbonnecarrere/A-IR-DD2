@@ -14,7 +14,7 @@ async function diagnose() {
     console.log('\n📊 CONNECTING TO MONGODB...');
     await mongoose.connect(MONGO_URL, {
       useNewUrlParser: true,
-      useUnifiedTopology: true
+      useUnifiedTopology: true,
     });
     console.log('✅ Connected to MongoDB');
 
@@ -23,12 +23,12 @@ async function diagnose() {
     // Check what users exist
     console.log('\n📊 QUERYING USERS COLLECTION...');
     const users = await db.collection('users').find({}).limit(10).toArray();
-    
+
     if (users.length === 0) {
       console.log('❌ NO USERS FOUND IN DATABASE');
     } else {
       console.log(`✅ Found ${users.length} users\n`);
-      
+
       users.forEach((user, idx) => {
         console.log(`User ${idx + 1}:`);
         console.log(`  Email: ${user.email}`);
@@ -42,12 +42,12 @@ async function diagnose() {
     // Check workflows collection
     console.log('\n📊 QUERYING WORKFLOWS COLLECTION...');
     const workflows = await db.collection('workflows').find({}).limit(10).toArray();
-    
+
     if (workflows.length === 0) {
       console.log('❌ NO WORKFLOWS FOUND IN DATABASE');
     } else {
       console.log(`✅ Found ${workflows.length} workflows\n`);
-      
+
       workflows.forEach((wf, idx) => {
         console.log(`Workflow ${idx + 1}:`);
         console.log(`  ID: ${wf._id}`);
@@ -60,7 +60,7 @@ async function diagnose() {
 
     // Check if any user has workflow references
     console.log('\n📊 ANALYSIS: User with defaultWorkflowId set...');
-    const userWithDefault = users.find(u => u.defaultWorkflowId);
+    const userWithDefault = users.find((u) => u.defaultWorkflowId);
     if (userWithDefault) {
       console.log(`✅ Found: ${userWithDefault.email}`);
       console.log(`   defaultWorkflowId: ${userWithDefault.defaultWorkflowId}`);

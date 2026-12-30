@@ -18,7 +18,7 @@ if (authData) {
     console.log('📝 Auth Data:', {
       email: parsed.user?.email,
       userId: parsed.user?.id,
-      hasToken: !!parsed.accessToken
+      hasToken: !!parsed.accessToken,
     });
   } catch (e) {
     console.log('Auth data parse error:', e.message);
@@ -46,11 +46,14 @@ if (currentPath === '/bos/workflows/manage') {
 }
 
 // Instructions
-console.log(`
+console.log(
+  `
 %cNEXT STEPS:
 1. Open React DevTools (right-click → Inspect)
 2. Go to "Console" tab
 3. Look for logs starting with [BosWorkflows] or [Workflows]
 4. If NO logs are shown → Component not mounting
 5. If logs show → Check if workflows array has items
-`, 'color: #4ecdc4; font-weight: bold');
+`,
+  'color: #4ecdc4; font-weight: bold',
+);

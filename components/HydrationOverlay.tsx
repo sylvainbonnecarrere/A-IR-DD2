@@ -2,13 +2,13 @@
  * @file HydrationOverlay.tsx
  * @description Loader bloquant affiché pendant l'hydratation des données workspace
  * @domain UI - Hydration Feedback
- * 
+ *
  * DESIGN: Style "Blur Racing" Gaming Futuriste
  * - Couleur principale: Vert Émeraude Néon (#50C878)
  * - Effets: Glow, scanlines, particules cybernétiques
  * - Animation: Effet de vitesse
  * - z-index: Maximum (bloque toute interaction)
- * 
+ *
  * COMPORTEMENT:
  * - Affiché pendant GET /api/user/workspace
  * - Bloque le canvas tant que l'hydratation n'est pas terminée
@@ -18,67 +18,67 @@
 import React, { useEffect, useState, useMemo } from 'react';
 
 interface HydrationOverlayProps {
-    /** Whether hydration is in progress */
-    isLoading: boolean;
-    /** Optional loading message */
-    message?: string;
-    /** Optional progress percentage (0-100) */
-    progress?: number;
-    /** Callback when overlay is hidden */
-    onHidden?: () => void;
+  /** Whether hydration is in progress */
+  isLoading: boolean;
+  /** Optional loading message */
+  message?: string;
+  /** Optional progress percentage (0-100) */
+  progress?: number;
+  /** Callback when overlay is hidden */
+  onHidden?: () => void;
 }
 
 /**
  * Generate random particles for cybernetic effect
  */
 const generateParticles = (count: number) => {
-    return Array.from({ length: count }, (_, i) => ({
-        id: i,
-        x: Math.random() * 100,
-        y: Math.random() * 100,
-        size: Math.random() * 3 + 1,
-        duration: Math.random() * 2 + 1,
-        delay: Math.random() * 2
-    }));
+  return Array.from({ length: count }, (_, i) => ({
+    id: i,
+    x: Math.random() * 100,
+    y: Math.random() * 100,
+    size: Math.random() * 3 + 1,
+    duration: Math.random() * 2 + 1,
+    delay: Math.random() * 2,
+  }));
 };
 
 export const HydrationOverlay: React.FC<HydrationOverlayProps> = ({
-    isLoading,
-    message = 'Chargement du workspace...',
-    progress,
-    onHidden
+  isLoading,
+  message = 'Chargement du workspace...',
+  progress,
+  onHidden,
 }) => {
-    const [isVisible, setIsVisible] = useState(isLoading);
-    const [isFadingOut, setIsFadingOut] = useState(false);
-    
-    // Memoize particles to avoid regeneration on re-renders
-    const particles = useMemo(() => generateParticles(30), []);
+  const [isVisible, setIsVisible] = useState(isLoading);
+  const [isFadingOut, setIsFadingOut] = useState(false);
 
-    useEffect(() => {
-        if (isLoading) {
-            setIsVisible(true);
-            setIsFadingOut(false);
-            return;
-        }
+  // Memoize particles to avoid regeneration on re-renders
+  const particles = useMemo(() => generateParticles(30), []);
 
-        if (isVisible) {
-            // Start fade out animation
-            setIsFadingOut(true);
-            const timer = setTimeout(() => {
-                setIsVisible(false);
-                setIsFadingOut(false);
-                onHidden?.();
-            }, 500); // Match CSS transition duration
-            return () => clearTimeout(timer);
-        }
-    }, [isLoading, isVisible, onHidden]);
+  useEffect(() => {
+    if (isLoading) {
+      setIsVisible(true);
+      setIsFadingOut(false);
+      return;
+    }
 
-    if (!isLoading && !isVisible) return null;
+    if (isVisible) {
+      // Start fade out animation
+      setIsFadingOut(true);
+      const timer = setTimeout(() => {
+        setIsVisible(false);
+        setIsFadingOut(false);
+        onHidden?.();
+      }, 500); // Match CSS transition duration
+      return () => clearTimeout(timer);
+    }
+  }, [isLoading, isVisible, onHidden]);
 
-    return (
-        <>
-            {/* Styles embarqués pour isolation complète */}
-            <style>{`
+  if (!isLoading && !isVisible) return null;
+
+  return (
+    <>
+      {/* Styles embarqués pour isolation complète */}
+      <style>{`
                 /* ============================================
                    HYDRATION OVERLAY - BLUR RACING STYLE
                    ============================================ */
@@ -402,79 +402,72 @@ export const HydrationOverlay: React.FC<HydrationOverlayProps> = ({
                 }
             `}</style>
 
-            <div className={`hydration-overlay ${!isLoading && isFadingOut ? 'fading-out' : ''}`}>
-                {/* Scanlines Effect */}
-                <div className="hydration-scanlines" />
+      <div className={`hydration-overlay ${!isLoading && isFadingOut ? 'fading-out' : ''}`}>
+        {/* Scanlines Effect */}
+        <div className="hydration-scanlines" />
 
-                {/* Speed Lines */}
-                <div className="hydration-speed-lines">
-                    {[15, 30, 45, 60, 75].map((top, i) => (
-                        <div
-                            key={i}
-                            className="hydration-speed-line"
-                            style={{
-                                top: `${top}%`,
-                                width: `${Math.random() * 30 + 20}%`,
-                                animationDelay: `${i * 0.3}s`
-                            }}
-                        />
-                    ))}
-                </div>
+        {/* Speed Lines */}
+        <div className="hydration-speed-lines">
+          {[15, 30, 45, 60, 75].map((top, i) => (
+            <div
+              key={i}
+              className="hydration-speed-line"
+              style={{
+                top: `${top}%`,
+                width: `${Math.random() * 30 + 20}%`,
+                animationDelay: `${i * 0.3}s`,
+              }}
+            />
+          ))}
+        </div>
 
-                {/* Particles */}
-                <div className="hydration-particles">
-                    {particles.map(particle => (
-                        <div
-                            key={particle.id}
-                            className="hydration-particle"
-                            style={{
-                                left: `${particle.x}%`,
-                                top: `${particle.y}%`,
-                                width: `${particle.size}px`,
-                                height: `${particle.size}px`,
-                                animationDuration: `${particle.duration}s`,
-                                animationDelay: `${particle.delay}s`
-                            }}
-                        />
-                    ))}
-                </div>
+        {/* Particles */}
+        <div className="hydration-particles">
+          {particles.map((particle) => (
+            <div
+              key={particle.id}
+              className="hydration-particle"
+              style={{
+                left: `${particle.x}%`,
+                top: `${particle.y}%`,
+                width: `${particle.size}px`,
+                height: `${particle.size}px`,
+                animationDuration: `${particle.duration}s`,
+                animationDelay: `${particle.delay}s`,
+              }}
+            />
+          ))}
+        </div>
 
-                {/* Main Content */}
-                <div className="hydration-content">
-                    {/* Spinner */}
-                    <div className="hydration-spinner-container">
-                        <div className="hydration-spinner-ring outer" />
-                        <div className="hydration-spinner-ring middle" />
-                        <div className="hydration-spinner-ring inner" />
-                        <div className="hydration-center-icon">⚡</div>
-                    </div>
+        {/* Main Content */}
+        <div className="hydration-content">
+          {/* Spinner */}
+          <div className="hydration-spinner-container">
+            <div className="hydration-spinner-ring outer" />
+            <div className="hydration-spinner-ring middle" />
+            <div className="hydration-spinner-ring inner" />
+            <div className="hydration-center-icon">⚡</div>
+          </div>
 
-                    {/* Message */}
-                    <div className="hydration-message">{message}</div>
+          {/* Message */}
+          <div className="hydration-message">{message}</div>
 
-                    {/* Progress Bar (if progress provided) */}
-                    {progress !== undefined && (
-                        <>
-                            <div className="hydration-progress-container">
-                                <div 
-                                    className="hydration-progress-bar"
-                                    style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
-                                />
-                            </div>
-                            <div className="hydration-progress-text">
-                                {Math.round(progress)}%
-                            </div>
-                        </>
-                    )}
+          {/* Progress Bar (if progress provided) */}
+          {progress !== undefined && (
+            <>
+              <div className="hydration-progress-container">
+                <div className="hydration-progress-bar" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+              </div>
+              <div className="hydration-progress-text">{Math.round(progress)}%</div>
+            </>
+          )}
 
-                    {/* Subtitle */}
-                    <div className="hydration-subtitle">
-                        Synchronisation des données en cours
-                    </div>
-                </div>
-            </div>
-        </>
-    );
+          {/* Subtitle */}
+          <div className="hydration-subtitle">Synchronisation des données en cours</div>
+        </div>
+      </div>
+    </>
+  );
 };
 
 export default HydrationOverlay;

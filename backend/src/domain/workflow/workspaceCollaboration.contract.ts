@@ -3,32 +3,40 @@ import { z } from 'zod';
 export const WorkspaceRoomIdSchema = z.string().regex(/^[a-f\d]{24}$/i, 'workspaceId must be a valid MongoDB ObjectId');
 export const CollaborationNodeIdSchema = z.string().trim().min(1).max(160);
 export const CollaborationVectorSchema = z.object({
-    x: z.number().finite(),
-    y: z.number().finite(),
+  x: z.number().finite(),
+  y: z.number().finite(),
 });
 
 export const WorkspaceJoinSchema = WorkspaceRoomIdSchema;
 export const WorkspaceLeaveSchema = WorkspaceRoomIdSchema;
 
-export const AgentPositionUpdateSchema = z.object({
+export const AgentPositionUpdateSchema = z
+  .object({
     nodeId: CollaborationNodeIdSchema,
     position: CollaborationVectorSchema,
-}).strict();
+  })
+  .strict();
 
-export const AgentMessageAddSchema = z.object({
+export const AgentMessageAddSchema = z
+  .object({
     nodeId: CollaborationNodeIdSchema,
     message: z.unknown(),
-}).strict();
+  })
+  .strict();
 
-export const AgentToggleMinimizeSchema = z.object({
+export const AgentToggleMinimizeSchema = z
+  .object({
     nodeId: CollaborationNodeIdSchema,
-}).strict();
+  })
+  .strict();
 
-export const UserCursorUpdateSchema = z.object({
+export const UserCursorUpdateSchema = z
+  .object({
     x: z.number().finite(),
     y: z.number().finite(),
     userId: z.string().trim().min(1).max(160).optional(),
-}).strict();
+  })
+  .strict();
 
 export type WorkspaceRoomId = z.infer<typeof WorkspaceRoomIdSchema>;
 export type AgentPositionUpdate = z.infer<typeof AgentPositionUpdateSchema>;

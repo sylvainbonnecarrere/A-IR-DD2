@@ -4,7 +4,9 @@ const { URL } = require('url');
 function parseJsonBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';
-    req.on('data', (chunk) => { body += chunk; });
+    req.on('data', (chunk) => {
+      body += chunk;
+    });
     req.on('end', () => {
       if (!body) return resolve({});
       try {
@@ -27,7 +29,7 @@ function startMockServer(options = {}) {
     if (req.method === 'POST' && url.pathname === '/api/web-search/hidden-llm/complete') {
       try {
         const body = await parseJsonBody(req);
-        const scenario = (body && body.scenario) || (options.defaultScenario) || 'success';
+        const scenario = (body && body.scenario) || options.defaultScenario || 'success';
         if (scenario === 'slow') {
           const delayMs = (body && body.delayMs) || 5000;
           await new Promise((r) => setTimeout(r, delayMs));

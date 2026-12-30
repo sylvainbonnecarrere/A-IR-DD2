@@ -11,18 +11,18 @@ const lines = rawContent.split(/\r?\n/);
 console.log(`Lines: ${lines.length}, CRLF: ${hasCRLF}`);
 
 // Find create() boundary - only search for implementations after this
-const createLineIdx = lines.findIndex(l => l.includes('create<DesignStore>'));
+const createLineIdx = lines.findIndex((l) => l.includes('create<DesignStore>'));
 console.log(`create() at line ${createLineIdx + 1}`);
 
 // STEP 1: Add apiClient import
-const importIdx = lines.findIndex(l => l.includes("GovernanceService"));
-if (importIdx >= 0 && !lines.some(l => l.includes("import apiClient"))) {
+const importIdx = lines.findIndex((l) => l.includes('GovernanceService'));
+if (importIdx >= 0 && !lines.some((l) => l.includes('import apiClient'))) {
   lines.splice(importIdx + 1, 0, "import apiClient from '../utils/apiClient';");
   console.log(`✅ Added apiClient import`);
 }
 
 // Re-find create boundary after possible import insertion
-const createIdx = lines.findIndex(l => l.includes('create<DesignStore>'));
+const createIdx = lines.findIndex((l) => l.includes('create<DesignStore>'));
 
 // Helper: find function block ONLY after create() call
 function findFn(fnName) {
@@ -41,19 +41,30 @@ function findFn(fnName) {
   let start = fnLine;
   for (let i = fnLine - 1; i >= createIdx; i--) {
     const t = lines[i].trim();
-    if (t.startsWith('/**')) { start = i; break; }
+    if (t.startsWith('/**')) {
+      start = i;
+      break;
+    }
     if (t.startsWith('*') || t.startsWith('*/') || t === '') continue;
     break;
   }
 
   // Walk forward counting braces
-  let depth = 0, opened = false, end = fnLine;
+  let depth = 0,
+    opened = false,
+    end = fnLine;
   for (let i = fnLine; i < lines.length; i++) {
     for (const ch of lines[i]) {
-      if (ch === '{') { depth++; opened = true; }
+      if (ch === '{') {
+        depth++;
+        opened = true;
+      }
       if (ch === '}') depth--;
     }
-    if (opened && depth === 0) { end = i; break; }
+    if (opened && depth === 0) {
+      end = i;
+      break;
+    }
   }
 
   return { start, end };
@@ -81,7 +92,7 @@ const fns = {
     '',
     '      set({',
     '        workflows,',
-    "        currentWorkflowId: activeWorkflow?._id || (workflows.length > 0 ? workflows[0]._id : null),",
+    '        currentWorkflowId: activeWorkflow?._id || (workflows.length > 0 ? workflows[0]._id : null),',
     '        isLoadingWorkflows: false,',
     '        workflowLoadError: null',
     '      });',
@@ -136,9 +147,9 @@ const fns = {
     '',
     '      set({',
     '        currentWorkflowId: workflowId,',
-    "        agentInstances: data.reloadedData?.agents || [],",
-    "        nodes: data.reloadedData?.nodes || [],",
-    "        edges: data.reloadedData?.edges || [],",
+    '        agentInstances: data.reloadedData?.agents || [],',
+    '        nodes: data.reloadedData?.nodes || [],',
+    '        edges: data.reloadedData?.edges || [],',
     '        isLoadingWorkflows: false',
     '      });',
     '',
@@ -205,7 +216,7 @@ const fns = {
     '      await apiClient.delete(`/api/workflows/${id}`);',
     '',
     '      set((state) => {',
-    "        const remaining = state.workflows.filter(w => w._id !== id);",
+    '        const remaining = state.workflows.filter(w => w._id !== id);',
     '',
     '        // If current workflow was deleted, auto-select another',
     '        let nextWorkflowId = state.currentWorkflowId;',
@@ -255,7 +266,15 @@ const fns = {
 
 // STEP 3: Collect blocks (search only after create() line)
 const blocks = [];
-const fnOrder = ['loadUserWorkflows', 'selectWorkflow', 'createWorkflow', 'updateWorkflow', 'deleteWorkflow', 'getActiveWorkflow', 'getWorkflowStats'];
+const fnOrder = [
+  'loadUserWorkflows',
+  'selectWorkflow',
+  'createWorkflow',
+  'updateWorkflow',
+  'deleteWorkflow',
+  'getActiveWorkflow',
+  'getWorkflowStats',
+];
 
 for (const name of fnOrder) {
   const block = findFn(name);
@@ -283,13 +302,13 @@ fs.writeFileSync(filePath, lines.join(sep), 'utf8');
 const v = fs.readFileSync(filePath, 'utf8');
 const auth = (v.match(/localStorage\.getItem\('authToken'\)/g) || []).length;
 const api = (v.match(/apiClient\./g) || []).length;
-const imp = v.includes("import apiClient");
+const imp = v.includes('import apiClient');
 console.log(`\n✅ Done! Lines: ${lines.length}`);
 console.log(`   authToken refs: ${auth} (expected 0)`);
 console.log(`   apiClient refs: ${api} (expected 7+)`);
 console.log(`   apiClient import: ${imp}`);
 if (auth > 0) {
   v.split(/\r?\n/).forEach((l, i) => {
-    if (l.includes("authToken")) console.error(`   ⚠️  L${i+1}: ${l.trim()}`);
+    if (l.includes('authToken')) console.error(`   ⚠️  L${i + 1}: ${l.trim()}`);
   });
 }

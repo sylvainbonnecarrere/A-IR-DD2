@@ -70,10 +70,12 @@ describe('agentToolExecution', () => {
     global.fetch = jest.fn(async (_url, init) => {
       const payload = JSON.parse(String(init?.body ?? '{}'));
 
-      expect(payload.testArgs).toEqual(expect.objectContaining({
-        query: 'météo Marseille demain',
-        num_results: 3,
-      }));
+      expect(payload.testArgs).toEqual(
+        expect.objectContaining({
+          query: 'météo Marseille demain',
+          num_results: 3,
+        }),
+      );
       expect(payload.testArgs.num_results).not.toBe(5);
       expect(payload.toolSelection).toEqual({
         toolId: '507f1f77bcf86cd799439022',
@@ -84,14 +86,16 @@ describe('agentToolExecution', () => {
         },
       });
       expect(payload).not.toHaveProperty('functionId');
-      expect(payload.privateContext).toEqual(expect.objectContaining({
-        web_search: expect.objectContaining({
-          params: expect.objectContaining({
-            web_engine_nb_result_select: 3,
-            max_uses: 5,
+      expect(payload.privateContext).toEqual(
+        expect.objectContaining({
+          web_search: expect.objectContaining({
+            params: expect.objectContaining({
+              web_engine_nb_result_select: 3,
+              max_uses: 5,
+            }),
           }),
         }),
-      }));
+      );
 
       return {
         ok: true,
@@ -152,19 +156,21 @@ describe('agentToolExecution', () => {
       });
       expect(payload).not.toHaveProperty('functionId');
 
-      expect(payload.privateContext).toEqual(expect.objectContaining({
-        web_search: expect.objectContaining({
-          params: expect.objectContaining({
-            web_engine: 'google.com',
-            query_transformation: 'Q={{user_query}}',
-          }),
-          llm: expect.objectContaining({
-            provider: LLMProvider.OpenAI,
-            model: 'gpt-4o-mini',
-            localLLMProfileId: null,
+      expect(payload.privateContext).toEqual(
+        expect.objectContaining({
+          web_search: expect.objectContaining({
+            params: expect.objectContaining({
+              web_engine: 'google.com',
+              query_transformation: 'Q={{user_query}}',
+            }),
+            llm: expect.objectContaining({
+              provider: LLMProvider.OpenAI,
+              model: 'gpt-4o-mini',
+              localLLMProfileId: null,
+            }),
           }),
         }),
-      }));
+      );
 
       return {
         ok: true,
@@ -206,17 +212,19 @@ describe('agentToolExecution', () => {
 
     expect(result.executionId).toBe('exec-456');
     expect(result.serializedArguments).toBe('{"query":"météo Marseille demain","num_results":3}');
-    expect(result.result).toEqual(expect.objectContaining({
-      trace: expect.objectContaining({
-        transformed_query_raw: 'Marseille météo demain',
-        queries: [
-          expect.objectContaining({
-            engine: 'google.com',
-            engine_query_text: 'Marseille météo demain',
-          }),
-        ],
+    expect(result.result).toEqual(
+      expect.objectContaining({
+        trace: expect.objectContaining({
+          transformed_query_raw: 'Marseille météo demain',
+          queries: [
+            expect.objectContaining({
+              engine: 'google.com',
+              engine_query_text: 'Marseille météo demain',
+            }),
+          ],
+        }),
       }),
-    }));
+    );
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 });

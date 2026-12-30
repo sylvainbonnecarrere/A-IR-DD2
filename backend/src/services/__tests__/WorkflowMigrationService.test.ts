@@ -17,7 +17,7 @@ const mockUserRepository: IUserRepository = {
   setDefaultWorkflow: jest.fn(),
   setLastActiveWorkflow: jest.fn(),
   syncWorkflowCount: jest.fn(),
-  getDefaultWorkflowId: jest.fn()
+  getDefaultWorkflowId: jest.fn(),
 };
 
 const mockWorkflowRepository: IWorkflowRepository = {
@@ -63,7 +63,7 @@ describe('WorkflowMigrationService', () => {
         const mockUser: Partial<IUser> = {
           _id: new mongoose.Types.ObjectId(userId),
           email: 'test@test.fr',
-          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId)
+          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId),
         };
 
         const mockWorkflow: Partial<IWorkflow> = {
@@ -71,7 +71,7 @@ describe('WorkflowMigrationService', () => {
           name: 'Existing Workflow',
           userId: new mongoose.Types.ObjectId(userId),
           isActive: true,
-          isDefault: true
+          isDefault: true,
         };
 
         (mockUserRepository.findById as jest.Mock).mockResolvedValue(mockUser);
@@ -91,7 +91,7 @@ describe('WorkflowMigrationService', () => {
         const mockUser: Partial<IUser> = {
           _id: new mongoose.Types.ObjectId(userId),
           email: 'legacy@test.fr',
-          defaultWorkflowId: undefined
+          defaultWorkflowId: undefined,
         };
 
         const existingWorkflow: Partial<IWorkflow> = {
@@ -99,12 +99,12 @@ describe('WorkflowMigrationService', () => {
           name: 'First Workflow',
           userId: new mongoose.Types.ObjectId(userId),
           isActive: true,
-          isDefault: false
+          isDefault: false,
         };
 
         const updatedUser: Partial<IUser> = {
           ...mockUser,
-          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId)
+          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId),
         };
 
         (mockUserRepository.findById as jest.Mock).mockResolvedValue(mockUser);
@@ -127,7 +127,7 @@ describe('WorkflowMigrationService', () => {
         const mockUser: Partial<IUser> = {
           _id: new mongoose.Types.ObjectId(userId),
           email: 'newuser@test.fr',
-          defaultWorkflowId: undefined
+          defaultWorkflowId: undefined,
         };
 
         const newWorkflow: Partial<IWorkflow> = {
@@ -135,12 +135,12 @@ describe('WorkflowMigrationService', () => {
           name: 'Mon Workflow',
           userId: new mongoose.Types.ObjectId(userId),
           isActive: true,
-          isDefault: true
+          isDefault: true,
         };
 
         const updatedUser: Partial<IUser> = {
           ...mockUser,
-          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId)
+          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId),
         };
 
         (mockUserRepository.findById as jest.Mock).mockResolvedValue(mockUser);
@@ -177,7 +177,7 @@ describe('WorkflowMigrationService', () => {
         const mockUser: Partial<IUser> = {
           _id: new mongoose.Types.ObjectId(userId),
           email: 'test@test.fr',
-          defaultWorkflowId: undefined
+          defaultWorkflowId: undefined,
         };
 
         const newWorkflow: Partial<IWorkflow> = {
@@ -185,7 +185,7 @@ describe('WorkflowMigrationService', () => {
           name: 'Default Workflow',
           userId: new mongoose.Types.ObjectId(userId),
           isActive: true,
-          isDefault: true
+          isDefault: true,
         };
 
         // First call - creates workflow
@@ -193,14 +193,12 @@ describe('WorkflowMigrationService', () => {
           .mockResolvedValueOnce(mockUser)
           .mockResolvedValueOnce({ ...mockUser, defaultWorkflowId: new mongoose.Types.ObjectId(workflowId) });
 
-        (mockWorkflowRepository.findByUserId as jest.Mock)
-          .mockResolvedValueOnce([])
-          .mockResolvedValueOnce([newWorkflow]);
+        (mockWorkflowRepository.findByUserId as jest.Mock).mockResolvedValueOnce([]).mockResolvedValueOnce([newWorkflow]);
 
         (mockWorkflowRepository.create as jest.Mock).mockResolvedValue(newWorkflow);
         (mockUserRepository.setDefaultWorkflow as jest.Mock).mockResolvedValue({
           ...mockUser,
-          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId)
+          defaultWorkflowId: new mongoose.Types.ObjectId(workflowId),
         });
         (mockWorkflowRepository.countByUserId as jest.Mock).mockResolvedValue(1);
         (mockUserRepository.syncWorkflowCount as jest.Mock).mockResolvedValue({});
@@ -229,7 +227,7 @@ describe('WorkflowMigrationService', () => {
         name: 'Mon Workflow',
         description: 'Workflow créé automatiquement pour débuter',
         isActive: true,
-        isDefault: true
+        isDefault: true,
       };
 
       (mockWorkflowRepository.create as jest.Mock).mockResolvedValue(newWorkflow);
@@ -241,8 +239,8 @@ describe('WorkflowMigrationService', () => {
         expect.objectContaining({
           name: 'Mon Workflow',
           isActive: true,
-          isDefault: true
-        })
+          isDefault: true,
+        }),
       );
     });
   });

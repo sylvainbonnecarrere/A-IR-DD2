@@ -25,9 +25,7 @@ await mkdir(resolvedOutputDir, { recursive: true });
 
 const jestCommand = ['npx', 'jest', testPath, '--runInBand', '--verbose'];
 const spawnCommand = process.platform === 'win32' ? 'cmd.exe' : jestCommand[0];
-const spawnArgs = process.platform === 'win32'
-  ? ['/d', '/s', '/c', jestCommand.join(' ')]
-  : jestCommand.slice(1);
+const spawnArgs = process.platform === 'win32' ? ['/d', '/s', '/c', jestCommand.join(' ')] : jestCommand.slice(1);
 
 const child = spawn(spawnCommand, spawnArgs, {
   cwd: process.cwd(),

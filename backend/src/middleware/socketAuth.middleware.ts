@@ -33,9 +33,10 @@ export interface SocketAuthResult {
  * Accepte `auth.token` (socket.io client) ou `Authorization: Bearer <token>`.
  */
 export function extractSocketToken(socket: Socket): string | null {
-  const authToken = typeof (socket.handshake.auth as Record<string, unknown> | undefined)?.token === 'string'
-    ? ((socket.handshake.auth as Record<string, unknown>).token as string).trim()
-    : '';
+  const authToken =
+    typeof (socket.handshake.auth as Record<string, unknown> | undefined)?.token === 'string'
+      ? ((socket.handshake.auth as Record<string, unknown>).token as string).trim()
+      : '';
 
   if (authToken) {
     return authToken;

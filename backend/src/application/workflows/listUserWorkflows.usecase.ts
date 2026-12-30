@@ -29,8 +29,8 @@ function buildDefaultWorkflow(userId: string) {
     canvasState: {
       zoom: 1,
       panX: 0,
-      panY: 0
-    }
+      panY: 0,
+    },
   } as Omit<IWorkflow, '_id' | 'createdAt' | 'updatedAt'>;
 }
 
@@ -38,7 +38,7 @@ export class ListUserWorkflowsUseCase {
   constructor(
     private readonly workflowRepository: IWorkflowRepository,
     private readonly userRepository: IUserRepository,
-    private readonly agentInstanceRepository: IAgentInstanceRepository
+    private readonly agentInstanceRepository: IAgentInstanceRepository,
   ) {}
 
   async execute(input: ListUserWorkflowsInput): Promise<ListUserWorkflowsResult> {
@@ -69,8 +69,8 @@ export class ListUserWorkflowsUseCase {
       repairAction,
       workflows: workflows.map((workflow) => ({
         ...workflow.toObject(),
-        agentCount: agentCountByWorkflowId[workflow.id] || 0
-      }))
+        agentCount: agentCountByWorkflowId[workflow.id] || 0,
+      })),
     };
   }
 }

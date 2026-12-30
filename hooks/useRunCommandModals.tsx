@@ -40,16 +40,13 @@ export interface RunCommandModalsApi {
  */
 const EMPTY_RUNS: FunctionRunRecord[] = [];
 
-export const useRunCommandModals = (
-  workflowId: string | null | undefined,
-  onRefresh: () => void,
-): RunCommandModalsApi => {
+export const useRunCommandModals = (workflowId: string | null | undefined, onRefresh: () => void): RunCommandModalsApi => {
   const { t } = useLocalization();
   // ⭐ Retour graphique 2026-11-19 : résultats de commandes en toast flottant haut-droite
   // (style page Connexions API : vert succès / rouge erreur), jamais de bandeau inline qui déplacerait la carte.
   const notifications = useNotificationsOptional();
 
-  const runs = useRuntimeStore((state) => (workflowId ? state.workflowRuns[workflowId] ?? EMPTY_RUNS : EMPTY_RUNS));
+  const runs = useRuntimeStore((state) => (workflowId ? (state.workflowRuns[workflowId] ?? EMPTY_RUNS) : EMPTY_RUNS));
   const runLockHeld = useRuntimeStore((state) => state.runLockHeld);
 
   const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
@@ -61,14 +58,25 @@ export const useRunCommandModals = (
   const [resetErrorCode, setResetErrorCode] = useState<RunCommandErrorCode | string | null>(null);
   const [successMessageKey, setSuccessMessageKey] = useState<string | null>(null);
 
-  const toastSuccess = useCallback((messageKey: string) => {
-    setSuccessMessageKey(messageKey);
-    notifications?.addNotification({ type: 'success', title: t('workflow.notifications.commandSent'), message: t(messageKey), duration: 4000 });
-  }, [notifications, t]);
+  const toastSuccess = useCallback(
+    (messageKey: string) => {
+      setSuccessMessageKey(messageKey);
+      notifications?.addNotification({
+        type: 'success',
+        title: t('workflow.notifications.commandSent'),
+        message: t(messageKey),
+        duration: 4000,
+      });
+    },
+    [notifications, t],
+  );
 
-  const toastError = useCallback((code: string) => {
-    notifications?.addNotification({ type: 'error', title: t('workflow.actionError'), message: code, duration: 6000 });
-  }, [notifications, t]);
+  const toastError = useCallback(
+    (code: string) => {
+      notifications?.addNotification({ type: 'error', title: t('workflow.actionError'), message: code, duration: 6000 });
+    },
+    [notifications, t],
+  );
 
   const requestCancel = useCallback((runId: string) => {
     setActionErrorCode(null);
@@ -128,25 +136,28 @@ export const useRunCommandModals = (
     }
   }, [workflowId, resetTargetId, onRefresh, toastSuccess, toastError]);
 
-  const relaunch = useCallback(async (runId: string) => {
-    if (!runId) return;
-    setIsSubmitting(true);
-    setActionErrorCode(null);
-    setSuccessMessageKey(null);
-    try {
-      await WorkflowRunService.retryRun(runId, newIdempotencyKey());
-      toastSuccess('workflow.relaunchSuccess');
-      onRefresh();
-    } catch (error) {
-      const commandError = error instanceof RunCommandError ? error : null;
-      const code = commandError?.code ?? 'RUN_COMMAND_FAILED';
-      setActionErrorCode(code);
-      toastError(code);
-      onRefresh();
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, [onRefresh, toastSuccess, toastError]);
+  const relaunch = useCallback(
+    async (runId: string) => {
+      if (!runId) return;
+      setIsSubmitting(true);
+      setActionErrorCode(null);
+      setSuccessMessageKey(null);
+      try {
+        await WorkflowRunService.retryRun(runId, newIdempotencyKey());
+        toastSuccess('workflow.relaunchSuccess');
+        onRefresh();
+      } catch (error) {
+        const commandError = error instanceof RunCommandError ? error : null;
+        const code = commandError?.code ?? 'RUN_COMMAND_FAILED';
+        setActionErrorCode(code);
+        toastError(code);
+        onRefresh();
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [onRefresh, toastSuccess, toastError],
+  );
 
   const openRunDetail = useCallback((runId: string) => setDetailRunId(runId), []);
   const openRunHistory = useCallback(() => setHistoryOpen(true), []);
@@ -154,7 +165,7 @@ export const useRunCommandModals = (
   const clearActionError = useCallback(() => setActionErrorCode(null), []);
 
   const detailRun: FunctionRunRecord | null = useMemo(
-    () => (detailRunId ? runs.find((run) => run.executionId === detailRunId) ?? null : null),
+    () => (detailRunId ? (runs.find((run) => run.executionId === detailRunId) ?? null) : null),
     [detailRunId, runs],
   );
 
@@ -174,19 +185,21 @@ export const useRunCommandModals = (
         isSubmitting={isSubmitting}
         errorCode={resetErrorCode}
         onConfirm={confirmResetAndRelaunch}
-        onCancel={() => { setResetTargetId(null); setResetErrorCode(null); }}
+        onCancel={() => {
+          setResetTargetId(null);
+          setResetErrorCode(null);
+        }}
       />
-      <RunDetailModal
-        isOpen={detailRunId !== null}
-        run={detailRun}
-        onClose={() => setDetailRunId(null)}
-      />
+      <RunDetailModal isOpen={detailRunId !== null} run={detailRun} onClose={() => setDetailRunId(null)} />
       <RunHistoryModal
         isOpen={historyOpen}
         workflowId={workflowId ?? null}
         runs={runs}
         onClose={closeRunHistory}
-        onSelectRun={(runId) => { setHistoryOpen(false); setDetailRunId(runId); }}
+        onSelectRun={(runId) => {
+          setHistoryOpen(false);
+          setDetailRunId(runId);
+        }}
       />
     </>
   );

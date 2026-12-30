@@ -27,14 +27,14 @@ interface ResetV2AgentNodeHarnessOptions {
 
 let v2AgentNodeHarnessState: V2AgentNodeHarnessState;
 
-export function resetV2AgentNodeHarness(
-  options: ResetV2AgentNodeHarnessOptions = {},
-): V2AgentNodeHarnessState {
+export function resetV2AgentNodeHarness(options: ResetV2AgentNodeHarnessOptions = {}): V2AgentNodeHarnessState {
   const agent = options.agent ?? createTestAgent();
-  const agentInstance = options.agentInstance ?? createTestAgentInstance({
-    prototypeId: agent.id,
-    workflowId: 'wf-1',
-  });
+  const agentInstance =
+    options.agentInstance ??
+    createTestAgentInstance({
+      prototypeId: agent.id,
+      workflowId: 'wf-1',
+    });
 
   v2AgentNodeHarnessState = {
     runtimeStore: createRuntimeStoreTestState({

@@ -1,7 +1,7 @@
 /**
  * Fix V5 Jalon 3: Inject switchToWorkflow + workflow:switch listener into App.tsx on disk
  * The VS Code buffer has this code but disk doesn't (buffer persistence issue).
- * 
+ *
  * INSERTION POINT: After line 784 (}, [isAuthenticated, accessToken]);)
  * and before the "PHASE 2: Reset runtime store" useEffect.
  */
@@ -23,7 +23,7 @@ if (content.includes('switchToWorkflow')) {
 // Find insertion point: after "}, [isAuthenticated, accessToken]);"
 // and before "// ⭐ PHASE 2: Reset runtime store when workflow changes"
 const insertionMarker = '// ⭐ PHASE 2: Reset runtime store when workflow changes';
-const insertionIndex = lines.findIndex(l => l.includes(insertionMarker));
+const insertionIndex = lines.findIndex((l) => l.includes(insertionMarker));
 
 if (insertionIndex === -1) {
   console.error('❌ Could not find insertion marker:', insertionMarker);
@@ -251,7 +251,7 @@ const checks = [
   'workflow:switch:success',
   'loadUserWorkflows',
   'handleWorkflowSwitch',
-  'Authentification requise'
+  'Authentification requise',
 ];
 
 let allGood = true;

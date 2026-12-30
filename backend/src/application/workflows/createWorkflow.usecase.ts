@@ -12,7 +12,7 @@ export interface CreateWorkflowInput {
 export class CreateWorkflowUseCase {
   constructor(
     private readonly workflowRepository: IWorkflowRepository,
-    private readonly userRepository: IUserRepository
+    private readonly userRepository: IUserRepository,
   ) {}
 
   async execute(input: CreateWorkflowInput) {
@@ -29,8 +29,8 @@ export class CreateWorkflowUseCase {
       canvasState: {
         zoom: 1,
         panX: 0,
-        panY: 0
-      }
+        panY: 0,
+      },
     } as Omit<IWorkflow, '_id' | 'createdAt' | 'updatedAt'>);
 
     if (isFirstWorkflow) {

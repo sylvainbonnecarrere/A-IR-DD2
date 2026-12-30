@@ -5,7 +5,7 @@ services:
       - /data/db
       - /data/configdb
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'quit(db.adminCommand({ping:1}).ok ? 0 : 1)']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -14,14 +14,14 @@ services:
     image: docker:29.9.3-dind@sha256:7bf70dcb85c822e3fa6f2d332143e474b99147b9d7b39102b0cfe8b04a7dd61b
     privileged: true
     environment:
-      DOCKER_TLS_CERTDIR: ""
-    command: ["--host=tcp://0.0.0.0:2375", "--host=unix:///var/run/docker.sock", "--storage-driver=vfs"]
+      DOCKER_TLS_CERTDIR: ''
+    command: ['--host=tcp://0.0.0.0:2375', '--host=unix:///var/run/docker.sock', '--storage-driver=vfs']
     tmpfs:
       - /var/lib/docker:exec
     volumes:
       - workspaces:/opt/airdd2/backend/storage/workspaces
     healthcheck:
-      test: ["CMD", "docker", "info"]
+      test: ['CMD', 'docker', 'info']
       interval: 5s
       timeout: 5s
       retries: 30
@@ -44,7 +44,7 @@ services:
       engine:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:3001/api/health/ready"]
+      test: ['CMD', 'curl', '--fail', '--silent', 'http://127.0.0.1:3001/api/health/ready']
       interval: 5s
       timeout: 5s
       retries: 30

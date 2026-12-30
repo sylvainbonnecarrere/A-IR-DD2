@@ -36,7 +36,9 @@ export const AccessibleModal: React.FC<AccessibleModalProps> = ({
     }
     previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
     const frame = window.requestAnimationFrame(() => {
-      const target = initialFocusRef?.current ?? containerRef.current?.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+      const target =
+        initialFocusRef?.current ??
+        containerRef.current?.querySelector<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
       target?.focus();
     });
     return () => window.cancelAnimationFrame(frame);
@@ -64,11 +66,14 @@ export const AccessibleModal: React.FC<AccessibleModalProps> = ({
   }
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) {
-        onClose();
-      }
-    }}>
+    <div
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         ref={containerRef}
         role={role}
@@ -83,12 +88,7 @@ export const AccessibleModal: React.FC<AccessibleModalProps> = ({
 };
 
 export const ModalCloseButton: React.FC<{ onClick: () => void; label: string }> = ({ onClick, label }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    aria-label={label}
-    className="text-gray-400 hover:text-gray-200 transition-colors p-1 rounded"
-  >
+  <button type="button" onClick={onClick} aria-label={label} className="text-gray-400 hover:text-gray-200 transition-colors p-1 rounded">
     <CloseIcon className="w-4 h-4" />
   </button>
 );

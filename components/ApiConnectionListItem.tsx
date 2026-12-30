@@ -36,22 +36,13 @@ const getMethodColor = (method: string): string => {
   }
 };
 
-export const ApiConnectionListItem: React.FC<ApiConnectionListItemProps> = ({
-  connection,
-  isSelected,
-  onSelect,
-  onEdit,
-  onDelete
-}) => {
+export const ApiConnectionListItem: React.FC<ApiConnectionListItemProps> = ({ connection, isSelected, onSelect, onEdit, onDelete }) => {
   return (
     <div
       onClick={onSelect}
       className={`
         p-3 rounded-lg cursor-pointer transition-all border group
-        ${isSelected
-          ? 'bg-green-600/20 border-green-500 text-white'
-          : 'bg-gray-800/50 border-gray-700 text-gray-300 hover:bg-gray-800/80'
-        }
+        ${isSelected ? 'bg-green-600/20 border-green-500 text-white' : 'bg-gray-800/50 border-gray-700 text-gray-300 hover:bg-gray-800/80'}
       `}
     >
       {/* Header with name and edit button */}
@@ -73,9 +64,7 @@ export const ApiConnectionListItem: React.FC<ApiConnectionListItemProps> = ({
 
       {/* Method badge */}
       <div className="flex items-center justify-between mb-2">
-        <span className={`text-xs font-bold px-2 py-0.5 rounded ${getMethodColor(connection.method)}`}>
-          {connection.method}
-        </span>
+        <span className={`text-xs font-bold px-2 py-0.5 rounded ${getMethodColor(connection.method)}`}>{connection.method}</span>
       </div>
 
       {/* URL */}

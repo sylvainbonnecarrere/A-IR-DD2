@@ -19,12 +19,14 @@ describe('toolExecutor', () => {
     });
 
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(result).toEqual(expect.objectContaining({
-      error: expect.stringContaining('read_py'),
-      sandboxRequired: true,
-      legacyRouteRemoved: true,
-      toolName: 'read_py',
-    }));
+    expect(result).toEqual(
+      expect.objectContaining({
+        error: expect.stringContaining('read_py'),
+        sandboxRequired: true,
+        legacyRouteRemoved: true,
+        toolName: 'read_py',
+      }),
+    );
   });
 
   it('keeps local built-in tools available', async () => {

@@ -91,7 +91,7 @@ console.log(`package.json engines   : ${engineRange ?? 'missing'}`);
 console.log(`Target validation line : ${targetVersion}`);
 
 printSection('Recommended workflow');
-  console.log('1. Open a dedicated Node 24 shell before installing dependencies or starting the app.');
+console.log('1. Open a dedicated Node 24 shell before installing dependencies or starting the app.');
 console.log('2. Reinstall dependencies in that shell when switching from a previous major Node line.');
 console.log('3. Validate the backend workspace and sandbox test slice before broader manual QA.');
 console.log('4. Run the guest and authenticated startup scenarios after the focused verification slice passes.');
@@ -116,7 +116,9 @@ printSection('Suggested manual validation commands');
 console.log('- node -v');
 console.log('- npm install');
 console.log('- cd backend ; npm install');
-console.log('- cd backend ; npx jest src/__tests__/runtimeWrappers.test.ts src/__tests__/execution-orchestrator.test.ts src/__tests__/legacy-tools-coexistence.test.ts --runInBand');
+console.log(
+  '- cd backend ; npx jest src/__tests__/runtimeWrappers.test.ts src/__tests__/execution-orchestrator.test.ts src/__tests__/legacy-tools-coexistence.test.ts --runInBand',
+);
 console.log('- cd backend ; npm run dev');
 console.log('- npm run dev');
 console.log('- Execute the guest cold start scenario, then the authenticated cold start scenario.');

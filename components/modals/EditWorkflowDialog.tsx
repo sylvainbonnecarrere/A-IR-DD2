@@ -15,7 +15,7 @@ interface Workflow {
 interface EditWorkflowDialogProps {
   isOpen: boolean;
   workflow: Workflow;
-  totalWorkflows: number;  // ⭐ V4: Pour savoir si la checkbox isDefault doit être disabled
+  totalWorkflows: number; // ⭐ V4: Pour savoir si la checkbox isDefault doit être disabled
   onClose: () => void;
   onSave: (id: string, name: string, description?: string, isDefault?: boolean) => Promise<void>;
 }
@@ -24,23 +24,17 @@ interface EditWorkflowDialogProps {
  * Dialog for editing an existing workflow
  * PHASE 2: Multiple Workflows Feature
  */
-const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({
-  isOpen,
-  workflow,
-  totalWorkflows,
-  onClose,
-  onSave
-}) => {
+const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({ isOpen, workflow, totalWorkflows, onClose, onSave }) => {
   const { t } = useLocalization();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isDefault, setIsDefault] = useState(false);
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
-  
+
   // ⭐ V4: isDefault checkbox disabled si seul workflow ou déjà default
   const isDefaultLocked = totalWorkflows <= 1 || workflow.isDefault;
-  
+
   // Initialize form when workflow changes
   useEffect(() => {
     if (workflow) {
@@ -50,16 +44,16 @@ const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({
       setError('');
     }
   }, [workflow]);
-  
+
   const handleSave = async () => {
     if (!name.trim()) {
       setError(t('dialog_workflow_name_required'));
       return;
     }
-    
+
     setIsSaving(true);
     setError('');
-    
+
     try {
       // ⭐ V4: Passer isDefault seulement si changé (pour éviter les updates inutiles)
       const defaultChanged = isDefault !== workflow.isDefault ? isDefault : undefined;
@@ -71,29 +65,25 @@ const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({
       setIsSaving(false);
     }
   };
-  
+
   const handleClose = () => {
     setError('');
     onClose();
   };
-  
+
   if (!isOpen) return null;
-  
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-gray-800 border border-gray-600 rounded-lg p-6 w-96 shadow-xl">
         {/* Header */}
-        <h2 className="text-xl font-bold text-yellow-400 mb-4">
-          {t('dialog_edit_workflow_title')}
-        </h2>
-        
+        <h2 className="text-xl font-bold text-yellow-400 mb-4">{t('dialog_edit_workflow_title')}</h2>
+
         {/* Form */}
         <div className="space-y-4">
           {/* Name Input */}
           <div>
-            <label className="block text-sm font-medium text-yellow-300 mb-2">
-              {t('dialog_workflow_name')} *
-            </label>
+            <label className="block text-sm font-medium text-yellow-300 mb-2">{t('dialog_workflow_name')} *</label>
             <input
               type="text"
               value={name}
@@ -104,7 +94,7 @@ const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({
               autoFocus
             />
           </div>
-          
+
           {/* Description Input */}
           <div>
             <label className="block text-sm font-medium text-yellow-300 mb-2">
@@ -119,7 +109,7 @@ const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({
               disabled={isSaving}
             />
           </div>
-          
+
           {/* ⭐ V4: isDefault Checkbox */}
           <div className="flex items-start gap-3 p-3 bg-gray-900/40 rounded border border-gray-700">
             <input
@@ -138,21 +128,15 @@ const EditWorkflowDialog: React.FC<EditWorkflowDialogProps> = ({
                 ⭐ {t('dialog_workflow_is_default')}
               </label>
               {isDefaultLocked && workflow.isDefault && (
-                <span className="text-xs text-gray-500 italic mt-1">
-                  {t('dialog_workflow_already_default')}
-                </span>
+                <span className="text-xs text-gray-500 italic mt-1">{t('dialog_workflow_already_default')}</span>
               )}
             </div>
           </div>
-          
+
           {/* Error Message */}
-          {error && (
-            <div className="p-3 bg-red-900/30 border border-red-500 rounded text-red-200 text-sm">
-              {error}
-            </div>
-          )}
+          {error && <div className="p-3 bg-red-900/30 border border-red-500 rounded text-red-200 text-sm">{error}</div>}
         </div>
-        
+
         {/* Buttons */}
         <div className="flex gap-2 mt-6">
           <button

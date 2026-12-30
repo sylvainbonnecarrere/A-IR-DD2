@@ -1,6 +1,6 @@
 /**
  * vs_code_issue.cjs — Correctif App.tsx sur disque
- * 
+ *
  * Problème : VS Code affiche des modifications dans le buffer qui n'ont
  * jamais été persistées sur le disque. Ce script applique les 3 corrections
  * critiques directement sur le fichier App.tsx via Node.js fs.
@@ -32,7 +32,7 @@ let fixes = 0;
 //         → Sauvegarder/restaurer le token autour du clear()
 // ═══════════════════════════════════════════════════════════════════════
 
-const clearIdx = lines.findIndex(l => l.trim() === 'localStorage.clear();');
+const clearIdx = lines.findIndex((l) => l.trim() === 'localStorage.clear();');
 if (clearIdx >= 0) {
   // Vérifier que la ligne précédente contient resetAll (contexte attendu)
   const prevLine = lines[clearIdx - 1] || '';
@@ -67,7 +67,7 @@ if (clearIdx >= 0) {
 
 // Find the finally block of the hydration useEffect
 // Pattern: "} finally {" after the hydration try block
-const hydrationSetIdx = lines.findIndex(l => l.includes("_arc_hydrating") && l.includes('setItem'));
+const hydrationSetIdx = lines.findIndex((l) => l.includes('_arc_hydrating') && l.includes('setItem'));
 
 if (hydrationSetIdx >= 0 && !raw.includes("removeItem('_arc_hydrating')")) {
   // Search for "} finally {" after hydrationSetIdx
@@ -81,9 +81,11 @@ if (hydrationSetIdx >= 0 && !raw.includes("removeItem('_arc_hydrating')")) {
 
   if (finallyIdx >= 0) {
     const indent = lines[finallyIdx].match(/^(\s*)/)[1] + '  ';
-    lines.splice(finallyIdx + 1, 0,
+    lines.splice(
+      finallyIdx + 1,
+      0,
       `${indent}// ⭐ FIX: Clear hydration flag so loadWorkflows can proceed`,
-      `${indent}sessionStorage.removeItem('_arc_hydrating');`
+      `${indent}sessionStorage.removeItem('_arc_hydrating');`,
     );
     console.log(`✅ FIX 2: _arc_hydrating cleanup in finally (after line ${finallyIdx + 1})`);
     fixes++;
@@ -103,7 +105,7 @@ if (hydrationSetIdx >= 0 && !raw.includes("removeItem('_arc_hydrating')")) {
 // ═══════════════════════════════════════════════════════════════════════
 
 // Find the "PHASE 2: Load workflows" comment
-const phase2Idx = lines.findIndex(l => l.includes('PHASE 2: Load workflows'));
+const phase2Idx = lines.findIndex((l) => l.includes('PHASE 2: Load workflows'));
 
 if (phase2Idx >= 0 && !raw.includes('retryCount')) {
   // Find the block boundaries

@@ -34,7 +34,7 @@ content = content.replace(
             await Workflow.updateMany(
                 { userId: user.id, _id: { $ne: workflowId } },
                 { isActive: false, isDefault: false }
-            );`
+            );`,
 );
 console.log('✅ Fix 1: updateMany now also sets isDefault: false');
 
@@ -55,7 +55,7 @@ content = content.replace(
                     isDefault: true,
                     lastSavedAt: new Date()
                 }
-            );`
+            );`,
 );
 console.log('✅ Fix 2: updateOne now also sets isDefault: true');
 
@@ -72,7 +72,7 @@ content = content.replace(
   `await User.findByIdAndUpdate(
                 user.id,
                 { lastActiveWorkflowId: workflow._id, defaultWorkflowId: workflow._id }
-            );`
+            );`,
 );
 console.log('✅ Fix 3: User update now also sets defaultWorkflowId');
 
@@ -85,7 +85,7 @@ const verify = fs.readFileSync(filePath, 'utf8');
 const checks = [
   { pattern: 'isDefault: false', label: 'updateMany isDefault:false' },
   { pattern: 'isDefault: true,', label: 'updateOne isDefault:true' },
-  { pattern: 'defaultWorkflowId: workflow._id', label: 'User.defaultWorkflowId' }
+  { pattern: 'defaultWorkflowId: workflow._id', label: 'User.defaultWorkflowId' },
 ];
 
 let allGood = true;

@@ -20,75 +20,68 @@ import { useLocalization } from '../../hooks/useLocalization';
  */
 
 interface RunControlsProps {
-    onRun: () => void;
-    canRun: boolean;
-    isLaunching: boolean;
-    className?: string;
+  onRun: () => void;
+  canRun: boolean;
+  isLaunching: boolean;
+  className?: string;
 }
 
 interface RunControlDef {
-    glyph: NeonGlyphName;
-    labelKey: string;
-    testId: string;
-    accent: string;
-    bubbleKey?: string;
-    disabled?: boolean;
-    comingSoon?: boolean;
+  glyph: NeonGlyphName;
+  labelKey: string;
+  testId: string;
+  accent: string;
+  bubbleKey?: string;
+  disabled?: boolean;
+  comingSoon?: boolean;
 }
 
 const ACCENTS = {
-    play: '#8DB600', // vert pomme
-    pause: '#FACC15', // jaune
-    stop: '#EF4444', // rouge
+  play: '#8DB600', // vert pomme
+  pause: '#FACC15', // jaune
+  stop: '#EF4444', // rouge
 } as const;
 
 export const RunControls: React.FC<RunControlsProps> = ({ onRun, canRun, isLaunching, className = '' }) => {
-    const { t } = useLocalization();
+  const { t } = useLocalization();
 
-    const comingSoon = t('workflow.runControlsComingSoon');
+  const comingSoon = t('workflow.runControlsComingSoon');
 
-    const controls: RunControlDef[] = [
-        { glyph: 'play', labelKey: 'workflow.execute', testId: 'run-play-button', accent: ACCENTS.play, bubbleKey: 'workflow.runControlsPlay' },
-        { glyph: 'pause', labelKey: 'workflow.pause', testId: 'run-pause-button', accent: ACCENTS.pause, disabled: true, comingSoon: true },
-        { glyph: 'stop', labelKey: 'workflow.stop', testId: 'run-stop-button', accent: ACCENTS.stop, disabled: true, comingSoon: true },
-    ];
+  const controls: RunControlDef[] = [
+    { glyph: 'play', labelKey: 'workflow.execute', testId: 'run-play-button', accent: ACCENTS.play, bubbleKey: 'workflow.runControlsPlay' },
+    { glyph: 'pause', labelKey: 'workflow.pause', testId: 'run-pause-button', accent: ACCENTS.pause, disabled: true, comingSoon: true },
+    { glyph: 'stop', labelKey: 'workflow.stop', testId: 'run-stop-button', accent: ACCENTS.stop, disabled: true, comingSoon: true },
+  ];
 
-    return (
-        <div
-            className={`flex items-center gap-1 flex-shrink-0 ${className}`}
-            data-testid="run-controls"
-        >
-            {controls.map((control) => {
-                // aria-label seul (pas d'attribut title) : on ne doit voir QUE l'infobulle au survol,
-                // pas le tooltip natif du navigateur en plus.
-                const ariaLabel = control.comingSoon
-                    ? `${t(control.labelKey)} — ${comingSoon}`
-                    : t(control.labelKey);
-                const bubbleText = control.bubbleKey
-                    ? t(control.bubbleKey)
-                    : ariaLabel;
-                const disabled = control.disabled || (!control.disabled && (!canRun || isLaunching));
-                return (
-                    <button
-                        key={control.glyph}
-                        type="button"
-                        onClick={control.glyph === 'play' ? onRun : undefined}
-                        disabled={disabled}
-                        className="run-control-btn relative group w-10 h-10"
-                        style={{ '--glyph-accent': control.accent } as React.CSSProperties}
-                        aria-label={ariaLabel}
-                        data-testid={control.testId}
-                    >
-                        <NeonIcon glyph={control.glyph} tone="green" className="w-full h-full" />
-                        {/* Infobulle au survol : style standard .info-bubble (identique à la diode « canal temps réel ») */}
-                        <span className="info-bubble" data-testid={`${control.testId}-bubble`}>
-                            <span className="font-semibold text-gray-100">{bubbleText}</span>
-                        </span>
-                    </button>
-                );
-            })}
-        </div>
-    );
+  return (
+    <div className={`flex items-center gap-1 flex-shrink-0 ${className}`} data-testid="run-controls">
+      {controls.map((control) => {
+        // aria-label seul (pas d'attribut title) : on ne doit voir QUE l'infobulle au survol,
+        // pas le tooltip natif du navigateur en plus.
+        const ariaLabel = control.comingSoon ? `${t(control.labelKey)} — ${comingSoon}` : t(control.labelKey);
+        const bubbleText = control.bubbleKey ? t(control.bubbleKey) : ariaLabel;
+        const disabled = control.disabled || (!control.disabled && (!canRun || isLaunching));
+        return (
+          <button
+            key={control.glyph}
+            type="button"
+            onClick={control.glyph === 'play' ? onRun : undefined}
+            disabled={disabled}
+            className="run-control-btn relative group w-10 h-10"
+            style={{ '--glyph-accent': control.accent } as React.CSSProperties}
+            aria-label={ariaLabel}
+            data-testid={control.testId}
+          >
+            <NeonIcon glyph={control.glyph} tone="green" className="w-full h-full" />
+            {/* Infobulle au survol : style standard .info-bubble (identique à la diode « canal temps réel ») */}
+            <span className="info-bubble" data-testid={`${control.testId}-bubble`}>
+              <span className="font-semibold text-gray-100">{bubbleText}</span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
 };
 
 export default RunControls;

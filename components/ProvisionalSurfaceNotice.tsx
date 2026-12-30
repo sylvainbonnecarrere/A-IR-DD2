@@ -6,10 +6,7 @@ interface ProvisionalSurfaceNoticeProps {
   description: string;
 }
 
-export const ProvisionalSurfaceNotice: React.FC<ProvisionalSurfaceNoticeProps> = ({
-  title = 'Surface provisoire locale',
-  description,
-}) => {
+export const ProvisionalSurfaceNotice: React.FC<ProvisionalSurfaceNoticeProps> = ({ title = 'Surface provisoire locale', description }) => {
   return (
     <Card className="border border-amber-500/40 bg-amber-500/10 p-4">
       <div className="text-sm font-medium text-amber-200">{title}</div>

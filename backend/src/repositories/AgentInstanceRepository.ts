@@ -18,7 +18,7 @@ export class AgentInstanceRepository implements IAgentInstanceRepository {
 
     const counts = await AgentInstance.aggregate<{ _id: mongoose.Types.ObjectId; count: number }>([
       { $match: { workflowId: { $in: objectIds } } },
-      { $group: { _id: '$workflowId', count: { $sum: 1 } } }
+      { $group: { _id: '$workflowId', count: { $sum: 1 } } },
     ]);
 
     const countByWorkflowId = Object.fromEntries(workflowIds.map((workflowId) => [workflowId, 0]));

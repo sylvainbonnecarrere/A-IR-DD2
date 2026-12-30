@@ -5,15 +5,15 @@
  *
  * PURPOSE: Fetch and save user PREFERENCES from/to API endpoint
  * REQUIRES: User must be authenticated (JWT token)
- * 
+ *
  * MIGRATION NOTE (J4.4):
  * - llmConfigs handling REMOVED from this hook
  * - This hook now handles ONLY preferences (language, theme)
  * - For LLM configs, use useLLMConfigs hook with /api/llm-configs
- * 
+ *
  * USAGE in Auth mode:
  *   const { settings, isLoading, error, saveSettings } = useUserSettingsAPI();
- * 
+ *
  * USAGE in Guest mode:
  *   Don't use this hook - use localStorage directly instead
  */
@@ -62,9 +62,9 @@ export const useUserSettingsAPI = (): UseUserSettingsAPIResult => {
       const response = await fetch('/api/user-settings', {
         method: 'GET',
         headers: {
-          'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json'
-        }
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
       });
 
       if (!response.ok) {
@@ -99,12 +99,12 @@ export const useUserSettingsAPI = (): UseUserSettingsAPIResult => {
         const response = await fetch('/api/user-settings', {
           method: 'PUT',
           headers: {
-            'Authorization': `Bearer ${accessToken}`,
-            'Content-Type': 'application/json'
+            Authorization: `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            preferences
-          })
+            preferences,
+          }),
         });
 
         if (!response.ok) {
@@ -123,7 +123,7 @@ export const useUserSettingsAPI = (): UseUserSettingsAPIResult => {
         setIsLoading(false);
       }
     },
-    [isAuthenticated, accessToken]
+    [isAuthenticated, accessToken],
   );
 
   /**
@@ -147,6 +147,6 @@ export const useUserSettingsAPI = (): UseUserSettingsAPIResult => {
     isLoading,
     error,
     savePreferences,
-    refresh
+    refresh,
   };
 };

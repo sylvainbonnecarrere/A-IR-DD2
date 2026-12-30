@@ -2,85 +2,80 @@
  * @file WorkflowSwitchOverlay.tsx
  * @description Loader bloquant affiché pendant le switch de workflow (charte Bos jaune)
  * @domain UI - Workflow Switch Feedback
- * 
+ *
  * DESIGN: Style "Blur Racing" Gaming Futuriste — Variante BOS
  * - Couleur principale: Amber/Jaune Bos (#F59E0B)
  * - Couleur secondaire: Amber Dark (#D97706)
  * - Effets: Glow, scanlines, particules cybernétiques (jaune)
  * - Animation: Effet de vitesse
  * - z-index: Maximum (bloque toute interaction)
- * 
+ *
  * COMPORTEMENT:
  * - Affiché pendant POST /api/workflows/:id/select
  * - Bloque le canvas tant que le switch n'est pas terminé
  * - Transition smooth à la disparition
- * 
+ *
  * PATTERN: Open/Closed — composant séparé de HydrationOverlay (pas de modification)
  */
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 
 interface WorkflowSwitchOverlayProps {
-    /** Whether workflow switch is in progress */
-    isLoading: boolean;
-    /** Name of the target workflow displayed dynamically */
-    workflowName: string;
-    /** Optional progress percentage (0-100) */
-    progress?: number;
-    /** Callback when overlay is hidden after fade-out */
-    onHidden?: () => void;
+  /** Whether workflow switch is in progress */
+  isLoading: boolean;
+  /** Name of the target workflow displayed dynamically */
+  workflowName: string;
+  /** Optional progress percentage (0-100) */
+  progress?: number;
+  /** Callback when overlay is hidden after fade-out */
+  onHidden?: () => void;
 }
 
 /**
  * Generate random particles for cybernetic effect (Bos amber)
  */
 const generateParticles = (count: number) => {
-    return Array.from({ length: count }, (_, i) => ({
-        id: i,
-        x: Math.random() * 100,
-        y: Math.random() * 100,
-        size: Math.random() * 3 + 1,
-        duration: Math.random() * 2 + 1,
-        delay: Math.random() * 2
-    }));
+  return Array.from({ length: count }, (_, i) => ({
+    id: i,
+    x: Math.random() * 100,
+    y: Math.random() * 100,
+    size: Math.random() * 3 + 1,
+    duration: Math.random() * 2 + 1,
+    delay: Math.random() * 2,
+  }));
 };
 
-export const WorkflowSwitchOverlay: React.FC<WorkflowSwitchOverlayProps> = ({
-    isLoading,
-    workflowName,
-    progress,
-    onHidden
-}) => {
-    const [isVisible, setIsVisible] = useState(false);
-    const [isFadingOut, setIsFadingOut] = useState(false);
-    const wasLoadingRef = useRef(false);
+export const WorkflowSwitchOverlay: React.FC<WorkflowSwitchOverlayProps> = ({ isLoading, workflowName, progress, onHidden }) => {
+  const [isVisible, setIsVisible] = useState(false);
+  const [isFadingOut, setIsFadingOut] = useState(false);
+  const wasLoadingRef = useRef(false);
 
-    // Memoize particles to avoid regeneration on re-renders
-    const particles = useMemo(() => generateParticles(30), []);
+  // Memoize particles to avoid regeneration on re-renders
+  const particles = useMemo(() => generateParticles(30), []);
 
-    useEffect(() => {
-        if (!isLoading && wasLoadingRef.current) {
-            // Start fade out animation
-            setIsFadingOut(true);
-            const timer = setTimeout(() => {
-                setIsFadingOut(false);
-                setIsVisible(false);
-                onHidden?.();
-            }, 500); // Match CSS transition duration
-            return () => clearTimeout(timer);
-        }
-        if (isLoading) {
-            setIsVisible(true);
-            wasLoadingRef.current = true;
-        }
-    }, [isLoading, onHidden]);
+  useEffect(() => {
+    if (!isLoading && wasLoadingRef.current) {
+      // Start fade out animation
+      setIsFadingOut(true);
+      const timer = setTimeout(() => {
+        setIsFadingOut(false);
+        setIsVisible(false);
+        onHidden?.();
+      }, 500); // Match CSS transition duration
+      return () => clearTimeout(timer);
+    }
+    if (isLoading) {
+      setIsVisible(true);
+      wasLoadingRef.current = true;
+    }
+  }, [isLoading, onHidden]);
 
-    if (!isVisible) return null;
+  if (!isVisible) return null;
 
-    return (
-        <>
-            {/* Styles embarqués pour isolation complète — charte Bos jaune */}
-            <style>{`
+  return (
+    <>
+      {/* Styles embarqués pour isolation complète — charte Bos jaune */}
+      <style>{`
                 /* ============================================
                    WORKFLOW SWITCH OVERLAY - BOS AMBER STYLE
                    ============================================ */
@@ -409,79 +404,72 @@ export const WorkflowSwitchOverlay: React.FC<WorkflowSwitchOverlayProps> = ({
                 }
             `}</style>
 
-            <div className={`wf-switch-overlay ${isFadingOut ? 'fading-out' : ''}`}>
-                {/* Scanlines Effect */}
-                <div className="wf-switch-scanlines" />
+      <div className={`wf-switch-overlay ${isFadingOut ? 'fading-out' : ''}`}>
+        {/* Scanlines Effect */}
+        <div className="wf-switch-scanlines" />
 
-                {/* Speed Lines */}
-                <div className="wf-switch-speed-lines">
-                    {[15, 30, 45, 60, 75].map((top, i) => (
-                        <div
-                            key={i}
-                            className="wf-switch-speed-line"
-                            style={{
-                                top: `${top}%`,
-                                width: `${Math.random() * 30 + 20}%`,
-                                animationDelay: `${i * 0.3}s`
-                            }}
-                        />
-                    ))}
-                </div>
+        {/* Speed Lines */}
+        <div className="wf-switch-speed-lines">
+          {[15, 30, 45, 60, 75].map((top, i) => (
+            <div
+              key={i}
+              className="wf-switch-speed-line"
+              style={{
+                top: `${top}%`,
+                width: `${Math.random() * 30 + 20}%`,
+                animationDelay: `${i * 0.3}s`,
+              }}
+            />
+          ))}
+        </div>
 
-                {/* Particles */}
-                <div className="wf-switch-particles">
-                    {particles.map(particle => (
-                        <div
-                            key={particle.id}
-                            className="wf-switch-particle"
-                            style={{
-                                left: `${particle.x}%`,
-                                top: `${particle.y}%`,
-                                width: `${particle.size}px`,
-                                height: `${particle.size}px`,
-                                animationDuration: `${particle.duration}s`,
-                                animationDelay: `${particle.delay}s`
-                            }}
-                        />
-                    ))}
-                </div>
+        {/* Particles */}
+        <div className="wf-switch-particles">
+          {particles.map((particle) => (
+            <div
+              key={particle.id}
+              className="wf-switch-particle"
+              style={{
+                left: `${particle.x}%`,
+                top: `${particle.y}%`,
+                width: `${particle.size}px`,
+                height: `${particle.size}px`,
+                animationDuration: `${particle.duration}s`,
+                animationDelay: `${particle.delay}s`,
+              }}
+            />
+          ))}
+        </div>
 
-                {/* Main Content */}
-                <div className="wf-switch-content">
-                    {/* Spinner */}
-                    <div className="wf-switch-spinner-container">
-                        <div className="wf-switch-spinner-ring outer" />
-                        <div className="wf-switch-spinner-ring middle" />
-                        <div className="wf-switch-spinner-ring inner" />
-                        <div className="wf-switch-center-icon">🔄</div>
-                    </div>
+        {/* Main Content */}
+        <div className="wf-switch-content">
+          {/* Spinner */}
+          <div className="wf-switch-spinner-container">
+            <div className="wf-switch-spinner-ring outer" />
+            <div className="wf-switch-spinner-ring middle" />
+            <div className="wf-switch-spinner-ring inner" />
+            <div className="wf-switch-center-icon">🔄</div>
+          </div>
 
-                    {/* Workflow Name (dynamic) */}
-                    <div className="wf-switch-workflow-name">{workflowName}</div>
+          {/* Workflow Name (dynamic) */}
+          <div className="wf-switch-workflow-name">{workflowName}</div>
 
-                    {/* Progress Bar (if progress provided) */}
-                    {progress !== undefined && (
-                        <>
-                            <div className="wf-switch-progress-container">
-                                <div 
-                                    className="wf-switch-progress-bar"
-                                    style={{ width: `${Math.min(100, Math.max(0, progress))}%` }}
-                                />
-                            </div>
-                            <div className="wf-switch-progress-text">
-                                {Math.round(progress)}%
-                            </div>
-                        </>
-                    )}
+          {/* Progress Bar (if progress provided) */}
+          {progress !== undefined && (
+            <>
+              <div className="wf-switch-progress-container">
+                <div className="wf-switch-progress-bar" style={{ width: `${Math.min(100, Math.max(0, progress))}%` }} />
+              </div>
+              <div className="wf-switch-progress-text">{Math.round(progress)}%</div>
+            </>
+          )}
 
-                    {/* Subtitle */}
-                    <div className="wf-switch-subtitle">
-                        Synchronisation des données en cours
-                    </div>
-                </div>
-            </div>
-        </>
-    );
+          {/* Subtitle */}
+          <div className="wf-switch-subtitle">Synchronisation des données en cours</div>
+        </div>
+      </div>
+    </>
+  );
 };
 
 export default WorkflowSwitchOverlay;

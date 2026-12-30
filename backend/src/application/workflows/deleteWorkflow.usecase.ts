@@ -45,10 +45,7 @@ export class DeleteWorkflowUseCase {
 
     const workflowCount = await this.workflowRepository.countByUserId(input.userId);
     if (workflowCount <= 1) {
-      throw new DeleteWorkflowUseCaseError(
-        'Chaque utilisateur doit avoir au moins un workflow',
-        'LAST_WORKFLOW',
-      );
+      throw new DeleteWorkflowUseCaseError('Chaque utilisateur doit avoir au moins un workflow', 'LAST_WORKFLOW');
     }
 
     const [agentDeleteResult, edgeDeleteResult, nodeDeleteResult, journalDeleteResult] = await Promise.all([

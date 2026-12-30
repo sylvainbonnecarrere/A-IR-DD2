@@ -8,7 +8,13 @@ interface WorkflowCanvasContextType {
   onToggleNodeMinimize?: (nodeId: string) => void;
   onUpdateNodePosition?: (nodeId: string, position: { x: number; y: number }, options?: NodePositionUpdateOptions) => void;
   onOpenImagePanel?: (nodeId: string, agent: Agent, agentInstance: AgentInstance) => void;
-  onOpenImageModificationPanel?: (nodeId: string, sourceImage: string, agent?: Agent, agentInstance?: AgentInstance, mimeType?: string) => void;
+  onOpenImageModificationPanel?: (
+    nodeId: string,
+    sourceImage: string,
+    agent?: Agent,
+    agentInstance?: AgentInstance,
+    mimeType?: string,
+  ) => void;
   onOpenVideoPanel?: (nodeId: string, agent: Agent, agentInstance: AgentInstance) => void;
   onOpenMapsPanel?: (nodeId: string, preloadedResults?: MapsPanelPreloadedResults) => void;
   onOpenFullscreen?: (imageBase64: string, mimeType: string) => void;
@@ -20,11 +26,7 @@ export const WorkflowCanvasProvider: React.FC<{
   children: React.ReactNode;
   value: WorkflowCanvasContextType;
 }> = ({ children, value }) => {
-  return (
-    <WorkflowCanvasContext.Provider value={value}>
-      {children}
-    </WorkflowCanvasContext.Provider>
-  );
+  return <WorkflowCanvasContext.Provider value={value}>{children}</WorkflowCanvasContext.Provider>;
 };
 
 export const useWorkflowCanvasContext = () => {

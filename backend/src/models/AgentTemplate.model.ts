@@ -4,7 +4,7 @@ import { CANONICAL_ROBOT_IDS, CANONICAL_ROBOT_IDS_LABEL } from '../types/robotId
 /**
  * Template d'agent - Réutilisable au niveau utilisateur
  * Stocke les configurations d'agents prédéfinies pour instantiation rapide
- * 
+ *
  * Différences avec AgentPrototype:
  * - AgentPrototype: Instance locale d'un workflow (scope: workflow)
  * - AgentTemplate: Configuration réutilisable globale (scope: utilisateur)
@@ -45,39 +45,52 @@ const TemplateSchema = new Schema<ITemplate>(
       type: String,
       required: true,
       trim: true,
-      maxlength: 100
+      maxlength: 100,
     },
     role: {
       type: String,
       required: false,
       trim: true,
       maxlength: 200,
-      default: ''
+      default: '',
     },
     systemPrompt: {
       type: String,
       required: false,
-      default: ''
+      default: '',
     },
     llmProvider: {
       type: String,
       required: true,
-      enum: ['Gemini', 'OpenAI', 'Mistral', 'Anthropic', 'Grok', 'Perplexity', 'Qwen', 'Kimi K2', 'DeepSeek', 'LLM local (on premise)', 'Arc-LLM', 'Mock']
+      enum: [
+        'Gemini',
+        'OpenAI',
+        'Mistral',
+        'Anthropic',
+        'Grok',
+        'Perplexity',
+        'Qwen',
+        'Kimi K2',
+        'DeepSeek',
+        'LLM local (on premise)',
+        'Arc-LLM',
+        'Mock',
+      ],
     },
     llmModel: {
       type: String,
-      required: true
+      required: true,
     },
     capabilities: [
       {
-        type: String
-      }
+        type: String,
+      },
     ],
     tools: [Schema.Types.Mixed],
     outputConfig: Schema.Types.Mixed,
-    historyConfig: Schema.Types.Mixed
+    historyConfig: Schema.Types.Mixed,
   },
-  { _id: false }
+  { _id: false },
 );
 
 const AgentTemplateSchema = new Schema<IAgentTemplate>(
@@ -85,7 +98,7 @@ const AgentTemplateSchema = new Schema<IAgentTemplate>(
     userId: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: true
+      required: true,
       // Note: index userId is in composite indexes below
     },
     name: {
@@ -93,66 +106,66 @@ const AgentTemplateSchema = new Schema<IAgentTemplate>(
       required: true,
       trim: true,
       minlength: 1,
-      maxlength: 200
+      maxlength: 200,
     },
     description: {
       type: String,
       required: false,
       default: '',
-      maxlength: 500
+      maxlength: 500,
     },
     category: {
       type: String,
       enum: {
         values: ['assistant', 'specialist', 'automation', 'analysis'],
-        message: "Category must be one of: 'assistant', 'specialist', 'automation', 'analysis'"
+        message: "Category must be one of: 'assistant', 'specialist', 'automation', 'analysis'",
       },
-      default: 'assistant'
+      default: 'assistant',
     },
     robotId: {
       type: String,
       required: true,
       enum: {
         values: [...CANONICAL_ROBOT_IDS],
-        message: `RobotId must be one of: ${CANONICAL_ROBOT_IDS_LABEL}`
-      }
+        message: `RobotId must be one of: ${CANONICAL_ROBOT_IDS_LABEL}`,
+      },
     },
     icon: {
       type: String,
       required: false,
       default: '🤖',
-      maxlength: 20
+      maxlength: 20,
     },
     template: {
       type: TemplateSchema,
-      required: true
+      required: true,
     },
     sourcePrototypeId: {
       type: Schema.Types.ObjectId,
       ref: 'AgentPrototype',
-      required: false
+      required: false,
     },
     usageCount: {
       type: Number,
       default: 0,
-      min: 0
+      min: 0,
     },
     isStarred: {
       type: Boolean,
-      default: false
+      default: false,
     },
     tags: [
       {
         type: String,
         trim: true,
-        maxlength: 50
-      }
-    ]
+        maxlength: 50,
+      },
+    ],
   },
   {
     timestamps: true,
-    collection: 'agent_templates'
-  }
+    collection: 'agent_templates',
+  },
 );
 
 // ✅ Indexes pour optimisation des queries (redondants avec databaseInit.ts mais TypeScript-typés)
@@ -160,7 +173,4 @@ AgentTemplateSchema.index({ userId: 1, createdAt: -1 });
 AgentTemplateSchema.index({ userId: 1, category: 1 });
 AgentTemplateSchema.index({ userId: 1, isStarred: 1 });
 
-export const AgentTemplate = mongoose.model<IAgentTemplate>(
-  'AgentTemplate',
-  AgentTemplateSchema
-);
+export const AgentTemplate = mongoose.model<IAgentTemplate>('AgentTemplate', AgentTemplateSchema);

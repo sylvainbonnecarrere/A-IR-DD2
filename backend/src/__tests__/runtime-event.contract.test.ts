@@ -1,9 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import {
-  RuntimeEventEnvelopeSchema,
-  RuntimeEventTypeSchema,
-  buildRuntimeEvent,
-} from '../domain/execution/runtimeEvent.contract';
+import { RuntimeEventEnvelopeSchema, RuntimeEventTypeSchema, buildRuntimeEvent } from '../domain/execution/runtimeEvent.contract';
 
 describe('Runtime event contract', () => {
   it('accepts a valid versioned runtime event envelope', () => {

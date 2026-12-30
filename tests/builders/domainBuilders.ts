@@ -1,6 +1,15 @@
 import type { LLMResponse } from '../../services/adapters/ILLMAdapter';
 import type { ParsedToolCall } from '../../services/llm/ToolCallParser';
-import { LLMProvider, RobotId, type Agent, type AgentDraft, type AgentInstance, type ChatMessage, type ToolSelection, type V2WorkflowNode } from '../../types';
+import {
+  LLMProvider,
+  RobotId,
+  type Agent,
+  type AgentDraft,
+  type AgentInstance,
+  type ChatMessage,
+  type ToolSelection,
+  type V2WorkflowNode,
+} from '../../types';
 import type { ToolRegistryReadModel, UserFunction } from '../../types/function.types';
 
 const DEFAULT_TIMESTAMP = '2026-01-01T00:00:00.000Z';
@@ -56,12 +65,13 @@ export function createTestAgentInstance(
     position: { x: 0, y: 0 },
   };
 
-  const configuration_json = overrides.configuration_json === null
-    ? null
-    : {
-        ...defaultConfiguration,
-        ...(overrides.configuration_json ?? {}),
-      };
+  const configuration_json =
+    overrides.configuration_json === null
+      ? null
+      : {
+          ...defaultConfiguration,
+          ...(overrides.configuration_json ?? {}),
+        };
 
   return {
     id: 'instance-1',
@@ -77,9 +87,7 @@ export function createTestAgentInstance(
   };
 }
 
-export function createTestCanvasNode(
-  overrides: Partial<V2WorkflowNode> & { data?: Partial<V2WorkflowNode['data']> } = {},
-): V2WorkflowNode {
+export function createTestCanvasNode(overrides: Partial<V2WorkflowNode> & { data?: Partial<V2WorkflowNode['data']> } = {}): V2WorkflowNode {
   const defaultAgent = createTestAgent();
   const defaultAgentInstance = createTestAgentInstance();
 

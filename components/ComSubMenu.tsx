@@ -19,7 +19,7 @@ export const ComSubMenu: React.FC<ComSubMenuProps> = ({
   currentPath,
   onNavigate,
   onClose,
-  position = { top: 0, left: 64 }
+  position = { top: 0, left: 64 },
 }) => {
   const { t } = useLocalization();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -56,12 +56,8 @@ export const ComSubMenu: React.FC<ComSubMenuProps> = ({
     >
       {/* Header du submenu */}
       <div className="px-4 py-3 border-b border-gray-600">
-        <h3 className="text-sm font-semibold text-green-400 uppercase tracking-wide">
-          {t('com_connections_header')}
-        </h3>
-        <p className="text-xs text-gray-400 mt-1">
-          {t('com_connections_desc')}
-        </p>
+        <h3 className="text-sm font-semibold text-green-400 uppercase tracking-wide">{t('com_connections_header')}</h3>
+        <p className="text-xs text-gray-400 mt-1">{t('com_connections_desc')}</p>
       </div>
 
       {/* Items de navigation */}
@@ -77,36 +73,31 @@ export const ComSubMenu: React.FC<ComSubMenuProps> = ({
               className={`
                 w-full px-4 py-3 flex items-center space-x-3 text-left transition-all duration-200
                 hover:bg-green-500/20 hover:border-l-2 hover:border-green-400
-                ${isActive
-                  ? 'bg-green-500/30 border-l-2 border-green-400 text-green-300'
-                  : 'text-gray-300 hover:text-white'
-                }
+                ${isActive ? 'bg-green-500/30 border-l-2 border-green-400 text-green-300' : 'text-gray-300 hover:text-white'}
               `}
             >
-              <div className={`
+              <div
+                className={`
                 w-5 h-5 flex-shrink-0 transition-colors duration-200
                 ${isActive ? 'text-green-400' : 'text-gray-400'}
-              `}>
+              `}
+              >
                 <IconComponent />
               </div>
 
               <div className="flex-1 min-w-0">
-                <div className={`
+                <div
+                  className={`
                   text-sm font-medium transition-colors duration-200
                   ${isActive ? 'text-green-300' : 'text-gray-300'}
-                `}>
+                `}
+                >
                   {t(item.name)}
                 </div>
-                {item.description && (
-                  <div className="text-xs text-gray-500 mt-0.5 truncate">
-                    {t(item.description)}
-                  </div>
-                )}
+                {item.description && <div className="text-xs text-gray-500 mt-0.5 truncate">{t(item.description)}</div>}
               </div>
 
-              {isActive && (
-                <div className="w-2 h-2 bg-green-400 rounded-full flex-shrink-0"></div>
-              )}
+              {isActive && <div className="w-2 h-2 bg-green-400 rounded-full flex-shrink-0"></div>}
             </button>
           );
         })}
@@ -116,9 +107,7 @@ export const ComSubMenu: React.FC<ComSubMenuProps> = ({
       <div className="px-4 py-2 border-t border-gray-600 bg-gray-900/50">
         <div className="text-xs text-gray-500 flex items-center justify-between">
           <span>COM sur la carte du workflow</span>
-          <kbd className="px-1.5 py-0.5 text-xs bg-gray-700 rounded border border-gray-600">
-            Ctrl+Shift+C
-          </kbd>
+          <kbd className="px-1.5 py-0.5 text-xs bg-gray-700 rounded border border-gray-600">Ctrl+Shift+C</kbd>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 /**
  * IUserRepository - Interface pour l'accès aux données utilisateur
  * Applique: Dependency Inversion Principle (SOLID)
- * 
+ *
  * Les routes/services dépendent d'abstractions, pas de MongoDB directement
  */
 
