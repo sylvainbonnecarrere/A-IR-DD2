@@ -23,7 +23,7 @@ propriétaire: @10
 
 1. **BDD** : le seul doc BDD était une relique **V1 contradictoire** avec les invariants V2 (state frontend/localStorage) → archivé ; **doc BDD vivante à réécrire** (vérité : `AGENTS.md` + `backend/src/repositories/` + `backend/src/migrations/`).
 2. **Multi-workflows** : fonctionnalité vivante sans page à jour → page `docs/fonctionnalites/` à créer.
-3. Dossiers vidés par l'archivage (disparaissent de git, voulu) : `Features/ARCHITECTURE/`, `Features/BDD/`, `Features/MENUS/`, `Features/MULTILLM_LOCAL/`, `Features/MULTIPLE_WORKFLOWS/` — sujets portés désormais par `AGENTS.md`, `Guides/ARCHITECTURE_GUIDE.md`, `J9-LLM`, `Guides/UX/`, `docs/`.
+3. Dossiers vidés par l'archivage (disparaissent de git, voulu) : `Features/ARCHITECTURE/`, `Features/BDD/`, `Features/MENUS/`, `Features/MULTILLM_LOCAL/`, `Features/MULTIPLE_WORKFLOWS/` — sujets portés désormais par `AGENTS.md`, `Guides/00-vue-d-ensemble/ARCHITECTURE_GUIDE.md`, `J9-LLM`, `Guides/UX/`, `docs/`.
 4. RAG / RLM : pistes **non livrées** dans le code actuel (vérifié) — trace en archive, rien à porter.
 
 ## Reste à faire
