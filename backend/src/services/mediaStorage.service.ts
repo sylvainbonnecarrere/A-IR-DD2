@@ -10,7 +10,7 @@
  * storage/users/{userId}/workflows/{workflowId}/agents/{agentInstanceId}/{year}-{month}/{filename}
  *
  * @see backend/src/types/persistence.ts
- * @see Guides/WIP/PLAN_CORRECTIF_PERSISTANCE_WORKFLOW.md
+ * @see Guides/SYNTHESE-HISTORIQUE-ET-DECISIONS.md (historique persistance V1→V2, anciennement Guides/WIP/PLAN_CORRECTIF_PERSISTANCE_WORKFLOW.md — référence morte résolue en P5-a)
  */
 
 import { logger } from './logger';

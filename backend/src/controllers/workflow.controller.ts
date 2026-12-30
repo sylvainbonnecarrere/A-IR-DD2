@@ -6,8 +6,8 @@
  * - Suppression cascade (Node → Instance → Journals)
  * - Mise à jour partielle optimisée
  *
- * @see Guides/WIP/PLAN_CORRECTIF_PERSISTANCE_WORKFLOW.md
- * @see Guides/WIP/PERSISTANCES_ROUTES.md
+ * @see Guides/SYNTHESE-HISTORIQUE-ET-DECISIONS.md (historique persistance V1→V2, anciennement Guides/WIP/PLAN_CORRECTIF_PERSISTANCE_WORKFLOW.md et PERSISTANCES_ROUTES.md — références mortes résolues en P5-a)
+ * Documentation vivante de la persistance V2 : AGENTS.md §Layout/Invariants + backend/src/repositories/ + backend/src/migrations/
  */
 
 import { logger } from '../services/logger';
