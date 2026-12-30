@@ -165,7 +165,9 @@ test('les nodes gardent la meme position apres navigation vers un autre ecran et
 
   // ⭐ US-J7-13 : la barre de commandes V2 est montée sur la page carte (flux, pas overlay)
   await expect(page.getByTestId('workflow-toolbar')).toBeVisible();
-  await expect(page.getByTestId('workflow-current-name')).toContainText('Workflow reentry');
+  // QA 2026-12-30 : le nom du workflow courant n'est plus dans le sous-header —
+  // asserté sur le bandeau global « Workflow Actuel » (présent sur toutes les pages).
+  await expect(page.getByTestId('global-workflow-current-name')).toContainText('Workflow reentry');
   expect(before.nodes.length).toBe(3);
   expect(before.scrolled).toEqual([]);
 
@@ -182,7 +184,7 @@ test('les nodes gardent la meme position apres navigation vers un autre ecran et
 
     // ⭐ US-J7-13 : toujours présent après re-entrée, positions viewport inchangées
     await expect(page.getByTestId('workflow-toolbar')).toBeVisible();
-    await expect(page.getByTestId('workflow-current-name')).toContainText('Workflow reentry');
+    await expect(page.getByTestId('global-workflow-current-name')).toContainText('Workflow reentry');
     expect(after.nodes).toEqual(before.nodes);
     expect(after.minimap).toEqual(before.minimap);
     expect(after.controls).toEqual(before.controls);

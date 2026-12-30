@@ -31,7 +31,7 @@ import { syncJ10TriggerNode, buildJ10TriggerV2Node } from '../../services/j10Tri
 import { WorkflowNodeService } from '../../services/workflowService';
 import { readStoredAuthDataForSession } from '../../utils/authSessionService';
 import { Modal, Button } from '../UI';
-import { EditIcon, TrashIcon, PlusIcon } from '../Icons';
+import { EditIcon, TrashIcon } from '../Icons';
 
 interface J10TriggersPanelProps {
   workflowId?: string | null;
@@ -122,12 +122,6 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     setNotice(null);
     void refresh();
   }, [refresh]);
-
-  const openCreate = () => {
-    setEditing(null);
-    setName('');
-    setCreateOpen(true);
-  };
 
   const openEdit = (trigger: J10WorkflowTrigger) => {
     setEditing(trigger);
