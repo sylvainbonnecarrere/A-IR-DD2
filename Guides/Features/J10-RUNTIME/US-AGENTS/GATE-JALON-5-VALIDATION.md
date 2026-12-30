@@ -16,26 +16,26 @@
 
 | Gate | Test replay (job `j10-e2e-wf-replay-global`) | Spec détaillée (Phase 3 / gates) | Résultat CI |
 |---|---|---|---|
-| WF-01 header épuré | `WF-01 — header épuré…` | `EZIM.Jalon1` WF-01 | ✅ en attente run CI head |
-| WF-02 mode manuel S + toast | `WF-02 — mode manuel…` (clic S → PUT émise) | `EZIM.Jalon2` WF-02 | ✅ en attente run CI head |
-| WF-03 auto-save loader discret | `WF-03 — mode auto-save…` (mode auto via `localStorage['guest_save_mode']` avant chargement — le bouton lit `useWorkflowSaveStore`, store distinct de la préf API) | — (gap documenté §4) | ✅ en attente run CI head |
-| WF-04 auto-save erreur / isDirty | `WF-04 — échec de sauvegarde (HTTP 500)…` (mock route 500 → toast rouge + `data-dirty=true`) | — (gap documenté §4) | ✅ en attente run CI head |
-| WF-05 disabled → Activer l'atelier | `WF-05 — disabled → Activer l’atelier…` (seed Mongo disabled) | `EZIM.Jalon2` WF-05 | ✅ en attente run CI head |
-| WF-06 flushBeforePublish + reload | `WF-06 — flushBeforePublish…` (POST /releases 422 graphe vide → workshop, résolu après reload) | `EZIM.Jalon2` WF-06 | ✅ en attente run CI head |
-| WF-07 published_partial lecture seule | `WF-07 — published_partial…` (seed Mongo → diode orange, S verrouillé, Désactiver) | `EZIM.Jalon2` WF-07 (version allégée) | ✅ en attente run CI head |
-| WF-08 publish_failed / ré-essai | `WF-08 — publish_failed…` (seed Mongo → diode rouge, Atelier modifiable, Publier) | `EZIM.Jalon2` WF-08 (version allégée) | ✅ en attente run CI head |
-| WF-09 Error Trigger (REPORTÉE) | `WF-09 (reportée) — aucun type Error Trigger…` (preuve d'ABSENCE : graphe V2 sans `error_trigger` ; workflow jamais publié → état serveur `null`, fallback UI workshop asserté sur le menu) | `GATE-JALON-2-VALIDATION.md` §5 | ✅ en attente run CI head |
-| WF-10 snapshots / flux | `WF-10 — Historique dans le flux…` (dropdown, Snapshot en haut, panneau non `absolute`) | `EZIM.Jalon3` WF-10 (scénario complet) | ✅ en attente run CI head |
-| WF-11 Monitoring Live 2 onglets | `WF-11 — Monitoring Live (BOS)…` | `EZIM.Jalon4` WF-11 | ✅ en attente run CI head |
-| WF-12 toast rouge + lien | `WF-12 — toast rouge runtime SOUS le header…` (mock runtime status, placement + lien) | `EZIM.Jalon1` WF-12 + `EZIM.Jalon4` WF-12 | ✅ en attente run CI head |
-| WF-13 Workflow Actuel / Scheduling | `WF-13 — Workflow Actuel lecture seule + TIM Scheduling…` | `EZIM.Jalon1` WF-13 | ✅ en attente run CI head |
+| WF-01 header épuré | `WF-01 — header épuré…` | `EZIM.Jalon1` WF-01 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-02 mode manuel S + toast | `WF-02 — mode manuel…` (clic S → PUT émise) | `EZIM.Jalon2` WF-02 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-03 auto-save loader discret | `WF-03 — mode auto-save…` (mode auto via `localStorage['guest_save_mode']` avant chargement — le bouton lit `useWorkflowSaveStore`, store distinct de la préf API) | — (gap documenté §4) | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-04 auto-save erreur / isDirty | `WF-04 — échec de sauvegarde (HTTP 500)…` (mock route 500 → toast rouge + `data-dirty=true`) | — (gap documenté §4) | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-05 disabled → Activer l'atelier | `WF-05 — disabled → Activer l’atelier…` (seed Mongo disabled) | `EZIM.Jalon2` WF-05 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-06 flushBeforePublish + reload | `WF-06 — flushBeforePublish…` (POST /releases 422 graphe vide → workshop, résolu après reload) | `EZIM.Jalon2` WF-06 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-07 published_partial lecture seule | `WF-07 — published_partial…` (seed Mongo → diode orange, S verrouillé, Désactiver) | `EZIM.Jalon2` WF-07 (version allégée) | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-08 publish_failed / ré-essai | `WF-08 — publish_failed…` (seed Mongo → diode rouge, Atelier modifiable, Publier) | `EZIM.Jalon2` WF-08 (version allégée) | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-09 Error Trigger (REPORTÉE) | `WF-09 (reportée) — aucun type Error Trigger…` (preuve d'ABSENCE : graphe V2 sans `error_trigger` ; workflow jamais publié → état serveur `null`, fallback UI workshop asserté sur le menu) | `GATE-JALON-2-VALIDATION.md` §5 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-10 snapshots / flux | `WF-10 — Historique dans le flux…` (dropdown, Snapshot en haut, panneau non `absolute`) | `EZIM.Jalon3` WF-10 (scénario complet) | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-11 Monitoring Live 2 onglets | `WF-11 — Monitoring Live (BOS)…` | `EZIM.Jalon4` WF-11 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-12 toast rouge + lien | `WF-12 — toast rouge runtime SOUS le header…` (mock runtime status, placement + lien) | `EZIM.Jalon1` WF-12 + `EZIM.Jalon4` WF-12 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
+| WF-13 Workflow Actuel / Scheduling | `WF-13 — Workflow Actuel lecture seule + TIM Scheduling…` | `EZIM.Jalon1` WF-13 | ✅ run `52755437340` (head `e6cf8d89`), job `163282648423` : **13 passed (1.5m)** |
 
 **Aucun gate sans preuve :** les 13 WF ont un test nommé dans le job dédié. Les scénarios complets (édition de node dirty, publication partielle réelle avec triggers) restent prouvés par les specs détaillées quand elles existent ; les écarts de fidélité sont listés §4.
 
 ## 3. Verdict E5 proposé à @09
 
 - **Proposition :** WF-01…WF-13 couverts par 13 tests nommés verts en CI (job `j10-e2e-wf-replay-global`) + non-régression complète des suites existantes → **J11-MEDIAS débloqué**, sous réserve des points d'arbitrage §5.
-- Colonne « Résultat CI » à confirmer au run du head de la PR (Playwright local Windows inutilisable — la CI Linux fait foi).
+- Colonne « Résultat CI » **confirmée au run du head** `e6cf8d89` : run `52755437340` (pull_request) = success, job `j10-e2e-wf-replay-global` (`163282648423`) = success, log : **13 passed (1.5m)** ; `gh pr checks 188` au head : **36 pass / 1 skipping / 0 fail** (le job replay en plus des 35 habituels). Playwright local Windows inutilisable — la CI Linux fait foi.
 
 ## 4. Écarts de fidélité documentés (pas de modif applicative dans ce lot)
 
@@ -52,3 +52,17 @@
 | **Annexe A (Jalon 4)** | `GET /runs/:runId` ne doit JAMAIS exposer `machineSnapshot.transcript` brut — correctif lecture en PR séparée après E13 | @03 | Séquencement à trancher |
 | **Revue @02** | Amendement plafonds A1-A4 du contrat zero-secret (16 Ko / 4 Ko / 512 car. / prof 5 / 50 clés / 20 él.) | @02 | Gouvernance §5 du contrat — revue requise |
 | Hors scope non soldés | Sécurité L1–L4 / H6 web_fetch, COM backend/MCP, Gate 3 ops | @02/@03/@09 | Restent hors scope Jalon 5 |
+
+## 6. Verdict @09 — ACTÉ le 2026-12-30
+
+**Verdict E5 : VALIDÉ.**
+
+- **Preuve au head `e6cf8d89`** (branche rebasée ensuite sur main `1d418a2` après merge #187 → head `9633308`, CI re-jouée au head, voir checks PR #188) : run pull_request `52755437340` = success ; job dédié `j10-e2e-wf-replay-global` (job `163282648423`) = success, log **« 13 passed (1.5m) »** — chaque gate WF-01…WF-13 a son test nommé vert ; `gh pr checks 188` : **36 pass / 1 skipping / 0 fail** (skipping = nightly LLM Contract Live, normal) ; non-régression complète : Phase 3, Gate 1 Parcours, Gate 2 Preuve, Backend Tests With Mongo, anti-leak, zero-secret gates, Hygiene — tous verts.
+- **Périmètre respecté** (diff vérifié, 8 fichiers, 779+/1−) : spec E2E + projet Playwright `chromium-wf-replay` + job CI + docs uniquement — **aucun code applicatif modifié** (rien sous `components/`, `backend/src/`, `services/`, `stores/`).
+- **Insight-50 évalué au §10** (règles : preuve par test nommé avec écarts documentés ; états non atteignables en stub → seed MongoDB via `resolveLifecycleState` ; `saveManual` émet le PUT sans vérifier `isDirty` ; GitGuardian scanne tout l'historique de PR).
+- **Écarts actés** : WF-09 reste reportée (preuve d'absence du type Error Trigger) ; WF-03/WF-04 prouvent le contrat (pas le scénario debounce complet) ; WF-07/WF-08 seedés en Mongo (parcours réels couverts en mode wired par Gate 1/Gate 2) ; WF-02 = émission du PUT au clic.
+- **Bug applicatif hors scope noté** : synchro live du mode sauvegarde du bouton S (`useWorkflowSaveStore.setSaveMode` sans caller) → reporté dans `Guides/TODO/J10-RUNTIME-reste-a-faire.md` (piste @06/@18).
+
+**J11-MEDIAS : débloqué par ce verdict**, sous réserve de la décision propriétaire actée le 30/12 : **pas d'ouverture directe de J11** avant fourniture des use-cases triggers (chef de projet + QA). Le handoff `backlog/prompts-vibe/us-ezim-jalon5-verdict-e5-j11.prompt.md` est prêt ; lancement à la discrétion du propriétaire.
+
+**Merge de cette PR : sur autorisation utilisateur uniquement.**
