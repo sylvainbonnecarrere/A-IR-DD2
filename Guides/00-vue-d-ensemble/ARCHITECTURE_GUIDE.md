@@ -1,3 +1,11 @@
+---
+statut: vivant
+jalon: V2 / J10
+derniere-revue: 2026-12-30
+proprietaire: @01
+emplacement: deplace depuis Guides/ARCHITECTURE_GUIDE.md (lot 3a P5-b, 2026-12-30)
+---
+
 # Guide Architecture SOLID & LLM - A-IR-DD2
 
 > **Objectif** : Référence complète de l'architecture logicielle, patterns SOLID/DDD, et gestion fine des spécificités LLM.

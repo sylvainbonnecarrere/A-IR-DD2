@@ -28,7 +28,7 @@ Couvre :
 
 ---
 
-### 🏗️ [ARCHITECTURE_GUIDE.md](./ARCHITECTURE_GUIDE.md)
+### 🏗️ [ARCHITECTURE_GUIDE.md](./00-vue-d-ensemble/ARCHITECTURE_GUIDE.md)
 **Guide de référence Architecture SOLID & LLM**
 
 Couvre :
@@ -68,7 +68,7 @@ Couvre :
 **Lecture recommandée dans l'ordre** :
 
 1. **Découverte** : `UX/UX_FEATURES_GUIDE.md` → Comprendre ce que fait l'application
-2. **Architecture** : `ARCHITECTURE_GUIDE.md` → Comprendre comment c'est construit
+2. **Architecture** : `00-vue-d-ensemble/ARCHITECTURE_GUIDE.md` → Comprendre comment c'est construit
 3. **Documentation complémentaire** :
    - `TODO/` + backlogs de jalon (`Features/J10-RUNTIME/backlog/`) → Vision roadmap vivante
    - `../types.ts` → Contrats de données
@@ -78,7 +78,7 @@ Couvre :
 
 **Quick Start** :
 - Lire `UX/UX_FEATURES_GUIDE.md` section "Workflows Utilisateur"
-- Consulter `ARCHITECTURE_GUIDE.md` sections "SOLID" et "Gestion Multi-LLM"
+- Consulter `00-vue-d-ensemble/ARCHITECTURE_GUIDE.md` sections "SOLID" et "Gestion Multi-LLM"
 - Explorer le code avec la carte mentale de l'architecture
 
 **Contribuer** :
@@ -109,7 +109,7 @@ Ces guides sont **vivants** et doivent être mis à jour à chaque changement ar
 - [Roadmap / reste à faire](../Guides/TODO/J10-RUNTIME-reste-a-faire.md)
 - [Backlog J10 (jalons et gates)](./Features/J10-RUNTIME/backlog/j10-backlog.md)
 - [Catalogue LLM (J9)](./Features/J9-LLM/README.md)
-- [Guide d'architecture](./ARCHITECTURE_GUIDE.md)
+- [Guide d'architecture](./00-vue-d-ensemble/ARCHITECTURE_GUIDE.md)
 
 ### Code Source Clé
 - [Types centralisés](../types.ts)

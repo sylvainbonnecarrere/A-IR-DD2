@@ -731,14 +731,14 @@ Pour comprendre rapidement le système :
 2. ✅ Étudier `types.ts` (contrats de données)
 3. ✅ Analyser `robotNavigation.ts` (structure navigation)
 4. ✅ Consulter ce guide UX
-5. ✅ Lire `ARCHITECTURE_GUIDE.md` (patterns code)
+5. ✅ Lire `Guides/00-vue-d-ensemble/ARCHITECTURE_GUIDE.md` (patterns code)
 6. ✅ Tester workflow complet : créer agent → ajouter au canvas → chatter → générer image
 
 ---
 
 ## 📞 Ressources Complémentaires
 
-- **Architecture** : `Guides/ARCHITECTURE_GUIDE.md`
+- **Architecture** : `Guides/00-vue-d-ensemble/ARCHITECTURE_GUIDE.md`
 - **Plan jalons** : `documentation/PLAN_JALONS_SYNTHETIQUE.md`
 - **Analyse initiale** : `documentation/ANALYSE_INITIALE.md`
 - **Spec N8N** : `documentation/N8N_WORKFLOW_EDITOR_SPEC.md`
