@@ -100,3 +100,5 @@ concis (scan entropie = faux positifs possibles).
 - QA : runbook `Guides/QA/commandes-tests-qa.md` (commandes + checklist manuelle).
 
 - **QA 2026-12-30, point 6 (429)** : `GET /api/j10/runs/:id` et `GET /api/j10/workflows/:id/deployments` renvoient 429 (Too Many Requests) car `j10RunsRateLimiter` 60/min s'applique aussi aux lectures pollees par le panneau Supervision. Non bloquant pour les gates (@09 : traiter plus tard) — piste : rate limiter lecture séparé plus permissif (ex. 300/min) sur les GET, 60/min conservé sur les mutations, revue @02 avant changement de posture.
+
+- **Bug applicatif repéré en E08 (replay WF, hors scope, lecture seule)** : synchro live du mode sauvegarde du bouton S — `WorkflowSaveButton` lit `saveMode` depuis `useWorkflowSaveStore` (init au montage depuis `localStorage['guest_save_mode']`) ; la préférence API (`PUT /api/user-settings`) alimente `useSaveModeStore` (SettingsModal) et `useWorkflowSaveStore.setSaveMode` n'a **aucun caller** → le mode du bouton ne suit pas la préférence persistée sans rechargement. À investiguer (proposé @06/@18) — cf. recommandations Jalon 5 §1.6 + insight-50.
