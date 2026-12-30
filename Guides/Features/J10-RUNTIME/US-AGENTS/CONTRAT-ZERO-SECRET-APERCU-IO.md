@@ -24,13 +24,16 @@ propriétaire: @02
 
 | Paramètre | Plafond | Règle |
 |---|---|---|
-| Aperçu par node (JSON sérialisé) | **4 Ko** | au-delà : troncature + `truncated: true` |
+| Plafond **total absolu** de la réponse d'aperçu | **16 Ko** | au-delà : troncature globale + `truncated: true` |
+| Aperçu par entrée/sortie (node) | **4 Ko** | au-delà : troncature + `truncated: true` |
 | Valeur chaîne par champ | **512 caractères** | marqueur `…[tronqué: N cars]` |
-| Profondeur JSON | **4 niveaux** | au-delà : `{"…": "profondeur limitée"}` |
+| Profondeur JSON | **5 niveaux** | au-delà : `{"…": "profondeur limitée"}` |
 | Clés par objet | **50** | au-delà : tronqué + marqueur |
 | Éléments par tableau | **20** | au-delà : tronqué + marqueur |
 
-La réponse expose `truncated`, `originalSize`, `previewSize` (transparence UI). Justification : 4 Ko suffit à un aperçu I/O utile tout en bornant exposition et bande passante ; 512/car évite les payloads géants (ex. HTML renvoyé par `web_fetch`).
+> **Amendement acté par le propriétaire le 30/12/2026** (commit `a1f4f31`, position @02 de `REVUE-02-CONTRAT-P8.md` §3 retenue) : plafond absolu relevé à **16 Ko** et profondeur à **5** ; **512 car./champ et 20 él./tableau conservés** (condition @02). Revue @02 requise sur cet amendement (même PR).
+
+La réponse expose `truncated`, `originalSize`, `previewSize` (transparence UI). Justification : 16 Ko absolu / 4 Ko par I/O bornent l'exposition et la bande passante tout en gardant un aperçu utile ; 512/car évite les payloads géants (ex. HTML renvoyé par `web_fetch`).
 
 ## 2. Clés sensibles à caviarder
 
@@ -47,7 +50,7 @@ La réponse expose `truncated`, `originalSize`, `previewSize` (transparence UI).
 
 1. **Clés** : pour chaque clé de 2.1, payload avec la clé à tous niveaux (racine, imbriqué ×3, dans tableau) → réponse HTTP sans clé ni valeur.
 2. **Valeurs** : chaque motif de 2.2 injecté en valeur (champ anodin, message LLM, résultat tool) → secret absent, `[REDACTED]` présent.
-3. **Troncature** : payload > 4 Ko → réponse ≤ 4 Ko + compteurs ; champ > 512 tronqué ; profondeur/tableaux bornés ; **test d'ordre** : secret placé *après* la position de troncature d'un payload géant → absent de la réponse (prouve caviardage-avant-troncature).
+3. **Troncature** : payload > 16 Ko total → réponse ≤ 16 Ko + compteurs ; par entrée/sortie > 4 Ko → tronquée ; champ > 512 tronqué ; profondeur > 5, tableaux > 20 bornés ; **test d'ordre** : secret placé *après* la position de troncature d'un payload géant → absent de la réponse (prouve caviardage-avant-troncature).
 4. **Pas de payload brut** : comparaison champ à champ avec le document Mongo source.
 5. **Ownership** : run d'autrui → 403 (existant, à conserver).
 6. **Non-régression** : tests anti-leak existants (US-SEC-09/10, `credentials.contract.test.ts`, refine runtimeEvent) verts.
