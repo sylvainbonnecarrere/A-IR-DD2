@@ -2,7 +2,14 @@
 
 > Documentation complète pour comprendre rapidement l'architecture et l'UX du système.
 
-## 📁 Contenu
+## 🗂️ Index rapide (ajouté en P5-a, 2026-12-30)
+
+- **[SYNTHESE-HISTORIQUE-ET-DECISIONS.md](./SYNTHESE-HISTORIQUE-ET-DECISIONS.md)** — synthèse vivante des anciens documents archivés : sujet → statut actuel vérifié → doc vivante (décision record P5-a).
+- **[90-archive/](./90-archive/)** — documents historiques déplacés par `git mv` (rien n'est supprimé) : `INVENTAIRE.md` (inventaire des 299 .md, P1) + 22 documents « historique ancien » archivés en P5-a, chacun avec en-tête `statut: historique`.
+- **[../docs/index.md](../docs/index.md)** — documentation **utilisateur** (publique) : installation, tutoriels, fonctionnalités, glossaire, dépannage.
+- Dossiers de features : `Features/` (J9-LLM, J10-RUNTIME, SECURITE, MEDIAS, TOOLS, REFONTE, INFRA-MONGOOSE-9, J11-MEDIAS…) — rangement par sujet prévu en P5-b.
+
+## Contenu détaillé
 
 ### 🎨 [UX_FEATURES_GUIDE.md](./UX_FEATURES_GUIDE.md)
 **Guide de référence UX et Fonctionnalités**
@@ -11,7 +18,7 @@ Couvre :
 - Vue d'ensemble de l'interface (Sidebar V2, Canvas, Nœuds agents)
 - Système de capabilities LLM
 - Workflows utilisateur détaillés (création agent, génération d'images, chat)
-- Système de traduction i18n (5 langues)
+- Système de traduction i18n (6 langues : de, en, es, fr, pt, ua — vérifié 2026-12-30)
 - Style gaming et animations
 - Pages spécialisées des 5 robots (Archi, Bos, Com, Phil, Tim)
 - Sécurité et gouvernance
