@@ -31,7 +31,7 @@ npm --prefix backend run dev     # backend  → http://localhost:3001
 npm run dev                      # frontend → http://127.0.0.1:4000
 ```
 
-Prerequisites: **Node.js 24.22.1** (exact), **Docker** with Compose, **Python 3.11+** (native agent functions: `pip install -r backend/python/requirements.txt`). Verify backend health at `http://localhost:3001/api/health/ready`. Full step-by-step guide with Windows/macOS/Linux sections: in preparation (`docs/installation.md`, phase P3).
+Prerequisites: **Node.js 24.22.1** (exact), **Docker** with Compose, **Python 3.11+** (native agent functions: `pip install -r backend/python/requirements.txt`). Verify backend health at `http://localhost:3001/api/health/ready`. Full step-by-step guide with Windows/macOS/Linux sections: [`docs/installation.md`](docs/installation.md).
 
 ## What works today / What is planned
 
@@ -93,8 +93,9 @@ This project is developed with a **team of AI agents under human governance**: s
 - [DOCUMENTATION_MAP.md](DOCUMENTATION_MAP.md) — documentation map
 - [CONTRIBUTING.md](CONTRIBUTING.md) — install, test, open a PR
 - [LICENSE](LICENSE) — MIT
+- **[docs/index.md](docs/index.md)** — user documentation: installation, tutorials, features, glossary, troubleshooting
 
-User documentation (`docs/`: installation guide, tutorials, glossary) is being written — phase P3 of the documentation backlog.
+User documentation lives in [`docs/`](docs/index.md): [installation guide](docs/installation.md), [first workflow tutorial](docs/premier-workflow.md), [features](docs/fonctionnalites/README.md), [glossary](docs/glossaire.md), [troubleshooting](docs/depannage.md). Screenshots are being refreshed (phase P4).
 
 ## License
 
