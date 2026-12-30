@@ -33,11 +33,15 @@ const SCOPES = scopeArg ? scopeArg.slice('--scope='.length).split(',') : null;
 
 function listMarkdownFiles() {
   const out = execSync('git ls-files "*.md"', { cwd: ROOT, encoding: 'utf-8' });
-  let files = out.split('\n').map((s) => s.trim()).filter(Boolean);
+  let files = out
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
   if (SCOPES) {
     files = files.filter((f) => SCOPES.some((s) => f === s || f.startsWith(s.replace(/\/$/, '') + '/')));
   }
-  return files.filter((f) => !f.includes('node_modules'))
+  return files
+    .filter((f) => !f.includes('node_modules'))
     .filter((f) => args.includes('--include-archive') || !f.startsWith('Guides/90-archive/'));
 }
 
