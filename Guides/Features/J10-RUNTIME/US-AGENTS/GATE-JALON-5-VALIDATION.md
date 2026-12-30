@@ -18,13 +18,13 @@
 |---|---|---|---|
 | WF-01 header épuré | `WF-01 — header épuré…` | `EZIM.Jalon1` WF-01 | ✅ en attente run CI head |
 | WF-02 mode manuel S + toast | `WF-02 — mode manuel…` (clic S → PUT émise) | `EZIM.Jalon2` WF-02 | ✅ en attente run CI head |
-| WF-03 auto-save loader discret | `WF-03 — mode auto-save…` (mode auto via `PUT /api/user-settings` → `workflow-save-indicator`) | — (gap documenté §4) | ✅ en attente run CI head |
+| WF-03 auto-save loader discret | `WF-03 — mode auto-save…` (mode auto via `localStorage['guest_save_mode']` avant chargement — le bouton lit `useWorkflowSaveStore`, store distinct de la préf API) | — (gap documenté §4) | ✅ en attente run CI head |
 | WF-04 auto-save erreur / isDirty | `WF-04 — échec de sauvegarde (HTTP 500)…` (mock route 500 → toast rouge + `data-dirty=true`) | — (gap documenté §4) | ✅ en attente run CI head |
 | WF-05 disabled → Activer l'atelier | `WF-05 — disabled → Activer l’atelier…` (seed Mongo disabled) | `EZIM.Jalon2` WF-05 | ✅ en attente run CI head |
 | WF-06 flushBeforePublish + reload | `WF-06 — flushBeforePublish…` (POST /releases 422 graphe vide → workshop, résolu après reload) | `EZIM.Jalon2` WF-06 | ✅ en attente run CI head |
 | WF-07 published_partial lecture seule | `WF-07 — published_partial…` (seed Mongo → diode orange, S verrouillé, Désactiver) | `EZIM.Jalon2` WF-07 (version allégée) | ✅ en attente run CI head |
 | WF-08 publish_failed / ré-essai | `WF-08 — publish_failed…` (seed Mongo → diode rouge, Atelier modifiable, Publier) | `EZIM.Jalon2` WF-08 (version allégée) | ✅ en attente run CI head |
-| WF-09 Error Trigger (REPORTÉE) | `WF-09 (reportée) — aucun type Error Trigger…` (preuve d'ABSENCE : graphe V2 sans `error_trigger`, workshop sans auto-activation) | `GATE-JALON-2-VALIDATION.md` §5 | ✅ en attente run CI head |
+| WF-09 Error Trigger (REPORTÉE) | `WF-09 (reportée) — aucun type Error Trigger…` (preuve d'ABSENCE : graphe V2 sans `error_trigger` ; workflow jamais publié → état serveur `null`, fallback UI workshop asserté sur le menu) | `GATE-JALON-2-VALIDATION.md` §5 | ✅ en attente run CI head |
 | WF-10 snapshots / flux | `WF-10 — Historique dans le flux…` (dropdown, Snapshot en haut, panneau non `absolute`) | `EZIM.Jalon3` WF-10 (scénario complet) | ✅ en attente run CI head |
 | WF-11 Monitoring Live 2 onglets | `WF-11 — Monitoring Live (BOS)…` | `EZIM.Jalon4` WF-11 | ✅ en attente run CI head |
 | WF-12 toast rouge + lien | `WF-12 — toast rouge runtime SOUS le header…` (mock runtime status, placement + lien) | `EZIM.Jalon1` WF-12 + `EZIM.Jalon4` WF-12 | ✅ en attente run CI head |
@@ -39,7 +39,8 @@
 
 ## 4. Écarts de fidélité documentés (pas de modif applicative dans ce lot)
 
-- **WF-03/WF-04 :** le scénario complet « dirty via édition de node → debounce → loader/toast » n'est pas rejoué en E2E (lourd et flaky-prone) ; le replay prouve le contrat de mode (auto → loader discret) et la chaîne d'erreur (500 mockée → toast rouge + `isDirty` maintenu + relance). Suite proposée §recommandations.
+- **WF-03/WF-04 :** le scénario complet « dirty via édition de node → debounce → loader/toast » n'est pas rejoué en E2E (lourd et flaky-prone) ; le replay prouve le contrat de mode et la chaîne d'erreur (500 mockée → toast rouge + `isDirty` maintenu + relance). **Constat applicatif (hors scope E08, à investiguer)** : `WorkflowSaveButton` lit `saveMode` depuis `useWorkflowSaveStore`, initialisé au montage depuis `localStorage['guest_save_mode']` — la préférence API (`PUT /api/user-settings`) alimente le store distinct `useSaveModeStore` (SettingsModal) et `useWorkflowSaveStore.setSaveMode` n'a **aucun caller** : le mode du bouton ne se synchronise pas en live avec la préférence utilisateur. Le test WF-03 définit donc `guest_save_mode` en localStorage avant chargement.
+- **WF-09 :** contrat réel asserté — workflow fraîchement créé = **aucune ligne de déploiement** → `getLifecycleState` retourne `null` (jamais publié) ; l'UI fallback sur `workshop` (« À publier ») est asserté sur le menu `data-state`. Suite proposée §recommandations.
 - **WF-07/WF-08 :** états `published_partial` / `publish_failed` **seed en MongoDB** (runtime stub CI ne permet pas d'atteindre ces états via l'API) — le serveur retourne le champ persisté (`resolveLifecycleState`). Le parcours réel publish → partial/failed avec triggers reste couvert en mode **wired** par Gate 1 / Gate 2.
 - **WF-02 :** le save manuel est prouvé par l'émission de la requête PUT au clic (le backend valide ou non le graphe vide ; l'assertion ne dépend pas du statut).
 

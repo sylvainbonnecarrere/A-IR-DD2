@@ -10,6 +10,7 @@
 3. **WF-02 ne dépend pas du statut de save** : l'assertion porte sur l'émission de la requête PUT au clic, pas sur le toast vert conditionné à un 200 (le backend peut refuser un graphe vide).
 4. **Playwright local Windows inutilisable** : aucun test E2E n'a été exécuté en local — toute la preuve repose sur la CI Linux. Le backend dev local était arrêté pendant la session (sonde API impossible).
 5. **Job replay non dupliqué dans Phase 3** : `EZIM.Jalon5.replay-global` est exclu du projet `chromium` (`testIgnore`) ; la preuve globale vit uniquement dans `j10-e2e-wf-replay-global` (qui tourne à chaque CI — aucun signal perdu, mais la durée Phase 3 n'a pas été alourdie).
+6. **Piste de bug applicatif détectée (hors scope E08, lecture seule)** : `WorkflowSaveButton` lit `saveMode` depuis `useWorkflowSaveStore` (initialisé au montage depuis `localStorage['guest_save_mode']`) ; la préférence API `PUT /api/user-settings` alimente `useSaveModeStore` (SettingsModal) et `useWorkflowSaveStore.setSaveMode` n'a **aucun caller** → le mode du bouton S ne se synchronise pas en live avec la préférence utilisateur (il faut recharger pour que le rendu suive le mode persisté en localStorage). À investiguer par @06/@18.
 
 ## 2. Suites proposées (hors scope de ce lot)
 
