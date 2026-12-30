@@ -29,3 +29,7 @@ Références migrées : `AGENTS.md` (2), `.gitignore` (patterns `Guides/TODO/*` 
 - **Arbitrage** : `Guides/Features/REFONTE/` (référencé par `collect-ci-report.mjs`, chemin protégé n°2) — lot dédié ou rester en place ?
 - **P6** : gouvernance AGENTS.md additive + dossier `adr/` + extension en-têtes de statut aux documents vivants restants.
 - **P4** captures : en pause (arbitrage n°4). Parcours B / cas d'usage : exécution propriétaire/@08 en parallèle.
+
+## Addendum — dette de format pré-existante (traitée sans la glisser dans cette PR)
+
+`components/agent-tabs/TabIconNeon.tsx` et `index.css` étaient **déjà non conformes Prettier sur main** (dette pré-existante, vérifié par `prettier --check` sur les versions `origin/main`). Les mettre à jour ne serait-ce qu'en commentaire les rend « changés » donc contrôlés par `format:changed` → échec CI. **Décision** : versions `origin/main` restaurées dans cette PR (leurs commentaires gardent les anciens chemins `Guides/UX/ELEMENTS.md` / `Guides/Features/SECURITE/README.md` — dette de commentaire documentée ici), et **suivi dédié à ouvrir** : PR chore de reformatage Prettier complet de ces 2 fichiers + mise à jour de leurs commentaires de chemins, à faire délibérément (hors PR docs). Ne pas recaler de baseline, ne pas glisser de reformat code dans une PR docs.

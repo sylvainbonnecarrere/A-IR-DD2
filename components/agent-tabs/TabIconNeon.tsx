@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 
 /**
- * NeonIcon — icône néon verre « TabIconBlurNeon » (charte Guides/40-ux/ELEMENTS.md).
+ * NeonIcon — icône néon verre « TabIconBlurNeon » (charte Guides/UX/ELEMENTS.md).
  *
  * Utilisée :
  * - par la modale de configuration agent (TabIconNeon, ton bleu, 9 onglets, états pilotés
