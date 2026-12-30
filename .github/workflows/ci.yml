@@ -331,6 +331,59 @@ jobs:
         # provider « protocole » — il ne tourne que dans `j10-e2e-gate1-parcours`.
         run: npx playwright test -c playwright.j10e2e.config.ts --project=chromium --project=chromium-triggers
 
+  j10-e2e-wf-replay-global:
+    # US-J10-E08 (Jalon 5 / E5) : replay global WF-01…WF-13 — CHAQUE gate WF a
+    # un test nommé dans `EZIM.Jalon5.replay-global.e2e.spec.ts` (projet
+    # Playwright `chromium-wf-replay`). Preuve globale unique du rejeu, en
+    # plus des specs détaillées par jalon qui restent dans Phase 3 / Gate 1 /
+    # Gate 2. Backend RÉEL buildé + Mongo 8.0, runtime stub (les états non
+    # atteignables via l'API sont seed en Mongo, pattern WF-05).
+    name: J10 E2E WF Replay Global (WF-01…WF-13)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mongo:
+        image: mongo:8.0
+        ports:
+          - 27018:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval \"db.runCommand({ ping: 1 }).ok\""
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27018/irdd-j10-e2e
+      JWT_SECRET: ci-jwt-secret-not-for-production
+      REFRESH_TOKEN_SECRET: ci-refresh-secret-not-for-production
+      ENCRYPTION_KEY: ci-master-encryption-key-32-chars-minimum-length-required
+      J10_STORAGE_ROOT: /tmp/j10-e2e-storage
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install backend dependencies
+        run: npm --prefix backend ci
+
+      - name: Install Playwright chromium (+ deps système)
+        run: npx playwright install --with-deps chromium
+
+      - name: Run WF replay global (WF-01…WF-13)
+        run: npx playwright test -c playwright.j10e2e.config.ts --project=chromium-wf-replay
+
   hygiene-gate:
     name: Hygiene Gate
     runs-on: ubuntu-latest
