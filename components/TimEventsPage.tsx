@@ -41,20 +41,25 @@ export const TimEventsPage: React.FC<TimEventsPageProps> = () => {
               <h1 className="text-xl font-bold text-white">{t('tim_triggers_title', 'Triggers & Webhooks')}</h1>
               <p className="text-gray-400 text-sm">{t('tim_triggers_description', 'Gestion des webhooks J10')}</p>
             </div>
+          </div>
+          {/* QA 2026-12-30 : UN SEUL bouton « Créer un webhook », placé à GAUCHE du bloc
+              Robot Actuel (comme les autres pages) — les doublons du panneau et de
+              l'état vide sont supprimés. */}
+          <div className="flex items-center gap-3">
             <Button
               type="button"
               variant="primary"
               tone="red"
               onClick={() => setCreateOpen(true)}
               data-testid="j10-webhook-create-header"
-              className="flex items-center gap-2 ml-4"
+              className="flex items-center gap-2"
             >
               <PlusIcon className="w-4 h-4" />
               {t('j10_webhook_create', 'Créer un webhook')}
             </Button>
+            {/* Robot Indicator (standard partagé, couleur TIM = rouge) */}
+            <RobotIndicator color="red" robotId={RobotId.Tim} subtitle={t('temporal_specialist')} />
           </div>
-          {/* Robot Indicator (standard partagé, couleur TIM = rouge) */}
-          <RobotIndicator color="red" robotId={RobotId.Tim} subtitle={t('temporal_specialist')} />
         </div>
       </div>
 

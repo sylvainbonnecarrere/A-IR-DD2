@@ -344,7 +344,7 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
 
   return (
     <div
-      className={`flex items-center gap-2 flex-shrink-0 ${className}`}
+      className={`flex ${variant === 'historyPanel' ? 'items-start' : 'items-center'} gap-2 flex-shrink-0 ${className}`}
       data-testid={variant === 'full' ? 'j10-atelier-run-controls' : `j10-atelier-run-controls-${variant}`}
       data-variant={variant}
     >
@@ -424,7 +424,7 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
       {showHistoryPanel && historyVisible && (
         <div
           data-testid="j10-runs-history-panel"
-          className="w-96 flex-shrink-0 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
+          className="w-96 max-h-full overflow-y-auto flex-shrink-0 rounded-lg border border-slate-700 bg-slate-950/95 p-2 shadow-[0_0_16px_rgba(34,211,238,0.25)]"
         >
           {/* US-J10-E06 : snapshots unifiés (vN, origines, Marquer une version)
               en haut du panneau Historique, au-dessus des runs. */}
@@ -448,7 +448,7 @@ export const J10AtelierRunControls: React.FC<J10AtelierRunControlsProps> = ({ cl
                   type="button"
                   data-testid={`j10-run-history-item-${run.runId}`}
                   onClick={() => void handleSelectRun(run)}
-                  className={`flex-1 min-w-0 rounded px-2 py-1 text-left text-xs hover:bg-slate-800 ${run.runId === activeRunId ? 'bg-slate-800' : ''}`}
+                  className={`flex-1 min-w-0 rounded px-2 py-1 text-left text-xs hover:bg-slate-800 ${run.runId === activeRunId ? 'bg-slate-600 ring-1 ring-cyan-400/50' : ''}`}
                 >
                   <span className={`font-medium ${STATUS_TONE[run.status] ?? 'text-gray-300'}`}>
                     {STATUS_LABELS[run.status] ?? run.status}

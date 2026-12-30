@@ -109,20 +109,13 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
       data-workflow-id={workflowId ?? undefined}
     >
       <div className="flex min-h-12 flex-nowrap items-center gap-4 px-4 py-2">
-        {/* Gauche : Workflow Actuel + kebab « menu de la carte » (US-J10-E09).
-            C1 : flex-nowrap pour verrouiller l'ordre visuel (actions à gauche,
-            triplet à droite) — pas d'inversion perceptionnelle au flex-wrap. */}
-        <div className="flex min-w-0 flex-nowrap items-center gap-3 shrink-0">
-          <div className="text-sm truncate w-56 shrink-0">
-            <span className="text-gray-500">{t('workflow.current')}:</span>
-            <span
-              className="ml-2 font-medium text-yellow-400 truncate"
-              title={workflowName ?? undefined}
-              data-testid="workflow-current-name"
-            >
-              {workflowName || t('workflow.noWorkflow')}
-            </span>
-          </div>
+        {/* QA 2026-12-30 : triplet Atelier | Publication | Historique tout à GAUCHE ;
+            le bloc « Workflow Actuel : XXX » est SUPPRIMÉ du sous-header (info déjà dans le bandeau
+            global sous le logo) ; le kebab export/config est tout à DROITE. */}
+        <div className="flex min-w-0 flex-nowrap items-center gap-2 shrink-0">
+          <CanvasModeSelector />
+        </div>
+        <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-2 shrink-0">
           <div className="relative" ref={cardMenuRef}>
             <button
               type="button"
@@ -169,14 +162,6 @@ export const WorkflowToolbar: React.FC<WorkflowToolbarProps> = ({ className = ''
               </div>
             )}
           </div>
-        </div>
-
-        {/* Droite : triplet Atelier | Publication | Historique uniquement
-            (REPRISE 2026-12-29 — modèle utilisateur : le header ne garde que
-            le triplet, les contrôles de run/Tester sont RETIRÉS du header —
-            Snapshot dans Historique ; les runs se lancent via l'API ou TIM). */}
-        <div className="ml-auto flex min-w-0 flex-nowrap items-center gap-2 shrink-0">
-          <CanvasModeSelector className="ml-1" />
         </div>
       </div>
       {/* US-J10-E12 (P10) : le panneau Historique n'est PLUS monté dans le

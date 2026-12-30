@@ -3,9 +3,10 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 /**
  * US-J10-E03 / E04 / E09 / E10 — JALON 1 « Socle transverse » (audit v3
  * §2.1 / §2.2 / §4.1). Gates Playwright :
- * - **WF-01** : header épuré de la Carte des Workflows — `Workflow Actuel` à
- *   gauche, triplet strict `Atelier | Publication | Historique` à droite,
- *   badges techniques et zones retirées ABSENTS ;
+ * - **WF-01** : header épuré de la Carte des Workflows — triplet strict
+ *   `Atelier | Publication | Historique` à GAUCHE, kebab exporter/configuration
+ *   à DROITE, « Workflow Actuel : XXX » UNIQUEMENT dans le bandeau global
+ *   (QA 2026-12-30), badges techniques et zones retirées ABSENTS ;
  * - **WF-12 (partie Jalon 1)** : problème runtime simulé → toast ROUGE
  *   PERSISTANT ancré SOUS le header (#app-header). L'assertion du **lien**
  *   vers Monitoring Live est reportée au Jalon 4 (gate Jalon 1, point A) ;
@@ -127,9 +128,11 @@ test('WF-01 — header épuré de la Carte des Workflows (triplet, badges techni
   const toolbar = page.getByTestId('workflow-toolbar');
   await expect.poll(async () => (await toolbar.getAttribute('data-workflow-id')) ?? '', { timeout: 30_000 }).toBe(workflowId);
 
-  // Gauche : Workflow Actuel (lecture seule)
-  await expect(page.getByTestId('workflow-current-name')).toBeVisible();
-  // Droite : triplet strict Atelier | menu de publication | Historique
+  // QA 2026-12-30 : « Workflow Actuel : XXX » est RETIRÉ du sous-header (info déjà
+  // dans le bandeau global sous le logo) — le nom est asserté sur le bandeau.
+  await expect(page.getByTestId('workflow-current-name')).toHaveCount(0);
+  await expect(page.getByTestId('global-workflow-current-name')).toBeVisible();
+  // Gauche : triplet strict Atelier | menu de publication | Historique
   await expect(page.getByTestId('canvas-mode-atelier')).toBeVisible();
   await expect(page.getByTestId('workflow-header-publish-menu')).toBeVisible();
   await expect(page.getByTestId('canvas-mode-history')).toBeVisible();
