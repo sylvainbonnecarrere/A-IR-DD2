@@ -25,6 +25,10 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Sortie via process.stdout.write : no-console est une règle 'warn' ratchetée
+// (hygiene-ratchet) — ne pas augmenter la dette de warnings eslint.
+const out = (line = '') => process.stdout.write(line + '\n');
+
 const ROOT = normalize(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 const args = process.argv.slice(2);
 const STRICT = args.includes('--strict');
@@ -86,14 +90,14 @@ for (const rel of files) {
   }
 }
 
-console.log(`# Contrôle des liens documentaires — ${files.length} fichiers .md, ${checked} liens relatifs vérifiés`);
-console.log(`# Mode : ${STRICT ? 'STRICT (bloquant)' : 'rapport (non bloquant)'}`);
+out(`# Contrôle des liens documentaires — ${files.length} fichiers .md, ${checked} liens relatifs vérifiés`);
+out(`# Mode : ${STRICT ? 'STRICT (bloquant)' : 'rapport (non bloquant)'}`);
 if (broken.length === 0) {
-  console.log('OK — aucun lien relatif cassé.');
+  out('OK — aucun lien relatif cassé.');
   process.exit(0);
 }
-console.log(`\n${broken.length} lien(s) cassé(s) :`);
+out(`\n${broken.length} lien(s) cassé(s) :`);
 for (const b of broken) {
-  console.log(`- ${b.file} -> ${b.target}`);
+  out(`- ${b.file} -> ${b.target}`);
 }
 process.exit(STRICT ? 1 : 0);
