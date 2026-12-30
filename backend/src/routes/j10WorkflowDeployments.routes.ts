@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import { requireAuth } from '../middleware/auth.middleware';
 
-import { j10RunsRateLimiter } from '../middleware/rateLimiter';
+import { j10RunsRateLimiter, j10RunsReadRateLimiter } from '../middleware/rateLimiter';
 
 import { IUser, User } from '../models/User.model';
 
@@ -450,6 +450,8 @@ function deploymentErrorResponse(error: Error, res: Response): Response {
 export interface J10WorkflowDeploymentsRouterDeps {
   store?: WorkflowRuntimeStore;
   rateLimiter?: RequestHandler;
+  /** Limiter LECTURE (défaut : j10RunsReadRateLimiter 300/min ; repli sur le limiter injecté en test). */
+  readRateLimiter?: RequestHandler;
   /** US-J10-21 (C1) : garde d'activation — vrai quand le process a câblé les vrais handlers (défaut : flag global au boot). */
   isRuntimeWired?: () => boolean;
 }
@@ -458,6 +460,9 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
   const router = Router();
   const store = deps.store ?? new WorkflowRuntimeStore();
   const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+  // US-QA point 6 : les GET (lectures pollées Supervision) utilisent le read limiter
+  // séparé (300/min) ; en test, le limiter injecté reste la référence pour les DEUX.
+  const readRateLimiter = deps.readRateLimiter ?? deps.rateLimiter ?? j10RunsReadRateLimiter;
   const isRuntimeWired = deps.isRuntimeWired ?? isJ10EffectHandlersWired;
 
   /**
@@ -524,7 +529,7 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
    * ex. origin `run` au-delà de la rétention) sont EXCLUS. Query
    * `includeHidden=true` pour les inclure (contrôle d'intégrité).
    */
-  router.get('/workflows/:workflowId/releases', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+  router.get('/workflows/:workflowId/releases', requireAuth, readRateLimiter, async (req: Request, res: Response) => {
     try {
       const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
       if (!paramsResult.success) {
@@ -1210,7 +1215,7 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
    * GET /api/j10/workflows/:workflowId/deployments — état du déploiement +
    * `acceptsNewTriggers` (consommé par les triggers Tim, US-J10-08) + journal d'audit.
    */
-  router.get('/workflows/:workflowId/deployments', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+  router.get('/workflows/:workflowId/deployments', requireAuth, readRateLimiter, async (req: Request, res: Response) => {
     try {
       const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
       if (!paramsResult.success) {
@@ -1255,7 +1260,7 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
    *   autres routes j10) ; requireAuth + rateLimiter.
    * Le `GET /deployments` historique expose le journal NON borné — inchangé.
    */
-  router.get('/workflows/:workflowId/deployments/audit', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+  router.get('/workflows/:workflowId/deployments/audit', requireAuth, readRateLimiter, async (req: Request, res: Response) => {
     try {
       const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
       const queryResult = auditLimitQuerySchema.safeParse(req.query);

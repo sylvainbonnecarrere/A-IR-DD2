@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 
 import { requireAuth } from '../middleware/auth.middleware';
-import { j10RunsRateLimiter, j10TriggerTestRateLimiter } from '../middleware/rateLimiter';
+import { j10RunsRateLimiter, j10RunsReadRateLimiter, j10TriggerTestRateLimiter } from '../middleware/rateLimiter';
 import type { IUser } from '../models/User.model';
 import { Workflow } from '../models/Workflow.model';
 import { WorkflowDeployment, toDeploymentContract } from '../models/WorkflowDeployment.model';
@@ -88,6 +88,8 @@ export interface J10WorkflowTriggersRouterDeps {
   secretResolver?: WebhookSecretResolver;
   vault?: WebhookSecretVaultPort;
   rateLimiter?: RequestHandler;
+  /** Limiter LECTURE (défaut : j10RunsReadRateLimiter 300/min ; repli sur le limiter injecté en test). */
+  readRateLimiter?: RequestHandler;
   testRateLimiter?: RequestHandler;
   now?: () => Date;
   isRuntimeWired?: () => boolean;
@@ -190,10 +192,13 @@ export function createJ10WorkflowTriggersRouter(deps: J10WorkflowTriggersRouterD
   const receiver = deps.receiver ?? new WebhookReceiver(scheduler, store, deps.secretResolver ?? vaultWebhookSecretResolver);
   const vault = deps.vault ?? webhookSecretVault;
   const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+  // US-QA point 6 : les GET (lectures pollées Supervision) utilisent le read limiter
+  // séparé (300/min) ; en test, le limiter injecté reste la référence pour les DEUX.
+  const readRateLimiter = deps.readRateLimiter ?? deps.rateLimiter ?? j10RunsReadRateLimiter;
   const testRateLimiter = deps.testRateLimiter ?? j10TriggerTestRateLimiter;
   const now = deps.now ?? (() => new Date());
 
-  router.get('/workflows/:workflowId/triggers', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+  router.get('/workflows/:workflowId/triggers', requireAuth, readRateLimiter, async (req: Request, res: Response) => {
     try {
       const params = workflowIdParamSchema.safeParse(req.params.workflowId);
       if (!params.success) {

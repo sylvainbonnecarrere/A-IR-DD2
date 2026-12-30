@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import { requireAuth } from '../middleware/auth.middleware';
 
-import { j10RunsRateLimiter } from '../middleware/rateLimiter';
+import { j10RunsRateLimiter, j10RunsReadRateLimiter } from '../middleware/rateLimiter';
 
 import { IUser } from '../models/User.model';
 
@@ -170,12 +170,17 @@ function whitelistLastEvent(event: Record<string, unknown> | null): Record<strin
 export interface J10WorkflowRunsRouterDeps {
   store?: WorkflowRuntimeStore;
   rateLimiter?: RequestHandler;
+  /** Limiter LECTURE (défaut : j10RunsReadRateLimiter 300/min ; repli sur le limiter injecté en test). */
+  readRateLimiter?: RequestHandler;
 }
 
 export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}): Router {
   const router = Router();
   const store = deps.store ?? new WorkflowRuntimeStore(undefined, getDefaultRunWorkspace());
   const rateLimiter = deps.rateLimiter ?? j10RunsRateLimiter;
+  // US-QA point 6 : les GET (lectures pollées Supervision) utilisent le read limiter
+  // séparé (300/min) ; en test, le limiter injecté reste la référence pour les DEUX.
+  const readRateLimiter = deps.readRateLimiter ?? deps.rateLimiter ?? j10RunsReadRateLimiter;
 
   /**
    * POST /api/j10/workflows/:workflowId/runs
@@ -346,7 +351,7 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
    * - 400 `INVALID_PARAMS` si la query est invalide ;
    * - 403 si le workflow appartient à un autre utilisateur, 404 s'il n'existe pas.
    */
-  router.get('/workflows/:workflowId/runs', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+  router.get('/workflows/:workflowId/runs', requireAuth, readRateLimiter, async (req: Request, res: Response) => {
     try {
       const paramsResult = workflowIdParamSchema.safeParse(req.params.workflowId);
       if (!paramsResult.success) {
@@ -561,7 +566,7 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
    * - 403 si le run appartient à un autre utilisateur
    * - 404 si le run n'existe pas
    */
-  router.get('/runs/:runId', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+  router.get('/runs/:runId', requireAuth, readRateLimiter, async (req: Request, res: Response) => {
     try {
       const paramsResult = runIdParamSchema.safeParse(req.params.runId);
       if (!paramsResult.success) {
@@ -668,7 +673,7 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
    * - Réponse : { runId, nodeId, preview, truncated, originalSize,
    *   previewSize, redactions (noms de clés, jamais valeurs), codes }.
    */
-  router.get('/runs/:runId/nodes/:nodeId/io-preview', requireAuth, rateLimiter, async (req: Request, res: Response) => {
+  router.get('/runs/:runId/nodes/:nodeId/io-preview', requireAuth, readRateLimiter, async (req: Request, res: Response) => {
     try {
       const runParamsResult = runIdParamSchema.safeParse(req.params.runId);
       const nodeId = typeof req.params.nodeId === 'string' ? req.params.nodeId.trim() : '';
