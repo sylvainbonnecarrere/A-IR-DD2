@@ -21,7 +21,7 @@ propriétaire: @08
 ## 2. Agents
 
 - **Owner principal :** `@08-testeur-e2e`.
-- **Contributeurs :** `@07-designer-ux` (règles visuelles, textes alternatifs, cohérence avec `Guides/UX/APP_DESIGN.md`), `@10-documentaliste` (intégration des captures dans README/`docs/` avec noms et alt), `@06-frontend` (testids si manquants pour le script de captures), `@09-architecte-applicatif` (validation du périmètre : aucune donnée réelle).
+- **Contributeurs :** `@07-designer-ux` (règles visuelles, textes alternatifs, cohérence avec `Guides/40-ux/APP_DESIGN.md`), `@10-documentaliste` (intégration des captures dans README/`docs/` avec noms et alt), `@06-frontend` (testids si manquants pour le script de captures), `@09-architecte-applicatif` (validation du périmètre : aucune donnée réelle).
 - **Fichiers :** `screenshots/` (remplacement/renommage), `docs/assets/` (copies référencées), script `docs:screenshots` + entrée `package.json`.
 
 ## 3. Analyse d'impact

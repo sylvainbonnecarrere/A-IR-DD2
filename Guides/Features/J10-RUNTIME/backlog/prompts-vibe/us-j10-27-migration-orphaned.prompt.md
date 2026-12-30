@@ -1,7 +1,7 @@
 # Prompt Vibe — US-J10-27 : migration « orphaned » des instances legacy sans prototype (insight-30 A4)
 
 > **PRÊT — lancer depuis le dernier `origin/main`** (post-#155 : Gate 1 VALIDÉ `b65d6d7`, US-J10-26 livrée — `prototypeId` requis à la création).
-> **Source** : `insight/insight-30-j10-26-snapshot-guardrails.md` §A4 (faisabilité évaluée en revue : faisable, ~1 US, additif) + `Guides/TODO/J10-RUNTIME-reste-a-faire.md`. **Gate 1 est VALIDÉ** — ce lot est autorisé en parallèle (ne touche pas le parcours).
+> **Source** : `insight/insight-30-j10-26-snapshot-guardrails.md` §A4 (faisabilité évaluée en revue : faisable, ~1 US, additif) + `Guides/60-suivi/J10-RUNTIME-reste-a-faire.md`. **Gate 1 est VALIDÉ** — ce lot est autorisé en parallèle (ne touche pas le parcours).
 > Agents : **`@15-architecte-bdd-j10`** (lead) + **`@03-backend`** + **`@16-ops-migrations`** + **`@18-canvas-supervision-ui`** + **`@08-testeur-e2e`**.
 > Règle commune : PR **ready-for-review dès le 1er push**, branche `vibe/j10-27-orphaned-<suffix>`, 6 locales, CI verte au head, ≥1 insight, DoD §8, testids stables.
 

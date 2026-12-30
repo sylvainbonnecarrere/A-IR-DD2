@@ -1,6 +1,6 @@
 # Prompt Vibe — Revue UX/QA page par page (session d'interview, PAS de code)
 
-> **PRÊT — lancer depuis le dernier `origin/main`** (`996ff19`). **Ce n'est PAS une US de code** : aucun changement de code, aucune PR. La session produit un **rapport de findings** dans `Guides/UX/` (commit docs seul, en branche `vibe/ux-review-<suffix>`, PR ready au 1er push si commit).
+> **PRÊT — lancer depuis le dernier `origin/main`** (`996ff19`). **Ce n'est PAS une US de code** : aucun changement de code, aucune PR. La session produit un **rapport de findings** dans `Guides/40-ux/` (commit docs seul, en branche `vibe/ux-review-<suffix>`, PR ready au 1er push si commit).
 > **Objectif** : les testeurs/QA valident aujourd'hui « sans erreur visible » sans forcément comprendre l'UI (ex. le bandeau « Runtime bloqué — Mongo < 7.0 (6.0.27) » sur l'env de test est un fail-closed CORRECT mais non expliqué → perçu comme un bug), ou critiquent des points UX précis (formulaire CRON de TIM, représentation du node CRON, toolbar de la carte au-delà des 3 boutons Atelier/En direct/Historique). Il manque des **use-cases pratiques**.
 > **Rôle de l'agent** : interviewer @09 page par page, poser des questions ouvertes, noter fidèlement, classer. Ne PAS proposer de code.
 
@@ -20,7 +20,7 @@
 
 ## 2. Rapport attendu (livrable)
 
-`Guides/UX/revue-qa-page-par-page-2026-12-21.md` : par page — verbatim des réponses, findings classés (**bloquant / confus / manque de use-case / OK**), captures si possible, puis une **liste priorisée de propositions** (chaque proposition = candidat US avec lead suggéré). Aucun code modifié.
+`Guides/40-ux/revue-qa-page-par-page-2026-12-21.md` : par page — verbatim des réponses, findings classés (**bloquant / confus / manque de use-case / OK**), captures si possible, puis une **liste priorisée de propositions** (chaque proposition = candidat US avec lead suggéré). Aucun code modifié.
 
 ## 3. Règles
 

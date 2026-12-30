@@ -32,7 +32,7 @@ pousser directement sur main : PR dès le 1er push + attente CI verte au head.
 4. **Gate audit** : une fois `npm audit` sans les 2 GHSA sur mongodb/mongoose → **retirer les
    2 entrées de `ACCEPTED_RISK_ADVISORIES`** dans `scripts/ci/audit-gate.mjs`, mettre à jour le
    self-test (les cas acceptés/expirés), gate root+backend PASS.
-5. **Runbook** : `Guides/Features/INFRA-MONGOOSE-9/runbook-mongoose-9.md` (procédure, rollback
+5. **Runbook** : `Guides/50-operations/runbook-mongoose-9.md` (procédure, rollback
    = revert du bump + lockfile, points de vigilance).
 6. Tous les gates existants restent PASS (terminology, agentTurn isolation, zero-secret,
    CSP, CodeQL…).

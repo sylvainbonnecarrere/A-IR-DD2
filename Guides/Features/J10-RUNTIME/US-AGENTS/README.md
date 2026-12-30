@@ -3,7 +3,7 @@
 **Décision de direction :** `../backlog/j10-backlog-consolidation.md` (backlog J10-EZIM, 2026-12-17, décideur 09),
 issue de `../audit-livraison/AUDIT-E-ARCHI-ROADMAP-apres-J10.md` (Option B) après revue des audits A–D.
 Cadrage : `../RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md` + `../RAPPORT-ARC-2-ARCHITECTURE-RUNTIME.md`,
-`Guides/TODO/J10-RUNTIME-reste-a-faire.md`, profils `.vibe/prompts/15-*`…`18-*`.
+`Guides/60-suivi/J10-RUNTIME-reste-a-faire.md`, profils `.vibe/prompts/15-*`…`18-*`.
 
 Ce dossier détaille **uniquement les Gates 0 et 1** en US exécutables (un fichier par US, 13 sections
 obligatoires). Les Gates 2–5 ne sont publiés que sous forme de **cadre contraint** (`GATES-2-5-CADRE.md`) :

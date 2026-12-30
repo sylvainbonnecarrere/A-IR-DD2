@@ -47,4 +47,4 @@ ts-jest@26.5.6 en downgrade, tailwindcss@4.3.5, vite@6.2.7), déjà refusés par
   être supprimée (le gate repasse alors sur le npm audit brut, toujours strict).
 - Les vulnérabilités moderate restantes (glob/minimatch GHSA-3g3m-2fjr-6pw4 / GHSA-g3hv-75wg-m249,
   qs, fast-xml-parser) ne fail pas le seuil high ; lot de remédiation séparé
-  (`Guides/TODO/INSTALL_FIXES/NPM_AUDIT_REMEDIATION_LOT.md`), aucun `npm audit fix --force`.
+  (`Guides/60-suivi/INSTALL_FIXES/NPM_AUDIT_REMEDIATION_LOT.md`), aucun `npm audit fix --force`.

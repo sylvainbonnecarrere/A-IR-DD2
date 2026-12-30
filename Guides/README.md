@@ -7,11 +7,11 @@
 - **[SYNTHESE-HISTORIQUE-ET-DECISIONS.md](./SYNTHESE-HISTORIQUE-ET-DECISIONS.md)** — synthèse vivante des anciens documents archivés : sujet → statut actuel vérifié → doc vivante (décision record P5-a).
 - **[90-archive/](./90-archive/)** — documents historiques déplacés par `git mv` (rien n'est supprimé) : `INVENTAIRE.md` (inventaire des 299 .md, P1) + 22 documents « historique ancien » archivés en P5-a, chacun avec en-tête `statut: historique`.
 - **[../docs/index.md](../docs/index.md)** — documentation **utilisateur** (publique) : installation, tutoriels, fonctionnalités, glossaire, dépannage.
-- Dossiers de features : `Features/` (J9-LLM, J10-RUNTIME, SECURITE, MEDIAS, TOOLS, REFONTE, INFRA-MONGOOSE-9, J11-MEDIAS…) — rangement par sujet prévu en P5-b.
+- Dossiers par sujet (P5-b lots 3a/3d, 2026-12-30) : `00-vue-d-ensemble/` (lot 3a, PR séparée), `30-securite/` (ex-`Features/SECURITE`), `40-ux/` (ex-`Guides/UX`), `50-operations/` (runbooks), `60-suivi/` (ex-`Guides/TODO`), `70-insights/` (ex-`Guides/INSIGHTS`). Reste sous `Features/` : J9-LLM, J10-RUNTIME, MEDIAS, TOOLS, REFONTE, INFRA-MONGOOSE-9, J11-MEDIAS — déplacements restants = lots 3b/3c (à l’étude, PR #194).
 
 ## Contenu détaillé
 
-### 🎨 [UX_FEATURES_GUIDE.md](./UX/UX_FEATURES_GUIDE.md)
+### 🎨 [UX_FEATURES_GUIDE.md](./40-ux/UX_FEATURES_GUIDE.md)
 **Guide de référence UX et Fonctionnalités**
 
 Couvre :
@@ -70,7 +70,7 @@ Couvre :
 1. **Découverte** : `UX/UX_FEATURES_GUIDE.md` → Comprendre ce que fait l'application
 2. **Architecture** : `00-vue-d-ensemble/ARCHITECTURE_GUIDE.md` → Comprendre comment c'est construit
 3. **Documentation complémentaire** :
-   - `TODO/` + backlogs de jalon (`Features/J10-RUNTIME/backlog/`) → Vision roadmap vivante
+   - `60-suivi/` (ex-TODO/) + backlogs de jalon (`Features/J10-RUNTIME/backlog/`) → Vision roadmap vivante
    - `../types.ts` → Contrats de données
    - `Features/J9-LLM/README.md` → Catalogue et compatibilité LLM
 
@@ -106,7 +106,7 @@ Ces guides sont **vivants** et doivent être mis à jour à chaque changement ar
 
 ### Documentation Projet
 > Note (P5-b, 2026-12-30) : les anciens documents `../documentation/` (plan de jalons, analyse initiale, spec N8N, rapport compatibilité LLM) **n'existent plus dans le dépôt** — liens morts supprimés. Références vivantes :
-- [Roadmap / reste à faire](../Guides/TODO/J10-RUNTIME-reste-a-faire.md)
+- [Roadmap / reste à faire](../Guides/60-suivi/J10-RUNTIME-reste-a-faire.md)
 - [Backlog J10 (jalons et gates)](./Features/J10-RUNTIME/backlog/j10-backlog.md)
 - [Catalogue LLM (J9)](./Features/J9-LLM/README.md)
 - [Guide d'architecture](./00-vue-d-ensemble/ARCHITECTURE_GUIDE.md)

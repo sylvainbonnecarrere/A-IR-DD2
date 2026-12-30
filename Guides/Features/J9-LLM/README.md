@@ -3,20 +3,20 @@
 **État :** backlog **OUVERT** (2026-12-02) — jalon `J9-LLM`, US `US-J9-01` → `US-J9-10` à exécuter dans l'ordre.
 **Détail des US :** `backlog/j9-llm-backlog.md` · **Prompts Vibe prêts à l'emploi :** `backlog/prompts-vibe/` · **Incidents/erreurs :** `erreurs/` · **Pistes & rapports d'agents :** `insight/`
 
-> Méthodologie identique à `Guides/Features/SECURITE/` (post-clôture allégée) : `README.md` (ce fichier), `backlog/`, `erreurs/`, `insight/`. Règle reprise de J8-SEC : avant chaque merge sur `main`, évaluer tous les nouveaux `insight/*.md` et intégrer ceux qui valent le coup dans le backlog (décisions consignées au §10 du backlog).
+> Méthodologie identique à `Guides/30-securite/` (post-clôture allégée) : `README.md` (ce fichier), `backlog/`, `erreurs/`, `insight/`. Règle reprise de J8-SEC : avant chaque merge sur `main`, évaluer tous les nouveaux `insight/*.md` et intégrer ceux qui valent le coup dans le backlog (décisions consignées au §10 du backlog).
 
 ## 1. Objectif et arbitrage acté
 
 J8-SEC a livré le **transport** (proxy BFF zero-secret, vault write-only, registre d'adapters en lift & shift). **J9-LLM fait la sémantique** : modèles à jour (GLM, gpt-5.x, gemini-3, grok-4, claude-5.x…), capabilities vérifiées, paramètres modernes (reasoning, thinking, json_schema strict), multimodal, cycle de vie des modèles (découverte/dépréciation/alias), et **une seule source de vérité** qui pilote backend (normalisation) et frontend (formulaires dynamiques).
 
-**Arbitrage (revu avec les retours d'architectes externes, voir `Guides/INSIGHTS/V2-STATE-INSIGHTS/analyse-retours-archis-2026-12-02.md`) :**
+**Arbitrage (revu avec les retours d'architectes externes, voir `Guides/70-insights/V2-STATE-INSIGHTS/analyse-retours-archis-2026-12-02.md`) :**
 - Contrat pivot **`ModelDescriptor`** déclaratif (capabilities, `supportedParameters` avec `disables`/`visibleWhen`, pricing, `status`/`replacedBy`, limites, **provenance + date de vérification**) — consommé par les deux côtés, aucun `if provider === …` dans l'UI.
 - **Catalogue hybride** `ModelCatalogService` + `GET /api/llm/models` : registre curaté TS + découverte dynamique des `/models` providers **côté serveur via le vault** (compatible zero-secret J8-SEC), cache TTL 6 h, table `legacyAliases`, profil de famille appliqué aux nouveaux modèles inconnus.
 - **Défense en profondeur** : `normalizeRequest` dans chaque adapter avant l'appel sortant → les vieux workflows en base (configs incohérentes type `temperature` + `reasoningEffort`) ne plantent plus (HTTP 400) ni en prod ni dans les tâches Tim.
 - UI polymorphe : un seul composant `<LLMConfigForm />` (variantes `full`/`compact`) + `useResolvedLLMConfig` + `reconcileConfigWithDescriptor` au changement de modèle ; prototype vs instance en **detach-on-edit** (`prototypeId`, `prototypeVersion`, `customizedFields`).
 - Vagues d'adapters **du plus complexe au plus simple** (même ordre que le lift & shift J8-SEC) : 1) Anthropic + OpenAI, 2) Gemini + xAI, 3) GLM/Mistral/DeepSeek/Qwen/Kimi/Perplexity + locaux.
 
-**Règles d'or J9-LLM** (validées par la revue d'architectes, `Guides/INSIGHTS/V2-STATE-INSIGHTS/Retour-plan-feature.md`) :
+**Règles d'or J9-LLM** (validées par la revue d'architectes, `Guides/70-insights/V2-STATE-INSIGHTS/Retour-plan-feature.md`) :
 
 - aucune logique de boucle agentique ajoutée côté front — le catalogue sert les deux runtimes (live navigateur et futur runtime serveur J10-RUNTIME, voir PLAN-FEATURES §2) ;
 - **god component interdit** : les composants UI de configuration LLM sont des **modules neufs et découplés** — aucune ligne ajoutée dans `V2AgentNode` (2 215 lignes) ni `App.tsx` pendant J9 ;

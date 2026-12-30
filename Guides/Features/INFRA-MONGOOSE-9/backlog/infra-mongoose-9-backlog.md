@@ -27,7 +27,7 @@
   `ACCEPTED_RISK_ADVISORIES` (liste vide) + self-test mis à jour ; gate **root + backend PASS**.
 - ✅ Guards locaux PASS : `guard-j10-terminology`, `guard-agent-turn-isolation`,
   `guard-no-sourcemaps`, prettier sur fichiers modifiés.
-- ✅ Runbook : `Guides/Features/INFRA-MONGOOSE-9/runbook-mongoose-9.md` (procédure,
+- ✅ Runbook : `Guides/50-operations/runbook-mongoose-9.md` (procédure,
   rollback = revert bump + lockfile, points de vigilance, smoke déclarés).
 - ✅ Insight : `Guides/Features/INFRA-MONGOOSE-9/insight/insight-us-infra-01-mongoose-9.md`.
 - ✅ CI verte au head PR `b03d3757` : runs `48403941207` (CI) + `48403941175` (Security)

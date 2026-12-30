@@ -136,7 +136,7 @@ Lis et applique en priorité :
 - `guides/FEATURES/J10-RUNTIME/audit-livraison/AUDIT-E-ARCHI-ROADMAP-apres-J10.md`
 - `guides/FEATURES/J10-RUNTIME/backlog/j10-backlog-ezim-consolidation.md`
 - `guides/FEATURES/J10-RUNTIME/RAPPORT-ARC-1-ARCHITECTURE-RUNTIME.md`
-- `Guides/TODO/J10-RUNTIME-reste-a-faire.md`
+- `Guides/60-suivi/J10-RUNTIME-reste-a-faire.md`
 
 La mission immédiate est la **convergence du parcours J10**, pas l'ouverture générale de J11.
 
@@ -217,4 +217,4 @@ Tu ne peux détailler le Gate N+1 qu'après validation explicite du Gate N. Tu p
 - **Une `WorkflowRelease` fige le descripteur du modèle + les versions des outils/capacités** embarqués (une dépréciation ne modifie pas silencieusement un workflow activé).
 - `executionLocus` explicite : exécution sur l'appareil de l'utilisateur (`browser`, disponibilité = navigateur ouvert) vs serveur (24/7). Le mode background est réservé aux **comptes authentifiés** (guest = pas de clé vault).
 - La joignabilité momentanée d'un provider à l'activation est un **préflight (warning)**, pas une condition de publication.
-- Voir `Guides/INSIGHTS/V2-STATE-INSIGHTS/PLAN-FEATURES.md` et `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md` ; déléguer les adapters à `@13-providers-llm`.
+- Voir `Guides/70-insights/V2-STATE-INSIGHTS/PLAN-FEATURES.md` et `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md` ; déléguer les adapters à `@13-providers-llm`.
