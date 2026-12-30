@@ -93,3 +93,6 @@ Exigence propriétaire (29/12/2026) : les erreurs possibles doivent être **clas
 4. **Détection** : journaliser `ZEROSECRET_SOURCE_UNSANITIZED` (§4) quand une source non sanitizée alimente une réponse, pour audit à chaque jalon.
 
 **Séquencement proposé :** (1) maintenant, avec US-J10-E13 ; (2)+(3) dans le chantier sécurité §4.3/§4.4/§4.9 (réflexion commune actée par le propriétaire le 29/12/2026).
+
+**Livré :** solution ① implémentée par **PR #191** (branche `vibe/j10-sec-annexe-a-transcript`, 2026-12-30) — `GET /runs/:runId` ET `GET /runs/:runId/trace` passent le transcript par `buildZeroSecretPreview` avant `res.json` (fail-closed `500 ZEROSECRET_PREVIEW_UNAVAILABLE`) ; 8 tests bloquants §3/§4. Solutions ②/③ : chantier sécurité §4.3/§4.4/§4.9 (voir `backlog/recommandations-annexe-a-2026-12-30.md`). Revue @02-sécurité requise avant merge (gouvernance §5).
+
