@@ -46,6 +46,7 @@ import { LIFECYCLE_UI, type WorkflowLifecycleState } from '../../types/workflow/
 import { RobotIndicator } from '../RobotPageChrome';
 import { RobotId } from '../../types';
 import { GlobalWorkflowBanner } from '../GlobalWorkflowBanner';
+import { J10NodeIoPreviewPanel } from './J10NodeIoPreview';
 
 function cleanText(value: string | null | undefined): string {
   if (!value) return '';
@@ -417,18 +418,13 @@ export const BosMonitoringLivePage: React.FC = () => {
           </>
         )}
 
-        {activeTab === 'nodes' && (
-          /* Onglet 2 (US-J10-E13) : tableau par node. La partie aperçu JSON I/O
-             caviardé (P8) N'EST PAS implémentée — contrat zero-secret à figer
-             avec @02 (voir proposition contrat P8 dans Guides/). */
+        {activeTab === 'nodes' && validId && (
+          /* Onglet 2 (US-J10-E13) : tableau par node + aperçu JSON I/O
+             CAVIARDÉ CÔTÉ BACKEND (ZeroSecretSerializer, contrat figé,
+             amendement A1-A4). P8 implémenté. */
           <section data-testid="j10-monitoring-nodes" className="rounded-lg border border-gray-700 bg-gray-950/50 p-4">
             <h2 className="text-sm font-semibold text-gray-200 mb-2">{t('j10_monitoring_nodes_title', 'Détails par node')}</h2>
-            <p className="text-sm text-gray-500">
-              {t(
-                'j10_monitoring_nodes_placeholder',
-                'Tableau par node (exécutions, inférences, tokens/coût, latence, erreurs) — US-J10-E13.',
-              )}
-            </p>
+            <J10NodeIoPreviewPanel workflowId={workflowId} />
           </section>
         )}
       </div>

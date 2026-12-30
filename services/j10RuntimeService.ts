@@ -57,6 +57,20 @@ export interface J10RunListResponse {
   nextCursor: string | null;
 }
 
+/** US-J10-E13 (Jalon 4) : aperçu JSON I/O d'un node, caviardé backend. */
+export interface J10NodeIoPreview {
+  runId: string;
+  nodeId: string;
+  preview: unknown;
+  truncated: boolean;
+  originalSize: number;
+  previewSize: number;
+  /** Noms des clés caviardées (jamais leurs valeurs). */
+  redactions: string[];
+  /** Codes ZEROSECRET_* appliqués (taxonomie contrat §4). */
+  codes: string[];
+}
+
 export interface J10RunEvent {
   seq: number;
   type: string;
@@ -405,6 +419,13 @@ export const j10RuntimeService = {
   /** GET /api/j10/runs/:runId/trace — trace + agrégation par nœud (US-EZIM-G2-01). */
   getRunTrace(runId: string): Promise<J10Result<J10RunTraceResponse>> {
     return get<J10RunTraceResponse>(`/api/j10/runs/${runId}/trace`);
+  },
+
+  /** US-J10-E13 (Jalon 4, arbitrage N) : aperçu JSON I/O d'un node, caviardé
+   *  et tronqué CÔTÉ BACKEND (ZeroSecretSerializer, contrat figé).
+   *  Jamais de payload brut — fail closed 500 ZEROSECRET_PREVIEW_UNAVAILABLE. */
+  getNodeIoPreview(runId: string, nodeId: string): Promise<J10Result<J10NodeIoPreview>> {
+    return get<J10NodeIoPreview>(`/api/j10/runs/${runId}/nodes/${encodeURIComponent(nodeId)}/io-preview`);
   },
 
   /**

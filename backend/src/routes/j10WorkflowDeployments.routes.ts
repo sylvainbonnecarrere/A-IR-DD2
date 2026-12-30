@@ -1280,7 +1280,12 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
       const authorIds = [...new Set(audit.map((entry) => entry.authorUserId.toHexString()))]
         .filter((id) => mongoose.Types.ObjectId.isValid(id))
         .map((id) => new mongoose.Types.ObjectId(id));
-      const authors = authorIds.length > 0 ? await User.find({ _id: { $in: authorIds } }).select('username').lean() : [];
+      const authors =
+        authorIds.length > 0
+          ? await User.find({ _id: { $in: authorIds } })
+              .select('username')
+              .lean()
+          : [];
       const authorNameById = new Map(authors.map((author) => [author._id.toHexString(), author.username ?? null]));
       return res.status(200).json({
         audits: audit.map((entry) => serializeAuditEntry(entry, authorNameById.get(entry.authorUserId.toHexString()))),

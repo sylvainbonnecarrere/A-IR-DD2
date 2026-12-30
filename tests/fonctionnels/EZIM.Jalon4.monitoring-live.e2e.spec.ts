@@ -123,17 +123,34 @@ test.describe('Jalon 4 — Monitoring Live (WF-11 / WF-12)', () => {
     await expect(page.getByTestId('j10-monitoring-nodes')).toBeVisible();
   });
 
-  test('WF-12 : le toast rouge runtime expose un lien vers Monitoring Live', async ({ request, page }) => {
+  test('WF-12 : navigation vers Monitoring Live + lien du toast rouge', async ({ request, page }) => {
     const session = await registerUser(request);
     await initAuth(page, session);
     await page.goto('/');
 
-    // Le toast runtime-blocked (si runtime bloqué) expose un link.
-    // En mode stub/wired selon la CI, on vérifie la présence du link si le
-    // toast est émis — sinon on vérifie que la route Monitoring Live résout.
-    await page.goto('/bos/monitoring-live?tab=overview');
+    // L'app n'a PAS de routing URL (currentPath vient du store Zustand) —
+    // page.goto avec une route charge la page par défaut. Naviguer via la
+    // sidebar (pattern des specs Gate 1 / Jalon 2 qui passent).
+    await page.locator('[aria-label="Bos"], [aria-label="BOS"], [aria-label="robot_bos_name"]').first().click();
+    await page
+      .locator('button, a')
+      .filter({ hasText: /Monitoring Live|bos_monitoring_live/ })
+      .first()
+      .click();
+
+    // WF-12 : la page Monitoring Live s'ouvre (onglet 1 Vue d'ensemble).
     await expect(page.getByTestId('j10-monitoring-live')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('j10-monitoring-tab-overview')).toBeVisible();
+
+    // Si le runtime est bloqué, le toast rouge expose un lien complet vers
+    // Monitoring Live (WF-12). En mode stub/wired selon la CI, on vérifie le
+    // link si le toast est émis.
+    const toastLink = page.locator('[data-testid="runtime-blocked"] a, a[href*="monitoring-live"]');
+    // Le link du toast n'est asserté que si le toast est présent (runtime
+    // bloqué en CI) — la navigation sidebar ci-dessus prouve la route.
+    if ((await toastLink.count()) > 0) {
+      await expect(toastLink.first()).toHaveAttribute('href', /monitoring-live/);
+    }
   });
 
   test('P7/O : aucun bouton kill switch sur les cartes Gestion', async ({ request, page }) => {
