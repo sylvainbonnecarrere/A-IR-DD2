@@ -152,16 +152,14 @@ const J10TriggerNode: React.FC<NodeProps<ReactFlowAgentNodeData>> = ({ data, sel
           (rouge/verte) + actions (minimize/edit/supprimer). La mention
           « noeud actif » sur fond vert est SUPPRIMÉE — remplacée par une
           diode discrète. */}
-      <div data-arc-agent-node="header-controls" className="mb-2 flex items-center justify-between gap-2">
+      <div data-arc-agent-node="header-controls" className="mb-2 flex items-center justify-between gap-2 rounded bg-black px-2 py-1">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             data-testid={`j10-trigger-node-diode-${triggerKey}`}
             aria-hidden="true"
             className={`w-2 h-2 rounded-full flex-shrink-0 ${armed ? 'bg-emerald-400' : 'bg-red-500'}`}
           />
-          <span className="text-xs font-semibold text-red-300 truncate">
-            {displayName} · {specialtyLabel}
-          </span>
+          <span className="text-xs font-semibold text-white truncate">{specialtyLabel}</span>
         </div>
         <div className="flex items-center gap-1 flex-shrink-0">
           <button

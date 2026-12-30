@@ -6,6 +6,7 @@ import { BosSubMenu } from './BosSubMenu';
 import { ComSubMenu } from './ComSubMenu';
 import { PhilSubMenu } from './PhilSubMenu';
 import { TimSubMenu } from './TimSubMenu';
+import { resolveRobotPageRoute, ROBOT_PAGE_ROUTE_IDS } from '../utils/robotPageRouting';
 
 interface IconSidebarProps {
   robotMenuData: RobotMenuItem[];
@@ -48,7 +49,23 @@ export const IconSidebar: React.FC<IconSidebarProps> = ({ robotMenuData, current
     `}
     >
       {robotMenuData.map((robot, index) => {
-        const isActive = currentPath.startsWith(robot.path);
+        // QA 2026-12-30 : l’actif ne dépend plus du préfixe brut du robot (qui ratait
+        // Connexions BDD, Monitoring Live, Gérer ses workflows, Fonctions Personnalisées,
+        // Scheduling) mais du routage réel de la page.
+        const routeToRobot: Record<string, RobotId> = {
+          [ROBOT_PAGE_ROUTE_IDS.archi]: RobotId.Archi,
+          [ROBOT_PAGE_ROUTE_IDS.bosDashboard]: RobotId.Bos,
+          [ROBOT_PAGE_ROUTE_IDS.bosSupervision]: RobotId.Bos,
+          [ROBOT_PAGE_ROUTE_IDS.bosMonitoringLive]: RobotId.Bos,
+          [ROBOT_PAGE_ROUTE_IDS.bosWorkflowManagement]: RobotId.Bos,
+          [ROBOT_PAGE_ROUTE_IDS.comApi]: RobotId.Com,
+          [ROBOT_PAGE_ROUTE_IDS.comDatabases]: RobotId.Com,
+          [ROBOT_PAGE_ROUTE_IDS.philData]: RobotId.Phil,
+          [ROBOT_PAGE_ROUTE_IDS.philFunctions]: RobotId.Phil,
+          [ROBOT_PAGE_ROUTE_IDS.timEvents]: RobotId.Tim,
+          [ROBOT_PAGE_ROUTE_IDS.timScheduling]: RobotId.Tim,
+        };
+        const isActive = routeToRobot[resolveRobotPageRoute(currentPath)] === robot.id;
         const hasSubMenu = robot.nestedItems && robot.nestedItems.length > 0;
         const isSubMenuOpen = activeSubMenuRobot === robot.id;
 

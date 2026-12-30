@@ -123,10 +123,10 @@ describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
       ok: true,
       data: { trigger: { ...webhookTrigger, triggerKey: 'webhook:new', name: 'Nouveau webhook' } },
     });
-    render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
-    await waitFor(() => expect(screen.getByTestId('j10-webhook-create-open')).toBeInTheDocument());
-
-    fireEvent.click(screen.getByTestId('j10-webhook-create-open'));
+    // QA 2026-12-30 : plus de bouton Créer dans le panneau (unique bouton dans le header
+    // de TimEventsPage) — la modale s'ouvre via la prop createOpen.
+    render(<J10TriggersPanel workflowId={WORKFLOW_ID} createOpen onCreateOpenChange={() => undefined} />);
+    expect(screen.queryByTestId('j10-webhook-create-open')).toBeNull();
     expect(screen.getByTestId('j10-webhook-form')).toBeInTheDocument();
     // Pas de champ CRON ni description dans le formulaire (backend .strict()).
     expect(screen.queryByTestId('j10-trigger-cron-expression')).not.toBeInTheDocument();
@@ -178,6 +178,7 @@ describe('J10TriggersPanel — UX H3 (webhooks only)', () => {
     mockedService.listTriggers.mockResolvedValue({ ok: true, data: { triggers: [] } });
     render(<J10TriggersPanel workflowId={WORKFLOW_ID} />);
     await waitFor(() => expect(screen.getByTestId('j10-triggers-empty')).toBeInTheDocument());
-    expect(screen.getAllByTestId('j10-webhook-create-open').length).toBeGreaterThan(0);
+    // QA 2026-12-30 : le bouton Créer n'est plus dans le panneau (header de page).
+    expect(screen.queryByTestId('j10-webhook-create-open')).toBeNull();
   });
 });

@@ -156,7 +156,9 @@ describe('WorkflowToolbar US-J10-22 + UX corrections C1-C5', () => {
     expect(screen.queryByTestId('workflow-connection-led')).toBeNull();
     expect(screen.queryByTestId('workflow-run-status')).toBeNull();
     expect(screen.queryByTestId('j10-runtime-status-badge')).toBeNull();
-    expect(screen.getByTestId('workflow-current-name')).toHaveTextContent('Demo workflow');
+    // QA 2026-12-30 : le bloc « Workflow Actuel : XXX » est SUPPRIMÉ du sous-header
+    // (info déjà dans le bandeau global sous le logo) ; triplet à gauche, kebab à droite.
+    expect(screen.queryByTestId('workflow-current-name')).toBeNull();
     expect(screen.getByTestId('workflow-card-menu')).toBeInTheDocument();
   });
 

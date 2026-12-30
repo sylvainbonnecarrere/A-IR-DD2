@@ -98,3 +98,5 @@ concis (scan entropie = faux positifs possibles).
 - **Arbitrages J1-docs actés 2026-12-30** : Q1 P5 en 2 étapes ✅ ; Q2 archivage 22 = valider la liste puis `git mv` ✅ ; Q3 README EN + `README.fr.md` ✅ ; Q4 captures P4 **EN ATTENTE** (après validation livrable, avant J11) ; Q5 règle P6 n°2 ✅ immédiate.
 - **@09 : pas de passage direct à J11** — use-cases triggers (chef de projet + QA) à fournir après les gates/backlogs en cours, avant J11. J11-MEDIAS reste bloqué au verdict E5 + ces use-cases.
 - QA : runbook `Guides/QA/commandes-tests-qa.md` (commandes + checklist manuelle).
+
+- **QA 2026-12-30, point 6 (429)** : `GET /api/j10/runs/:id` et `GET /api/j10/workflows/:id/deployments` renvoient 429 (Too Many Requests) car `j10RunsRateLimiter` 60/min s'applique aussi aux lectures pollees par le panneau Supervision. Non bloquant pour les gates (@09 : traiter plus tard) — piste : rate limiter lecture séparé plus permissif (ex. 300/min) sur les GET, 60/min conservé sur les mutations, revue @02 avant changement de posture.

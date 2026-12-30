@@ -292,18 +292,8 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
     <section data-testid="j10-triggers-panel" className="text-gray-100" data-webhooks-only>
       {/* H3 : boutons de création dans le header à gauche (TimEventsPage
           les monte aussi — ici en fallback si le panel est utilisé seul). */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <Button
-          type="button"
-          variant="primary"
-          tone="red"
-          onClick={openCreate}
-          data-testid="j10-webhook-create-open"
-          className="flex items-center gap-2"
-        >
-          <PlusIcon className="w-4 h-4" />
-          {t('j10_webhook_create', 'Créer un webhook')}
-        </Button>
+      {/* QA 2026-12-30 : un seul bouton Créer (header de TimEventsPage) — plus de doublon ici. */}
+      <div className="flex flex-wrap items-center justify-end gap-3 mb-4">
         <button
           type="button"
           data-testid="j10-trigger-refresh"
@@ -370,10 +360,6 @@ export const J10TriggersPanel: React.FC<J10TriggersPanelProps> = ({
       ) : triggers.length === 0 ? (
         <div data-testid="j10-triggers-empty" className="py-6 text-center text-sm text-gray-400">
           <p className="mb-3">{t('j10_webhook_empty', 'Aucun webhook configuré.')}</p>
-          <Button type="button" variant="primary" tone="red" onClick={openCreate}>
-            <PlusIcon className="w-4 h-4 inline mr-1" />
-            {t('j10_webhook_create', 'Créer un webhook')}
-          </Button>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" data-testid="j10-webhook-list">
