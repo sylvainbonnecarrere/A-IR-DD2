@@ -11,7 +11,7 @@
 
 ## Contenu détaillé
 
-### 🎨 [UX_FEATURES_GUIDE.md](./UX_FEATURES_GUIDE.md)
+### 🎨 [UX_FEATURES_GUIDE.md](./UX/UX_FEATURES_GUIDE.md)
 **Guide de référence UX et Fonctionnalités**
 
 Couvre :
@@ -67,17 +67,17 @@ Couvre :
 
 **Lecture recommandée dans l'ordre** :
 
-1. **Découverte** : `UX_FEATURES_GUIDE.md` → Comprendre ce que fait l'application
+1. **Découverte** : `UX/UX_FEATURES_GUIDE.md` → Comprendre ce que fait l'application
 2. **Architecture** : `ARCHITECTURE_GUIDE.md` → Comprendre comment c'est construit
 3. **Documentation complémentaire** :
-   - `../documentation/PLAN_JALONS_SYNTHETIQUE.md` → Vision roadmap
+   - `TODO/` + backlogs de jalon (`Features/J10-RUNTIME/backlog/`) → Vision roadmap vivante
    - `../types.ts` → Contrats de données
-   - `../documentation/LLM_COMPATIBILITY_REPORT.md` → Détails compatibilité LLM
+   - `Features/J9-LLM/README.md` → Catalogue et compatibilité LLM
 
 ### Pour les Développeurs Humains
 
 **Quick Start** :
-- Lire `UX_FEATURES_GUIDE.md` section "Workflows Utilisateur"
+- Lire `UX/UX_FEATURES_GUIDE.md` section "Workflows Utilisateur"
 - Consulter `ARCHITECTURE_GUIDE.md` sections "SOLID" et "Gestion Multi-LLM"
 - Explorer le code avec la carte mentale de l'architecture
 
@@ -105,10 +105,11 @@ Ces guides sont **vivants** et doivent être mis à jour à chaque changement ar
 ## 📞 Ressources Complémentaires
 
 ### Documentation Projet
-- [Plan de jalons](../documentation/PLAN_JALONS_SYNTHETIQUE.md)
-- [Analyse initiale](../documentation/ANALYSE_INITIALE.md)
-- [Spec N8N Workflow Editor](../documentation/N8N_WORKFLOW_EDITOR_SPEC.md)
-- [LLM Compatibility Report](../documentation/LLM_COMPATIBILITY_REPORT.md)
+> Note (P5-b, 2026-12-30) : les anciens documents `../documentation/` (plan de jalons, analyse initiale, spec N8N, rapport compatibilité LLM) **n'existent plus dans le dépôt** — liens morts supprimés. Références vivantes :
+- [Roadmap / reste à faire](../Guides/TODO/J10-RUNTIME-reste-a-faire.md)
+- [Backlog J10 (jalons et gates)](./Features/J10-RUNTIME/backlog/j10-backlog.md)
+- [Catalogue LLM (J9)](./Features/J9-LLM/README.md)
+- [Guide d'architecture](./ARCHITECTURE_GUIDE.md)
 
 ### Code Source Clé
 - [Types centralisés](../types.ts)
