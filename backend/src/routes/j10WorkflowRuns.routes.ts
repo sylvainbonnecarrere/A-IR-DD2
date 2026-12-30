@@ -590,12 +590,26 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
         .lean();
 
       // Transcript aplati depuis la trace (événements llm_result/tool_result/complete).
-      const transcript = trace
+      const transcriptRaw = trace
         .flatMap((entry) => {
           const snapshot = entry.machineSnapshot as { transcript?: unknown[] } | undefined;
           return snapshot?.transcript ?? [];
         })
         .filter((m) => typeof m === 'object' && m !== null);
+
+      // ANNEXE A (solution ①, US-SEC-Annexe-A) : le transcript passe par le
+      // sanitizer PARTAGÉ avant res.json — aucun transcript brut jamais
+      // sérialisé (mêmes plafonds, ordre caviarder → tronquer → sérialiser,
+      // fail-closed que l'io-preview E13). Réponse sans secret inchangée.
+      let transcript: unknown;
+      try {
+        transcript = buildZeroSecretPreview(transcriptRaw, { runId }).preview;
+      } catch (sanitizeError) {
+        // FAIL CLOSED (§0.6) : jamais le payload brut.
+        const code = (sanitizeError as { code?: string }).code ?? 'ZEROSECRET_PREVIEW_UNAVAILABLE';
+        logger.error('[J10WorkflowRunsRoute] GET /runs/:runId transcript sanitization failed', { runId, code });
+        return res.status(500).json({ error: 'Aperçu zero-secret indisponible', code });
+      }
 
       // US-EZIM-G2-01 : release FIGÉE du run (snapshot immuable + hash), sanitizée.
       // `null` explicite pour un run interactif sans release (champ toujours présent).
@@ -649,8 +663,8 @@ export function createJ10WorkflowRunsRouter(deps: J10WorkflowRunsRouterDeps = {}
    * - ownership 403 `RUN_FORBIDDEN` / 404 `RUN_NOT_FOUND` (anti-oracle) ;
    * - ANNEXE A : n'utilise JAMAIS `machineSnapshot.transcript` brut — les
    *   events sont passés par le sanitizer partagé. La route GET /runs/:runId
-   *   (transcript brut) N'EST PAS modifiée dans cette PR (correctif lecture
-   *   en PR séparée après E13, séquencement à trancher avec @03).
+   *   (transcript) est elle-même corrigée par la solution ① (US-SEC-Annexe-A,
+   *   PR séparée) : son transcript passe aussi par le sanitizer partagé.
    * - Réponse : { runId, nodeId, preview, truncated, originalSize,
    *   previewSize, redactions (noms de clés, jamais valeurs), codes }.
    */

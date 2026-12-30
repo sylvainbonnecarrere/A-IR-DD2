@@ -24,6 +24,7 @@ import { toCompatibleArtifactRef } from '../domain/workflow/artifactRef.contract
 import { WorkflowRuntimeStore } from '../services/j10/workflowRuntimeStore';
 import { findRunEventsByCorrelation, findHumanInputByCorrelation } from '../services/j10/runEventCorrelation';
 import { effectKeyOf } from '../services/j10/stubAgentTurnEffectHandlers';
+import { buildZeroSecretPreview } from '../services/j10/zeroSecretSerializer.service';
 import { resolveRunAllowedHosts } from '../services/j10/webFetchGuard';
 import { logger } from '../services/logger';
 
@@ -297,12 +298,24 @@ export function createJ10RunsRouter(deps: J10RunsRouterDeps): Router {
       if (!loaded) return;
       const trace = await store.listTrace(loaded.runId);
       const events = await store.listRunEvents(loaded.runId);
-      const transcript = trace
+      const transcriptRaw = trace
         .flatMap((entry) => {
           const snapshot = entry.machineSnapshot as { transcript?: unknown[] } | undefined;
           return snapshot?.transcript ?? [];
         })
         .filter((m) => typeof m === 'object' && m !== null);
+      // ANNEXE A (solution ①, US-SEC-Annexe-A) : le transcript passe par le
+      // sanitizer PARTAGÉ avant res.json — aucun transcript brut jamais
+      // sérialisé (mêmes plafonds/ordre/fail-closed que l'io-preview E13).
+      let transcript: unknown;
+      try {
+        transcript = buildZeroSecretPreview(transcriptRaw, { runId: loaded.runId }).preview;
+      } catch (sanitizeError) {
+        // FAIL CLOSED (§0.6) : jamais le payload brut.
+        const code = (sanitizeError as { code?: string }).code ?? 'ZEROSECRET_PREVIEW_UNAVAILABLE';
+        logger.error('[J10RunsRoute] GET /:runId/trace transcript sanitization failed', { runId: loaded.runId, code });
+        return res.status(500).json({ error: 'Aperçu zero-secret indisponible', code });
+      }
       // US-EZIM-G2-01 : agrégation par nœud (additif, whitelist métrique).
       const nodes = aggregateNodesFromEvents(events.map((e) => ({ nodeId: e.nodeId, type: e.type, seq: e.seq, payload: e.payload ?? {} })));
       // US-EZIM-G2-03 : étapes en attente d'une décision humaine (additif).
