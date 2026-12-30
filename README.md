@@ -11,9 +11,11 @@
 
 > **A visual multi-agent orchestration platform — design, configure and run specialized AI agents on an interactive workflow canvas.**
 
-A-IR-DD2 lets you build complex AI workflows through a **visual node-based editor**, powered by **9 cloud LLM providers + local on-premise models**. Agents are built from reusable prototypes, each with their own role, memory, custom functions, API connections and database nodes — all managed by a team of 5 specialized Robots.
+A-IR-DD2 lets you build complex AI workflows through a **visual node-based editor**, powered by **cloud LLM providers + local on-premise models** (exact provider count: À VÉRIFIER en P2 — 11 providerIds dans le catalogue curé au 30/12/2026). Agents are built from reusable prototypes, each with their own role, memory, custom functions, API connections and database nodes — all managed by a team of 5 specialized Robots.
 
-![Workflow Map](screenshots/Workflow_Map.PNG)
+> **Status (hotfix P0, 2026-12-30):** active development. Connectors (Com: API/DB) are a **local-state POC** — no backend persistence yet; the autonomous runtime currently supports a single tool (`web_fetch`); **no MCP** yet. Full README rewrite planned in phase P2.
+
+<!-- Capture périmée (antérieure à J10) retirée en P0 — à refaire en P4 (US-J1-DOC-P4) -->
 
 ---
 
@@ -21,12 +23,12 @@ A-IR-DD2 lets you build complex AI workflows through a **visual node-based edito
 
 - 🤖 **5 specialized Robots** — each managing a dedicated domain (agents, monitoring, connections, functions, events)
 - 🧩 **Visual workflow canvas** — drag, connect and chat with multiple AI agents simultaneously
-- ⚡ **9 cloud LLM providers** + local on-premise models (LMStudio, Ollama-compatible)
+- ⚡ **Cloud LLM providers** (décompte À VÉRIFIER en P2 — 11 providerIds au catalogue curé) + local on-premise models (LMStudio, Ollama-compatible)
 - 🔧 **Custom function IDE** — write, test and attach Python/TypeScript functions to agents in a sandboxed environment
-- 🗄️ **Multi-database connector** — PostgreSQL, MySQL, MongoDB, Redis, ElasticSearch, Oracle and more
-- 🔗 **API node builder** — configure and test HTTP connections, inject them into workflows
+- 🗄️ **Database connectors (POC — local state only, no backend persistence yet)** — PostgreSQL, MySQL, MongoDB, Redis, ElasticSearch, Oracle and more
+- 🔗 **API node builder (POC — local state only)** — configure and test HTTP connections, inject them into workflows
 - 🔐 **Zero-secret browser** — API keys never leave the server (write-only AES-256-GCM vault, SSE LLM proxy, `get-api-key*` → 410); local models called directly over loopback without any key — see [the J8-SEC backlog](Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md)
-- 🌍 **8 languages** supported (i18n)
+- 🌍 **6 languages** supported (i18n: de, en, es, fr, pt, ua — verified 2026-12-30)
 
 👉 **[Explore all features →](FEATURES.md)**
 
@@ -417,7 +419,7 @@ For deeper Docker and MongoDB operational details, see [backend/docker/README.md
 |-------|--------|-----------------|
 | **Archi** | Agent design | Create & configure AI agent prototypes, manage tasks and links |
 | **Bos** | Supervision | Workflow map, live monitoring, analytics & costs, user governance |
-| **Com** | Connections | API nodes, database connectors, MCP integrations |
+| **Com** | Connections | API nodes, database connectors (**POC — local state**) — MCP not shipped yet |
 | **Phil** | Functions & data | Custom function IDE, function library, RAG, file handling |
 | **Tim** | Events | Triggers, webhooks, scheduling, async task management |
 
@@ -452,7 +454,7 @@ MIT — see [LICENSE](LICENSE) for details.
 
 ## ℹ️ About
 
-A-IR-DD2 is a visual multi-agent orchestration platform. It lets you design workflows of specialized AI agents on an interactive canvas, connect them to cloud or local LLMs, attach custom Python or TypeScript functions, API connections and databases, and manage their conversational memory.
+A-IR-DD2 is a visual multi-agent orchestration platform. It lets you design workflows of specialized AI agents on an interactive canvas, connect them to cloud or local LLMs, attach custom Python or TypeScript functions, API connections and databases (**POC — local state**), and manage their conversational memory.
 
 Solo project by **Sylvain Bonnecarrère** — senior fullstack & SecOps developer, specialized in generative AI.
 
