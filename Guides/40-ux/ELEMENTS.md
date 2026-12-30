@@ -297,6 +297,6 @@ via `selected: true` posé par l'app).
 
 ## Matrice par page (2026-12-02)
 
-Voir **`Guides/UX/APP_DESIGN.md` §7 « Matrice style par page / par élément »** : c'est la référence
+Voir **`Guides/40-ux/APP_DESIGN.md` §7 « Matrice style par page / par élément »** : c'est la référence
 rapide — une page = un style dominant, cité dans la PR. Ce fichier `ELEMENTS.md` reste le catalogue
 des composants communs réutilisables (ne pas les réinventer).

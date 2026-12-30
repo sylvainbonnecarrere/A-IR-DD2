@@ -61,7 +61,7 @@
 - **Périmètre respecté** (diff vérifié, 8 fichiers, 779+/1−) : spec E2E + projet Playwright `chromium-wf-replay` + job CI + docs uniquement — **aucun code applicatif modifié** (rien sous `components/`, `backend/src/`, `services/`, `stores/`).
 - **Insight-50 évalué au §10** (règles : preuve par test nommé avec écarts documentés ; états non atteignables en stub → seed MongoDB via `resolveLifecycleState` ; `saveManual` émet le PUT sans vérifier `isDirty` ; GitGuardian scanne tout l'historique de PR).
 - **Écarts actés** : WF-09 reste reportée (preuve d'absence du type Error Trigger) ; WF-03/WF-04 prouvent le contrat (pas le scénario debounce complet) ; WF-07/WF-08 seedés en Mongo (parcours réels couverts en mode wired par Gate 1/Gate 2) ; WF-02 = émission du PUT au clic.
-- **Bug applicatif hors scope noté** : synchro live du mode sauvegarde du bouton S (`useWorkflowSaveStore.setSaveMode` sans caller) → reporté dans `Guides/TODO/J10-RUNTIME-reste-a-faire.md` (piste @06/@18).
+- **Bug applicatif hors scope noté** : synchro live du mode sauvegarde du bouton S (`useWorkflowSaveStore.setSaveMode` sans caller) → reporté dans `Guides/60-suivi/J10-RUNTIME-reste-a-faire.md` (piste @06/@18).
 
 **J11-MEDIAS : débloqué par ce verdict**, sous réserve de la décision propriétaire actée le 30/12 : **pas d'ouverture directe de J11** avant fourniture des use-cases triggers (chef de projet + QA). Le handoff `backlog/prompts-vibe/us-ezim-jalon5-verdict-e5-j11.prompt.md` est prêt ; lancement à la discrétion du propriétaire.
 

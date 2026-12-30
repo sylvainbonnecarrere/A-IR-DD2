@@ -69,7 +69,7 @@
 ## 7. Matrice style par page / par élément — référence rapide pour les agents (2026-12-02)
 
 **Règle simple** : une page = **un style dominant**, choisi dans ce tableau et **cité dans la PR**.
-Les composants communs viennent de `Guides/UX/ELEMENTS.md` (ne pas les réinventer). En cas de doute
+Les composants communs viennent de `Guides/40-ux/ELEMENTS.md` (ne pas les réinventer). En cas de doute
 → sobriété (60 % d'espace négatif, effets = guidage uniquement). Toute dérogation doit être justifiée.
 
 | Page / zone | Style dominant | Tokens & composants de référence |

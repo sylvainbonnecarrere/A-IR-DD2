@@ -144,7 +144,7 @@ hors périmètre, preuve attendue. Aucun code avant mon accord.
 Définition de fini : je réussis le scénario à l'écran.
 ```
 
-## Tri de `Guides/TODO`
+## Tri de `Guides/60-suivi` (ex-`Guides/TODO`)
 
 | Élément | Lot |
 |---|---|

@@ -15,7 +15,7 @@
  *   - port explicite requis (1–65535, y compris `:80`/`:443` explicites) ;
  *   - aucun credential dans l'URL (`user:pass@host` KO).
  *
- * Amendement US-SEC-06 documenté (Guides/Features/SECURITE/README.md §5) : le
+ * Amendement US-SEC-06 documenté (Guides/30-securite/README.md §5) : le
  * navigateur peut joindre le **LAN de l'utilisateur** (but recherché :
  * NAS/serveur Ollama) ; les IP **publiques** restent refusées (SSRF externe
  * bloquée). Aucun secret n'est transmis (appels locaux sans clé).

@@ -46,7 +46,7 @@ npm run audit:all                # npm audit root + backend (gate avec allowlist
 2. **Zéro reliquat V1** : ne jamais lire/écrire les champs embarqués legacy `nodes` / `edges` du modèle `Workflow`. Graphe V2 : `useDesignStore` (front, source unique en édition) + `WorkflowNodeV2` / `WorkflowEdge` (back).
 3. **Robots** : chaque prototype appartient à un robot (`creator_id`) — Archi, Bos, Com, Phil, Tim — avec gouvernance (`robot-governance.middleware.ts`).
 4. **Sécurité — zero-secret browser (J8-SEC livré)** :
-   - **Aucune clé API côté navigateur** : clés chiffrées AES-256-GCM au repos, vault write-only côté serveur (`POST /api/llm/credentials`, seul déchiffreur = `CredentialVaultService`), tous les appels cloud via le proxy BFF `POST /api/llm/completions` (SSE), `get-api-key*` → `410 CREDENTIALS_ENDPOINT_REMOVED`. Détails : `Guides/Features/SECURITE/`.
+   - **Aucune clé API côté navigateur** : clés chiffrées AES-256-GCM au repos, vault write-only côté serveur (`POST /api/llm/credentials`, seul déchiffreur = `CredentialVaultService`), tous les appels cloud via le proxy BFF `POST /api/llm/completions` (SSE), `get-api-key*` → `410 CREDENTIALS_ENDPOINT_REMOVED`. Détails : `Guides/30-securite/`.
    - Clés API chiffrées AES-256-GCM au repos ; **jamais** de secret exposé au navigateur (réponse API, log, événement WS, localStorage guest, bundle `dist/`).
    - **Ne jamais mettre de clé dans `.env` racine ni dans `vite.config.ts`** (`define` grave la clé en clair dans `dist/`).
    - Secrets guest = `sessionStorage` + wipe on `pagehide`. Modèles locaux = appel direct navigateur **sans clé**, URL validée `localhost/127.0.0.1/[::1]`.
@@ -72,4 +72,4 @@ npm run audit:all                # npm audit root + backend (gate avec allowlist
 `@06-frontend` `@07-designer-ux` `@08-testeur-e2e` `@09-architecte-applicatif`
 `@10-securite-audit` (subagent read-only) `@10-documentaliste` `@11-codeur-fonctions` (subagent) `@12-planificateur`
 `@13-providers-llm` (J9-LLM : adapters providers, ModelDescriptor, catalogue, golden tests)
-`@14-designer-blur` (UX jeu vidéo façon Blur, respecte/organise la charte `Guides/UX/APP_DESIGN.md`, POC des 5 robots)
+`@14-designer-blur` (UX jeu vidéo façon Blur, respecte/organise la charte `Guides/40-ux/APP_DESIGN.md`, POC des 5 robots)

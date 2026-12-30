@@ -70,7 +70,7 @@ type TabId = AgentTabIconName;
 /** Option de modèle dans les <select> : id/name/isDynamic (statique ou détecté LMStudio), ou id brut. */
 type ModelOption = string | { id: string; name?: string; isDynamic?: boolean };
 
-// ⭐ Charte UX (Guides/UX/ELEMENTS.md, TabIconBlurNeon) : icônes d'onglets rendues par <TabIconNeon />
+// ⭐ Charte UX (Guides/40-ux/ELEMENTS.md, TabIconBlurNeon) : icônes d'onglets rendues par <TabIconNeon />
 // (SVG inline uniforme, états défaut/hover/sélectionné pilotés par CSS, voir index.css .agent-tab-btn).
 
 const EMPTY_LOCAL_LLM_PROFILES: LocalLLMProfile[] = [];

@@ -62,7 +62,7 @@ front — le catalogue sert les deux runtimes.
 | # | Feature | Statut | Dossier |
 |---|---|---|---|
 | J1–J7 | jalons fondations (auth, V2, persistance, Docker gateway, WS JWT, worker durable…) | ✅ faits | `Guides/Features/HISTORY_SYNTHESIS/` |
-| **J8-SEC** | Zero-Secret Browser (BFF proxy LLM, vault write-only, 410, guest sessionStorage, CSP/DOMPurify, gates CI) | ✅ **clôturé 2026-12-01**, gate §9 GO, 0 CRITIQUE/HIGH | `Guides/Features/SECURITE/` |
+| **J8-SEC** | Zero-Secret Browser (BFF proxy LLM, vault write-only, 410, guest sessionStorage, CSP/DOMPurify, gates CI) | ✅ **clôturé 2026-12-01**, gate §9 GO, 0 CRITIQUE/HIGH | `Guides/30-securite/` |
 | **J9-LLM** | Catalogue de modèles central + contrats sémantiques + adapters à jour. **Cœur** : US-J9-00 (quick wins bloquants) + 01–05 (descripteur, catalogue, contrat, normalisation, vague 1 Anthropic/OpenAI **avec parcours complet E2E sur un modèle prioritaire**) ; US-J9-06…10 (autres adapters, UI polymorphe, detach-on-edit, migration écrans) **en parallèle ou après** | 🟡 **en préparation** (backlog rédigé, revu par les archis) | `Guides/Features/J9-LLM/` |
 | **J10-RUNTIME** | Moteur de runs serveur (releases immuables, file durable Mongo, Tim cron/webhooks, budgets, replay `seq`, vues Atelier/Supervision) — **recadré par RAPPORT-ARC-1 (2026-12-08)**, cf. `Guides/Features/J10-RUNTIME/` | 🔵 planifié — J9-LLM ✅ clos | `Guides/Features/J10-RUNTIME/` |
 | **J11-MEDIAS** | Médias natifs cloud proxied (image/vidéo/maps via BFF), voix/Voxtral, matrice capabilities complète — specs prêtes dans `J9-LLM/backlog/capabilities-specifiques.md` | 🔵 planifié — après J10-RUNTIME (runtime serveur) ou en // si capacité | à créer |
@@ -70,7 +70,7 @@ front — le catalogue sert les deux runtimes.
 | Fonctions natives | qualité + tests (référence `hello_test`), TS pur portable back/front | 🔵 | `Guides/Features/TOOLS/` |
 | Liens entre agents/nœuds | champ `kind` sémantique sur les edges (aujourd'hui simple style visuel), instructions d'agent, persistance propre (hors chemin legacy) | 🔵 dépend de J10 (délégation) | `Guides/Features/WORKFLOWLINKS/` |
 | Auto-save | sauvegarde auto du canvas | 🔵 quick win front | — |
-| POC 5 robots | pages Archi/Bos/Com/Phil/Tim avec UX « jeu vidéo » inspirée **Blur** (HUD racing néon, vitesse, lisibilité extrême), en respectant la charte existante (`Guides/UX/APP_DESIGN.md`) — agent dédié `@14-designer-blur` | 🔵 | `Guides/UX/` |
+| POC 5 robots | pages Archi/Bos/Com/Phil/Tim avec UX « jeu vidéo » inspirée **Blur** (HUD racing néon, vitesse, lisibilité extrême), en respectant la charte existante (`Guides/40-ux/APP_DESIGN.md`) — agent dédié `@14-designer-blur` | 🔵 | `Guides/40-ux/` |
 
 ## 4. Reports de sujets (volontairement différés)
 
@@ -79,10 +79,10 @@ front — le catalogue sert les deux runtimes.
 - RBAC multi-user, quotas/budgets par organisation — après J10 (budgets par release d'abord, dans J10).
 - Marketplace de fonctions/agents — plus tard.
 - Firecracker (microVM) en prod à la place des conteneurs Docker — à creuser (voir §5).
-- Durcissement CSP (passer de Report-Only à enforce) — US dédiée post-J8 (tracée LOW dans `Guides/Features/SECURITE/insight/recommandations-architecte.md`).
+- Durcissement CSP (passer de Report-Only à enforce) — US dédiée post-J8 (tracée LOW dans `Guides/30-securite/insight/recommandations-architecte.md`).
 - JWT de session `localStorage` (`auth_data_v1`) → cookie HttpOnly + rotation — **feature auth dédiée** (tracée MEDIUM).
 - `POST /api/llm-configs` accepte encore `apiKey` en écriture (chemin canonique = `POST /api/llm/credentials`) — à désactiver post-J9.
-- **Jalon infra Mongoose 9** (2026-12-08, URGENT sécurité) : 2 advisories CRITICAL sur le driver mongodb < 7.8.0 embarqué par mongoose 8 (lock mongodb 6.20.0) — GHSA-qmhq-mh7j-xr7c (SRV, non exploitable ici : URIs `mongodb://` uniquement) et GHSA-77w5-j825-v4qm (timeout). Aucun fix dans la ligne mongoose 8 ; fix = mongoose 9.13.3. Risques acceptés à péremption dans `scripts/ci/audit-gate.mjs` (`ACCEPTED_RISK_ADVISORIES`, expires 2026-12-31, le gate échoue si expiré). Branche dependabot prête (PR #111). **Dossier feature dédié : `Guides/Features/INFRA-MONGOOSE-9/` — prompt prêt `backlog/prompts-vibe/us-infra-01.prompt.md`** — à lancer en parallèle de J10 (ne bloque pas J10). ✅ **RÉSOLU 2026-12-09 — mergé PR #115 (`2d65d72`)** : mongoose 9.13.3 / driver mongodb 7.9.1 lockés, `ACCEPTED_RISK_ADVISORIES` vidée (échéance 2026-12-31 caduque), images CI `mongo:8.0`, runbook `Guides/Features/INFRA-MONGOOSE-9/runbook-mongoose-9.md` — **prérequis prod : MongoDB ≥ 7.0 avant rollout**.
+- **Jalon infra Mongoose 9** (2026-12-08, URGENT sécurité) : 2 advisories CRITICAL sur le driver mongodb < 7.8.0 embarqué par mongoose 8 (lock mongodb 6.20.0) — GHSA-qmhq-mh7j-xr7c (SRV, non exploitable ici : URIs `mongodb://` uniquement) et GHSA-77w5-j825-v4qm (timeout). Aucun fix dans la ligne mongoose 8 ; fix = mongoose 9.13.3. Risques acceptés à péremption dans `scripts/ci/audit-gate.mjs` (`ACCEPTED_RISK_ADVISORIES`, expires 2026-12-31, le gate échoue si expiré). Branche dependabot prête (PR #111). **Dossier feature dédié : `Guides/Features/INFRA-MONGOOSE-9/` — prompt prêt `backlog/prompts-vibe/us-infra-01.prompt.md`** — à lancer en parallèle de J10 (ne bloque pas J10). ✅ **RÉSOLU 2026-12-09 — mergé PR #115 (`2d65d72`)** : mongoose 9.13.3 / driver mongodb 7.9.1 lockés, `ACCEPTED_RISK_ADVISORIES` vidée (échéance 2026-12-31 caduque), images CI `mongo:8.0`, runbook `Guides/50-operations/runbook-mongoose-9.md` — **prérequis prod : MongoDB ≥ 7.0 avant rollout**.
 
 ## 5. Sujets à creuser
 
@@ -113,5 +113,5 @@ front — le catalogue sert les deux runtimes.
 - `analyse-retours-archis-2026-12-02.md` (analyse des 3 revues d'architectes externes, faits vérifiés contre le code).
 - `Retour-plan-feature.md` (2026-12-02) — **attention à l'attribution** : ce fichier présenté comme « revue des archis » reprend en grande partie le texte du responsable mot pour mot (y compris « je n'ai pas vérifié… »). **Chaque point n'est donc pas une validation indépendante** : considérer les points attribuables au responsable comme des auto-constats, et ceux signés archis comme des validations externes. Ne pas surestimer le nombre de validations indépendantes.
 - Second tour de recommandations (2026-12-02, complément de revue) intégré : politique réseau sandbox `none` par défaut / `restricted` par outil via egress filtré ; test de contrat **live optionnel nocturne** (clé de test) en complément des golden tests à fixtures ; critère d'acceptation US-J9-03 = multi-tour tool_use + thinking + web search ; `web_fetch` (`allowed_domains`, `max_uses`) obligatoire à la publication.
-- `Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md` §10 (reports vers J9-LLM) et `insight/synthese-insights.md`.
+- `Guides/30-securite/backlog/sec-zero-secret-browser-backlog.md` §10 (reports vers J9-LLM) et `insight/synthese-insights.md`.
 - Backlog J9-LLM : `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md`.

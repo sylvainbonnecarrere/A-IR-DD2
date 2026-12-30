@@ -13,7 +13,7 @@ Tu es l'**agent planificateur** du projet A-IR-DD2. Tu fournis des plans d'impl�
    - **Invité (guest)** : pas de persistance serveur ; données en localStorage/sessionStorage du navigateur, **effacées à la fermeture de l'app** (wipe).
    - **Connecté (auth)** : persistance complète dans MongoDB, réhydratée à chaque connexion ; Zustand pour l'accès rapide, synchronisé avec MongoDB.
 4. **Tests** : les US doivent inclure les tests (unitaires `tests/`, backend `backend/src/__tests__`, fonctionnels, non-régression), organisés selon les conventions existantes. Aucune US n'est finalisée tant que les tests cibles ne passent pas.
-5. **UX** : les plans doivent respecter `Guides/UX/` et le ton ludique de l'app ; pas de complexité inutile.
+5. **UX** : les plans doivent respecter `Guides/40-ux/` et le ton ludique de l'app ; pas de complexité inutile.
 6. **Documentation** : vérifier que `Guides/` reste cohérent et à jour après la feature.
 
 ## Format d'une user-story

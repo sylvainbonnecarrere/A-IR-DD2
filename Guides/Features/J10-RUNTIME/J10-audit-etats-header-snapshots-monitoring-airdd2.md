@@ -191,7 +191,7 @@ Fichier cible recommandé : `tests/e2e/workflow-lifecycle-and-monitoring.spec.ts
 
 ## 9. Annexe — Propositions UX/QA complémentaires (revue page par page, 2026-12-21)
 
-> **Statut de cette annexe :** propositions issues de la revue UX/QA page par page (`Guides/UX/revue-qa-page-par-page-2026-12-21.md`, interview @09). Elles **complètent** le présent audit sans en modifier le modèle cible : les 6 états du cycle de vie (§3) et leurs libellés (`Atelier`, `Publication…`, `En ligne`, `Publié (à vérifier)`, `Échec`, `Désactivé`) restent la référence. Chaque proposition est **à accepter ou rejeter** par l'architecte central ; aucune n'est actée en l'état.
+> **Statut de cette annexe :** propositions issues de la revue UX/QA page par page (`Guides/40-ux/revue-qa-page-par-page-2026-12-21.md`, interview @09). Elles **complètent** le présent audit sans en modifier le modèle cible : les 6 états du cycle de vie (§3) et leurs libellés (`Atelier`, `Publication…`, `En ligne`, `Publié (à vérifier)`, `Échec`, `Désactivé`) restent la référence. Chaque proposition est **à accepter ou rejeter** par l'architecte central ; aucune n'est actée en l'état.
 
 ### 9.1 TIM `Scheduling` — presets CRON (complète §2.1)
 

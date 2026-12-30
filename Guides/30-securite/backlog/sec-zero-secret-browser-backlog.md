@@ -92,7 +92,7 @@ Exception modèles locaux (LMStudio / Ollama) :
 - des contrats trop riches (multimodal, images) livrés « plus tard » casseraient les adapters déjà écrits → inclure dès maintenant les champs multimodal/vision même si un provider les ignore (champ optionnel + capability déclarée par adapter) ;
 - oublier `usage` dans le chunk empêcherait la métrique Bos (bénéfice collatéral acté) → inclure dès le contrat v1 ;
 - ambiguïté sur qui possède la clé (adapter vs proxy) → règle écrite : la clé n'existe que dans l'appel `adapter.streamChat(req, apiKey)` et n'est jamais stockée dans l'adapter.
-**Impacts codebase et tests :** nouveaux fichiers `backend/src/domain/llm/` (contrats purs, Zod) + tests de contrat ; doc dans `Guides/Features/SECURITE/README.md` §architecture.
+**Impacts codebase et tests :** nouveaux fichiers `backend/src/domain/llm/` (contrats purs, Zod) + tests de contrat ; doc dans `Guides/30-securite/README.md` §architecture.
 **Critères d'acceptation :**
 - contrats Zod compilés, `tsc` backend 0 erreur, tests de contrat verts ;
 - doc de l'architecture cible à jour dans le README SECURITE ;
@@ -293,7 +293,7 @@ Exception modèles locaux (LMStudio / Ollama) :
 - `npm run audit:workflow-architecture:strict` → exit 0 (OK) ; `node scripts/ci/anti-secret-bundle.mjs --skip-dist` → PASS.
 
 **Handoff US-SEC-04 (`03-backend`) :**
-- **Branche :** `feat/j8-sec-04` depuis `main` **après merge de cette PR** ; prompt : `Guides/Features/SECURITE/backlog/prompts-vibe/us-sec-04.prompt.md`.
+- **Branche :** `feat/j8-sec-04` depuis `main` **après merge de cette PR** ; prompt : `Guides/30-securite/backlog/prompts-vibe/us-sec-04.prompt.md`.
 - **Périmètre :** inchangé par rapport au handoff US-SEC-03 (pilotes OpenAI → Gemini → Mistral → Grok/DeepSeek/Qwen/Kimi/Perplexity via `OpenAICompatibleAdapter`), avec le contrat qui accepte désormais aussi le chunk `thinking` — les prochains adapters de modèles reasoning pourront l'émettre ; `delta` reste réservé au texte de réponse.
 
 ### US-SEC-04 — Pilotes suivants, par complexité décroissante : OpenAI → Gemini → Mistral → Grok/Qwen/Kimi/Perplexity/DeepSeek (via `OpenAICompatibleAdapter` paramétré par baseURL)
@@ -337,7 +337,7 @@ Exception modèles locaux (LMStudio / Ollama) :
 - ✅ `tsc` 0 erreur, suites llm vertes, `audit:strict` OK, contrat `domain/llm/` figé non modifié, aucun secret committé.
 
 **Handoff US-SEC-05 (`06-frontend`) :**
-- **Branche :** `feat/j8-sec-05` depuis `feat/j8-sec-04` (cette branche), PR vers `main`. Prompt : `Guides/Features/SECURITE/backlog/prompts-vibe/us-sec-05.prompt.md`.
+- **Branche :** `feat/j8-sec-05` depuis `feat/j8-sec-04` (cette branche), PR vers `main`. Prompt : `Guides/30-securite/backlog/prompts-vibe/us-sec-05.prompt.md`.
 - **Périmètre :** `services/llmProxyClient.ts` (unique client SSE : `fetch` + `ReadableStream`, parsing des frames `event: <type>` / `data: <json>` (`formatSseFrame`), abort via `AbortController` → `reader.cancel()`, fallback `stream: false` → réponse agrégée `UnifiedChatResponseSchema`) ; migration des appels directs cloud (`services/llmService.ts` + `services/{gemini,openAI,anthropic,mistral,grok,qwen,perplexity,kimi,deepSeek}Service.ts` → thin mappers vers le proxy envoyant `{ provider, model, messages, tools, outputConfig }` — **plus aucune clé côté client**) ; les locaux (LMStudio/Ollama) restent en direct navigateur **sans clé** (US-SEC-06). Mapping `ChatMessage[]` → `UnifiedChatMessage[]` (sender `user`/`agent`/`tool_result`/`tool` → roles `user`/`assistant`/`tool` ; `toolCalls[].arguments` string → objet parsé ; system → `systemPrompt`) et `OutputConfig` → `UnifiedOutputConfig` (`enabled && format` → `format`, `schema` → `jsonSchema`). SettingsModal write-only : `POST /api/llm/credentials`, bouton Tester → `/credentials/test`, statut → `/credentials/status` (`maskedHint`) ; plus de clés dans le state, `localStorage`, `sessionStorage`, ni `AuthContext.refreshRuntimeConfigState`.
 - **Pièges :**
   1. **SSE buffering** : le proxy envoie déjà `X-Accel-Buffering: no` + `Cache-Control: no-cache` ; côté client lire via `ReadableStream` frame par frame (ne pas attendre la fin du body).
@@ -430,7 +430,7 @@ Exception modèles locaux (LMStudio / Ollama) :
 - Marquage `isLocalEndpoint` : type `LocalLLMProfile.isLocalEndpoint?` (`types.ts`) ; `localLLMProfileService` refuse à l'écriture (create/update) tout endpoint non loopback et marque `true` en guest, recalcule le flag à chaque lecture (`getAllProfiles`) — le backend ne persiste pas le champ (inchangé, hors périmètre) ; `LocalLLMProfileCard` valide l'endpoint à la saisie (erreur inline + badge « loopback validé — direct sans clé », bouton détection désactivé si invalide).
 - Gate « direct » : `runtimeConfigResolver` n'utilise l'endpoint du profil que si `canUseDirectLocalEndpoint(profile)` (flag `=== true` + URL loopback valide) et écarte aussi les fallbacks `localEndpoint`/`apiKey` non loopback (une clé cloud posée là ne fuira jamais en direct) ; `AdapterFactory.createAdapter` re-valide (throw) et ne crée un adapter direct que pour les providers locaux ; `LocalLLMAdapter` valide à la construction et ne transmet **jamais** d'`apiKey` (7e arg `undefined`) ; `lmStudioService` assert l'endpoint loopback avant tout appel local (stream/non-stream/détection).
 - Garde-fou CI : `scripts/ci/guard-no-provider-fetch.mjs` gagne la règle US-SEC-06 — tout `fetch` direct loopback (littéral ou template `${endpoint}` hors builders `api.config`) doit vivre dans un fichier de la règle locaux (`lmStudioService`, `LocalLLMAdapter`, `utils/localEndpointValidation.ts`) et importer le validateur ; `--self-test` couvre les 3 hits (domaine fournisseur, littéral loopback hors allowlist, template endpoint sans import).
-- Doc : `Guides/Features/SECURITE/README.md` §5 — règle locaux + CORS Ollama (`OLLAMA_ORIGINS="http://127.0.0.1:4000,http://localhost:4000" ollama serve`, override systemd) + CORS LMStudio.
+- Doc : `Guides/30-securite/README.md` §5 — règle locaux + CORS Ollama (`OLLAMA_ORIGINS="http://127.0.0.1:4000,http://localhost:4000" ollama serve`, override systemd) + CORS LMStudio.
 - Tests : `tests/utils/localEndpointValidation.test.ts` (positifs/négatifs mission : `http://evil.com` KO, `http://localhost.evil.com` KO, `http://[::1]:11434` OK, `file:///etc/passwd` KO, `http://127.0.0.1:1234` OK + credentials/ports/IP déguisées), `tests/services/localLLMProfileService.test.ts` (marquage + rejet écriture), `LocalLLMAdapter.test.ts` (+3 tests US-SEC-06 : endpoints refusés, aucun credential transmis), `lmStudioService.test.ts` (rejet client-side avant tout fetch d'un hôte externe), `runtimeConfigResolver.TNR` + `QA03` (fixtures marqués + tests négatifs profil non loopback/non marqué).
 
 **Preuves (commandes exécutées sur la branche, sandbox Node v22.23.5) :**
@@ -557,7 +557,7 @@ Exception modèles locaux (LMStudio / Ollama) :
 
 **Agent responsable :** `09-architecte-applicatif` + `02-securite` ; revue finale par le subagent `@10-securite-audit` (read-only)
 **Criticité :** Critique
-**Description :** cutover final : suppression des anciens chemins d'appel direct cloud côté front (services providers legacy), `get-api-key*` → 410 définitif, nettoyage des TODO, mise à jour du README (section Security model) et de `Guides/Features/SECURITE/README.md` (état final, preuves). Revue read-only par `@10-securite-audit` : rapport déposé dans `insight/insight-10-securite-audit.md` avec constats fichier:ligne et sévérités ; aucun CRITIQUE/HIGH ouvert à la clôture.
+**Description :** cutover final : suppression des anciens chemins d'appel direct cloud côté front (services providers legacy), `get-api-key*` → 410 définitif, nettoyage des TODO, mise à jour du README (section Security model) et de `Guides/30-securite/README.md` (état final, preuves). Revue read-only par `@10-securite-audit` : rapport déposé dans `insight/insight-10-securite-audit.md` avec constats fichier:ligne et sévérités ; aucun CRITIQUE/HIGH ouvert à la clôture.
 **Dépendances :** toutes les US-SEC-00…09.
 **Risques et conséquences :**
 - reliquat d'appel direct = fuite résiduelle → grep CI bloquant (US-SEC-05) + revue audit ;
@@ -576,12 +576,12 @@ Exception modèles locaux (LMStudio / Ollama) :
 **Résultat :**
 - **Purge localStorage + reliquat Arc-LLM** : `services/arcLLMService.ts:130-140` — en mode authentifié (`auth_data_v1`), aucune lecture du stockage navigateur (credential Arc-LLM write-only via `POST /api/llm/credentials` comme les autres cloud) ; `getApiKey()` mort supprimé. Gate `scripts/ci/guard-no-secret-localstorage.mjs` (clés secret-like `api_key/apikey/api-key/token/secret/sk-/AIza/xai-/ghp_`, allowlist `utils/guestDataUtils.ts` migration one-shot, `--self-test` exit 1) + scripts npm + job `security.yml`. Test `arcLLMService.test.ts` (mode auth = aucune lecture des 2 stockages).
 - **Vault = seul déchiffreur** : les 3 `getDecryptedApiKey()` de `llm-configs.routes.ts` supprimés → masquage depuis `LLMConfig.apiKeyMaskedHint` stocké à l'écriture (`setApiKey` + `buildMaskedHint` ≤ 4 cars, contrat US-SEC-00, `maxlength: 24`) ; `isMaskedKey` reconnaît aussi `…`. Gate `scripts/ci/guard-vault-only-decrypt.mjs` (R1 `getDecryptedApiKey(`, R2 `decrypt(...apiKeyEncrypted)`, R3 import `decrypt` dans `routes/` ; hors vault+model, tests exclus ; `--self-test` exit 1) + scripts npm + job `security.yml`. Test `backend/src/__tests__/llm-configs-no-decrypt.test.ts` (spy : 0 appel en lecture ; update masqué ignoré ; création masquée → 400).
-- **410 définitif** : confirmé (`llm-proxy.routes.ts:20-25`, tests `llm-credentials.routes.test.ts` + `anti-leak.routes.test.ts` + sonde navigateur `SEC.no-secret-in-browser.semi-e2e.spec.ts`) ; période de grâce 2026-11-30 → 2026-12-01 et date de retrait définitif documentées dans `Guides/Features/SECURITE/README.md` §6.
+- **410 définitif** : confirmé (`llm-proxy.routes.ts:20-25`, tests `llm-credentials.routes.test.ts` + `anti-leak.routes.test.ts` + sonde navigateur `SEC.no-secret-in-browser.semi-e2e.spec.ts`) ; période de grâce 2026-11-30 → 2026-12-01 et date de retrait définitif documentées dans `Guides/30-securite/README.md` §6.
 - **Sourcemaps prod** : `vite.config.ts:64` `sourcemap: false` ; `deploy.yml` exclut `dist/**/*.map` du bundle + vérification bloquante ; gate `scripts/ci/guard-no-sourcemaps.mjs` (build `ci.yml`, `release-artifacts.yml`, job `anti-secret-bundle` security.yml + self-test) + scripts npm. Build rejoué : 0 `*.map` dans `dist/`.
 - **Nettoyage** : services providers legacy déjà supprimés en US-SEC-05 (gate US-SEC-05 couvre — vérifié, 0 appel direct cloud) ; 4 références de commentaire `geminiService.ts` nettoyées dans `arcLLMService.ts` ; aucun TODO/FIXME d'ancien chemin cloud direct restant côté front.
 - **CI semi-e2e** (insight-08 §1) : job `semi-e2e-playwright` dans `ci.yml` (`npx playwright install --with-deps chromium` puis `npx playwright test tests/fonctionnels/*.semi-e2e.spec.ts`) — la spec anti-leak `SEC.no-secret-in-browser.semi-e2e.spec.ts` est rejouée en CI ; webServer Playwright = vite dev 127.0.0.1:4173 (timeout 120 s, spec 60 s) ; job ajouté au `report`.
 - **Panneau Bos métriques usage** (revue PR #55) : `getUsageSummary` dans `services/llmProxyClient.ts` (`GET /api/llm/usage/summary`, compteurs seuls) + `utils/llmPricing.ts` (grille tarifaire, coût calculé **côté client**, insight-09 §4) + `components/bos/LlmUsagePanel.tsx` read-only monté sur la page Bos (auth only) + tests (`tests/utils/llmPricing.test.ts`, `llmProxyClient.test.ts`).
-- **Docs** : `README.md` racine section « Security model » réécrite (zero-secret browser, vault write-only, proxy SSE, 410, locaux loopback sans clé, guest sessionStorage + wipe, CSP Report-Only, gates CI) ; `Guides/Features/SECURITE/README.md` §6 état final + preuves + grâce 410 ; cette section.
+- **Docs** : `README.md` racine section « Security model » réécrite (zero-secret browser, vault write-only, proxy SSE, 410, locaux loopback sans clé, guest sessionStorage + wipe, CSP Report-Only, gates CI) ; `Guides/30-securite/README.md` §6 état final + preuves + grâce 410 ; cette section.
 - **Revue read-only** `@10-securite-audit` : `insight/insight-10-securite-audit.md` déposé (constats `fichier:ligne` + sévérité) — **0 CRITIQUE / 0 HIGH ouvert** ; réserves MEDIUM/LOW tracées avec owner + date dans `insight/recommandations-architecte.md`.
 
 **Preuves (commandes exécutées sur la branche, sandbox Node v22.23.5 + mongod 8.0.38 loopback) :**
@@ -629,7 +629,7 @@ Le backlog est exécuté quand :
 
 **Trigger :** après US-SEC-10. **Décision GO** si DoD §8 entièrement validée avec preuves rejouées (commandes exactes consignées dans les rapports d'US), et si le rapport d'audit ne contient aucun CRITIQUE/HIGH ouvert. Toute réserve est tracée avec owner + date dans `insight/recommandations-architecte.md`.
 
-**Signé le 2026-12-01 (PR US-SEC-10, branche `feat/j8-sec-10`) : décision GO.** DoD §8 entièrement validée avec preuves rejouées (commandes exactes dans `État d'avancement` US-SEC-10 et `Guides/Features/SECURITE/README.md` §6) ; rapport `insight/insight-10-securite-audit.md` : **0 CRITIQUE / 0 HIGH ouvert** ; réserves MEDIUM/LOW tracées avec owner + date dans `insight/recommandations-architecte.md`.
+**Signé le 2026-12-01 (PR US-SEC-10, branche `feat/j8-sec-10`) : décision GO.** DoD §8 entièrement validée avec preuves rejouées (commandes exactes dans `État d'avancement` US-SEC-10 et `Guides/30-securite/README.md` §6) ; rapport `insight/insight-10-securite-audit.md` : **0 CRITIQUE / 0 HIGH ouvert** ; réserves MEDIUM/LOW tracées avec owner + date dans `insight/recommandations-architecte.md`.
 
 ## 10. Historique des revues d'insights avant merge
 

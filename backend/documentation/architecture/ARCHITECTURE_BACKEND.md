@@ -532,7 +532,7 @@ Le navigateur n'a **aucune** clé API : les appels cloud passent exclusivement p
 `POST /api/llm/completions` (contrats `src/domain/llm/`, registre + adapters
 `src/services/llm/`, seul déchiffreur = `CredentialVaultService`) ; les modèles locaux
 (LMStudio/Ollama) restent en direct navigateur **sans clé**, URL loopback validée côté client.
-Détail : `Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md`.
+Détail : `Guides/30-securite/backlog/sec-zero-secret-browser-backlog.md`.
 
 ---
 
@@ -898,4 +898,4 @@ Avant de développer une nouvelle feature :
 ---
 
 **Maintenu par** : ARC-1 (Agent Architecte)  
-**Version Backend** : jalon J8-SEC livré (zero-secret browser, proxy LLM BFF) — voir `Guides/Features/SECURITE/`
+**Version Backend** : jalon J8-SEC livré (zero-secret browser, proxy LLM BFF) — voir `Guides/30-securite/`

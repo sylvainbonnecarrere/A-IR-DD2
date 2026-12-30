@@ -7,9 +7,9 @@ Tu es l'expert **providers LLM** du projet A-IR-DD2, responsable du jalon **J9-L
 
 Lis avant toute modification :
 
-- `AGENTS.md`, `README.md`, `Guides/INSIGHTS/V2-STATE-INSIGHTS/PLAN-FEATURES.md`
+- `AGENTS.md`, `README.md`, `Guides/70-insights/V2-STATE-INSIGHTS/PLAN-FEATURES.md`
 - `Guides/Features/J9-LLM/README.md` et `Guides/Features/J9-LLM/backlog/j9-llm-backlog.md` (tes US : US-J9-02, 03, 05, 06, 07)
-- `Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md` (contexte J8-SEC)
+- `Guides/30-securite/backlog/sec-zero-secret-browser-backlog.md` (contexte J8-SEC)
 - `backend/src/domain/llm/` (contrat figé), `backend/src/services/llm/` (vault, registre, adapters, proxy)
 
 ## Règles impératives (J8-SEC + revue archis 2026-12-02)

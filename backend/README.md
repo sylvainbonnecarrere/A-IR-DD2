@@ -38,8 +38,8 @@ Le navigateur ne reçoit, ne stocke et ne manipule **aucune** clé API fournisse
   modèles locaux (LMStudio/Ollama) appelés en direct depuis le navigateur **sans clé**, URL
   loopback validée côté client
 
-Détail et preuves : [Guides/Features/SECURITE/](../Guides/Features/SECURITE/README.md) et
-[backlog J8-SEC](../Guides/Features/SECURITE/backlog/sec-zero-secret-browser-backlog.md).
+Détail et preuves : [Guides/30-securite/](../Guides/30-securite/README.md) et
+[backlog J8-SEC](../Guides/30-securite/backlog/sec-zero-secret-browser-backlog.md).
 
 ## Worker durable + verrou de workspace
 
@@ -85,4 +85,4 @@ valide que les images sandbox, pas la configuration applicative. Détail :
 - [Architecture backend](documentation/architecture/ARCHITECTURE_BACKEND.md)
 - [Guides opérationnels](documentation/guides/)
 - [Docker / MongoDB local](docker/README.md)
-- [Sécurité (J8-SEC)](../Guides/Features/SECURITE/README.md)
+- [Sécurité (J8-SEC)](../Guides/30-securite/README.md)

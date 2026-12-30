@@ -351,7 +351,7 @@ body {
     opacity: 0;
   }
 }
-/* === TabIconBlurNeon — icônes d'onglets modale de configuration agent (charte Guides/UX/ELEMENTS.md) === */
+/* === TabIconBlurNeon — icônes d'onglets modale de configuration agent (charte Guides/40-ux/ELEMENTS.md) === */
 /* États pilotés par le bouton parent .agent-tab-btn : défaut (bordure blanche, glow réduit),
    :hover (glow blanc renforcé + fin dégradé de transparence), .tab-active (bleu cyan des libellés). */
 .neon-icon {

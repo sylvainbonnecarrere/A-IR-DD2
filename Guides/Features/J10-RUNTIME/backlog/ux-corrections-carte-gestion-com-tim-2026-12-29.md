@@ -2,7 +2,7 @@
 
 **Demande @09 (via utilisateur) :** reprendre chaque point sous forme de liste à analyser puis à résoudre de façon robuste, **point par point avec les agents**. Rien n'est transmis à l'architecte (@09) à ce stade. Lot à mener **après** la livraison du Jalon 2 (PR #172) qui doit rester mergable pour permettre les tests des états.
 
-**Références UX :** `Guides/UX/APP_DESIGN.md` (charte), onglets de la page PHIL « Fonctions personnalisées » (modèle d'onglets), page prototypes ARCHI (modèle de modales de création/édition), Mistral Studio (inspiration formulaires webhooks TIM).
+**Références UX :** `Guides/40-ux/APP_DESIGN.md` (charte), onglets de la page PHIL « Fonctions personnalisées » (modèle d'onglets), page prototypes ARCHI (modèle de modales de création/édition), Mistral Studio (inspiration formulaires webhooks TIM).
 
 ## 1. Carte du workflow (header de carte + nodes)
 
@@ -66,7 +66,7 @@ Points reportés : affinage contrat snapshots v3 au Jalon 3 (insight-44), US bac
 ### Gérer vos workflows (G1-G2)
 
 - **G1** : `BosWorkflowManagementPage.tsx:13` importe `J10TriggersPanel` et le rend `:262-266` (`data-testid="j10-management-triggers"`). **Retirer l'import + le bloc**, WITHOUT toucher `J10TriggersPanel` (encore utilisé par `TimEventsPage.tsx:191`). Ajouter test de régression + règle dans `guides/UX/APP_DESIGN.md`.
-- **G2** : page empilée verticalement, `LlmUsagePanel` affiché en permanence (`:259-260`). Modèle PHIL : `PhilFunctionsPage.tsx:945-1038` (`activeTab`, barre d'onglets soulignée, montage conditionnel). À implémenter : `activeTab: 'workflows' | 'supervision'`, défaut **Mes workflows**, **Supervision** = `LlmUsagePanel` (montage conditionnel pour ne lancer la requête que si l'onglet est ouvert), i18n 6 locales, règle UX documentée dans `Guides/UX/APP_DESIGN.md`.
+- **G2** : page empilée verticalement, `LlmUsagePanel` affiché en permanence (`:259-260`). Modèle PHIL : `PhilFunctionsPage.tsx:945-1038` (`activeTab`, barre d'onglets soulignée, montage conditionnel). À implémenter : `activeTab: 'workflows' | 'supervision'`, défaut **Mes workflows**, **Supervision** = `LlmUsagePanel` (montage conditionnel pour ne lancer la requête que si l'onglet est ouvert), i18n 6 locales, règle UX documentée dans `Guides/40-ux/APP_DESIGN.md`.
 
 ### Pages COM / TIM (T1-T3)
 
