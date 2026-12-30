@@ -1,10 +1,10 @@
 /**
  * fix-transactions-v4.cjs
- * 
+ *
  * Script de correction directe sur disque pour workflows.routes.ts
  * Supprime les transactions MongoDB des 3 routes (POST, DELETE, SELECT)
  * car MongoDB standalone ne supporte pas les transactions.
- * 
+ *
  * Approche : remplacement 1:1 de chaque section avec le code sans transaction.
  * Même logique métier, juste sans session/startSession/commitTransaction/abortTransaction.
  */
@@ -568,56 +568,56 @@ let fixCount = 0;
 
 // Fix 1: POST route
 if (content.includes(POST_OLD)) {
-    content = content.replace(POST_OLD, POST_NEW);
-    console.log('[fix-transactions-v4] ✅ FIX 1: POST route - transactions removed');
-    fixCount++;
+  content = content.replace(POST_OLD, POST_NEW);
+  console.log('[fix-transactions-v4] ✅ FIX 1: POST route - transactions removed');
+  fixCount++;
 } else {
-    console.log('[fix-transactions-v4] ⚠️ FIX 1: POST route - pattern not found (may already be fixed)');
+  console.log('[fix-transactions-v4] ⚠️ FIX 1: POST route - pattern not found (may already be fixed)');
 }
 
 // Fix 2: DELETE route
 if (content.includes(DELETE_OLD)) {
-    content = content.replace(DELETE_OLD, DELETE_NEW);
-    console.log('[fix-transactions-v4] ✅ FIX 2: DELETE route - transactions removed');
-    fixCount++;
+  content = content.replace(DELETE_OLD, DELETE_NEW);
+  console.log('[fix-transactions-v4] ✅ FIX 2: DELETE route - transactions removed');
+  fixCount++;
 } else {
-    console.log('[fix-transactions-v4] ⚠️ FIX 2: DELETE route - pattern not found (may already be fixed)');
+  console.log('[fix-transactions-v4] ⚠️ FIX 2: DELETE route - pattern not found (may already be fixed)');
 }
 
 // Fix 3: SELECT route
 if (content.includes(SELECT_OLD)) {
-    content = content.replace(SELECT_OLD, SELECT_NEW);
-    console.log('[fix-transactions-v4] ✅ FIX 3: SELECT route - transactions removed');
-    fixCount++;
+  content = content.replace(SELECT_OLD, SELECT_NEW);
+  console.log('[fix-transactions-v4] ✅ FIX 3: SELECT route - transactions removed');
+  fixCount++;
 } else {
-    console.log('[fix-transactions-v4] ⚠️ FIX 3: SELECT route - pattern not found (may already be fixed)');
+  console.log('[fix-transactions-v4] ⚠️ FIX 3: SELECT route - pattern not found (may already be fixed)');
 }
 
 // ============================================================================
 // WRITE & VERIFY
 // ============================================================================
 if (fixCount > 0) {
-    fs.writeFileSync(FILE_PATH, content, 'utf8');
-    console.log(`[fix-transactions-v4] 📝 File written to disk (${fixCount} fixes applied)`);
-    
-    // Verify no more transaction patterns exist in the fixed sections
-    const verify = fs.readFileSync(FILE_PATH, 'utf8');
-    const sessionMatches = (verify.match(/startSession\(\)/g) || []).length;
-    const commitMatches = (verify.match(/commitTransaction\(\)/g) || []).length;
-    const abortMatches = (verify.match(/abortTransaction\(\)/g) || []).length;
-    
-    console.log(`[fix-transactions-v4] 🔍 Verification:`);
-    console.log(`   startSession() occurrences: ${sessionMatches}`);
-    console.log(`   commitTransaction() occurrences: ${commitMatches}`);
-    console.log(`   abortTransaction() occurrences: ${abortMatches}`);
-    
-    if (sessionMatches === 0 && commitMatches === 0 && abortMatches === 0) {
-        console.log(`[fix-transactions-v4] ✅ ALL CLEAR - No transaction patterns remain`);
-    } else {
-        console.log(`[fix-transactions-v4] ⚠️ Some transaction patterns still exist (likely in deprecated V1 endpoints or elsewhere)`);
-    }
+  fs.writeFileSync(FILE_PATH, content, 'utf8');
+  console.log(`[fix-transactions-v4] 📝 File written to disk (${fixCount} fixes applied)`);
+
+  // Verify no more transaction patterns exist in the fixed sections
+  const verify = fs.readFileSync(FILE_PATH, 'utf8');
+  const sessionMatches = (verify.match(/startSession\(\)/g) || []).length;
+  const commitMatches = (verify.match(/commitTransaction\(\)/g) || []).length;
+  const abortMatches = (verify.match(/abortTransaction\(\)/g) || []).length;
+
+  console.log(`[fix-transactions-v4] 🔍 Verification:`);
+  console.log(`   startSession() occurrences: ${sessionMatches}`);
+  console.log(`   commitTransaction() occurrences: ${commitMatches}`);
+  console.log(`   abortTransaction() occurrences: ${abortMatches}`);
+
+  if (sessionMatches === 0 && commitMatches === 0 && abortMatches === 0) {
+    console.log(`[fix-transactions-v4] ✅ ALL CLEAR - No transaction patterns remain`);
+  } else {
+    console.log(`[fix-transactions-v4] ⚠️ Some transaction patterns still exist (likely in deprecated V1 endpoints or elsewhere)`);
+  }
 } else {
-    console.log('[fix-transactions-v4] ℹ️ No changes needed - file may already be correct');
+  console.log('[fix-transactions-v4] ℹ️ No changes needed - file may already be correct');
 }
 
 console.log('[fix-transactions-v4] Done.');

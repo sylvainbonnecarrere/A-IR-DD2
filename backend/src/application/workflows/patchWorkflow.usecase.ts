@@ -11,11 +11,6 @@ export class PatchWorkflowUseCase {
   constructor(private readonly workflowRepository: IWorkflowRepository) {}
 
   async execute(input: PatchWorkflowInput) {
-    return this.workflowRepository.patchOwned(
-      input.workflowId,
-      input.userId,
-      input.setFields,
-      input.expectedVersion,
-    );
+    return this.workflowRepository.patchOwned(input.workflowId, input.userId, input.setFields, input.expectedVersion);
   }
 }

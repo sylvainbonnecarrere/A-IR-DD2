@@ -1,12 +1,10 @@
-﻿
-
-services:
+﻿services:
   mongodb:
     image: mongo:6.0
     container_name: a-ir-dd2-mongodb
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - '27017:27017'
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD}
@@ -15,7 +13,7 @@ services:
       - mongodb_data:/data/db
       # Only run the collections init after auth is properly set up
       - ./init-collections.js:/docker-entrypoint-initdb.d/01-init-collections.js:ro
-    command: ["mongod", "--auth"]
+    command: ['mongod', '--auth']
     networks:
       - a-ir-dd2-network
     healthcheck:

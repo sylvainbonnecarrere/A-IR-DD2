@@ -1,7 +1,7 @@
 /**
  * @file tests/unitaires/localization-persistence.test.ts
  * @description Tests for localization persistence (ÉTAPE 3)
- * 
+ *
  * Scénarios testés:
  * 1. Guest mode: localStorage → getLocalization/updateLocalization
  * 2. Auth mode: API → getLocalization/updateLocalization  
@@ -16,7 +16,7 @@
 describe('localizationService', () => {
   // Note: These tests would require mocking localStorage and fetch
   // For now, we document the expected behavior
-  
+
   describe('Guest Mode (localStorage)', () => {
     it('should load locale from localStorage', () => {
       // Expected: getLocalization({ useApi: false })

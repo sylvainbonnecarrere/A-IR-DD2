@@ -8,10 +8,7 @@ type ProvisionalPrototypeRecord = {
   updated_at: string;
 };
 
-type ProvisionalPrototypeInput<T extends ProvisionalPrototypeRecord> = Omit<
-  T,
-  'id' | 'creator_id' | 'created_at' | 'updated_at'
->;
+type ProvisionalPrototypeInput<T extends ProvisionalPrototypeRecord> = Omit<T, 'id' | 'creator_id' | 'created_at' | 'updated_at'>;
 
 type UseProvisionalPrototypeCollectionOptions<T extends ProvisionalPrototypeRecord> = {
   prefix: string;

@@ -7,10 +7,7 @@ describe('workflowNodePlacement restore collision', () => {
     // Node B originally at x=440, user minimized B, moved it near A to x=100
     // On restore, subjectSize should be expanded and collision resolution should move B to non-overlapping x
 
-    const nodes = [
-      buildNode('node-1', 'workflow-1', { x: 20, y: 20 }),
-      buildNode('node-2', 'workflow-1', { x: 440, y: 20 }),
-    ];
+    const nodes = [buildNode('node-1', 'workflow-1', { x: 20, y: 20 }), buildNode('node-2', 'workflow-1', { x: 440, y: 20 })];
 
     const agentInstances = [
       buildAgentInstance('instance-1', 'workflow-1', { x: 20, y: 20 }),

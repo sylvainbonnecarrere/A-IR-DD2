@@ -1,8 +1,5 @@
 import type { Agent, AgentInstance } from '../../types';
-import {
-  createTestAgent,
-  createTestAgentInstance,
-} from '../builders/domainBuilders';
+import { createTestAgent, createTestAgentInstance } from '../builders/domainBuilders';
 import {
   createDesignStoreTestState,
   createFunctionStoreTestState,
@@ -47,14 +44,14 @@ export interface UseAgentChatHarnessState {
 
 let currentUseAgentChatHarness: UseAgentChatHarnessState | null = null;
 
-export function resetUseAgentChatHarness(
-  options: ResetUseAgentChatHarnessOptions = {},
-): UseAgentChatHarnessState {
+export function resetUseAgentChatHarness(options: ResetUseAgentChatHarnessOptions = {}): UseAgentChatHarnessState {
   const agent = options.agent ?? createTestAgent();
-  const agentInstance = options.agentInstance ?? createTestAgentInstance({
-    prototypeId: agent.id,
-    configuration_json: null,
-  });
+  const agentInstance =
+    options.agentInstance ??
+    createTestAgentInstance({
+      prototypeId: agent.id,
+      configuration_json: null,
+    });
 
   const runtimeStore = {
     ...createRuntimeStoreTestState({
@@ -63,12 +60,9 @@ export function resetUseAgentChatHarness(
       localLLMProfiles: [],
       ...options.runtimeStore,
     }),
-    getNodeInvisibleHistorySummary:
-      options.runtimeStore?.getNodeInvisibleHistorySummary ?? jest.fn(() => null),
-    setNodeInvisibleHistorySummary:
-      options.runtimeStore?.setNodeInvisibleHistorySummary ?? jest.fn(),
-    setNodeExecuting:
-      options.runtimeStore?.setNodeExecuting ?? jest.fn(),
+    getNodeInvisibleHistorySummary: options.runtimeStore?.getNodeInvisibleHistorySummary ?? jest.fn(() => null),
+    setNodeInvisibleHistorySummary: options.runtimeStore?.setNodeInvisibleHistorySummary ?? jest.fn(),
+    setNodeExecuting: options.runtimeStore?.setNodeExecuting ?? jest.fn(),
   } satisfies UseAgentChatRuntimeStoreTestState;
 
   if (!options.runtimeStore?.addNodeMessage) {

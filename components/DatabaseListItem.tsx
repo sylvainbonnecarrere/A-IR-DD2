@@ -45,13 +45,7 @@ const getStatusIcon = (status: string): string => {
   }
 };
 
-export const DatabaseListItem: React.FC<DatabaseListItemProps> = ({
-  node,
-  isSelected,
-  onSelect,
-  onEdit,
-  onDelete
-}) => {
+export const DatabaseListItem: React.FC<DatabaseListItemProps> = ({ node, isSelected, onSelect, onEdit, onDelete }) => {
   const statusColors = getStatusColor(node.status);
 
   return (
@@ -59,10 +53,7 @@ export const DatabaseListItem: React.FC<DatabaseListItemProps> = ({
       onClick={onSelect}
       className={`
         p-3 rounded-lg cursor-pointer transition-all border group
-        ${isSelected
-          ? 'bg-green-600/20 border-green-500 text-white'
-          : 'bg-gray-800/50 border-gray-700 text-gray-300 hover:bg-gray-800/80'
-        }
+        ${isSelected ? 'bg-green-600/20 border-green-500 text-white' : 'bg-gray-800/50 border-gray-700 text-gray-300 hover:bg-gray-800/80'}
       `}
     >
       {/* Header with name and edit button */}

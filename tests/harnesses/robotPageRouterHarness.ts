@@ -25,9 +25,7 @@ interface ResetRobotPageRouterHarnessOptions {
 
 let robotPageRouterHarnessState: RobotPageRouterHarnessState;
 
-export function resetRobotPageRouterHarness(
-  options: ResetRobotPageRouterHarnessOptions = {},
-): RobotPageRouterHarnessState {
+export function resetRobotPageRouterHarness(options: ResetRobotPageRouterHarnessOptions = {}): RobotPageRouterHarnessState {
   robotPageRouterHarnessState = {
     runtimeStore: createRuntimeStoreTestState({
       getIsNodeMinimized: jest.fn(() => false),

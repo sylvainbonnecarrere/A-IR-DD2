@@ -75,14 +75,17 @@ body {
 
 /* Laser glow animation for interactive elements */
 @keyframes laser-pulse {
-
   0%,
   100% {
-    box-shadow: 0 0 5px rgba(6, 182, 212, 0.4), 0 0 10px rgba(6, 182, 212, 0.2);
+    box-shadow:
+      0 0 5px rgba(6, 182, 212, 0.4),
+      0 0 10px rgba(6, 182, 212, 0.2);
   }
 
   50% {
-    box-shadow: 0 0 10px rgba(6, 182, 212, 0.6), 0 0 20px rgba(6, 182, 212, 0.3);
+    box-shadow:
+      0 0 10px rgba(6, 182, 212, 0.6),
+      0 0 20px rgba(6, 182, 212, 0.3);
   }
 }
 
@@ -217,11 +220,13 @@ body {
 
 /* MiniMap nodes - Motif rayé léger pour meilleure identification visuelle */
 .minimap-node-striped {
-  background-image: repeating-linear-gradient(45deg,
-      transparent,
-      transparent 2px,
-      rgba(255, 255, 255, 0.08) 2px,
-      rgba(255, 255, 255, 0.08) 4px) !important;
+  background-image: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 2px,
+    rgba(255, 255, 255, 0.08) 2px,
+    rgba(255, 255, 255, 0.08) 4px
+  ) !important;
   background-blend-mode: overlay !important;
 }
 
@@ -283,7 +288,6 @@ body {
 
 /* Flash green for new capabilities */
 @keyframes flash-green {
-
   0%,
   100% {
     background: rgba(34, 197, 94, 0.1);
@@ -298,7 +302,6 @@ body {
 
 /* Warning pulse animation */
 @keyframes pulse-warning {
-
   0%,
   100% {
     box-shadow: 0 0 10px rgba(251, 191, 36, 0.4);
@@ -311,7 +314,6 @@ body {
 
 /* Error laser pulse */
 @keyframes laser-pulse-error {
-
   0%,
   100% {
     box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
@@ -416,9 +418,7 @@ body {
 
 /* Onglet sélectionné : même bleu que les libellés (text-cyan-400), glow fort */
 .agent-tab-btn.tab-active .neon-icon {
-  filter:
-    drop-shadow(0 0 6px rgba(34, 211, 238, 0.95))
-    drop-shadow(0 0 18px rgba(34, 211, 238, 0.55))
+  filter: drop-shadow(0 0 6px rgba(34, 211, 238, 0.95)) drop-shadow(0 0 18px rgba(34, 211, 238, 0.55))
     drop-shadow(0 0 32px rgba(34, 211, 238, 0.3));
 }
 .agent-tab-btn.tab-active .neon-icon .neon-tube {
@@ -468,9 +468,7 @@ body {
   stroke: rgba(163, 230, 53, 0.9);
 }
 .agent-tab-btn.tab-active .neon-icon.tone-green {
-  filter:
-    drop-shadow(0 0 6px rgba(132, 204, 22, 0.95))
-    drop-shadow(0 0 18px rgba(132, 204, 22, 0.55))
+  filter: drop-shadow(0 0 6px rgba(132, 204, 22, 0.95)) drop-shadow(0 0 18px rgba(132, 204, 22, 0.55))
     drop-shadow(0 0 32px rgba(132, 204, 22, 0.3));
 }
 
@@ -529,7 +527,9 @@ body {
   font-size: 0.75rem;
   line-height: 1.35;
   color: #e5e7eb;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.5),
+    0 4px 6px -4px rgba(0, 0, 0, 0.5);
 }
 .group:hover .info-bubble,
 .group:focus-within .info-bubble {
@@ -588,16 +588,16 @@ body {
   width: 100%;
   height: 100%;
   filter: drop-shadow(0 0 1px var(--sphere-rest-glow, rgba(99, 102, 241, 0.2)));
-  transition: transform 0.18s ease, filter 0.3s ease;
+  transition:
+    transform 0.18s ease,
+    filter 0.3s ease;
 }
 /* Survol : la sphère s'agrandit et s'illumine FORTEMENT — double halo en couleur du robot
    créateur (var --sphere-hover-glow @0.95) + cœur blanc, bien plus lumineux que le repos.
    ⭐ 2026-11-21 : contraste repos/survol renforcé (halo 8px indigo fixe -> 10px couleur + blanc). */
 .react-flow__handle.node-handle:hover .node-handle-sphere {
   transform: scale(1.18);
-  filter:
-    drop-shadow(0 0 10px var(--sphere-hover-glow, rgba(129, 140, 248, 0.95)))
-    drop-shadow(0 0 4px rgba(255, 255, 255, 0.55));
+  filter: drop-shadow(0 0 10px var(--sphere-hover-glow, rgba(129, 140, 248, 0.95))) drop-shadow(0 0 4px rgba(255, 255, 255, 0.55));
 }
 /* Clic (mousedown, :active) ou classe .connecting posée par React Flow pendant le tracé :
    la sphère s'illumine IMMÉDIATEMENT et fort (jusqu'à la connexion), même si la souris
@@ -608,16 +608,12 @@ body {
 .react-flow__handle.node-handle.connecting .node-handle-sphere,
 .react-flow__handle.node-handle.connecting:hover .node-handle-sphere {
   transform: scale(1.22);
-  filter:
-    drop-shadow(0 0 12px rgba(199, 210, 254, 1))
-    drop-shadow(0 0 6px rgba(255, 255, 255, 0.9));
+  filter: drop-shadow(0 0 12px rgba(199, 210, 254, 1)) drop-shadow(0 0 6px rgba(255, 255, 255, 0.9));
 }
 /* Poignée cible atteinte pendant le tracé : React Flow pose .connecting.valid sur le
    handle survolé -> même illumination forte (la cible "s'allume" au moment du clic). */
 .react-flow__handle.node-handle.valid .node-handle-sphere {
-  filter:
-    drop-shadow(0 0 10px rgba(165, 180, 252, 1))
-    drop-shadow(0 0 4px rgba(255, 255, 255, 0.8));
+  filter: drop-shadow(0 0 10px rgba(165, 180, 252, 1)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.8));
 }
 
 /* === Lasso de connexion (ligne tirée entre la poignée cliquée et la souris) === */
@@ -670,7 +666,10 @@ body {
   stroke: #22d3ee;
   stroke-width: 2;
   filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.55));
-  transition: stroke 0.15s ease, stroke-width 0.15s ease, filter 0.15s ease;
+  transition:
+    stroke 0.15s ease,
+    stroke-width 0.15s ease,
+    filter 0.15s ease;
 }
 /* Survol de l'edge : bleu plus ardent + glow renforcé */
 .react-flow .react-flow__edge:hover .react-flow__edge-path {
@@ -682,7 +681,5 @@ body {
 .react-flow .react-flow__edge.selected .react-flow__edge-path {
   stroke: #a5f3fc;
   stroke-width: 3;
-  filter:
-    drop-shadow(0 0 14px rgba(165, 243, 252, 1))
-    drop-shadow(0 0 5px rgba(255, 255, 255, 0.9));
+  filter: drop-shadow(0 0 14px rgba(165, 243, 252, 1)) drop-shadow(0 0 5px rgba(255, 255, 255, 0.9));
 }

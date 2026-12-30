@@ -1,7 +1,7 @@
 /**
  * @file tests/unitaires/J4.5-LocalizationPersistence.test.ts
  * @description Tests for localization & save mode persistence (ÉTAPE 3 PLAN_DE_PERSISTENCE)
- * 
+ *
  * Validation:
  * ✅ Language persistence (guest localStorage + auth API)
  * ✅ Save Mode persistence (existant, nouvellement documenté)
@@ -12,7 +12,6 @@
  */
 
 describe('J4.5 - Localization & Save Mode Persistence', () => {
-  
   // ========================================================================
   // SUITE 1: Localization Service Tests
   // ========================================================================

@@ -65,13 +65,7 @@ describe('RunStatusBadge (US-J7-13)', () => {
     seedInstanceRun('inst-1', 'run-9', 'quarantined', true);
     const onOpenRunDetail = jest.fn();
     const onOpenResetAndRelaunch = jest.fn();
-    render(
-      <RunStatusBadge
-        instanceId="inst-1"
-        onOpenRunDetail={onOpenRunDetail}
-        onOpenResetAndRelaunch={onOpenResetAndRelaunch}
-      />,
-    );
+    render(<RunStatusBadge instanceId="inst-1" onOpenRunDetail={onOpenRunDetail} onOpenResetAndRelaunch={onOpenResetAndRelaunch} />);
     const badge = screen.getByTestId('node-run-status-badge');
     expect(badge).toHaveAttribute('data-status', 'quarantined');
     fireEvent.click(badge);
@@ -91,13 +85,7 @@ describe('RunStatusBadge (US-J7-13)', () => {
     seedInstanceRun('inst-1', 'run-3', 'failed');
     const onOpenRunDetail = jest.fn();
     const onOpenResetAndRelaunch = jest.fn();
-    render(
-      <RunStatusBadge
-        instanceId="inst-1"
-        onOpenRunDetail={onOpenRunDetail}
-        onOpenResetAndRelaunch={onOpenResetAndRelaunch}
-      />,
-    );
+    render(<RunStatusBadge instanceId="inst-1" onOpenRunDetail={onOpenRunDetail} onOpenResetAndRelaunch={onOpenResetAndRelaunch} />);
     fireEvent.click(screen.getByTestId('node-run-status-badge'));
     expect(onOpenRunDetail).toHaveBeenCalledWith('run-3');
     expect(onOpenResetAndRelaunch).not.toHaveBeenCalled();
@@ -110,14 +98,14 @@ describe('RunStatusBadge (US-J7-13)', () => {
 
     act(() => {
       useRuntimeStore.getState().recordRuntimeEvent({
-      id: 'evt-1',
-      type: 'run:quarantined',
-      version: 1,
-      aggregateType: 'run',
-      aggregateId: 'run-1',
-      workspaceId: 'wf-1',
-      occurredAt: '2026-01-01T00:00:00.000Z',
-      payload: { status: 'quarantined', lockHeld: true, agentId: 'inst-1' },
+        id: 'evt-1',
+        type: 'run:quarantined',
+        version: 1,
+        aggregateType: 'run',
+        aggregateId: 'run-1',
+        workspaceId: 'wf-1',
+        occurredAt: '2026-01-01T00:00:00.000Z',
+        payload: { status: 'quarantined', lockHeld: true, agentId: 'inst-1' },
       });
     });
 

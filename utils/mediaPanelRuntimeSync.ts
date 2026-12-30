@@ -5,11 +5,7 @@ type NodeScopedEditingImageInfo = {
   agentInstance?: AgentInstance;
 };
 
-export function remapPanelNodeId(
-  activeNodeId: string | null,
-  fromNodeId: string,
-  toNodeId: string,
-): string | null {
+export function remapPanelNodeId(activeNodeId: string | null, fromNodeId: string, toNodeId: string): string | null {
   return activeNodeId === fromNodeId ? toNodeId : activeNodeId;
 }
 
@@ -48,12 +44,8 @@ export function remapEditingImageInfo<T extends NodeScopedEditingImageInfo>(
   } as T;
 
   if (editingImageInfo.agentInstance?.id === fromInstanceId) {
-    nextEditingImageInfo.agentInstance = remapAgentInstanceReference(
-      editingImageInfo.agentInstance,
-      fromInstanceId,
-      toInstanceId,
-      workflowId,
-    ) ?? undefined;
+    nextEditingImageInfo.agentInstance =
+      remapAgentInstanceReference(editingImageInfo.agentInstance, fromInstanceId, toInstanceId, workflowId) ?? undefined;
   }
 
   return nextEditingImageInfo;

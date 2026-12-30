@@ -55,8 +55,7 @@ function classifyOccurrence(relPath, lineText) {
   }
 
   if (isDocumentationPath(relPath)) {
-    const classification =
-      relPath.includes('/REFONTE/') ? 'MIGRATION' : 'COMPATIBILITY';
+    const classification = relPath.includes('/REFONTE/') ? 'MIGRATION' : 'COMPATIBILITY';
 
     return {
       classification,

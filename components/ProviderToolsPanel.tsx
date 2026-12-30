@@ -22,9 +22,10 @@ function normalizeTool(candidate: Partial<Tool>): Tool | null {
   return {
     name,
     description: typeof candidate.description === 'string' ? candidate.description : '',
-    parameters: candidate.parameters && typeof candidate.parameters === 'object' && !Array.isArray(candidate.parameters)
-      ? candidate.parameters
-      : { type: 'object' },
+    parameters:
+      candidate.parameters && typeof candidate.parameters === 'object' && !Array.isArray(candidate.parameters)
+        ? candidate.parameters
+        : { type: 'object' },
     ...(candidate.outputSchema && typeof candidate.outputSchema === 'object' && !Array.isArray(candidate.outputSchema)
       ? { outputSchema: candidate.outputSchema }
       : {}),
@@ -72,10 +73,11 @@ export const ProviderToolsPanel: React.FC<ProviderToolsPanelProps> = ({
   const panelId = useId();
   const isEditable = typeof onChange === 'function';
   const normalizedTools = useMemo(
-    () => tools.flatMap((tool) => {
-      const normalized = normalizeTool(tool);
-      return normalized ? [normalized] : [];
-    }),
+    () =>
+      tools.flatMap((tool) => {
+        const normalized = normalizeTool(tool);
+        return normalized ? [normalized] : [];
+      }),
     [tools],
   );
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
@@ -138,9 +140,10 @@ export const ProviderToolsPanel: React.FC<ProviderToolsPanelProps> = ({
       ...(parsedOutputSchema.value ? { outputSchema: parsedOutputSchema.value } : {}),
     };
 
-    const nextTools = editingIndex === null
-      ? [...normalizedTools, nextTool]
-      : normalizedTools.map((tool, index) => (index === editingIndex ? nextTool : tool));
+    const nextTools =
+      editingIndex === null
+        ? [...normalizedTools, nextTool]
+        : normalizedTools.map((tool, index) => (index === editingIndex ? nextTool : tool));
 
     onChange(nextTools);
     resetDraft();
@@ -228,9 +231,7 @@ export const ProviderToolsPanel: React.FC<ProviderToolsPanelProps> = ({
           </div>
 
           {formError ? (
-            <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
-              {formError}
-            </div>
+            <div className="rounded-md border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{formError}</div>
           ) : null}
 
           <div className="flex justify-end gap-2">
@@ -255,16 +256,11 @@ export const ProviderToolsPanel: React.FC<ProviderToolsPanelProps> = ({
       ) : null}
 
       {normalizedTools.length === 0 ? (
-        <div className="mt-4 rounded-lg border border-dashed border-gray-700 px-4 py-5 text-sm text-gray-400">
-          {emptyMessage}
-        </div>
+        <div className="mt-4 rounded-lg border border-dashed border-gray-700 px-4 py-5 text-sm text-gray-400">{emptyMessage}</div>
       ) : (
         <div className="mt-4 max-h-80 overflow-y-auto space-y-3 pr-1">
           {normalizedTools.map((tool, index) => (
-            <div
-              key={`${tool.name}-${index}`}
-              className="rounded-lg border border-gray-700/80 bg-gray-950/60 p-3"
-            >
+            <div key={`${tool.name}-${index}`} className="rounded-lg border border-gray-700/80 bg-gray-950/60 p-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -281,9 +277,7 @@ export const ProviderToolsPanel: React.FC<ProviderToolsPanelProps> = ({
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-2 text-xs text-gray-400">
-                    {tool.description?.trim() || 'Sans description fournie.'}
-                  </p>
+                  <p className="mt-2 text-xs text-gray-400">{tool.description?.trim() || 'Sans description fournie.'}</p>
                 </div>
 
                 {isEditable ? (

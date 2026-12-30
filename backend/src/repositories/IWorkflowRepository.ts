@@ -6,9 +6,7 @@
 import { IWorkflow } from '../models/Workflow.model';
 
 export type WorkflowPatchResult =
-  | { kind: 'updated'; workflow: IWorkflow }
-  | { kind: 'not_found' }
-  | { kind: 'version_conflict'; currentVersion: number | null };
+  { kind: 'updated'; workflow: IWorkflow } | { kind: 'not_found' } | { kind: 'version_conflict'; currentVersion: number | null };
 
 export interface IWorkflowRepository {
   /**

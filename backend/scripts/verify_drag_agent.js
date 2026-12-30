@@ -16,8 +16,11 @@ if (!uri) {
     console.log(JSON.stringify({ foundAgentsCount: agents.length, agents }, null, 2));
 
     if (agents.length > 0) {
-      const ids = agents.map(a => a._id);
-      const nodes = await db.collection('workflownodev2').find({ instanceId: { $in: ids } }).toArray();
+      const ids = agents.map((a) => a._id);
+      const nodes = await db
+        .collection('workflownodev2')
+        .find({ instanceId: { $in: ids } })
+        .toArray();
       console.log(JSON.stringify({ foundNodesCount: nodes.length, nodes }, null, 2));
     }
 
@@ -25,7 +28,9 @@ if (!uri) {
     process.exit(0);
   } catch (err) {
     console.error('Error querying mongo:', err);
-    try { await mongoose.disconnect(); } catch(e){}
+    try {
+      await mongoose.disconnect();
+    } catch (e) {}
     process.exit(1);
   }
 })();

@@ -42,13 +42,11 @@ Tu es le "Information Juror", un expert en analyse de pertinence et en vérifica
   "critical_fragment": "Le passage exact contenant l'info clé"
 }`;
 
-const normalizeAllowedDomains = (domains: string[]) => Array.from(new Set(
-    domains
-        .map((domain) => domain.trim())
-        .filter((domain) => domain.length > 0)
-));
+const normalizeAllowedDomains = (domains: string[]) =>
+  Array.from(new Set(domains.map((domain) => domain.trim()).filter((domain) => domain.length > 0)));
 
-export const WebSearchParamsSchema = z.object({
+export const WebSearchParamsSchema = z
+  .object({
     nb_request_transformation: z.preprocess(() => 1, z.literal(1)).default(1),
     request_list: z.preprocess(() => false, z.literal(false)).default(false),
     max_uses: z.number().int().min(1).default(5),
@@ -63,18 +61,19 @@ export const WebSearchParamsSchema = z.object({
     relevance_threshold: z.number().int().min(1).max(10).default(7),
     rerank_strategy: z.enum(WEB_SEARCH_RERANK_STRATEGY_VALUES).default('Fast'),
     max_context_tokens: z.number().int().min(256).optional(),
-}).superRefine((params, ctx) => {
+  })
+  .superRefine((params, ctx) => {
     if (!params.web_engine_search && params.dig_snippet) {
-        ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ['dig_snippet'],
-            message: 'dig_snippet nécessite web_engine_search=true.',
-        });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['dig_snippet'],
+        message: 'dig_snippet nécessite web_engine_search=true.',
+      });
     }
-});
+  });
 
 export type WebSearchParams = z.infer<typeof WebSearchParamsSchema>;
 
 export function parseWebSearchParams(value: unknown): WebSearchParams {
-    return WebSearchParamsSchema.parse(value);
+  return WebSearchParamsSchema.parse(value);
 }

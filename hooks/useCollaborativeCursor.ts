@@ -24,18 +24,18 @@ export const useCollaborativeCursor = (): UseCollaborativeCursorReturn => {
 
   useEffect(() => {
     const handleUserCursorUpdated = (data: { x: number; y: number; userId: string }) => {
-      setCursors(prev => {
+      setCursors((prev) => {
         const newCursors = new Map(prev);
         newCursors.set(data.userId, {
           ...data,
-          timestamp: Date.now()
+          timestamp: Date.now(),
         });
         return newCursors;
       });
     };
 
     const handleUserLeft = (data: { userId: string }) => {
-      setCursors(prev => {
+      setCursors((prev) => {
         const newCursors = new Map(prev);
         newCursors.delete(data.userId);
         return newCursors;
@@ -49,10 +49,11 @@ export const useCollaborativeCursor = (): UseCollaborativeCursorReturn => {
     // Nettoyage des curseurs anciens (toutes les 5 secondes)
     const cleanupInterval = setInterval(() => {
       const now = Date.now();
-      setCursors(prev => {
+      setCursors((prev) => {
         const newCursors = new Map();
         prev.forEach((cursor, userId) => {
-          if (now - cursor.timestamp < 10000) { // Garder pendant 10 secondes
+          if (now - cursor.timestamp < 10000) {
+            // Garder pendant 10 secondes
             newCursors.set(userId, cursor);
           }
         });

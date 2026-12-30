@@ -13,11 +13,23 @@ interface AgentDeletionConfirmModalProps {
   impact: AgentPrototypeImpact | null;
   onConfirm: () => void;
   onCancel: () => void;
-  onDeleteNodes?: (instanceIds: string[], mediaPolicy: AgentDeletionMediaPolicy) => Promise<AgentBatchDeleteResult> | AgentBatchDeleteResult; // Callback to delete nodes by instanceId
+  onDeleteNodes?: (
+    instanceIds: string[],
+    mediaPolicy: AgentDeletionMediaPolicy,
+  ) => Promise<AgentBatchDeleteResult> | AgentBatchDeleteResult; // Callback to delete nodes by instanceId
 }
 
 const AlertIcon2 = (props: React.SVGProps<SVGSVGElement>) => (
-  <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" {...props}>
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="24"
+    height="24"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    {...props}
+  >
     <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
     <path d="M12 9v4" />
     <path d="m12 17 .01 0" />
@@ -30,7 +42,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
   impact,
   onConfirm,
   onCancel,
-  onDeleteNodes
+  onDeleteNodes,
 }) => {
   const { deleteAgent } = useDesignStore();
   const { addNotification } = useNotifications();
@@ -58,7 +70,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
           type: 'error',
           title: 'Suppression refusée',
           message: apiResult.error || 'Erreur de gouvernance backend',
-          duration: 5000
+          duration: 5000,
         });
         return;
       }
@@ -67,14 +79,13 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
     // Supprimer uniquement le prototype, garder les instances orphelines
     const result = deleteAgent(agent.id, { deleteInstances: false });
     if (result.success) {
-      
       addNotification({
         type: 'success',
         title: 'Prototype supprimé',
         message: hasActiveInstances
           ? `"${agent.name}" supprimé. ${impact.instanceCount} instance(s) orpheline(s) restent dans le workflow.`
           : `"${agent.name}" supprimé avec succès.`,
-        duration: 4000
+        duration: 4000,
       });
       onConfirm();
     } else {
@@ -82,14 +93,14 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
         type: 'error',
         title: 'Suppression refusée',
         message: result.error || 'Erreur de gouvernance',
-        duration: 5000
+        duration: 5000,
       });
     }
   };
 
   const handleDeletePrototypeAndInstances = async () => {
     // Identify instance IDs to delete (for syncing with App.tsx workflowNodes)
-    const instancesToDelete = affectedInstances.map(inst => inst.id);
+    const instancesToDelete = affectedInstances.map((inst) => inst.id);
 
     if (isAuthenticated && accessToken) {
       const apiResult = await deleteAgentPrototype(agent.id, accessToken);
@@ -98,7 +109,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
           type: 'error',
           title: 'Suppression refusée',
           message: apiResult.error || 'Erreur de gouvernance backend',
-          duration: 5000
+          duration: 5000,
         });
         return;
       }
@@ -114,8 +125,9 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
           addNotification({
             type: 'warning',
             title: 'Suppression partielle',
-            message: deletionResult.error || `"${agent.name}" a ete supprime, mais certaines instances ont ete conservees avec leurs medias.`,
-            duration: 6000
+            message:
+              deletionResult.error || `"${agent.name}" a ete supprime, mais certaines instances ont ete conservees avec leurs medias.`,
+            duration: 6000,
           });
           onConfirm();
           return;
@@ -125,7 +137,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
           type: 'error',
           title: 'Suppression refusee',
           message: deletionResult.error || fallbackResult.error || 'Erreur de suppression des instances',
-          duration: 5000
+          duration: 5000,
         });
         return;
       }
@@ -137,10 +149,11 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
       addNotification({
         type: 'success',
         title: 'Suppression complète',
-        message: mediaPolicy === 'orphan_media'
-          ? `"${agent.name}" et ses ${impact.instanceCount} instance(s) ont ete supprimes. Les medias associes sont conserves comme orphelins.`
-          : `"${agent.name}" et ses ${impact.instanceCount} instance(s) ont ete supprimes du workflow avec leurs medias.`,
-        duration: 4000
+        message:
+          mediaPolicy === 'orphan_media'
+            ? `"${agent.name}" et ses ${impact.instanceCount} instance(s) ont ete supprimes. Les medias associes sont conserves comme orphelins.`
+            : `"${agent.name}" et ses ${impact.instanceCount} instance(s) ont ete supprimes du workflow avec leurs medias.`,
+        duration: 4000,
       });
       onConfirm();
     } else {
@@ -148,7 +161,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
         type: 'error',
         title: 'Suppression refusée',
         message: result.error || 'Erreur de gouvernance',
-        duration: 5000
+        duration: 5000,
       });
     }
   };
@@ -162,10 +175,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
             <AlertIcon2 className="w-6 h-6 text-red-400" />
             <h2 className="text-xl font-bold text-white">Confirmer la suppression</h2>
           </div>
-          <button
-            onClick={onCancel}
-            className="text-gray-400 hover:text-white transition-colors"
-          >
+          <button onClick={onCancel} className="text-gray-400 hover:text-white transition-colors">
             <CloseIcon className="w-5 h-5" />
           </button>
         </div>
@@ -208,9 +218,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
                 </div>
                 <span className="text-green-400">Suppression sécurisée</span>
               </div>
-              <p className="text-green-300 text-sm mt-1">
-                Aucune instance active détectée. La suppression n'affectera pas le workflow.
-              </p>
+              <p className="text-green-300 text-sm mt-1">Aucune instance active détectée. La suppression n'affectera pas le workflow.</p>
             </div>
           )}
 
@@ -227,11 +235,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
           {hasActiveInstances ? (
             <>
               {/* Option 1: Supprimer prototype seul */}
-              <Button
-                onClick={handleDeletePrototypeOnly}
-                variant="secondary"
-                className="w-full justify-start text-left"
-              >
+              <Button onClick={handleDeletePrototypeOnly} variant="secondary" className="w-full justify-start text-left">
                 <div className="flex flex-col items-start">
                   <span className="font-semibold">Supprimer uniquement le prototype</span>
                   <span className="text-xs text-gray-400 mt-0.5">
@@ -267,17 +271,15 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
                   />
                   <div>
                     <p className="text-sm text-white">Conserver les medias comme orphelins</p>
-                    <p className="text-xs text-gray-400">L'instance disparait, mais les medias restent visibles dans BOS Media avec le statut orphelin.</p>
+                    <p className="text-xs text-gray-400">
+                      L'instance disparait, mais les medias restent visibles dans BOS Media avec le statut orphelin.
+                    </p>
                   </div>
                 </label>
               </div>
 
               {/* Option 2: Supprimer prototype + instances */}
-              <Button
-                onClick={handleDeletePrototypeAndInstances}
-                variant="danger"
-                className="w-full justify-start text-left"
-              >
+              <Button onClick={handleDeletePrototypeAndInstances} variant="danger" className="w-full justify-start text-left">
                 <div className="flex flex-col items-start">
                   <span className="font-semibold">Supprimer le prototype ET ses instances</span>
                   <span className="text-xs text-red-200 mt-0.5">
@@ -287,11 +289,7 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
               </Button>
 
               {/* Option 3: Annuler */}
-              <Button
-                onClick={onCancel}
-                variant="ghost"
-                className="w-full"
-              >
+              <Button onClick={onCancel} variant="ghost" className="w-full">
                 Annuler
               </Button>
             </>
@@ -299,18 +297,10 @@ export const AgentDeletionConfirmModal: React.FC<AgentDeletionConfirmModalProps>
             <>
               {/* Si pas d'instances: simple confirmation */}
               <div className="flex space-x-3">
-                <Button
-                  onClick={onCancel}
-                  variant="secondary"
-                  className="flex-1"
-                >
+                <Button onClick={onCancel} variant="secondary" className="flex-1">
                   Annuler
                 </Button>
-                <Button
-                  onClick={handleDeletePrototypeOnly}
-                  variant="danger"
-                  className="flex-1"
-                >
+                <Button onClick={handleDeletePrototypeOnly} variant="danger" className="flex-1">
                   Supprimer le prototype
                 </Button>
               </div>

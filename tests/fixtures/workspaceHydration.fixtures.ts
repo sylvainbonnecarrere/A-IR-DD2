@@ -67,9 +67,7 @@ export const emitHydrationComponentsReady = () => {
   }, 250);
 };
 
-export const buildWorkspacePayload = (
-  overrides: WorkspacePayloadOverrides = {},
-): WorkspacePayloadFixture => {
+export const buildWorkspacePayload = (overrides: WorkspacePayloadOverrides = {}): WorkspacePayloadFixture => {
   const base: WorkspacePayloadFixture = {
     workflow: {
       id: 'workflow-1',
@@ -131,38 +129,35 @@ export const buildWorkspacePayload = (
   };
 };
 
-export const buildEmptyWorkspacePayload = (
-  overrides: WorkspacePayloadOverrides = {},
-): WorkspacePayloadFixture => buildWorkspacePayload({
-  workflow: {
-    id: 'workflow-2',
-    name: 'Workflow vide',
-    isActive: true,
-    isDefault: false,
-    canvasState: { zoom: 0.8, panX: 10, panY: 20 },
-    ...(overrides.workflow ?? {}),
-  },
-  agentPrototypes: [],
-  agentInstances: [],
-  nodes: [],
-  edges: [],
-  ...overrides,
-});
+export const buildEmptyWorkspacePayload = (overrides: WorkspacePayloadOverrides = {}): WorkspacePayloadFixture =>
+  buildWorkspacePayload({
+    workflow: {
+      id: 'workflow-2',
+      name: 'Workflow vide',
+      isActive: true,
+      isDefault: false,
+      canvasState: { zoom: 0.8, panX: 10, panY: 20 },
+      ...(overrides.workflow ?? {}),
+    },
+    agentPrototypes: [],
+    agentInstances: [],
+    nodes: [],
+    edges: [],
+    ...overrides,
+  });
 
-export const buildWorkspacePayloadWithoutPersistedChat = (
-  overrides: WorkspacePayloadOverrides = {},
-): WorkspacePayloadFixture => {
+export const buildWorkspacePayloadWithoutPersistedChat = (overrides: WorkspacePayloadOverrides = {}): WorkspacePayloadFixture => {
   const payload = buildWorkspacePayload(overrides);
   return {
     ...payload,
-    agentInstances: payload.agentInstances.map((instance, index) => (
+    agentInstances: payload.agentInstances.map((instance, index) =>
       index === 0
         ? {
             ...instance,
             chatMessages: [],
           }
-        : instance
-    )),
+        : instance,
+    ),
   };
 };
 
@@ -187,8 +182,9 @@ export const buildAuthenticatedAuthState = (overrides: AuthStateOverrides = {}) 
   ...overrides,
 });
 
-export const buildRestoringAuthState = (overrides: AuthStateOverrides = {}) => buildAuthenticatedAuthState({
-  accessToken: 'token-restoring',
-  sessionStatus: 'restoring-session',
-  ...overrides,
-});
+export const buildRestoringAuthState = (overrides: AuthStateOverrides = {}) =>
+  buildAuthenticatedAuthState({
+    accessToken: 'token-restoring',
+    sessionStatus: 'restoring-session',
+    ...overrides,
+  });

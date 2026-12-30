@@ -79,7 +79,9 @@ export const RunStatusBadge: React.FC<RunStatusBadgeProps> = ({
       <span aria-hidden="true" className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${colorClass}`} />
       {isQuarantine ? <ShieldAlertIcon className="w-3 h-3 text-orange-400 flex-shrink-0" /> : null}
       {!compact ? (
-        <span className={`text-[10px] leading-none font-medium ${isActive ? 'text-blue-300' : isQuarantine ? 'text-orange-300' : 'text-gray-300'}`}>
+        <span
+          className={`text-[10px] leading-none font-medium ${isActive ? 'text-blue-300' : isQuarantine ? 'text-orange-300' : 'text-gray-300'}`}
+        >
           {statusLabel}
         </span>
       ) : null}

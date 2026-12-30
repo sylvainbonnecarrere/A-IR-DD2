@@ -12,13 +12,7 @@ interface PrototypeImpactModalProps {
   onCancel: () => void;
 }
 
-export const PrototypeImpactModal: React.FC<PrototypeImpactModalProps> = ({
-  isOpen,
-  prototype,
-  impact,
-  onConfirm,
-  onCancel
-}) => {
+export const PrototypeImpactModal: React.FC<PrototypeImpactModalProps> = ({ isOpen, prototype, impact, onConfirm, onCancel }) => {
   if (!isOpen || !prototype || !impact) return null;
 
   return (
@@ -28,15 +22,9 @@ export const PrototypeImpactModal: React.FC<PrototypeImpactModalProps> = ({
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center space-x-3">
             <WarningIcon className="text-orange-400" width={24} height={24} />
-            <h2 className="text-xl font-semibold text-white">
-              Impact de la modification
-            </h2>
+            <h2 className="text-xl font-semibold text-white">Impact de la modification</h2>
           </div>
-          <Button
-            variant="ghost"
-            onClick={onCancel}
-            className="p-2 h-8 w-8 text-gray-400 hover:text-white"
-          >
+          <Button variant="ghost" onClick={onCancel} className="p-2 h-8 w-8 text-gray-400 hover:text-white">
             <CloseIcon width={16} height={16} />
           </Button>
         </div>
@@ -65,8 +53,8 @@ export const PrototypeImpactModal: React.FC<PrototypeImpactModalProps> = ({
               <div>
                 <h3 className="font-semibold text-red-200 mb-2">⚠️ Avertissement Important</h3>
                 <p className="text-red-200 text-sm">
-                  <strong>Les {impact.instanceCount} instance(s) existante(s) ne seront PAS affectées par ces changements.</strong>
-                  {' '}Seules les <strong>futures instances</strong> de ce prototype bénéficieront des modifications.
+                  <strong>Les {impact.instanceCount} instance(s) existante(s) ne seront PAS affectées par ces changements.</strong> Seules
+                  les <strong>futures instances</strong> de ce prototype bénéficieront des modifications.
                 </p>
               </div>
             </div>
@@ -80,7 +68,10 @@ export const PrototypeImpactModal: React.FC<PrototypeImpactModalProps> = ({
                   <div key={instance.id} className="flex items-center space-x-3 text-sm">
                     <div className="w-2 h-2 bg-blue-400 rounded-full"></div>
                     <span className="text-gray-300">
-                      {instance.name} <span className="text-gray-500">(Position: {Math.round(instance.position.x)}, {Math.round(instance.position.y)})</span>
+                      {instance.name}{' '}
+                      <span className="text-gray-500">
+                        (Position: {Math.round(instance.position.x)}, {Math.round(instance.position.y)})
+                      </span>
                     </span>
                   </div>
                 ))}
@@ -91,8 +82,12 @@ export const PrototypeImpactModal: React.FC<PrototypeImpactModalProps> = ({
           <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-4">
             <h3 className="font-semibold text-blue-200 mb-2">Que va-t-il se passer ?</h3>
             <ul className="text-blue-200 text-sm space-y-1">
-              <li>• <strong>Seule la définition du prototype sera modifiée</strong></li>
-              <li>• Les instances existantes <strong>conserveront leurs configurations actuelles</strong></li>
+              <li>
+                • <strong>Seule la définition du prototype sera modifiée</strong>
+              </li>
+              <li>
+                • Les instances existantes <strong>conserveront leurs configurations actuelles</strong>
+              </li>
               <li>• Les nouvelles instances créées après cette modification utiliseront la nouvelle définition</li>
               <li>• Les conversations et historiques des instances existantes restent intacts</li>
               <li>• Les positions sur le canvas ne changeront pas</li>
@@ -102,17 +97,10 @@ export const PrototypeImpactModal: React.FC<PrototypeImpactModalProps> = ({
 
         {/* Actions */}
         <div className="flex justify-end space-x-3">
-          <Button
-            variant="outline"
-            onClick={onCancel}
-            className="px-4 py-2 text-gray-300 border-gray-600 hover:bg-gray-700"
-          >
+          <Button variant="outline" onClick={onCancel} className="px-4 py-2 text-gray-300 border-gray-600 hover:bg-gray-700">
             Annuler
           </Button>
-          <Button
-            onClick={onConfirm}
-            className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white"
-          >
+          <Button onClick={onConfirm} className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white">
             Confirmer la modification
           </Button>
         </div>

@@ -124,55 +124,30 @@ describe('BosMediaModal', () => {
   });
 
   it('does not load media when closed', () => {
-    render(
-      <BosMediaModal
-        isOpen={false}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={false} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(workflowMediaExplorerService.getWorkflowMedia).not.toHaveBeenCalled();
     expect(screen.queryByText('Media du workflow')).not.toBeInTheDocument();
   });
 
   it('opens cleanly after an initial closed render without changing hook order', async () => {
-    const { rerender } = render(
-      <BosMediaModal
-        isOpen={false}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    const { rerender } = render(<BosMediaModal isOpen={false} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
-    rerender(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    rerender(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
-    expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenCalledWith('wf-1', expect.objectContaining({
-      token: 'token-123',
-    }));
+    expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenCalledWith(
+      'wf-1',
+      expect.objectContaining({
+        token: 'token-123',
+      }),
+    );
   });
 
   it('renders a red icon-only close button with an accessible close label', async () => {
     const onClose = jest.fn();
 
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={onClose}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={onClose} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
 
@@ -182,21 +157,17 @@ describe('BosMediaModal', () => {
   });
 
   it('loads workflow media and filters items by tab', async () => {
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     await waitFor(() => {
-      expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenCalledWith('wf-1', expect.objectContaining({
-        token: 'token-123',
-        sortBy: 'updatedAt',
-        sortOrder: 'desc',
-      }));
+      expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenCalledWith(
+        'wf-1',
+        expect.objectContaining({
+          token: 'token-123',
+          sortBy: 'updatedAt',
+          sortOrder: 'desc',
+        }),
+      );
     });
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
@@ -214,14 +185,7 @@ describe('BosMediaModal', () => {
   });
 
   it('renders runtime provenance metadata for BOS explorer items', async () => {
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
     expect(screen.getByText('Artefact runtime')).toBeInTheDocument();
@@ -229,14 +193,7 @@ describe('BosMediaModal', () => {
   });
 
   it('offers an explicit orphan-only filter in BOS Media', async () => {
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
 
@@ -245,10 +202,13 @@ describe('BosMediaModal', () => {
     });
 
     await waitFor(() => {
-      expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenLastCalledWith('wf-1', expect.objectContaining({
-        token: 'token-123',
-        includeOrphans: true,
-      }));
+      expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenLastCalledWith(
+        'wf-1',
+        expect.objectContaining({
+          token: 'token-123',
+          includeOrphans: true,
+        }),
+      );
     });
 
     expect(await screen.findByText('Vue orphelins uniquement')).toBeInTheDocument();
@@ -261,14 +221,7 @@ describe('BosMediaModal', () => {
   });
 
   it('passes explicit mime and agent filters to the workflow explorer service', async () => {
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
 
@@ -280,27 +233,21 @@ describe('BosMediaModal', () => {
     });
 
     await waitFor(() => {
-      expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenLastCalledWith('wf-1', expect.objectContaining({
-        token: 'token-123',
-        mimeType: 'json',
-        agentName: 'Runtime Agent',
-      }));
+      expect(workflowMediaExplorerService.getWorkflowMedia).toHaveBeenLastCalledWith(
+        'wf-1',
+        expect.objectContaining({
+          token: 'token-123',
+          mimeType: 'json',
+          agentName: 'Runtime Agent',
+        }),
+      );
     });
   });
 
   it('previews a workspace media item with inline text content', async () => {
-    (workflowMediaExplorerService.getMediaBlob as jest.Mock).mockResolvedValue(
-      new Blob(['preview payload'], { type: 'text/plain' }),
-    );
+    (workflowMediaExplorerService.getMediaBlob as jest.Mock).mockResolvedValue(new Blob(['preview payload'], { type: 'text/plain' }));
 
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
 
@@ -324,19 +271,10 @@ describe('BosMediaModal', () => {
   });
 
   it('downloads a media item through the authenticated media endpoint', async () => {
-    (workflowMediaExplorerService.getMediaBlob as jest.Mock).mockResolvedValue(
-      new Blob(['download payload'], { type: 'text/plain' }),
-    );
+    (workflowMediaExplorerService.getMediaBlob as jest.Mock).mockResolvedValue(new Blob(['download payload'], { type: 'text/plain' }));
     const appendChildSpy = jest.spyOn(document.body, 'appendChild');
 
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
 
@@ -363,20 +301,14 @@ describe('BosMediaModal', () => {
       warnings: [
         {
           code: 'RUNTIME_OUTPUT_RUN_REFERENCES_RETAINED',
-          message: 'L historique runtime conserve encore une reference legacy vers cet artefact supprime pour l execution utr-bos-runtime-1.',
+          message:
+            'L historique runtime conserve encore une reference legacy vers cet artefact supprime pour l execution utr-bos-runtime-1.',
           executionId: 'utr-bos-runtime-1',
         },
       ],
     });
 
-    render(
-      <BosMediaModal
-        isOpen={true}
-        workflowId="wf-1"
-        workflowName="Workflow Alpha"
-        onClose={jest.fn()}
-      />,
-    );
+    render(<BosMediaModal isOpen={true} workflowId="wf-1" workflowName="Workflow Alpha" onClose={jest.fn()} />);
 
     expect(await screen.findByText('workspace-note.txt')).toBeInTheDocument();
 

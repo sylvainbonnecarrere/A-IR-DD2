@@ -5,8 +5,5 @@ export function shouldSuppressVisualToolResult(message: ChatMessage, messages: C
     return false;
   }
 
-  return messages.some((candidate) => (
-    candidate.sender === 'tool'
-    && candidate.toolCallRecord?.id === message.toolCallId
-  ));
+  return messages.some((candidate) => candidate.sender === 'tool' && candidate.toolCallRecord?.id === message.toolCallId);
 }

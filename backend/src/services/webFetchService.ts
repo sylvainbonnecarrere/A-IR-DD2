@@ -10,7 +10,10 @@ export class WebFetchService implements IWebFetchService {
     this.artifactRepo = new ArtifactRepository();
   }
 
-  async runFetch(url: string, options: { privateContext?: Record<string, unknown>; workflowId?: string; instanceId?: string }): Promise<RunResult> {
+  async runFetch(
+    url: string,
+    options: { privateContext?: Record<string, unknown>; workflowId?: string; instanceId?: string },
+  ): Promise<RunResult> {
     // 1. validate URL (initial)
     validateUrl(url);
 
@@ -26,7 +29,13 @@ export class WebFetchService implements IWebFetchService {
     // 5. persist artifacts if any (skeleton)
     if (result.artifacts && result.artifacts.length > 0) {
       for (const a of result.artifacts) {
-        await this.artifactRepo.saveArtifact({ workflowId: options.workflowId, instanceId: options.instanceId, path: a.path, kind: a.kind, metadata: a.metadata });
+        await this.artifactRepo.saveArtifact({
+          workflowId: options.workflowId,
+          instanceId: options.instanceId,
+          path: a.path,
+          kind: a.kind,
+          metadata: a.metadata,
+        });
       }
     }
 

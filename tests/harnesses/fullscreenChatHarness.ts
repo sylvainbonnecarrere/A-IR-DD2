@@ -25,14 +25,14 @@ interface ResetFullscreenChatHarnessOptions {
 
 let fullscreenChatHarnessState: FullscreenChatHarnessState;
 
-export function resetFullscreenChatHarness(
-  options: ResetFullscreenChatHarnessOptions = {},
-): FullscreenChatHarnessState {
+export function resetFullscreenChatHarness(options: ResetFullscreenChatHarnessOptions = {}): FullscreenChatHarnessState {
   const agent = options.agent ?? createTestAgent();
-  const agentInstance = options.agentInstance ?? createTestAgentInstance({
-    prototypeId: agent.id,
-    workflowId: 'wf-1',
-  });
+  const agentInstance =
+    options.agentInstance ??
+    createTestAgentInstance({
+      prototypeId: agent.id,
+      workflowId: 'wf-1',
+    });
 
   fullscreenChatHarnessState = {
     runtimeStore: createRuntimeStoreTestState({

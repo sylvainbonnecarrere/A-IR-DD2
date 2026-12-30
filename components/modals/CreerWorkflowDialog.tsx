@@ -11,26 +11,22 @@ interface CreerWorkflowDialogProps {
  * Dialog for creating a new workflow
  * PHASE 2: Multiple Workflows Feature
  */
-const CreerWorkflowDialog: React.FC<CreerWorkflowDialogProps> = ({
-  isOpen,
-  onClose,
-  onCreate
-}) => {
+const CreerWorkflowDialog: React.FC<CreerWorkflowDialogProps> = ({ isOpen, onClose, onCreate }) => {
   const { t } = useLocalization();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [isCreating, setIsCreating] = useState(false);
-  
+
   const handleCreate = async () => {
     if (!name.trim()) {
       setError(t('dialog_workflow_name_required'));
       return;
     }
-    
+
     setIsCreating(true);
     setError('');
-    
+
     try {
       await onCreate(name, description);
       setName('');
@@ -42,31 +38,27 @@ const CreerWorkflowDialog: React.FC<CreerWorkflowDialogProps> = ({
       setIsCreating(false);
     }
   };
-  
+
   const handleClose = () => {
     setName('');
     setDescription('');
     setError('');
     onClose();
   };
-  
+
   if (!isOpen) return null;
-  
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-gray-800 border border-gray-600 rounded-lg p-6 w-96 shadow-xl">
         {/* Header */}
-        <h2 className="text-xl font-bold text-yellow-400 mb-4">
-          {t('dialog_create_workflow_title')}
-        </h2>
-        
+        <h2 className="text-xl font-bold text-yellow-400 mb-4">{t('dialog_create_workflow_title')}</h2>
+
         {/* Form */}
         <div className="space-y-4">
           {/* Name Input */}
           <div>
-            <label className="block text-sm font-medium text-yellow-300 mb-2">
-              {t('dialog_workflow_name')} *
-            </label>
+            <label className="block text-sm font-medium text-yellow-300 mb-2">{t('dialog_workflow_name')} *</label>
             <input
               type="text"
               value={name}
@@ -77,7 +69,7 @@ const CreerWorkflowDialog: React.FC<CreerWorkflowDialogProps> = ({
               autoFocus
             />
           </div>
-          
+
           {/* Description Input */}
           <div>
             <label className="block text-sm font-medium text-yellow-300 mb-2">
@@ -92,15 +84,11 @@ const CreerWorkflowDialog: React.FC<CreerWorkflowDialogProps> = ({
               disabled={isCreating}
             />
           </div>
-          
+
           {/* Error Message */}
-          {error && (
-            <div className="p-3 bg-red-900/30 border border-red-500 rounded text-red-200 text-sm">
-              {error}
-            </div>
-          )}
+          {error && <div className="p-3 bg-red-900/30 border border-red-500 rounded text-red-200 text-sm">{error}</div>}
         </div>
-        
+
         {/* Buttons */}
         <div className="flex gap-2 mt-6">
           <button

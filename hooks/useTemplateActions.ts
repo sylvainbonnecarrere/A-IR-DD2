@@ -15,11 +15,7 @@ import {
   useTemplatesQuery,
   useTemplateQuery,
 } from './useTemplates';
-import {
-  CreateTemplatePayload,
-  UpdateTemplatePayload,
-  AgentTemplateDTO,
-} from '../services/templateAPI';
+import { CreateTemplatePayload, UpdateTemplatePayload, AgentTemplateDTO } from '../services/templateAPI';
 
 // ============================================
 // COMPOSITE HOOKS
@@ -28,13 +24,13 @@ import {
 /**
  * Hook composite pour gérer TOUTES les actions sur templates
  * Centralize la logique de sélection du token dans un seul endroit
- * 
+ *
  * @example
  * const actions = useTemplateActions();
- * 
+ *
  * // Créer un template
  * await actions.createTemplate(payload);
- * 
+ *
  * // Modifier un template
  * await actions.updateTemplate(templateId, updates);
  */
@@ -69,15 +65,15 @@ export function useTemplateActions() {
     createError: createMutation.error,
 
     // Update Action
-    updateTemplate: async (
-      templateId: string,
-      updates: UpdateTemplatePayload
-    ): Promise<AgentTemplateDTO> => {
+    updateTemplate: async (templateId: string, updates: UpdateTemplatePayload): Promise<AgentTemplateDTO> => {
       return new Promise((resolve, reject) => {
-        updateMutation.mutate({ templateId, updates }, {
-          onSuccess: resolve,
-          onError: reject,
-        });
+        updateMutation.mutate(
+          { templateId, updates },
+          {
+            onSuccess: resolve,
+            onError: reject,
+          },
+        );
       });
     },
     isUpdatingTemplate: updateMutation.isPending,
@@ -127,7 +123,7 @@ export function useTemplateActions() {
 
 /**
  * Hook pour charger UN template spécifique
- * 
+ *
  * @example
  * const { template, isLoading } = useLoadTemplate(templateId);
  */
@@ -146,7 +142,7 @@ export function useLoadTemplate(templateId: string | null) {
 /**
  * Hook pour lister les templates avec filtrage simple
  * Gère la pagination et le sorting automatiquement
- * 
+ *
  * @example
  * const { templates, isLoading, nextPage, prevPage } = useListTemplates({
  *   category: 'assistant',
@@ -177,7 +173,7 @@ export function useListTemplates(filters?: {
 
 /**
  * Hook pour les opérations de création + utilisation (création d'un prototype)
- * 
+ *
  * @example
  * const { createAndUseTemplate } = useCreateAndUseTemplate();
  * const newTemplate = await createAndUseTemplate(payload);
@@ -210,15 +206,12 @@ export function useCreateAndUseTemplate() {
 
 /**
  * Hook pour les opérations de modification favoris (star/unstar)
- * 
+ *
  * @example
  * const { toggleFavorite, isFavorited } = useFavoriteTemplate(templateId, templates);
  * await toggleFavorite();
  */
-export function useFavoriteTemplate(
-  templateId: string,
-  templates: AgentTemplateDTO[] | undefined
-) {
+export function useFavoriteTemplate(templateId: string, templates: AgentTemplateDTO[] | undefined) {
   const starMutation = useToggleTemplateStarMutation(useAuth().accessToken);
 
   const currentTemplate = templates?.find((t) => t._id === templateId);

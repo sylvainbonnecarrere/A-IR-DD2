@@ -92,22 +92,26 @@ export const useAppShellStore = create<AppShellStore>((set) => ({
   setVideoPanelOpen: (isOpen) => set({ isVideoPanelOpen: isOpen }),
   setMapsPanelOpen: (isOpen) => set({ isMapsPanelOpen: isOpen }),
 
-  setCurrentImageNodeId: (nodeId) => set((state) => ({
-    currentImageNodeId: typeof nodeId === 'function' ? nodeId(state.currentImageNodeId) : nodeId,
-  })),
+  setCurrentImageNodeId: (nodeId) =>
+    set((state) => ({
+      currentImageNodeId: typeof nodeId === 'function' ? nodeId(state.currentImageNodeId) : nodeId,
+    })),
   setCurrentImageAgent: (agent) => set({ currentImageAgent: agent }),
   setCurrentImageAgentInstance: (agentInstance) => set({ currentImageAgentInstance: agentInstance }),
-  setCurrentVideoNodeId: (nodeId) => set((state) => ({
-    currentVideoNodeId: typeof nodeId === 'function' ? nodeId(state.currentVideoNodeId) : nodeId,
-  })),
+  setCurrentVideoNodeId: (nodeId) =>
+    set((state) => ({
+      currentVideoNodeId: typeof nodeId === 'function' ? nodeId(state.currentVideoNodeId) : nodeId,
+    })),
   setCurrentVideoAgent: (agent) => set({ currentVideoAgent: agent }),
   setCurrentVideoAgentInstance: (agentInstance) => set({ currentVideoAgentInstance: agentInstance }),
-  setCurrentMapsNodeId: (nodeId) => set((state) => ({
-    currentMapsNodeId: typeof nodeId === 'function' ? nodeId(state.currentMapsNodeId) : nodeId,
-  })),
-  setEditingImageInfo: (info) => set((state) => ({
-    editingImageInfo: typeof info === 'function' ? info(state.editingImageInfo) : info,
-  })),
+  setCurrentMapsNodeId: (nodeId) =>
+    set((state) => ({
+      currentMapsNodeId: typeof nodeId === 'function' ? nodeId(state.currentMapsNodeId) : nodeId,
+    })),
+  setEditingImageInfo: (info) =>
+    set((state) => ({
+      editingImageInfo: typeof info === 'function' ? info(state.editingImageInfo) : info,
+    })),
   setMapsPreloadedResults: (results) => set({ mapsPreloadedResults: results }),
   setFullscreenImage: (image) => set({ fullscreenImage: image }),
 
@@ -115,43 +119,45 @@ export const useAppShellStore = create<AppShellStore>((set) => ({
   setShowHyperspace: (isVisible) => set({ showHyperspace: isVisible }),
   setHyperspaceActive: (isActive) => set({ hyperspaceActive: isActive }),
 
-  clearTransientUiState: () => set({
-    isImagePanelOpen: false,
-    isImageModificationPanelOpen: false,
-    isVideoPanelOpen: false,
-    isMapsPanelOpen: false,
-    currentImageNodeId: null,
-    currentImageAgent: null,
-    currentImageAgentInstance: null,
-    currentVideoNodeId: null,
-    currentVideoAgent: null,
-    currentVideoAgentInstance: null,
-    currentMapsNodeId: null,
-    editingImageInfo: null,
-    mapsPreloadedResults: null,
-    fullscreenImage: null,
-  }),
+  clearTransientUiState: () =>
+    set({
+      isImagePanelOpen: false,
+      isImageModificationPanelOpen: false,
+      isVideoPanelOpen: false,
+      isMapsPanelOpen: false,
+      currentImageNodeId: null,
+      currentImageAgent: null,
+      currentImageAgentInstance: null,
+      currentVideoNodeId: null,
+      currentVideoAgent: null,
+      currentVideoAgentInstance: null,
+      currentMapsNodeId: null,
+      editingImageInfo: null,
+      mapsPreloadedResults: null,
+      fullscreenImage: null,
+    }),
 
-  resetGuestShellState: () => set({
-    isSettingsModalOpen: false,
-    isLoginModalOpen: false,
-    isRegisterModalOpen: false,
-    isImagePanelOpen: false,
-    isImageModificationPanelOpen: false,
-    isVideoPanelOpen: false,
-    isMapsPanelOpen: false,
-    currentImageNodeId: null,
-    currentImageAgent: null,
-    currentImageAgentInstance: null,
-    currentVideoNodeId: null,
-    currentVideoAgent: null,
-    currentVideoAgentInstance: null,
-    currentMapsNodeId: null,
-    editingImageInfo: null,
-    mapsPreloadedResults: null,
-    fullscreenImage: null,
-    currentPath: '/bos/dashboard',
-    showHyperspace: false,
-    hyperspaceActive: false,
-  }),
+  resetGuestShellState: () =>
+    set({
+      isSettingsModalOpen: false,
+      isLoginModalOpen: false,
+      isRegisterModalOpen: false,
+      isImagePanelOpen: false,
+      isImageModificationPanelOpen: false,
+      isVideoPanelOpen: false,
+      isMapsPanelOpen: false,
+      currentImageNodeId: null,
+      currentImageAgent: null,
+      currentImageAgentInstance: null,
+      currentVideoNodeId: null,
+      currentVideoAgent: null,
+      currentVideoAgentInstance: null,
+      currentMapsNodeId: null,
+      editingImageInfo: null,
+      mapsPreloadedResults: null,
+      fullscreenImage: null,
+      currentPath: '/bos/dashboard',
+      showHyperspace: false,
+      hyperspaceActive: false,
+    }),
 }));

@@ -31,30 +31,21 @@ const inferInstanceId = (nodeId?: string | null): string | null => {
   return nodeId.startsWith('node-') ? nodeId.replace(/^node-/, '') : nodeId;
 };
 
-export const usePanelNodeContext = ({
-  nodeId,
-  agent,
-  agentInstance,
-}: UsePanelNodeContextOptions): PanelNodeContext => {
+export const usePanelNodeContext = ({ nodeId, agent, agentInstance }: UsePanelNodeContextOptions): PanelNodeContext => {
   const designNodes = useDesignStore((state) => state.nodes);
   const designAgents = useDesignStore((state) => state.agents);
   const designAgentInstances = useDesignStore((state) => state.agentInstances);
 
   return useMemo(() => {
     const normalizedNodeId = normalizeNodeId(nodeId);
-    const node = normalizedNodeId
-      ? designNodes.find((candidate) => candidate.id === normalizedNodeId) ?? null
-      : null;
+    const node = normalizedNodeId ? (designNodes.find((candidate) => candidate.id === normalizedNodeId) ?? null) : null;
     const instanceId = agentInstance?.id ?? node?.data.agentInstance?.id ?? inferInstanceId(nodeId);
-    const resolvedAgentInstance = agentInstance
-      ?? node?.data.agentInstance
-      ?? designAgentInstances.find((candidate) => candidate.id === instanceId)
-      ?? null;
-    const resolvedAgent = agent
-      ?? node?.data.agent
-      ?? (resolvedAgentInstance
-        ? designAgents.find((candidate) => candidate.id === resolvedAgentInstance.prototypeId) ?? null
-        : null);
+    const resolvedAgentInstance =
+      agentInstance ?? node?.data.agentInstance ?? designAgentInstances.find((candidate) => candidate.id === instanceId) ?? null;
+    const resolvedAgent =
+      agent ??
+      node?.data.agent ??
+      (resolvedAgentInstance ? (designAgents.find((candidate) => candidate.id === resolvedAgentInstance.prototypeId) ?? null) : null);
 
     return {
       normalizedNodeId,

@@ -20,18 +20,38 @@ if (!uri) {
     if (!user) {
       console.log('No user found with that email. Searching for any workspace references to the email...');
       // Try searching workflows and agentinstances for email in metadata
-      const workflowsByEmail = await db.collection('workflows').find({ 'metadata.userEmail': email }).toArray().catch(()=>[]);
+      const workflowsByEmail = await db
+        .collection('workflows')
+        .find({ 'metadata.userEmail': email })
+        .toArray()
+        .catch(() => []);
       console.log('workflowsByEmail count:', workflowsByEmail.length);
     } else {
       const userId = user._id;
 
-      const workflows = await db.collection('workflows').find({ userId }).toArray().catch(()=>[]);
+      const workflows = await db
+        .collection('workflows')
+        .find({ userId })
+        .toArray()
+        .catch(() => []);
       console.log('Workflows for user:', workflows.length);
 
-      const agentInstances = await db.collection('agentinstances').find({ ownerId: userId }).toArray().catch(()=>[]);
+      const agentInstances = await db
+        .collection('agentinstances')
+        .find({ ownerId: userId })
+        .toArray()
+        .catch(() => []);
       console.log('AgentInstances for user:', agentInstances.length);
 
-      const nodeCount = agentInstances.length > 0 ? await db.collection('workflownodev2').find({ instanceId: { $in: agentInstances.map(a=>a._id) } }).toArray().then(r=>r.length).catch(()=>0) : 0;
+      const nodeCount =
+        agentInstances.length > 0
+          ? await db
+              .collection('workflownodev2')
+              .find({ instanceId: { $in: agentInstances.map((a) => a._id) } })
+              .toArray()
+              .then((r) => r.length)
+              .catch(() => 0)
+          : 0;
       console.log('workflownodev2 nodes referencing instances:', nodeCount);
     }
 
@@ -39,7 +59,9 @@ if (!uri) {
     process.exit(0);
   } catch (err) {
     console.error('Error querying mongo:', err);
-    try { await mongoose.disconnect(); } catch(e){}
+    try {
+      await mongoose.disconnect();
+    } catch (e) {}
     process.exit(1);
   }
 })();

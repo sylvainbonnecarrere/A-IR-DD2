@@ -15,7 +15,10 @@ if (!uri) {
     const nameQuery = process.argv[2] || process.argv[2] === '' ? process.argv[2] : 'Mistar';
     console.log('Searching agent instances by name (case-insensitive):', nameQuery);
 
-    const agents = await db.collection('agentinstances').find({ name: { $regex: nameQuery, $options: 'i' } }).toArray();
+    const agents = await db
+      .collection('agentinstances')
+      .find({ name: { $regex: nameQuery, $options: 'i' } })
+      .toArray();
     console.log(JSON.stringify({ foundAgentsCount: agents.length }, null, 2));
 
     for (const a of agents) {
@@ -26,7 +29,9 @@ if (!uri) {
       console.log(`Found ${journals.length} journal entries for instance ${a._id}`);
       if (journals.length > 0) {
         console.log('Sample last 10 entries:');
-        const sample = journals.slice(-10).map(j => ({ id: j._id, type: j.type, timestamp: j.timestamp, payloadSnippet: JSON.stringify(j.payload).slice(0,200) }));
+        const sample = journals
+          .slice(-10)
+          .map((j) => ({ id: j._id, type: j.type, timestamp: j.timestamp, payloadSnippet: JSON.stringify(j.payload).slice(0, 200) }));
         console.log(JSON.stringify(sample, null, 2));
       }
     }
@@ -35,7 +40,9 @@ if (!uri) {
     process.exit(0);
   } catch (err) {
     console.error('Error querying mongo:', err);
-    try { await mongoose.disconnect(); } catch(e){}
+    try {
+      await mongoose.disconnect();
+    } catch (e) {}
     process.exit(1);
   }
 })();

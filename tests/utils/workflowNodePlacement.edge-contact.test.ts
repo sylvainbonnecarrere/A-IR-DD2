@@ -3,13 +3,9 @@ import { buildNode, buildAgentInstance } from './builders/WorkflowNodeBuilder';
 
 describe('workflowNodePlacement edge contact', () => {
   it('treats edge-to-edge contact as collision and resolves position', () => {
-    const nodes = [
-      buildNode('node-1', 'workflow-1', { x: 20, y: 20 }),
-    ];
+    const nodes = [buildNode('node-1', 'workflow-1', { x: 20, y: 20 })];
 
-    const agentInstances = [
-      buildAgentInstance('instance-1', 'workflow-1', { x: 20, y: 20 }),
-    ];
+    const agentInstances = [buildAgentInstance('instance-1', 'workflow-1', { x: 20, y: 20 })];
 
     // desiredPosition placed exactly at the right edge of node-1 (20 + 360)
     const desiredPosition = { x: 380, y: 20 };

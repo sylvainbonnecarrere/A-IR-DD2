@@ -13,10 +13,7 @@ console.log('[Hotfix] App.tsx lines:', content.split('\n').length);
 
 // Fix 1: Remove "setHydrationMessage('Chargement du workflow...');" line
 const before = content;
-content = content.replace(
-  /\s*setHydrationMessage\('Chargement du workflow\.\.\.'\);\n/g,
-  '\n'
-);
+content = content.replace(/\s*setHydrationMessage\('Chargement du workflow\.\.\.'\);\n/g, '\n');
 if (content === before) {
   console.error('❌ Could not find setHydrationMessage Chargement du workflow');
 } else {
@@ -25,10 +22,7 @@ if (content === before) {
 
 // Fix 2: Remove "setHydrationMessage('Chargement de votre workspace...');" in the finally block
 const before2 = content;
-content = content.replace(
-  /\s*setHydrationMessage\('Chargement de votre workspace\.\.\.'\);\n/g,
-  '\n'
-);
+content = content.replace(/\s*setHydrationMessage\('Chargement de votre workspace\.\.\.'\);\n/g, '\n');
 if (content === before2) {
   console.error('❌ Could not find setHydrationMessage Chargement de votre workspace');
 } else {
@@ -49,7 +43,14 @@ if (remaining === 0) {
 }
 
 // Also verify the key functions are still there
-const checks = ['switchToWorkflow', 'setIsHydrating', 'setHydrationProgress', 'workflow:switch:error', 'workflow:switch:success', 'loadUserWorkflows'];
+const checks = [
+  'switchToWorkflow',
+  'setIsHydrating',
+  'setHydrationProgress',
+  'workflow:switch:error',
+  'workflow:switch:success',
+  'loadUserWorkflows',
+];
 for (const k of checks) {
   console.log(verify.includes(k) ? `  ✓ ${k}` : `  ✗ ${k} — MISSING!`);
 }

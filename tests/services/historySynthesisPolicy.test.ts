@@ -3,112 +3,132 @@ import { HistoryConfig, LLMProvider } from '../../types';
 import { createTestChatMessage } from '../builders/domainBuilders';
 
 const baseHistoryConfig: HistoryConfig = {
-    enabled: true,
-    llmProvider: LLMProvider.Gemini,
-    model: 'gemini-2.0-flash',
-    role: 'Archiviste Concis',
-    systemPrompt: 'Summarize',
-    limits: {
-        char: 5,
-        word: 10,
-        token: 10,
-        sentence: 10,
-        message: 10,
-    },
-    enabledLimits: {
-        char: true,
-        word: true,
-        token: true,
-        sentence: true,
-        message: true,
-    },
+  enabled: true,
+  llmProvider: LLMProvider.Gemini,
+  model: 'gemini-2.0-flash',
+  role: 'Archiviste Concis',
+  systemPrompt: 'Summarize',
+  limits: {
+    char: 5,
+    word: 10,
+    token: 10,
+    sentence: 10,
+    message: 10,
+  },
+  enabledLimits: {
+    char: true,
+    word: true,
+    token: true,
+    sentence: true,
+    message: true,
+  },
 };
 
 describe('historySynthesisPolicy', () => {
-    it.each([
-        {
-            limitKey: 'char',
-            messages: [createTestChatMessage({ id: 'm-1', text: 'abcdef', timestamp: new Date('2026-05-07T12:00:00.000Z') })],
-        },
-        {
-            limitKey: 'word',
-            messages: [createTestChatMessage({ id: 'm-1', text: 'un deux trois quatre cinq six sept huit neuf dix', timestamp: new Date('2026-05-07T12:00:00.000Z') })],
-        },
-        {
-            limitKey: 'token',
-            messages: [createTestChatMessage({ id: 'm-1', text: 'abcdefghijklmnopqrstuvwxabcdefghijklmnopqrstuvwx', timestamp: new Date('2026-05-07T12:00:00.000Z') })],
-        },
-        {
-            limitKey: 'sentence',
-            messages: [createTestChatMessage({ id: 'm-1', text: 'Un. Deux. Trois. Quatre. Cinq. Six. Sept. Huit. Neuf. Dix.', timestamp: new Date('2026-05-07T12:00:00.000Z') })],
-        },
-        {
-            limitKey: 'message',
-            messages: Array.from({ length: 10 }, (_, index) => createTestChatMessage({
-                id: `m-${index + 1}`,
-                text: `message ${index + 1}`,
-                timestamp: new Date('2026-05-07T12:00:00.000Z'),
-            })),
-        },
-    ])('triggers the $limitKey threshold when it is enabled', ({ limitKey, messages }) => {
-        const stats = computeHistoryLimitStats(messages);
+  it.each([
+    {
+      limitKey: 'char',
+      messages: [createTestChatMessage({ id: 'm-1', text: 'abcdef', timestamp: new Date('2026-05-07T12:00:00.000Z') })],
+    },
+    {
+      limitKey: 'word',
+      messages: [
+        createTestChatMessage({
+          id: 'm-1',
+          text: 'un deux trois quatre cinq six sept huit neuf dix',
+          timestamp: new Date('2026-05-07T12:00:00.000Z'),
+        }),
+      ],
+    },
+    {
+      limitKey: 'token',
+      messages: [
+        createTestChatMessage({
+          id: 'm-1',
+          text: 'abcdefghijklmnopqrstuvwxabcdefghijklmnopqrstuvwx',
+          timestamp: new Date('2026-05-07T12:00:00.000Z'),
+        }),
+      ],
+    },
+    {
+      limitKey: 'sentence',
+      messages: [
+        createTestChatMessage({
+          id: 'm-1',
+          text: 'Un. Deux. Trois. Quatre. Cinq. Six. Sept. Huit. Neuf. Dix.',
+          timestamp: new Date('2026-05-07T12:00:00.000Z'),
+        }),
+      ],
+    },
+    {
+      limitKey: 'message',
+      messages: Array.from({ length: 10 }, (_, index) =>
+        createTestChatMessage({
+          id: `m-${index + 1}`,
+          text: `message ${index + 1}`,
+          timestamp: new Date('2026-05-07T12:00:00.000Z'),
+        }),
+      ),
+    },
+  ])('triggers the $limitKey threshold when it is enabled', ({ limitKey, messages }) => {
+    const stats = computeHistoryLimitStats(messages);
 
-        expect(getTriggeredHistoryLimits(baseHistoryConfig, stats)).toContain(limitKey);
-        expect(shouldTriggerHistorySynthesis(baseHistoryConfig, stats)).toBe(true);
-    });
+    expect(getTriggeredHistoryLimits(baseHistoryConfig, stats)).toContain(limitKey);
+    expect(shouldTriggerHistorySynthesis(baseHistoryConfig, stats)).toBe(true);
+  });
 
-    it('counts char threshold as a first-class trigger', () => {
-        const stats = computeHistoryLimitStats([
-            createTestChatMessage({
-                id: 'm-1',
-                text: 'abcdef',
-                timestamp: new Date('2026-05-07T12:00:00.000Z'),
-            }),
-        ]);
+  it('counts char threshold as a first-class trigger', () => {
+    const stats = computeHistoryLimitStats([
+      createTestChatMessage({
+        id: 'm-1',
+        text: 'abcdef',
+        timestamp: new Date('2026-05-07T12:00:00.000Z'),
+      }),
+    ]);
 
-        expect(stats.char).toBe(6);
-        expect(getTriggeredHistoryLimits(baseHistoryConfig, stats)).toEqual(['char']);
-        expect(shouldTriggerHistorySynthesis(baseHistoryConfig, stats)).toBe(true);
-    });
+    expect(stats.char).toBe(6);
+    expect(getTriggeredHistoryLimits(baseHistoryConfig, stats)).toEqual(['char']);
+    expect(shouldTriggerHistorySynthesis(baseHistoryConfig, stats)).toBe(true);
+  });
 
-    it('ignores disabled thresholds even when the raw value exceeds the limit', () => {
-        const stats = computeHistoryLimitStats([
-            createTestChatMessage({
-                id: 'm-1',
-                text: 'abcdef',
-                timestamp: new Date('2026-05-07T12:00:00.000Z'),
-            }),
-        ]);
+  it('ignores disabled thresholds even when the raw value exceeds the limit', () => {
+    const stats = computeHistoryLimitStats([
+      createTestChatMessage({
+        id: 'm-1',
+        text: 'abcdef',
+        timestamp: new Date('2026-05-07T12:00:00.000Z'),
+      }),
+    ]);
 
-        const config: HistoryConfig = {
-            ...baseHistoryConfig,
-            enabledLimits: {
-                ...baseHistoryConfig.enabledLimits,
-                char: false,
-            },
-        };
+    const config: HistoryConfig = {
+      ...baseHistoryConfig,
+      enabledLimits: {
+        ...baseHistoryConfig.enabledLimits,
+        char: false,
+      },
+    };
 
-        expect(getTriggeredHistoryLimits(config, stats)).toEqual([]);
-        expect(shouldTriggerHistorySynthesis(config, stats)).toBe(false);
-    });
+    expect(getTriggeredHistoryLimits(config, stats)).toEqual([]);
+    expect(shouldTriggerHistorySynthesis(config, stats)).toBe(false);
+  });
 
-    it('does not trigger on zero-or-negative limits', () => {
-        const stats = computeHistoryLimitStats([
-            createTestChatMessage({
-                id: 'm-1',
-                text: 'a b c d e f g h i j',
-                timestamp: new Date('2026-05-07T12:00:00.000Z'),
-            }),
-        ]);
+  it('does not trigger on zero-or-negative limits', () => {
+    const stats = computeHistoryLimitStats([
+      createTestChatMessage({
+        id: 'm-1',
+        text: 'a b c d e f g h i j',
+        timestamp: new Date('2026-05-07T12:00:00.000Z'),
+      }),
+    ]);
 
-        const config: HistoryConfig = {
-            ...baseHistoryConfig,
-            limits: {
-                ...baseHistoryConfig.limits,
-                word: 0,
-            },
-        };
+    const config: HistoryConfig = {
+      ...baseHistoryConfig,
+      limits: {
+        ...baseHistoryConfig.limits,
+        word: 0,
+      },
+    };
 
-        expect(getTriggeredHistoryLimits(config, stats)).toEqual(['char']);
-    });
+    expect(getTriggeredHistoryLimits(config, stats)).toEqual(['char']);
+  });
 });
