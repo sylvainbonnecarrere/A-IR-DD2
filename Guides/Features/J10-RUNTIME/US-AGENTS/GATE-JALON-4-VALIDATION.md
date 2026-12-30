@@ -38,6 +38,8 @@
 
 ## 5. Livraison implémentation — preuve et verdict proposé à @09 (2026-12-30)
 
+- **Verdict @09 FINAL 2026-12-30 : ✅ GATE JALON 4 VALIDÉE** — PR #176 mergée `fe05fc2` (head `c3a6406a`, CI 35 pass/1 skipping/0 fail, WF-11/WF-12 vérifiés log Phase 3 ; P8 conforme contrat amendé #177 `0cc6137`). Suite : Jalon 5 = phase E5 (US-J10-E08, replay WF-01…WF-13, verdict @09 → J11-MEDIAS).
+
 - **PR #176** (ready-for-review) `vibe/jalon4-e07-e13-monitoring`, head **`289af66f`** — CI verte (run `52649615673` : Phase 3, Gate 1, Gate 2 verts ; run Security `52649661435` success ; GitGuardian pass après réécriture d'historique pour purger un JWT factice de test).
 - **US-J10-E07** : page BOS → Monitoring Live 2 onglets, onglet 1 complet (indicateurs 1 h/24 h/7 j sur runs existants = M, santé runtime explicative, auteur lisible P8b, **Arrêt d'urgence confiné P7/O** — retrait des cartes Gestion, `Désactiver` conservé), **WF-12** lien toast rouge, renommage menu latéral. Insight-48.
 - **US-J10-E13** : onglet 2 complet (tableau par node + logs structurés + aperçu JSON I/O) — **P8 implémenté selon le contrat figé** `CONTRAT-ZERO-SECRET-APERCU-IO.md` : sanitizer backend partagé (denylist substring + scan secrets en valeur), ordre caviarder → tronquer → sérialiser, fail closed, taxonomie `ZEROSECRET_*`, endpoint io-preview avec ownership + **13 tests backend bloquants §3 verts**. Insight-49.
