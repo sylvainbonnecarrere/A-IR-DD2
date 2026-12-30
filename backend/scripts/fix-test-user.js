@@ -117,7 +117,7 @@ async function fixTestUser() {
     console.log('   1. Lancez le frontend: npm run dev');
     console.log('   2. Allez à http://127.0.0.1:4000');
     console.log('   3. Cliquez "Connexion"');
-    console.log(`   4. Entrez: ${TEST_EMAIL} / ${TEST_PASSWORD}\n`);
+    console.log(`   4. Entrez: ${TEST_EMAIL} / [mot de passe saisi manuellement — DEV_TEST_USER_PASSWORD]\n`); // jamais de secret en clair dans les logs (alerte CodeQL PR)
   } catch (error) {
     console.error("\n❌ ERREUR lors de l'exécution du script:");
     console.error(error.message || error);

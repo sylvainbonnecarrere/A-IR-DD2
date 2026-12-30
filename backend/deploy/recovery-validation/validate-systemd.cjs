@@ -238,7 +238,7 @@ async function scenarioSigkillQuarantine() {
 
 async function scenarioGatewayRestartFencing() {
   // Utilisateur/workflow/tool reels pour le futur appel API fence-and-retry.
-  const suffix = `${Date.now()}-${Math.floor(Math.random() * 100000)}`;
+  const suffix = `${Date.now()}-${randomUUID().slice(0, 8)}`; // randomUUID (node:crypto) — Math.random() interdit en contexte sécurité (alerte CodeQL PR)
   const user = await User.create({
     email: `systemd-validation-${suffix}@test.com`,
     password: 'Password123',
