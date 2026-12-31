@@ -13,6 +13,12 @@
  * `monaco-editor/language/...`.
  */
 import * as monaco from 'monaco-editor';
+import {
+  css as monacoCss,
+  html as monacoHtml,
+  json as monacoJson,
+  typescript as monacoTypescript,
+} from 'monaco-editor';
 import { loader } from '@monaco-editor/react';
 
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
@@ -30,6 +36,21 @@ self.MonacoEnvironment = {
     return new EditorWorker();
   },
 };
+
+// L3 / monaco-editor 0.58 ESM (cause racine de l'échec semi-E2E J7, run 52940633616) :
+// le build ESM n'expose PAS `languages.typescript` / `languages.json` etc. — contrairement
+// au build AMD `min/vs` qui les greffait via ses contributions. En ESM l'API est exposée
+// en EXPORTS NOMMÉS du package (`typescript`, `json`, `css`, `html`). On greffe ces
+// namespaces sur `monaco.languages` (objet mutable créé par createMonacoLanguagesAPI,
+// PAS un namespace de module) pour conserver le contrat applicatif AMD — ex.
+// FunctionEditorTab.tsx:618 utilise `monaco.languages.typescript.typescriptDefaults`.
+Object.assign(monaco.languages, {
+  typescript: monacoTypescript,
+  javascript: monacoTypescript, // javascriptDefaults est exporté par le même module
+  json: monacoJson,
+  css: monacoCss,
+  html: monacoHtml,
+});
 
 // Charge Monaco depuis le bundle ESM local — JAMAIS le CDN jsdelivr (CSP bloquante L3).
 loader.config({ monaco });
