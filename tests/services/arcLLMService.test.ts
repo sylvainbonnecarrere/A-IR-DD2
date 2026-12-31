@@ -56,7 +56,11 @@ describe('arcLLMService — US-SEC-10 (mode authentifié : aucune lecture du sto
   it('session auth active (auth_data_v1) : aucune clé lue, même si un secret guest existe encore', async () => {
     // Session authentifiée persistée (même signal que AuthContext).
     // Lot L2 : session authentifiée en mémoire (plus de localStorage).
-    authSessionStorage.write({ accessToken: 'test-access-token', refreshToken: 'test-refresh-token', user: { id: 'u1', email: 'u1@test.local', role: 'user' as const } });
+    authSessionStorage.write({
+      accessToken: 'test-access-token',
+      refreshToken: 'test-refresh-token',
+      user: { id: 'u1', email: 'u1@test.local', role: 'user' as const },
+    });
     // Copie résiduelle en sessionStorage + copie legacy en localStorage.
     sessionStorage.setItem(GUEST_SECRET_KEYS.ARC_LLM_API_KEY, 'arc-residual-key-placeholder');
     localStorage.setItem('arc_llm_api_key', 'arc-legacy-key-placeholder');

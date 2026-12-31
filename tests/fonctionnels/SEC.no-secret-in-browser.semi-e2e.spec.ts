@@ -127,12 +127,9 @@ function installApiMocks(page: Page, traffic: TrafficLog, tokens: { accessToken:
       );
     }
     if (path === '/api/auth/refresh' && method === 'POST') {
-      return respond(
-        200,
-        { accessToken: `${tokens.accessToken}-refreshed` },
-        'application/json',
-        { 'set-cookie': `access_token=${tokens.accessToken}-refreshed; Path=/; HttpOnly; SameSite=Lax` },
-      );
+      return respond(200, { accessToken: `${tokens.accessToken}-refreshed` }, 'application/json', {
+        'set-cookie': `access_token=${tokens.accessToken}-refreshed; Path=/; HttpOnly; SameSite=Lax`,
+      });
     }
     if (path === '/api/auth/logout' && method === 'POST') {
       return respond(200, { message: 'ok' });

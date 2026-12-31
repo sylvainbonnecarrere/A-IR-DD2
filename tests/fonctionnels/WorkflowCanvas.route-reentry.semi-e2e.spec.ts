@@ -75,7 +75,6 @@ const fulfillJson = (route: Route, status: number, body: unknown) =>
   });
 
 async function installMocks(page: Page) {
-
   await page.route('**/api/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();

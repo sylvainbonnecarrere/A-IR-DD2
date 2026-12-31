@@ -28,7 +28,11 @@ describe('ensureFreshAccessToken (QA wave 5 — 401 en session longue)', () => {
   it('refresh proactivement si le token expire dans moins de 30 s', async () => {
     const oldToken = jwtWithExp(Math.floor(Date.now() / 1000) + 10);
     const freshToken = jwtWithExp(Math.floor(Date.now() / 1000) + 3600);
-    authSessionStorage.write({ user: { id: 'u1', email: 'u1@test.local', role: 'user' as const }, accessToken: oldToken, refreshToken: 'rt' });
+    authSessionStorage.write({
+      user: { id: 'u1', email: 'u1@test.local', role: 'user' as const },
+      accessToken: oldToken,
+      refreshToken: 'rt',
+    });
     jest.spyOn(authSessionService, 'requestAccessTokenRefresh').mockResolvedValue(freshToken);
     const result = await ensureFreshAccessToken();
     expect(result).toBe(freshToken);
@@ -41,7 +45,11 @@ describe('ensureFreshAccessToken (QA wave 5 — 401 en session longue)', () => {
   });
 
   it('token non décodable = conservé tel quel (pas de refresh parasite)', async () => {
-    authSessionStorage.write({ user: { id: 'u1', email: 'u1@test.local', role: 'user' as const }, accessToken: 'not-a-jwt', refreshToken: 'rt' });
+    authSessionStorage.write({
+      user: { id: 'u1', email: 'u1@test.local', role: 'user' as const },
+      accessToken: 'not-a-jwt',
+      refreshToken: 'rt',
+    });
     expect(await ensureFreshAccessToken()).toBe('not-a-jwt');
   });
 });

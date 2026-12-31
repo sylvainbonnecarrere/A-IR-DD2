@@ -45,7 +45,11 @@ const jsonResponse = (body: unknown, status = 200) =>
 beforeEach(() => {
   // Lot L2 : session factice en mémoire (plus de localStorage).
   authSessionStorage.clear();
-  authSessionStorage.write({ user: { id: 'u-test', email: 'u-test@test.local', role: 'user' as const }, accessToken: 'test-token', refreshToken: 'rt' });
+  authSessionStorage.write({
+    user: { id: 'u-test', email: 'u-test@test.local', role: 'user' as const },
+    accessToken: 'test-token',
+    refreshToken: 'rt',
+  });
 });
 
 describe('US-J9-08 — modelCatalogClient (GET /api/llm/models)', () => {

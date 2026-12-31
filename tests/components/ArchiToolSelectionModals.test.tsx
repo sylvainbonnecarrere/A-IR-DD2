@@ -204,7 +204,11 @@ const mockCatalogFetch = () => {
 beforeEach(() => {
   // Lot L2 : session factice en mémoire (plus de localStorage).
   authSessionStorage.clear();
-  authSessionStorage.write({ user: { id: 'u-test', email: 'u-test@test.local', role: 'user' as const }, accessToken: 'test-token', refreshToken: 'rt' });
+  authSessionStorage.write({
+    user: { id: 'u-test', email: 'u-test@test.local', role: 'user' as const },
+    accessToken: 'test-token',
+    refreshToken: 'rt',
+  });
 });
 
 describe('Archi tool selection modals', () => {
