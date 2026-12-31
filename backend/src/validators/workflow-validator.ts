@@ -34,8 +34,48 @@ export class WorkflowValidationError extends Error {
 /** Forme minimale d'une instance pour le contrôle des garde-fous web_fetch. */
 export interface WebFetchGuardrailInstance {
   _id?: unknown;
+  /** H6(b) : nom de l'instance — rend le 422 actionnable dans l'UI (message nommé). */
+  name?: unknown;
   capabilities?: unknown;
   webSearchParams?: unknown;
+}
+
+/** Champs manquants des garde-fous web_fetch pour des webSearchParams donnés (règle US-J9-05). */
+function webFetchGuardrailMissing(webSearchParams: unknown): string[] {
+  const params =
+    webSearchParams && typeof webSearchParams === 'object'
+      ? (webSearchParams as { allowed_domains?: unknown; max_uses?: unknown })
+      : undefined;
+  const allowedDomains = Array.isArray(params?.allowed_domains) ? (params.allowed_domains as unknown[]).length : 0;
+  const maxUses = typeof params?.max_uses === 'number' ? params.max_uses : undefined;
+  const missing: string[] = [];
+  if (allowedDomains === 0) missing.push('allowed_domains');
+  if (maxUses === undefined || maxUses < 1) missing.push('max_uses');
+  return missing;
+}
+
+/**
+ * H6(a) : true si les garde-fous web_fetch sont configurés
+ * (`allowed_domains` non vide ET `max_uses >= 1`). Fonction pure.
+ */
+export function isWebFetchGuardrailsConfigured(webSearchParams: unknown): boolean {
+  return webFetchGuardrailMissing(webSearchParams).length === 0;
+}
+
+/**
+ * H6(a) : ne pas attribuer par DÉFAUT la capability 'Web Fetch Tool' sans garde-fous
+ * configurés. Renvoie les capabilities sans 'Web Fetch Tool' quand les
+ * webSearchParams ne satisfont pas les garde-fous ; sinon les capabilities
+ * inchangées. Fonction pure — utilisée par la création d'instance d'agent
+ * (attribution par fallback prototype, `agent-instances.routes.ts`).
+ * Un choix EXPLICITE du frontend de conserver la capability est respecté :
+ * le 422 `WEB_FETCH_GUARDRAILS_MISSING` de publication sera alors actionnable
+ * dans l'UI (H6(b)). Garde-fou de publication non affaibli.
+ */
+export function excludeWebFetchToolWithoutGuardrails(capabilities: string[], webSearchParams: unknown): string[] {
+  if (!capabilities.includes(WEB_FETCH_TOOL_CAPABILITY)) return capabilities;
+  if (isWebFetchGuardrailsConfigured(webSearchParams)) return capabilities;
+  return capabilities.filter((capability) => capability !== WEB_FETCH_TOOL_CAPABILITY);
 }
 
 /**
@@ -53,16 +93,7 @@ export function validateWebFetchGuardrails(instances: WebFetchGuardrailInstance[
     const capabilities = Array.isArray(instance.capabilities) ? (instance.capabilities as unknown[]) : [];
     if (!capabilities.includes(WEB_FETCH_TOOL_CAPABILITY)) continue;
 
-    const params =
-      instance.webSearchParams && typeof instance.webSearchParams === 'object'
-        ? (instance.webSearchParams as { allowed_domains?: unknown; max_uses?: unknown })
-        : undefined;
-    const allowedDomains = Array.isArray(params?.allowed_domains) ? (params.allowed_domains as unknown[]).length : 0;
-    const maxUses = typeof params?.max_uses === 'number' ? params.max_uses : undefined;
-
-    const missing: string[] = [];
-    if (allowedDomains === 0) missing.push('allowed_domains');
-    if (maxUses === undefined || maxUses < 1) missing.push('max_uses');
+    const missing = webFetchGuardrailMissing(instance.webSearchParams);
 
     if (missing.length > 0) {
       issues.push({
@@ -70,6 +101,8 @@ export function validateWebFetchGuardrails(instances: WebFetchGuardrailInstance[
         message: `L'agent utilise l'outil web_fetch : les garde-fous ${missing.join(' + ')} sont obligatoires (webSearchParams) avant publication/activation.`,
         details: {
           instanceId: instance._id?.toString?.() ?? String(instance._id ?? ''),
+          // H6(b) : nom de l'instance pour un message 422 actionnable dans l'UI.
+          instanceName: typeof instance.name === 'string' && instance.name.length > 0 ? instance.name : undefined,
           missing,
         },
       });
@@ -118,7 +151,7 @@ export class WorkflowValidator {
     const [nodes, edges, instances] = await Promise.all([
       WorkflowNodeV2.find({ workflowId, ownerId: userId }).lean(),
       WorkflowEdge.find({ workflowId, userId }).lean(),
-      AgentInstance.find({ workflowId, userId }).select('_id capabilities webSearchParams').lean(),
+      AgentInstance.find({ workflowId, userId }).select('_id name capabilities webSearchParams').lean(),
     ]);
 
     const graphResult = this.validateGraph(
