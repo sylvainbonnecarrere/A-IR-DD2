@@ -89,6 +89,7 @@ concis (scan entropie = faux positifs possibles).
 ## 📌 Clôture J10 — conditions et points ouverts (rapport doc PR #175, 2026-12-29)
 
 - **Condition non négociable (§4.3 du rapport)** : aucune US « persistance backend COM » ni MCP tant que les lots sécurité **L1–L4** ne sont pas soldés (@02 owner) : L1 = apiKey `llm-configs` + local-llm/lmstudio `optionalAuth` ; L2 = JWT `localStorage` → cookie HttpOnly ; L3 = CSP bloquante ; L4 = pare-feu egress staging (ops).
+- **Lot L1 (chantier point 5)** : **PR #205 ouverte** (branche `vibe/sec-l1-2026-12-31`, ready-for-review, 2026-12-31) — 3a refus `apiKey` sur `POST /api/llm-configs` (422 `API_KEY_REFUSED_USE_CREDENTIALS_ENDPOINT`) + 3b auth obligatoire routes local-llm/lmstudio (requireAuth) + `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` obligatoire en `dedicated` (fail-closed). Revue @02 demandée, verdict @09 en attente — **à cocher au merge**.
 - **H6 web_fetch** : US « nouvelles installations » (capability sans `webSearchParams`, 422 actionnable UI, scoping du garde-fou) — **revue @02-sécurité requise avant cadrage** ; garde-fou non affaibli.
 - **Arbitrage L (Jalon 3)** : purge différée des snapshots `run` par le worker de clôture de run — à confirmer avec @16 (masquage `hiddenFromHistory` déjà en place, non bloquant pour WF-10).
 - PR #175 (docs J1-docs + analyse gains partie 1) : revue VALIDÉE, CI verte head `7c23829` — **à merger sur autorisation @09**.
