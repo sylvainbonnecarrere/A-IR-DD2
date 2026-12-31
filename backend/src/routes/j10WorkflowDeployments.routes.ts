@@ -49,6 +49,8 @@ import {
 import { resolveLifecycleState, type WorkflowLifecycleState } from '../domain/workflow/workflowLifecycle.contract';
 
 import { WorkflowRun } from '../models/WorkflowRun.model';
+import { WorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
+import { WorkflowEdge } from '../models/WorkflowEdge.model';
 import type { IWorkflowDeploymentAudit } from '../models/WorkflowDeploymentAudit.model';
 import { computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilder';
 
@@ -56,7 +58,7 @@ import { isJ10EffectHandlersWired } from '../services/j10/effectHandlersWiring';
 
 import { logger } from '../services/logger';
 
-import { validateWebFetchGuardrails } from '../validators/workflow-validator';
+import { scopeWebFetchGuardrailInstanceIds, validateWebFetchGuardrails } from '../validators/workflow-validator';
 
 /**
  * Routes J10-RUNTIME Phase 4 (US-J10-07) — releases immuables + activation
@@ -220,11 +222,18 @@ async function findOwnedWorkflow(workflowId: string, userId: string) {
  * publication/activation J10. La sélection `POST /api/workflows/:id/select` ne
  * valide plus le graphe (isActive = sélection UI, décision EZIM) : le 422
  * `WEB_FETCH_GUARDRAILS_MISSING` vit désormais sur ce chemin (releases + activate).
+ * H6(c) : scope au graphe V2 câblé — seules les instances référencées par un nœud
+ * agent V2 câblé (arête V2 valide) sont validées ; scope recalculé à CHAQUE appel
+ * sur l'état courant (jamais de cache), arêtes V2 uniquement (graphe canonique).
  * Retourne true si OK ; sinon envoie la réponse 422 et retourne false.
  */
 async function assertWebFetchGuardrails(workflowId: string, userId: string, res: Response): Promise<boolean> {
-  const instances = await AgentInstance.find({ workflowId, userId }).select('name capabilities webSearchParams').lean();
-  const issues = validateWebFetchGuardrails(instances);
+  const [instances, nodes, edges] = await Promise.all([
+    AgentInstance.find({ workflowId, userId }).select('name capabilities webSearchParams').lean(),
+    WorkflowNodeV2.find({ workflowId, ownerId: userId }).select('_id nodeType instanceId').lean(),
+    WorkflowEdge.find({ workflowId, userId }).select('sourceNodeId targetNodeId').lean(),
+  ]);
+  const issues = validateWebFetchGuardrails(instances, scopeWebFetchGuardrailInstanceIds(instances, nodes, edges));
   if (issues.length > 0) {
     logger.warn('[J10DeploymentsRoute] garde-fous web_fetch manquants — release/activation refusée', {
       workflowId,

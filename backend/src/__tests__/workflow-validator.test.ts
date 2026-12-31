@@ -3,6 +3,7 @@ import {
   validateWebFetchGuardrails,
   isWebFetchGuardrailsConfigured,
   excludeWebFetchToolWithoutGuardrails,
+  scopeWebFetchGuardrailInstanceIds,
   WEB_FETCH_TOOL_CAPABILITY,
 } from '../validators/workflow-validator';
 import type { IWorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
@@ -183,5 +184,73 @@ describe('H6(a) — helpers d attribution par défaut de la capability Web Fetch
 
   it('excludeWebFetchToolWithoutGuardrails : ne touche pas aux capabilities sans Web Fetch Tool', () => {
     expect(excludeWebFetchToolWithoutGuardrails(['Chat', 'Function Calling'], undefined)).toEqual(['Chat', 'Function Calling']);
+  });
+});
+
+// H6(c) — scoping du garde-fou web_fetch au graphe V2 câblé (C1 présente + C2 câblée).
+describe('H6(c) — scopeWebFetchGuardrailInstanceIds + validateWebFetchGuardrails scopé', () => {
+  const wfInstances = [
+    { _id: 'inst-wired', capabilities: [WEB_FETCH_TOOL_CAPABILITY] },
+    { _id: 'inst-orphan', capabilities: [WEB_FETCH_TOOL_CAPABILITY] }, // jamais sur le canvas
+    { _id: 'inst-isolated', capabilities: [WEB_FETCH_TOOL_CAPABILITY] }, // nœud présent, aucune arête
+  ];
+  const nodes = [
+    { _id: 'node-wired', nodeType: 'agent', instanceId: 'inst-wired' },
+    { _id: 'node-isolated', nodeType: 'agent', instanceId: 'inst-isolated' },
+    { _id: 'node-trigger', nodeType: 'trigger' },
+  ];
+  const wiredEdges = [{ sourceNodeId: 'node-wired', targetNodeId: 'node-trigger' }];
+
+  it('C1+C2 : instance sur nœud câblé en scope, orpheline et isolée hors scope', () => {
+    const scope = scopeWebFetchGuardrailInstanceIds(wfInstances, nodes, wiredEdges);
+    expect(scope.has('inst-wired')).toBe(true);
+    expect(scope.has('inst-orphan')).toBe(false);
+    expect(scope.has('inst-isolated')).toBe(false);
+  });
+
+  it('arête legacy (sourceInstanceId) exclue du scope V2 canonique', () => {
+    const scope = scopeWebFetchGuardrailInstanceIds(wfInstances, nodes, [
+      { sourceInstanceId: 'inst-isolated', targetInstanceId: 'inst-wired' } as never,
+    ]);
+    expect(scope.has('inst-isolated')).toBe(false);
+    expect(scope.has('inst-wired')).toBe(false);
+  });
+
+  it('arête vers un nœud absent exclue ; instance avec 2 nœuds dont 1 câblé en scope', () => {
+    const scope = scopeWebFetchGuardrailInstanceIds(
+      [{ _id: 'inst-2nodes', capabilities: [WEB_FETCH_TOOL_CAPABILITY] }],
+      [
+        { _id: 'n1', nodeType: 'agent', instanceId: 'inst-2nodes' },
+        { _id: 'n2', nodeType: 'agent', instanceId: 'inst-2nodes' },
+        { _id: 'n3', nodeType: 'trigger' },
+      ],
+      [
+        { sourceNodeId: 'n1', targetNodeId: 'n3' },
+        { sourceNodeId: 'n2', targetNodeId: 'nX-absent' },
+      ],
+    );
+    expect(scope.has('inst-2nodes')).toBe(true); // n1 câblé suffit
+  });
+
+  it('validateWebFetchGuardrails scopé : 422 pour câblé sans garde-fous, silencieux pour orphelin/isolé', () => {
+    const scope = scopeWebFetchGuardrailInstanceIds(wfInstances, nodes, wiredEdges);
+    const issues = validateWebFetchGuardrails(wfInstances, scope);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].details).toEqual(expect.objectContaining({ instanceId: 'inst-wired' }));
+  });
+
+  it('validateWebFetchGuardrails SANS scope = comportement strict actuel (fail-safe, non-régression)', () => {
+    // sans second argument : TOUTES les instances sont validées (comportement d'avant H6(c))
+    const issues = validateWebFetchGuardrails(wfInstances);
+    expect(issues).toHaveLength(3);
+  });
+
+  it('validateWebFetchGuardrails scopé : garde-fous configurés sur le nœud câblé = publication OK', () => {
+    const instances = [
+      { _id: 'inst-wired', capabilities: [WEB_FETCH_TOOL_CAPABILITY], webSearchParams: { allowed_domains: ['example.com'], max_uses: 2 } },
+      { _id: 'inst-orphan', capabilities: [WEB_FETCH_TOOL_CAPABILITY] },
+    ];
+    const scope = scopeWebFetchGuardrailInstanceIds(instances, nodes, wiredEdges);
+    expect(validateWebFetchGuardrails(instances, scope)).toEqual([]);
   });
 });

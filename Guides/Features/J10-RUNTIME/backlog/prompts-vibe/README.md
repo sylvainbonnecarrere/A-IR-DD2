@@ -116,5 +116,6 @@ domaines, 09 arbitre, 08 valide les preuves E2E, 10 revue sécurité avant merge
 ## ▶️ Sessions de lancement prêtes à copier-coller (dossier `sessions/`, 2026-12-31, base main `f7c8900`) — tout en local (Vibe Desktop + worktrees), aucun agent cloud :
 - `sessions/launch-l2-jwt-cookie.md` — lot **L2** (JWT → cookie HttpOnly), branche `vibe/sec-l2-2026-12-31`, worktree `worktree-sec-l2`, rôles @02 owner+@03+@06+@10, verdict @09. **Lancer maintenant.**
 - `sessions/launch-l3b-connect-src.md` — sous-lot **L3b** (scoping connect-src), branche `vibe/sec-l3b-2026-12-31`, parallèle à L2, revue @02 obligatoire.
-- `sessions/launch-h6c-scoping-webfetch.md` — sous-lot **H6(c)** (scoping web_fetch), branche `vibe/sec-h6c-2026-12-31`, **proposition d'abord, revue @02 bloquante avant code**.
+- `sessions/launch-h6c-scoping-webfetch.md` — sous-lot **H6(c)** (scoping web_fetch), branche `vibe/sec-h6c-2026-12-31`, **proposition d'abord, revue @02 bloquante avant code**. **Livré : PR #211** (proposition validée @02 #issuecomment-8260894027, implémentation C1+C2, tests verts) — en attente CI + verdict @09.
+- `us-j10-sec-synthese-chantier-point5.prompt.md` — ▶️ **PRÊT — handoff fin de chantier point 5** : à lancer après merge de la PR H6(c) #211 et soldage de L4 (ops) — revue groupée @02/@03/@10 + synthèse pour débloquer le chantier COM/MCP (condition §4.3).
 - `sessions/l4-egress-staging.ops.md` — lot **L4** ops staging, 2 commandes sudo en terminal, pas de session Vibe.
