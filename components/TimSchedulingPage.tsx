@@ -769,14 +769,16 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                       className="px-2 py-1 rounded text-xs font-medium border bg-gray-800 text-gray-300 border-gray-700"
                       data-testid={`j10-scheduler-deployed-on-canvas-${trigger.triggerKey}`}
                     >
-                      {t('j10_scheduler_deployed_on_canvas', 'Déployé sur la carte')}:{' '}
+                      {t('j10_scheduler_deployed_on_canvas', 'Déployé sur la carte')}
+                      {' : '}
                       {canvasNodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length}
                     </span>
                     <span
                       className="px-2 py-1 rounded text-xs font-medium border bg-gray-800 text-gray-300 border-gray-700"
                       data-testid={`j10-scheduler-armed-count-${trigger.triggerKey}`}
                     >
-                      {t('j10_scheduler_armed_count', 'Armés')}:{' '}
+                      {t('j10_scheduler_armed_count', 'Armés')}
+                      {' : '}
                       {trigger.armed ? canvasNodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length : 0}
                     </span>
                     <span className="px-2 py-1 rounded text-xs bg-gray-800 text-gray-300 border border-gray-700">
