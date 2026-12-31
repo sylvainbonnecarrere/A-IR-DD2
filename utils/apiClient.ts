@@ -92,7 +92,10 @@ axiosInstance.interceptors.response.use(
       const originalRequest = error.config as RetryableRequestConfig | undefined;
       const storedAuthData = readStoredAuthDataForSession();
 
-      if (originalRequest && !originalRequest._retry && originalRequest.url !== REFRESH_ENDPOINT && storedAuthData?.refreshToken) {
+      // Lot L2 : après un rechargement, le refreshToken n'est plus en mémoire (cookie HttpOnly) —
+      // la condition porte sur accessToken (session restaurée) ; le backend lit le refresh token
+      // dans le cookie quand le body est vide (requestAccessTokenRefresh(undefined) + withCredentials).
+      if (originalRequest && !originalRequest._retry && originalRequest.url !== REFRESH_ENDPOINT && storedAuthData?.accessToken) {
         originalRequest._retry = true;
 
         try {
