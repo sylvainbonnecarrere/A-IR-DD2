@@ -244,7 +244,8 @@ router.get('/me', requireAuth, authReadRateLimiter, (req, res) => {
  * Déconnexion : le serveur supprime les cookies HttpOnly (lot L2) ; le client
  * n'a plus aucun token à supprimer côté stockage navigateur.
  */
-router.post('/logout', (req, res) => {
+router.post('/logout', authReadRateLimiter, (req, res) => {
+  // lot L2 : rate-limited (CodeQL missing-rate-limiting)
   clearAuthCookies(res);
   logger.debug('👋 [Auth] User logged out');
   res.json({ message: 'Déconnexion réussie' });
