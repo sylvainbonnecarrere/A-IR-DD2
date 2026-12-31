@@ -34,7 +34,8 @@ import React, { useCallback, useEffect, useMemo, useState, type FormEvent } from
 
 import { z } from 'zod';
 
-import { RobotId } from '../types';
+import { RobotId, type V2WorkflowNode } from '../types';
+import { LIFECYCLE_UI, type WorkflowLifecycleState } from '../types/workflow/lifecycle.contract';
 import { useDesignStore } from '../stores/useDesignStore';
 import { useAppShellStore } from '../stores/useAppShellStore';
 import { useLocalization } from '../hooks/useLocalization';
@@ -109,6 +110,14 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   const [form, setForm] = useState<SchedulerFormState>(() => initialForm(defaultTimezone));
   const [formOpen, setFormOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  // US-QA-TIM point 3 : nodes V2 du workflow courant (comptage des instances
+  // par trigger sur la carte) + état de publication résolu serveur (header).
+  const [canvasNodes, setCanvasNodes] = useState<V2WorkflowNode[]>([]);
+  const [lifecycleState, setLifecycleState] = useState<WorkflowLifecycleState | null>(null);
+  // US-QA-TIM point 2 : modale « Ajouter au workflow » — nom d'instance
+  // (aussi sur la page Scheduling, comme le panel Triggers & Webhooks).
+  const [instanceTarget, setInstanceTarget] = useState<J10WorkflowTrigger | null>(null);
+  const [instanceName, setInstanceName] = useState('');
 
   const failureText = useCallback(
     (failure: Failure, fallback: string) => {
@@ -126,10 +135,28 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   const refresh = useCallback(async () => {
     if (!validId) {
       setTriggers([]);
+      setCanvasNodes([]);
+      setLifecycleState(null);
       return;
     }
     setLoading(true);
-    const result = await j10RuntimeService.listTriggers(workflowId);
+    const auth = readStoredAuthDataForSession();
+    // US-QA-TIM point 3 : lecture parallèle triggers + graphe V2 (instances
+    // par trigger sur la carte) + état de deployment (lifecycleState). Un
+    // échec de lecture graphe/deployment ne bloque pas la liste des triggers.
+    const [result, nodes, deploymentResult] = await Promise.all([
+      j10RuntimeService.listTriggers(workflowId),
+      auth?.accessToken
+        ? WorkflowNodeService.getNodesByWorkflow(workflowId, { isAuthenticated: true, token: auth.accessToken }).catch(
+            () => [] as V2WorkflowNode[],
+          )
+        : Promise.resolve([] as V2WorkflowNode[]),
+      j10RuntimeService.getDeployment(workflowId),
+    ]);
+    setCanvasNodes(nodes);
+    if (deploymentResult.ok) {
+      setLifecycleState(deploymentResult.data.deployment?.lifecycleState ?? null);
+    }
     if (result.ok) {
       setTriggers(Array.isArray(result.data.triggers) ? result.data.triggers : []);
     } else {
@@ -302,6 +329,9 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
   // créer un DOUBLON (bug exposé par l'hydratation US-J10-24 au reload, qui
   // restaurait les DEUX nœuds). Ne créer via POST /v2/nodes qu'en repli si le
   // nœud lié est absent du graphe.
+  // US-QA-TIM point 2 (étape 1) : ouvrir la modale de nom d'instance avant
+  // l'ajout au workflow — même comportement que le panel Triggers & Webhooks
+  // (défaut = nom du trigger + suffixe numérique si des instances existent).
   const addToWorkflow = async (trigger: J10WorkflowTrigger) => {
     if (!validId || busyKey) return;
     if (!isCanvasWorkflow) {
@@ -314,6 +344,24 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       setNotice({ kind: 'ok', text: t('j10_scheduler_already_on_graph', 'Ce scheduler est déjà sur la carte du workflow.') });
       return;
     }
+    const auth = readStoredAuthDataForSession();
+    if (!auth?.accessToken) {
+      setNotice({ kind: 'error', text: t('j10_scheduler_auth_required', 'Connexion requise pour modifier le graphe.') });
+      return;
+    }
+    const sameKey = state.nodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length;
+    setInstanceName(sameKey > 0 ? `${trigger.name} ${sameKey + 1}` : trigger.name);
+    setInstanceTarget(trigger);
+  };
+
+  // US-QA-TIM point 2 (étape 2) : ajout effectif avec le nom d'instance
+  // (data.name additif — le nœud lié du graphe V2 reçoit aussi le nom via
+  // PUT /v2/nodes/:nodeId pour que prototype et instance soient différenciés).
+  const confirmAddToWorkflow = async () => {
+    const target = instanceTarget;
+    if (!target || !validId || busyKey) return;
+    let trigger = target;
+    const trimmedName = instanceName.trim() || trigger.name;
     setBusyKey(trigger.triggerKey);
     setNotice(null);
     try {
@@ -332,17 +380,25 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
       const graphNodes = await WorkflowNodeService.getNodesByWorkflow(workflowId, options);
       const linkedNode = graphNodes.find((node) => node.id === trigger.nodeId || node.data?.triggerKey === trigger.triggerKey);
       if (linkedNode) {
-        const nodes = state.nodes.filter((node) => node.id !== linkedNode.id && node.data?.triggerKey !== trigger.triggerKey);
-        useDesignStore.getState().setNodes([...nodes, linkedNode]);
+        const renamed =
+          linkedNode.data?.name !== trimmedName
+            ? await WorkflowNodeService.updateNode(linkedNode.id, { data: { ...linkedNode.data, name: trimmedName } }, options, workflowId)
+            : linkedNode;
+        const nodes = useDesignStore
+          .getState()
+          .nodes.filter((node) => node.id !== renamed.id && node.data?.triggerKey !== trigger.triggerKey);
+        useDesignStore.getState().setNodes([...nodes, renamed]);
+        setInstanceTarget(null);
         setNotice({ kind: 'ok', text: t('j10_scheduler_added_to_workflow', 'Nœud trigger ajouté au workflow.') });
         return;
       }
       // Repli : création si le nœud lié est absent du graphe V2.
-      const triggerCount = state.nodes.filter((node) => node.type === 'trigger').length;
-      const draft = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 + triggerCount * 140 });
+      const triggerCount = useDesignStore.getState().nodes.filter((node) => node.type === 'trigger').length;
+      const draft = buildJ10TriggerV2Node(trigger, workflowId, { x: 240, y: 80 + triggerCount * 140 }, trimmedName);
       const persisted = await WorkflowNodeService.createNode(draft, options, workflowId);
-      const nodes = state.nodes.filter((node) => node.data?.triggerKey !== trigger.triggerKey);
+      const nodes = useDesignStore.getState().nodes.filter((node) => node.data?.triggerKey !== trigger.triggerKey);
       useDesignStore.getState().setNodes([...nodes, persisted]);
+      setInstanceTarget(null);
       setNotice({ kind: 'ok', text: t('j10_scheduler_added_to_workflow', 'Nœud trigger ajouté au workflow.') });
     } catch (error) {
       setNotice({
@@ -384,6 +440,25 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
             <div>
               <h1 className="text-xl font-bold text-white">{t('tim_scheduling', 'Scheduling')}</h1>
               <p className="text-gray-400 text-sm">{t('tim_scheduling_desc', 'Planifier exécutions récurrentes')}</p>
+              {/* US-QA-TIM point 3 : statut en cours du workflow (état de
+                  publication résolu serveur, diode Publication du modèle
+                  confirmé) dans le header de page. */}
+              {lifecycleState && (
+                <span
+                  data-testid="j10-scheduling-workflow-status"
+                  className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-gray-700 bg-gray-800 px-2 py-0.5 text-xs text-gray-300"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`w-2 h-2 rounded-full ${
+                      { green: 'bg-emerald-400', orange: 'bg-orange-400', red: 'bg-red-500', gray: 'bg-gray-500' }[
+                        LIFECYCLE_UI[lifecycleState].diode
+                      ]
+                    }`}
+                  />
+                  {t(LIFECYCLE_UI[lifecycleState].labelKey, LIFECYCLE_UI[lifecycleState].labelFallback)}
+                </span>
+              )}
             </div>
             {/* US-J10-E03 : plus de sélecteur multi-workflow — le bandeau global
                 « Workflow Actuel : <Nom> » (lecture seule) porte l'info. */}
@@ -558,6 +633,49 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
           </form>
         </Modal>
 
+        {/* US-QA-TIM point 2 : modale « Ajouter au workflow » — nom d'instance
+            (mêmes testids que le panel Triggers & Webhooks). */}
+        <Modal
+          isOpen={instanceTarget !== null}
+          onClose={() => setInstanceTarget(null)}
+          title={t('j10_instance_name_title', 'Ajouter au workflow')}
+          size="md"
+        >
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void confirmAddToWorkflow();
+            }}
+            className="space-y-4"
+            data-testid="j10-instance-name-form"
+          >
+            <div>
+              <label htmlFor="scheduler-instance-name" className="block text-sm font-medium text-gray-300 mb-1">
+                {t('j10_instance_name_label', 'Nom de l’instance sur la carte')}
+              </label>
+              <input
+                id="scheduler-instance-name"
+                data-testid="j10-instance-name-input"
+                type="text"
+                value={instanceName}
+                onChange={(event) => setInstanceName(event.target.value)}
+                maxLength={100}
+                required
+                className="w-full rounded border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500"
+                placeholder={t('j10_instance_name_placeholder', 'Ex. Notification clients 2')}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setInstanceTarget(null)}>
+                {t('cancel', 'Annuler')}
+              </Button>
+              <Button type="submit" variant="primary" tone="red" data-testid="j10-instance-name-confirm" disabled={Boolean(busyKey)}>
+                {t('j10_instance_name_confirm', 'Ajouter au workflow')}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+
         {notice && (
           <div
             role="status"
@@ -642,14 +760,26 @@ export const TimSchedulingPage: React.FC<TimSchedulingPageProps> = ({ onNavigate
                     >
                       {t(`j10_trigger_status_${trigger.status}`)}
                     </span>
+                    {/* US-QA-TIM point 3 : « Déployé sur la carte : N » (nodes
+                        V2 portant ce triggerKey via GET /v2/graph) + « Armés :
+                        N » (parmi ces instances — l'armement est porté par le
+                        trigger backend, toutes les instances suivent son état).
+                        Remplace le badge Déployé/Non déployé (release). */}
                     <span
-                      className={`px-2 py-1 rounded text-xs font-medium border ${
-                        trigger.deployed ? 'bg-red-950/60 text-red-300 border-red-600/60' : 'bg-gray-800 text-gray-400 border-gray-700'
-                      }`}
-                      data-testid={`j10-scheduler-deployed-${trigger.triggerKey}`}
+                      className="px-2 py-1 rounded text-xs font-medium border bg-gray-800 text-gray-300 border-gray-700"
+                      data-testid={`j10-scheduler-deployed-on-canvas-${trigger.triggerKey}`}
                     >
-                      {trigger.deployed ? t('j10_scheduler_deployed', 'Déployé') : t('j10_scheduler_not_deployed', 'Non déployé')}
-                      {trigger.deployed && trigger.activeReleaseId ? ` · ${trigger.activeReleaseId.slice(-8)}` : ''}
+                      {t('j10_scheduler_deployed_on_canvas', 'Déployé sur la carte')}
+                      {' : '}
+                      {canvasNodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length}
+                    </span>
+                    <span
+                      className="px-2 py-1 rounded text-xs font-medium border bg-gray-800 text-gray-300 border-gray-700"
+                      data-testid={`j10-scheduler-armed-count-${trigger.triggerKey}`}
+                    >
+                      {t('j10_scheduler_armed_count', 'Armés')}
+                      {' : '}
+                      {trigger.armed ? canvasNodes.filter((node) => node.data?.triggerKey === trigger.triggerKey).length : 0}
                     </span>
                     <span className="px-2 py-1 rounded text-xs bg-gray-800 text-gray-300 border border-gray-700">
                       {t('j10_scheduler_run_count', 'Runs')}: {trigger.runCount ?? 0}
