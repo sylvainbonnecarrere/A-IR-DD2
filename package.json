@@ -66,6 +66,8 @@
     "audit:gate:capability-mapping-parity:self-test": "node scripts/ci/guard-capability-mapping-parity.mjs --self-test",
     "audit:gate:csp-hashes": "node scripts/ci/guard-csp-hashes.mjs",
     "audit:gate:csp-hashes:self-test": "node scripts/ci/guard-csp-hashes.mjs --self-test",
+    "audit:gate:csp-connect-src": "node scripts/ci/guard-csp-connect-src.mjs",
+    "audit:gate:csp-connect-src:self-test": "node scripts/ci/guard-csp-connect-src.mjs --self-test",
     "audit:gate:j10-terminology": "node scripts/ci/guard-j10-terminology.mjs",
     "audit:gate:j10-terminology:self-test": "node scripts/ci/guard-j10-terminology.mjs --self-test",
     "audit:gate:agent-turn-isolation": "node scripts/ci/guard-agent-turn-isolation.mjs",

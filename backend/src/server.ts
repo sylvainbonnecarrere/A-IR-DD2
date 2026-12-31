@@ -152,10 +152,25 @@ app.use(
         imgSrc: ["'self'", 'data:', 'blob:'],
         mediaSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
-        // API backend (dev cross-origin localhost:3001), WebSocket, modèles locaux
-        // (loopback uniquement, sans clé — règle US-SEC-06). L3b (lot séparé) :
-        // scoping de `ws:`/`wss:` broad — hors scope de ce lot (arbitrage @09).
-        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*'],
+        // L3b (chantier point 5, directive actée @09 + amendement @02, 2026-12-31) :
+        // scoping des schémas ws/wss — JAMAIS de schéma nu `ws:`/`wss:` (canal
+        // d'exfiltration any-host). Sources ws/wss scopées LOOPBACK uniquement :
+        // requis par le client socket.io codé en dur ws://localhost:3001
+        // (services/webSocketService.ts:117), que 'self' ne couvre PAS (cross-origin).
+        // `http://[::1]:*` comble le gap pré-existant : le front autorise [::1] comme
+        // hôte LLM local (utils/localEndpointValidation.ts LOCAL_LOOPBACK_HOSTS).
+        // Gate CI anti-régression : scripts/ci/guard-csp-connect-src.mjs
+        // (schéma nu ws:/wss:, https: broad ou entrée hors allowlist = FAIL).
+        connectSrc: [
+          "'self'",
+          'ws://localhost:*',
+          'ws://127.0.0.1:*',
+          'wss://localhost:*',
+          'wss://127.0.0.1:*',
+          'http://localhost:*',
+          'http://127.0.0.1:*',
+          'http://[::1]:*',
+        ],
         workerSrc: ["'self'", 'blob:'],
         childSrc: ['blob:'],
         frameSrc: ['blob:'],
