@@ -1,0 +1,38 @@
+# Synthèse chantier point 5 sécurité (L1–L4/H6) — 2026-12-31
+
+Rédigée par @09 après merge des lots L1 (#205), H6(a,b) (#207), L3 (#208), L2 (#209) — main `b009db9`.
+
+## 1. Lots livrés et mergés
+
+| Lot | PR | Contenu | Insight |
+|---|---|---|---|
+| **L1** | #205 `21b41a8` | `POST /api/llm-configs` refuse `apiKey` (422 `API_KEY_REFUSED_USE_CREDENTIALS_ENDPOINT`, avant toute écriture) ; `/api/local-llm/*` + `/api/lmstudio/*` en `requireAuth` ; `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` obligatoire en `dedicated` (fail-closed exit 1) | insight-55 |
+| **H6(a,b)** | #207 `dd23f4d` | 'Web Fetch Tool' non attribuée par défaut sans `webSearchParams` (fallback prototype uniquement, choix explicite respecté, garde-fou 422 non affaibli) ; 422 `WEB_FETCH_GUARDRAILS_MISSING` actionnable en UI (`J10WebFetchGuardrailsError` → `WebSearchParamsModal`) | insight-56 |
+| **L3** | #208 `28926d4` | CSP **bloquante en prod seule** (`reportOnly = NODE_ENV !== 'production'`), jamais `'unsafe-eval'` ; Monaco **ESM bundlé** (plus de CDN jsdelivr/eval) ; spec J7 = filet 503 zéro-CDN | insight-57 |
+| **L2** | #209 `b009db9` | JWT `localStorage` → **cookie HttpOnly** (`access_token` 1h / `refresh_token` 7d, sameSite lax, secure en prod) + holder mémoire front + purge one-shot `auth_data_v1` ; hydratation via `GET /api/auth/me` ; `withCredentials` ; parser cookie maison (locks non touchés) ; `authReadRateLimiter` sur `/me` + `/logout` | insight-58 + règles @09 tests |
+
+Dette deps : #206 `7630978` (ws 8.23.4, 2 advisories high du 2026-12-31) — audits 0 high/0 critical.
+
+## 2. Règles réutilisables notées (§10 des insights + ajouts @09)
+
+- **Refus champ legacy** : code d'erreur stable, refus avant écriture, schéma garde le champ (sinon strip silencieux indétectable). (55)
+- **Var env obligatoire en dedicated** : politique pure testable + bootstrap fail-closed + gate env.example étendue. (55)
+- **Fallback ≠ choix explicite** : ne pas hériter par défaut d'une capability dont l'usage sans config bloque en aval ; garder le garde-fou intact. (56)
+- **422 actionnable** : enrichir `issues[]` côté backend (noms), forwarder à TOUS les re-throw client, composant dédié, dégradation gracieuse. (56)
+- **Dernier `eval` du graphe** : bundle ESM local (`loader.config({monaco})` + workers `?worker` isolés dans l'entry + `optimizeDeps.exclude`), jamais `'unsafe-eval'` ni origine CDN ; build ESM ≠ API AMD → greffer les namespaces sur l'objet mutable. Mock réseau de test = échec explicite (503), jamais fallback silencieux. CSP bloquante = prod seule, QA staging = filet réel. (57)
+- **Zéro-secret navigateur** : cookie HttpOnly + mémoire, purge one-shot de la copie legacy ; parser maison si invariant « locks non touchés » ; hydratation async via `/me` (mocker dans TOUTES les specs navigateur) + gating `isLoading`. (58)
+- **Règles tests navigateur @09** : `credentials:'include'`/`withCredentials` cross-origin → preflight CORS géré (helper `semiE2eCors.ts`: echo origin + `ACAC:true` + OPTIONS 204) ; cookies de test same-site que la page (`VITE_API_URL=127.0.0.1:3001` en semi-E2E, cookies posés sur `127.0.0.1:3001`) ; les jars de cookies des fixtures `request`/`context` ne sont PAS partagés → contexte neuf (`playwrightRequest.newContext`) pour les scénarios « non authentifié » ; holder mémoire invisible après `jest.resetModules()`.
+- **Process @09** : `.gitignore` `session-*` piège les fichiers nommés `session-*` (renommés `launch-*`) ; CodeQL "new in PR" sur toute route touchée → rate limiter systématique sur les nouvelles routes d'auth ; rebase de PR = conflits docs keep-both + dédoublonnage des lignes §10.
+
+## 3. Ce qui reste avant le point 6 (use-cases triggers PM/QA)
+
+1. **L3b** scoping `connect-src` — en cours ; amendement @02 endossé par @09 (directive cible `"'self'", ws/wss://localhost|127.0.0.1:*, http://localhost|127.0.0.1|http://[::1]:*`, gate CI anti-schéma-nu `ws:`/`wss:`, QA staging filet).
+2. **H6(c)** scoping web_fetch — **revue @02 bloquante avant tout code**.
+3. **L4** egress staging — ops @04, 2 commandes sudo (`gateway-egress-setup.sh` + `--check`), hors PR code ; + `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod avant redémarrage (note @02 #205).
+4. **Vigilances tracées non bloquantes** : serving `frontend-dist` en prod (QA staging DoD §8 pour que la CSP bloquante s'applique au document servi) ; violation CSP eval au startup en dev (Report-Only) ; `webSocketService.ts:117` hardcodé `http://localhost:3001` → à rendre same-origin/`API_BASE_URL` en prod (suivi séparé, hors L3b).
+5. **Fin de chantier** : revue groupée @02/@03/@10 + synthèse écrite → débloque le chantier COM/MCP (condition non négociable §4.3/§4.4/§4.9).
+6. Puis **point 6 use-cases triggers PM/QA** (reco propriétaire attendue) — **J11-MEDIAS ne s'ouvre pas avant** (décision @09 actée).
+
+## 4. Posture de sécurité résultante
+
+- 0 high/0 critical (audits root+backend, gate audit PASS) ; zero-secret navigateur renforcé (aucun token/secret en localStorage, cookies HttpOnly) ; CSP bloquante en prod sans `unsafe-eval` ; routes endpoints locaux authentifiées ; clé API jamais acceptée hors vault ; garde-fous web_fetch conservés et rendus actionnables.
