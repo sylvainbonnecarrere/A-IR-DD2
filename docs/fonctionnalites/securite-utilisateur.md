@@ -24,8 +24,8 @@ Savoir exactement ce qui quitte votre navigateur et ce qui n'en sort jamais, pou
 
 ## Limites assumées (transparence)
 
-- JWT de session stocké côté navigateur (`localStorage`) et CSP en **Report-Only** à date : le chantier de durcissement (cookie HttpOnly, CSP bloquante) est **prioritaire avant toute nouveauté COM/MCP** (arbitrage propriétaire, audit §4.3). En usage local sur votre poste, le risque est maîtrisé ; ne pas exposer l'instance sur un serveur public en l'état.
-- Routes de modèles locaux en `optionalAuth` : acceptable en local, à ne pas exposer sur serveur public (variable `LOCAL_ENDPOINTS_REQUIRE_AUTH` prévue en mode `dedicated`).
+- JWT de session en **cookie HttpOnly** + holder mémoire côté navigateur (lot L2, PR #209) ; aucun secret en `localStorage`. CSP **bloquante en production** (lot L3, PR #208), Report-Only en dev uniquement. Voir `Guides/Features/J10-RUNTIME/backlog/synthese-chantier-point5-securite-2026-12-31.md`.
+- Routes de modèles locaux en `requireAuth` (lot L1, PR #205) : 401 sans token ; en mode `dedicated`, `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` est **obligatoire** (démarrage fail-closed sinon).
 
 ## Voir aussi
 

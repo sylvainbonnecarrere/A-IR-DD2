@@ -28,10 +28,21 @@ Dette deps : #206 `7630978` (ws 8.23.4, 2 advisories high du 2026-12-31) — aud
 
 1. ~~**L3b** scoping `connect-src`~~ ✅ **soldé : PR #210 mergée `0698c2c`** — directive actée @09 + amendement @02 (`'self'` + ws/wss loopback + `http://[::1]:*`), gate CI `guard-csp-connect-src.mjs` + self-test, verdict @09 #issuecomment-8262316895 ; **QA staging DoD §8 restant** (CSP bloquante déployée, filet réel).
 2. ~~**H6(c)** scoping web_fetch~~ ✅ **soldé : PR #211 mergée `ccffe1d`** — proposition validée @02 avant code (#issuecomment-8260894027), scope C1+C2 graphe V2 câblé, param optionnel fail-safe, test croisé double chemin, verdict @09 #issuecomment-8261995980.
-3. **L4** egress staging — ops @04, 2 commandes sudo (`gateway-egress-setup.sh` + `--check`), hors PR code ; + `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod avant redémarrage (note @02 #205).
-4. **Vigilances tracées non bloquantes** : serving `frontend-dist` en prod (QA staging DoD §8 pour que la CSP bloquante s'applique au document servi) ; violation CSP eval au startup en dev (Report-Only) ; `webSocketService.ts:117` hardcodé `http://localhost:3001` → à rendre same-origin/`API_BASE_URL` en prod (suivi séparé, hors L3b).
-5. **Fin de chantier** : revue groupée @02/@03/@10 + synthèse écrite → débloque le chantier COM/MCP (condition non négociable §4.3/§4.4/§4.9).
+3. **L4** egress staging — ◐ **NON soldé** : self-test **local** OK (Git Bash, machine Windows, 2026-12-31 — preuve `732fb8d8`) (`airdd2-egress-allowed` / `AIRDD2-EGRESS` / `AIRDD2-EGRESS-V6` / `docker0`) — **install + `--check` sur l’hôte staging Linux : À FAIRE** (@04 ops, garde n°2) (écart @02 #issuecomment-8266829850) ; + `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod avant redémarrage (note @02 #205).
+4. **Vigilances tracées non bloquantes** : serving `frontend-dist` en prod (QA staging DoD §8 pour que la CSP bloquante s'applique au document servi) ; violation CSP eval au startup en dev (Report-Only) ; `webSocketService.ts:117` hardcodé `http://localhost:3001` → à rendre same-origin/`API_BASE_URL` en prod (suivi séparé, hors L3b — **à inclure dans la QA staging connect-src**).
+5. **Fin de chantier** : revue groupée @02/@03/@10 + synthèse écrite → débloque le chantier COM/MCP (condition non négociable §4.3/§4.4/§4.9). **Livrables produits** (PR `vibe/sec-fin-chantier-synthese`) :
+   - dossier de revue groupée : `revue-groupee-point5-securite-2026-12-31.md` (checklist de conformité par lot, insights 55–60 + PR) — à transmettre au propriétaire pour @02/@03/@10 ;
+   - proposition de verdict de déblocage §4.3 + cadrage COM/MCP : `verdict-deblocage-4-3-2026-12-31.md` — **soumise à l'arbitrage @09** ;
+   - plan QA staging DoD §8 : `plan-qa-staging-dod8-2026-12-31.md` — à planifier avec @09.
 6. Puis **point 6 use-cases triggers PM/QA** (reco propriétaire attendue) — **J11-MEDIAS ne s'ouvre pas avant** (décision @09 actée).
+
+## 5. Verdict de déblocage §4.3 — proposition (arbitrage @09)
+
+Voir `verdict-deblocage-4-3-2026-12-31.md` : la condition « aucune US persistance backend COM / MCP tant que L1–L4 + H6 ne sont pas soldés et revus » est **proposée levée sous deux conditions de garde** — (a) revue groupée @02/@03/@10 du dossier prêt à transmettre, (b) QA staging DoD §8 restante (CSP bloquante prod, connect-src scopé, web_fetch publication + runtime). Le cadrage du chantier COM/MCP (§4.3 + §4.4 + §4.9 en chantier commun, arbitrage propriétaire 29/12) y est proposé en 3 phases.
+
+## 6. Plan QA staging DoD §8
+
+Voir `plan-qa-staging-dod8-2026-12-31.md` : CSP bloquante prod (topologie `frontend-dist`), connect-src scopé dans les DEUX sens (socket.io temps réel, SSE, LLM locaux `localhost`/`127.0.0.1`/`[::1]`), web_fetch publication + runtime, self-tests L4 egress, `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod.
 
 ## 4. Posture de sécurité résultante
 
