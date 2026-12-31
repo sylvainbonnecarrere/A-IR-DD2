@@ -13,12 +13,7 @@
  * `monaco-editor/language/...`.
  */
 import * as monaco from 'monaco-editor';
-import {
-  css as monacoCss,
-  html as monacoHtml,
-  json as monacoJson,
-  typescript as monacoTypescript,
-} from 'monaco-editor';
+import { css as monacoCss, html as monacoHtml, json as monacoJson, typescript as monacoTypescript } from 'monaco-editor';
 import { loader } from '@monaco-editor/react';
 
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
