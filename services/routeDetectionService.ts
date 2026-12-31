@@ -5,6 +5,7 @@
 
 import { LLMCapability } from '../types';
 import { getBackendUrl } from '../config/api.config';
+import { readStoredAuthDataForSession } from '../utils/authSessionService';
 
 interface DetectionResult {
   healthy: boolean;
@@ -84,10 +85,14 @@ export async function detectLocalLLMCapabilities(endpoint: string): Promise<Dete
     const proxyUrl = `${getBackendUrl()}/api/local-llm/detect-capabilities?endpoint=${encodeURIComponent(endpoint)}`;
     console.debug(`[LocalLLMDetection] Calling backend proxy: ${proxyUrl}`);
 
+    // L1-3b (@09) : les routes endpoints locaux sont en requireAuth — joindre le
+    // token de session quand il est disponible (guest = 401, comportement attendu).
+    const sessionAuth = readStoredAuthDataForSession();
     const response = await fetch(proxyUrl, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
+        ...(sessionAuth?.accessToken ? { Authorization: `Bearer ${sessionAuth.accessToken}` } : {}),
       },
       signal: AbortSignal.timeout(15000), // 15s timeout pour tous les tests
     });

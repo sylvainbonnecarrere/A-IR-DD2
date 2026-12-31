@@ -12,7 +12,7 @@ import { detectLocalLLMCapabilities } from '../services/localLLMService';
 import { lmstudioRateLimiter } from '../middleware/rateLimiter';
 import { logLMStudioRequest } from '../middleware/logger';
 import { LOCAL_ENDPOINT_POLICY_ERROR } from '../utils/localEndpointPolicy';
-import { optionalAuth } from '../middleware/auth.middleware';
+import { requireAuth } from '../middleware/auth.middleware';
 import { isEndpointAccessibleForUser } from '../services/localEndpointAccess.service';
 
 const router = Router();
@@ -20,7 +20,11 @@ const router = Router();
 // Appliquer middlewares
 router.use(lmstudioRateLimiter);
 router.use(logLMStudioRequest);
-router.use(optionalAuth);
+// L1-3b (chantier sécurité 2026-12-31) : auth OBLIGATOIRE sur les routes
+// endpoints locaux (ex-IP privées) — plus de accès anonyme via optionalAuth.
+// En mode `dedicated`, LOCAL_ENDPOINTS_REQUIRE_AUTH=true est en outre
+// obligatoire au bootstrap (fail-closed, voir localEndpointAuthPolicy).
+router.use(requireAuth);
 
 /**
  * GET /api/local-llm/detect-capabilities

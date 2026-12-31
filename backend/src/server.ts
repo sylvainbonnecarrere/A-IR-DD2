@@ -66,6 +66,7 @@ import { GenericWorkflowWorker } from './services/j10/GenericWorkflowWorker';
 import { TriggerScheduler } from './services/j10/triggerScheduler.service';
 import { RunEventTailer } from './services/j10/runEventTailer.service';
 import { resolveJ10WorkerMode } from './services/j10/workerMode';
+import { assertLocalEndpointsAuthEnv } from './services/j10/localEndpointAuthPolicy';
 import {
   createRealEffectHandlersFactory,
   isJ10EffectHandlersWired,
@@ -359,6 +360,16 @@ let serverStarted = false;
 async function startServer() {
   if (serverStarted) {
     return httpServer;
+  }
+
+  // L1-3b (chantier sécurité 2026-12-31) : fail-closed au bootstrap — en mode
+  // `dedicated`, LOCAL_ENDPOINTS_REQUIRE_AUTH=true est obligatoire (routes
+  // endpoints locaux en requireAuth). En cas de violation : log + exit(1).
+  try {
+    assertLocalEndpointsAuthEnv();
+  } catch (error) {
+    logger.error('[Security L1-3b] Bootstrap refusé (LOCAL_ENDPOINTS_REQUIRE_AUTH) :', error);
+    process.exit(1);
   }
 
   try {

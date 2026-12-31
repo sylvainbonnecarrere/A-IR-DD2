@@ -12,7 +12,7 @@ import type { ChatCompletionRequest } from '../types/lmstudio.types';
 import { lmstudioRateLimiter, strictRateLimiter } from '../middleware/rateLimiter';
 import { validateChatRequest, validateEndpoint, validateChatOptions } from '../middleware/validateLMStudioRequest';
 import { logLMStudioRequest, errorHandler } from '../middleware/logger';
-import { optionalAuth } from '../middleware/auth.middleware';
+import { requireAuth } from '../middleware/auth.middleware';
 
 const router = Router();
 
@@ -37,7 +37,11 @@ function toLMStudioErrorResponse(error: unknown) {
 // Appliquer les middlewares globaux à toutes les routes LMStudio
 router.use(lmstudioRateLimiter); // Rate limiting global
 router.use(logLMStudioRequest); // Logging des requêtes
-router.use(optionalAuth); // Optional auth for profile-based endpoint authorization
+// L1-3b (chantier sécurité 2026-12-31) : auth OBLIGATOIRE (requireAuth) —
+// les routes proxy endpoints locaux (IP privées) n'acceptent plus d'accès
+// anonyme. En mode `dedicated`, LOCAL_ENDPOINTS_REQUIRE_AUTH=true est en outre
+// obligatoire au bootstrap (fail-closed, voir localEndpointAuthPolicy).
+router.use(requireAuth); // Auth required for local endpoint proxy authorization
 router.use(validateEndpoint); // Validation endpoint localhost
 
 /**
