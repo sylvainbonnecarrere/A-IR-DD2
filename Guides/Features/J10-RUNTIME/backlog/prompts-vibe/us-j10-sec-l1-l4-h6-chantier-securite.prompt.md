@@ -1,6 +1,6 @@
 # Prompt Vibe — Point 5 @09 : chantier sécurité L1–L4 + H6 (avant COM persistant / MCP)
 
-> **PRÊT — à lancer sur main `9b0ca8a`.** Branche par lot : `vibe/sec-l1-<suffix>`, `vibe/sec-h6-<suffix>`, `vibe/sec-l3-<suffix>`, `vibe/sec-l2-<suffix>` (worktree séparé par lot).
+> **PRÊT — à lancer depuis la main courante** (au 2026-12-31 : `6b68508`, post-#203 ; chantier TIM soldé → point 5 débloqué). Voir le script de lancement : `launch-point5-securite-l1-l4-h6.md`. Branche par lot : `vibe/sec-l1-<suffix>`, `vibe/sec-h6-<suffix>`, `vibe/sec-l3-<suffix>`, `vibe/sec-l2-<suffix>` (worktree séparé par lot).
 > **Agents :** @02-sécurité (**owner**), @03-backend, @06-frontend, @10-securite-audit (revue), @04-cicd-installation (L4 ops), @09 (verdict/merge).
 > **Source :** §4.3 du rapport `Guides/Features/J10-RUNTIME/backlog/j10-backlog-cloture-gains-faisabilite-partie1.md` (validé propriétaire 29/12) + TODO `Guides/60-suivi/J10-RUNTIME-reste-a-faire.md` ligne « condition non négociable §4.3 ».
 
