@@ -200,6 +200,29 @@ export function createJ10RunsReadRateLimiter(max: number = resolveJ10RunsReadRat
 
 export const j10RunsReadRateLimiter = createJ10RunsReadRateLimiter();
 
+/**
+ * Rate limiter LECTURE des routes d'auth (lot L2, 2026-12-31) : `GET /api/auth/me`
+ * fait de l'autorisation (requireAuth) — CodeQL "Missing rate limiting" sinon.
+ * Par utilisateur (clé = userId JWT, repli IP), 60 req/min (300 en NODE_ENV=test).
+ */
+export const authReadRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 300 : 60,
+  keyGenerator: (req) => {
+    const user = req.user as IUser | undefined;
+    if (user?.id) return `auth-read:${user.id}`;
+    return req.ip ? ipKeyGenerator(req.ip) : 'auth-read:unknown';
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    const user = req.user as IUser | undefined;
+    logger.warn('[Auth read] Rate limit exceeded', { userId: user?.id ?? null });
+    res.set('Retry-After', '60');
+    res.status(429).json({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+  },
+});
+
 export function createJ10TriggerTestRateLimiter(max = process.env.NODE_ENV === 'test' ? 100 : 10): RateLimitRequestHandler {
   return rateLimit({
     windowMs: 60 * 1000,

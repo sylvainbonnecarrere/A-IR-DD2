@@ -5,6 +5,7 @@ import { User } from '../models/User.model';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { setAuthCookies, clearAuthCookies, ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../utils/cookies';
 import { requireAuth } from '../middleware/auth.middleware';
+import { authReadRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validation.middleware';
 import { WorkflowSelfHealingService } from '../services/workflowSelfHealing.service';
 
@@ -219,7 +220,7 @@ router.post('/refresh', validateRequest(refreshSchema), async (req, res) => {
  * access token frais pour les appels API en Bearer (mémoire uniquement côté
  * front — jamais persisté dans un stockage navigateur).
  */
-router.get('/me', requireAuth, (req, res) => {
+router.get('/me', requireAuth, authReadRateLimiter, (req, res) => { // lot L2 : rate-limited (CodeQL missing-rate-limiting)
   const user = req.user as InstanceType<typeof User>;
   const cookieToken = req.cookies?.[ACCESS_TOKEN_COOKIE];
   const accessToken =
