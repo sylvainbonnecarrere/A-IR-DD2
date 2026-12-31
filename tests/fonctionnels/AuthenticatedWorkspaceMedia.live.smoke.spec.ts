@@ -333,9 +333,12 @@ test.describe('Authenticated workspace media live', () => {
       }
     });
 
-    await page.addInitScript((authData: StoredAuthData) => {
-      window.localStorage.setItem('auth_data_v1', JSON.stringify(authData));
-    }, fixture.authData);
+    // Lot L2 : session injectée en cookies HttpOnly (plus de localStorage) ;
+    // l'app restaure la session via GET /api/auth/me au boot.
+    await page.context().addCookies([
+      { name: 'access_token', value: fixture.authData.accessToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: fixture.authData.refreshToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
 
     await gotoAndWaitForUserSettings(page);
 
@@ -446,9 +449,12 @@ test.describe('Authenticated workspace media live', () => {
       }
     });
 
-    await page.addInitScript((authData: StoredAuthData) => {
-      window.localStorage.setItem('auth_data_v1', JSON.stringify(authData));
-    }, fixture.authData);
+    // Lot L2 : session injectée en cookies HttpOnly (plus de localStorage) ;
+    // l'app restaure la session via GET /api/auth/me au boot.
+    await page.context().addCookies([
+      { name: 'access_token', value: fixture.authData.accessToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: fixture.authData.refreshToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
 
     await gotoAndWaitForUserSettings(page);
 
@@ -545,9 +551,12 @@ test.describe('Authenticated workspace media live', () => {
       }
     });
 
-    await page.addInitScript((authData: StoredAuthData) => {
-      window.localStorage.setItem('auth_data_v1', JSON.stringify(authData));
-    }, fixture.authData);
+    // Lot L2 : session injectée en cookies HttpOnly (plus de localStorage) ;
+    // l'app restaure la session via GET /api/auth/me au boot.
+    await page.context().addCookies([
+      { name: 'access_token', value: fixture.authData.accessToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: fixture.authData.refreshToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
 
     await gotoAndWaitForUserSettings(page);
 
@@ -714,9 +723,12 @@ test.describe('Authenticated workspace media live', () => {
       }
     });
 
-    await page.addInitScript((authData: StoredAuthData) => {
-      window.localStorage.setItem('auth_data_v1', JSON.stringify(authData));
-    }, fixture.authData);
+    // Lot L2 : session injectée en cookies HttpOnly (plus de localStorage) ;
+    // l'app restaure la session via GET /api/auth/me au boot.
+    await page.context().addCookies([
+      { name: 'access_token', value: fixture.authData.accessToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: fixture.authData.refreshToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
 
     await gotoAndWaitForUserSettings(page);
 
@@ -750,9 +762,12 @@ test.describe('Authenticated workspace media live', () => {
       mediaStorage: 'workspace',
     });
 
-    await page.addInitScript((authData: StoredAuthData) => {
-      window.localStorage.setItem('auth_data_v1', JSON.stringify(authData));
-    }, fixture.authData);
+    // Lot L2 : session injectée en cookies HttpOnly (plus de localStorage) ;
+    // l'app restaure la session via GET /api/auth/me au boot.
+    await page.context().addCookies([
+      { name: 'access_token', value: fixture.authData.accessToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: fixture.authData.refreshToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
 
     await gotoAndWaitForUserSettings(page);
 
@@ -862,9 +877,12 @@ test.describe('Authenticated workspace media live', () => {
       mediaStorage: 'workspace',
     });
 
-    await page.addInitScript((authData: StoredAuthData) => {
-      window.localStorage.setItem('auth_data_v1', JSON.stringify(authData));
-    }, fixture.authData);
+    // Lot L2 : session injectée en cookies HttpOnly (plus de localStorage) ;
+    // l'app restaure la session via GET /api/auth/me au boot.
+    await page.context().addCookies([
+      { name: 'access_token', value: fixture.authData.accessToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: fixture.authData.refreshToken, url: `${BACKEND_URL}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
 
     await gotoAndWaitForUserSettings(page);
 

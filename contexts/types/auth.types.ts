@@ -57,12 +57,15 @@ export interface AuthResponse {
 }
 
 /**
- * Auth data stored in localStorage
+ * Auth data — lot L2 : plus persisté en localStorage. Le holder mémoire
+ * (`utils/authSessionStorage.ts`) garde la session de la page ; la persistance
+ * est assurée par les cookies HttpOnly posés par le backend. `refreshToken`
+ * devient optionnel : après un rechargement, seul le cookie HttpOnly le porte.
  */
 export interface StoredAuthData {
   user: User;
   accessToken: string;
-  refreshToken: string;
+  refreshToken?: string;
 }
 
 export type AuthSessionStatus = 'loading' | 'restoring-session' | 'degraded' | 'ready';

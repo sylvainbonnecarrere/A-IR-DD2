@@ -14,10 +14,23 @@
 import React from 'react';
 import { render, waitFor, act } from '@testing-library/react';
 import { AuthProvider, useAuth } from '../../contexts';
+import { authSessionStorage } from '../../utils/authSessionStorage';
 
 const TEST_ONLY_PASSWORD = 'test-only-password-123';
 
 const mockApiGet = jest.fn();
+
+// Lot L2 : l'hydratation au boot appelle GET /api/auth/me — on route le mock fetch
+// par URL pour ne pas consommer le mock du login/register.
+function mockAuthFetch(payload: unknown) {
+  global.fetch = jest.fn().mockImplementation((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('/api/auth/me')) {
+      return Promise.resolve({ ok: false, status: 401, json: async () => ({ error: 'Non authentifié' }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: async () => payload });
+  });
+}
 
 jest.mock('../../utils/apiClient', () => ({
   __esModule: true,
@@ -65,7 +78,9 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     localStorage.clear();
+    authSessionStorage.clear();
     mockApiGet.mockResolvedValue({ data: [] });
+    mockAuthFetch({});
   });
 
   describe('API Key Fetch on Login', () => {
@@ -95,10 +110,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
 
       let authState!: ReturnType<typeof useAuth>;
 
-      global.fetch = jest.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockLoginResponse,
-      });
+      mockAuthFetch(mockLoginResponse);
       mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       const { getByTestId } = render(
@@ -143,10 +155,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
 
       let authState!: ReturnType<typeof useAuth>;
 
-      global.fetch = jest.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockLoginResponse,
-      });
+      mockAuthFetch(mockLoginResponse);
       mockApiGet.mockRejectedValueOnce(new Error('Network Error'));
 
       const { getByTestId } = render(
@@ -192,10 +201,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
 
       let authState!: ReturnType<typeof useAuth>;
 
-      global.fetch = jest.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockLoginResponse,
-      });
+      mockAuthFetch(mockLoginResponse);
       mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       render(
@@ -212,13 +218,11 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         await authState.login('user@test.com', TEST_ONLY_PASSWORD);
       });
 
-      // Check localStorage
-      const authData = localStorage.getItem('auth_data_v1');
-      expect(authData).toBeTruthy();
-
-      const parsed = JSON.parse(authData || '{}');
-      expect(parsed.llmApiKeys).toBeUndefined();
-      expect(JSON.stringify(parsed)).not.toContain('openai-test-key-placeholder');
+      // Lot L2 : plus de session en localStorage — le holder mémoire ne contient
+      // jamais de clés LLM, et aucune copie localStorage n'existe.
+      expect(localStorage.getItem('auth_data_v1')).toBeNull();
+      const stored = authSessionStorage.read();
+      expect(stored.status === 'ok' ? JSON.stringify(stored.data) : '').not.toContain('openai-test-key-placeholder');
     });
 
     test('should clear API keys on logout', async () => {
@@ -239,10 +243,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
 
       let authState!: ReturnType<typeof useAuth>;
 
-      global.fetch = jest.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockLoginResponse,
-      });
+      mockAuthFetch(mockLoginResponse);
       mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       const { getByTestId } = render(
@@ -284,20 +285,9 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
         refreshToken: 'refresh-token-123',
       };
 
-      const mockApiKeysResponse = [];
-
       let authState!: ReturnType<typeof useAuth>;
 
-      global.fetch = jest
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockLoginResponse,
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => mockApiKeysResponse,
-        });
+      mockAuthFetch(mockLoginResponse);
 
       render(
         <AuthProvider>
@@ -347,10 +337,7 @@ describe('J4.2: LLM API Keys Fetch at Login', () => {
 
       let authState!: ReturnType<typeof useAuth>;
 
-      global.fetch = jest.fn().mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockRegisterResponse,
-      });
+      mockAuthFetch(mockRegisterResponse);
       mockApiGet.mockResolvedValue({ data: mockApiKeysResponse });
 
       const { getByTestId } = render(

@@ -114,10 +114,11 @@ async function fulfillJson(route: Route, response: RouteResponse) {
 }
 
 async function bootstrapGuestSession(page: Page, withGuestWorkflow = false) {
+  // Lot L2 : plus de session en localStorage — on s'assure qu'aucun cookie
+  // d'auth n'est présent (mode guest = GET /api/auth/me -> 401).
+  await page.context().clearCookies();
   await page.addInitScript(
     ({ withGuestWorkflow, guestWorkflowStorageKey }) => {
-      localStorage.removeItem('auth_data_v1');
-
       if (withGuestWorkflow) {
         localStorage.setItem(
           guestWorkflowStorageKey,
@@ -134,28 +135,12 @@ async function bootstrapGuestSession(page: Page, withGuestWorkflow = false) {
 }
 
 async function bootstrapAuthenticatedSession(page: Page, state: MockScenarioState) {
-  await page.addInitScript(
-    ({ loginAccessToken, refreshToken, userId, userEmail }) => {
-      localStorage.setItem(
-        'auth_data_v1',
-        JSON.stringify({
-          user: {
-            id: userId,
-            email: userEmail,
-            role: 'user',
-          },
-          accessToken: loginAccessToken,
-          refreshToken,
-        }),
-      );
-    },
-    {
-      loginAccessToken: state.loginAccessToken,
-      refreshToken: state.refreshToken,
-      userId: state.userId,
-      userEmail: state.userEmail,
-    },
-  );
+  // Lot L2 : la session est restaurée via le cookie HttpOnly access_token
+  // (GET /api/auth/me mocké ci-dessous) — aucun token en localStorage.
+  await page.context().addCookies([
+    { name: 'access_token', value: state.loginAccessToken, url: 'http://localhost:3001/', httpOnly: true, sameSite: 'Lax' },
+    { name: 'refresh_token', value: state.refreshToken, url: 'http://localhost:3001/', httpOnly: true, sameSite: 'Lax' },
+  ]);
 }
 
 async function installAuthWorkspaceMocks(page: Page, state: MockScenarioState, agentName: string) {
@@ -168,6 +153,21 @@ async function installAuthWorkspaceMocks(page: Page, state: MockScenarioState, a
     const method = request.method();
     const authHeader = request.headers()['authorization'] || '';
     const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+    if (path === '/api/auth/me' && method === 'GET') {
+      // Lot L2 : restauration de session depuis le cookie HttpOnly access_token.
+      const cookieHeader = request.headers()['cookie'] || '';
+      if (cookieHeader.includes(`access_token=${state.loginAccessToken}`)) {
+        return fulfillJson(route, {
+          status: 200,
+          body: {
+            user: { id: state.userId, email: state.userEmail, role: 'user' },
+            accessToken: state.loginAccessToken,
+          },
+        });
+      }
+      return fulfillJson(route, { status: 401, body: { error: 'Non authentifié' } });
+    }
 
     if (path === '/api/auth/login' && method === 'POST') {
       state.latestAccessToken = state.loginAccessToken;
@@ -408,14 +408,9 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
 
     await openAppAndWaitForAgent(page, agentName);
 
-    const tokenRefreshCompleted = page.waitForFunction(() => {
-      const stored = localStorage.getItem('auth_data_v1');
-      if (!stored) {
-        return false;
-      }
-
-      return JSON.parse(stored).accessToken === 'refreshed-workflow-token';
-    });
+    // Lot L2 : le token refreshé vit en mémoire (plus de localStorage) —
+    // on attend que le mock /api/auth/refresh ait été appelé.
+    const tokenRefreshCompleted = expect.poll(() => state.refreshRequests, { timeout: 30_000 }).toBe(1);
 
     await expectAgentNeverDisappears(page, agentName, 7, 180);
     await tokenRefreshCompleted;
@@ -447,14 +442,8 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
 
     state.requireFreshWorkspaceToken = true;
 
-    const resumeRefreshCompleted = page.waitForFunction(() => {
-      const stored = localStorage.getItem('auth_data_v1');
-      if (!stored) {
-        return false;
-      }
-
-      return JSON.parse(stored).accessToken === 'sleep-new-token';
-    });
+    // Lot L2 : idem — le token refreshé reste en mémoire navigateur.
+    const resumeRefreshCompleted = expect.poll(() => state.refreshRequests, { timeout: 30_000 }).toBe(1);
 
     await page.evaluate(() => {
       window.dispatchEvent(new Event('focus'));

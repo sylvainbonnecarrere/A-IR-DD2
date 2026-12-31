@@ -44,15 +44,21 @@ export const readStoredAuthDataForSession = (): StoredAuthData | null => {
   return storedAuth.data;
 };
 
-export const requestAccessTokenRefresh = async (refreshToken: string): Promise<string> => {
+/**
+ * Lot L2 : le refresh token est lu par le backend depuis le cookie HttpOnly
+ * `refresh_token` (envoyé automatiquement avec `withCredentials`). Le paramètre
+ * `refreshToken` reste accepté en fallback (body) pour les appels hors navigateur.
+ */
+export const requestAccessTokenRefresh = async (refreshToken?: string): Promise<string> => {
   const { data } = await axios.post<{ accessToken: string }>(
     `${API_BASE_URL}${REFRESH_ENDPOINT}`,
-    { refreshToken },
+    refreshToken ? { refreshToken } : {},
     {
       headers: {
         'Content-Type': 'application/json',
       },
       timeout: 10000,
+      withCredentials: true, // lot L2 : joint le cookie HttpOnly refresh_token
     },
   );
 
@@ -70,13 +76,17 @@ export const refreshStoredSessionAccessToken = async (): Promise<string> => {
 
   const storedAuthData = readStoredAuthDataForSession();
 
-  if (!storedAuthData?.refreshToken) {
+  // Lot L2 : le refresh token peut ne plus être en mémoire (rechargement) —
+  // le cookie HttpOnly `refresh_token` est alors utilisé côté serveur.
+  if (!storedAuthData?.accessToken) {
     authSessionStorage.clear();
     emitAuthSessionDegraded('missing_refresh_token', 'Session expirée. Veuillez vous reconnecter.');
     throw new Error('No refresh token available');
   }
 
-  refreshStoredSessionPromise = requestAccessTokenRefresh(storedAuthData.refreshToken)
+  // Lot L2 : cookie HttpOnly d'abord ; le refreshToken mémoire n'est envoyé en
+  // body que s'il est connu (session login sans rechargement).
+  refreshStoredSessionPromise = requestAccessTokenRefresh(storedAuthData.refreshToken || undefined)
     .then((accessToken) => {
       authSessionStorage.write({
         ...storedAuthData,

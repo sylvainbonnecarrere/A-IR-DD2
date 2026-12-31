@@ -7,6 +7,7 @@ import { configureRuntimeEventEmitter } from './services/runtimeEventPublisher.s
 import helmet from 'helmet';
 import mongoSanitize from 'express-mongo-sanitize';
 import passport from './middleware/auth.middleware';
+import { cookieParserLite } from './utils/cookies';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import config, { validateConfig } from './config/environment';
 import { LMSTUDIO_CONFIG } from './config/lmstudio.config';
@@ -225,6 +226,11 @@ for (const mediaPrefix of ['/api/media', '/api/agent-instances', '/api/workflows
 app.use('/api/j10/webhooks', express.raw({ type: () => true, limit: '256kb' }));
 app.use(express.json({ limit: DEFAULT_BODY_LIMIT }));
 app.use(express.urlencoded({ limit: DEFAULT_BODY_LIMIT, extended: true }));
+
+// ===== COOKIE PARSER (lot L2 : JWT en cookie HttpOnly) =====
+// Parsing maison minimal (aucune nouvelle dépendance, locks non touchés) :
+// attache req.cookies pour la lecture des cookies d'auth par les middlewares.
+app.use(cookieParserLite);
 
 // ===== PASSPORT INITIALIZATION =====
 app.use(passport.initialize());

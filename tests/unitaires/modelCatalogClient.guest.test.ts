@@ -1,11 +1,11 @@
 import { fetchModelCatalog } from '../../services/llm/modelCatalogClient';
 import { __resetBackendReachabilityForTests, noteBackendNetworkError } from '../../utils/backendReachability';
-
-const AUTH_KEY = 'auth_data_v1';
+import { authSessionStorage } from '../../utils/authSessionStorage';
 
 describe('fetchModelCatalog — repli invité / backend down (QA wave 6)', () => {
   beforeEach(() => {
     localStorage.clear();
+    authSessionStorage.clear();
     __resetBackendReachabilityForTests();
   });
   afterEach(() => __resetBackendReachabilityForTests());
@@ -19,7 +19,7 @@ describe('fetchModelCatalog — repli invité / backend down (QA wave 6)', () =>
   });
 
   it('backend down : aucune requête non plus', async () => {
-    localStorage.setItem(AUTH_KEY, JSON.stringify({ user: { id: 'u' }, accessToken: 'tok', refreshToken: 'rt' }));
+    authSessionStorage.write({ user: { id: 'u', email: 'u@test.local', role: 'user' as const }, accessToken: 'tok', refreshToken: 'rt' });
     noteBackendNetworkError();
     const fetchSpy = jest.fn();
     const catalog = await fetchModelCatalog({ fetchImpl: fetchSpy as unknown as typeof fetch });
@@ -28,7 +28,7 @@ describe('fetchModelCatalog — repli invité / backend down (QA wave 6)', () =>
   });
 
   it('avec session : la requête part bien (régression)', async () => {
-    localStorage.setItem(AUTH_KEY, JSON.stringify({ user: { id: 'u' }, accessToken: 'tok', refreshToken: 'rt' }));
+    authSessionStorage.write({ user: { id: 'u', email: 'u@test.local', role: 'user' as const }, accessToken: 'tok', refreshToken: 'rt' });
     const fetchSpy = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,

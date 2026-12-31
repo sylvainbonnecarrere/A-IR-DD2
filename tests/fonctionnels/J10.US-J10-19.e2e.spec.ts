@@ -309,11 +309,11 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
 
     // E2E navigateur : le transcript est lisible DEPUIS le navigateur (CORS
     // dev autorise 127.0.0.1) — la page sert de contexte d'appel réel.
-    await page.addInitScript((auth) => localStorage.setItem('auth_data_v1', JSON.stringify(auth)), {
-      user: { id: session.userId, email: session.email },
-      accessToken: session.token,
-      refreshToken: session.refreshToken,
-    });
+    // Lot L2 : cookies HttpOnly (plus de localStorage).
+    await page.context().addCookies([
+      { name: 'access_token', value: session.token, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: session.refreshToken, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
     await page.goto('/');
     // US-J10-23 / C5 : la liste des runs s'affiche via le dropdown « Historique »
     // (clic sur « Ouvrir le panneau Historique »).

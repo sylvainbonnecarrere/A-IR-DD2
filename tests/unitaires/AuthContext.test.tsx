@@ -17,6 +17,33 @@ import apiClient from '../../utils/apiClient';
 import * as llmConfigService from '../../services/llmConfigService';
 import * as localLLMProfileService from '../../services/localLLMProfileService';
 import { getQueryClient } from '../../providers/QueryProvider';
+import { authSessionStorage } from '../../utils/authSessionStorage';
+
+// Lot L2 : la session ne se seed plus en localStorage — on mock GET /api/auth/me
+// (restaurée depuis le cookie HttpOnly côté backend réel).
+function mockSessionRestore(authData: { user: { id: string; email: string; role?: string }; accessToken: string; refreshToken?: string }) {
+  (global.fetch as jest.Mock).mockImplementation((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('/api/auth/me')) {
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ user: authData.user, accessToken: authData.accessToken }),
+      });
+    }
+    return Promise.resolve({ ok: false, status: 401, json: async () => ({ error: 'Non authentifié' }) });
+  });
+}
+
+function mockNoSession() {
+  (global.fetch as jest.Mock).mockImplementation((input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes('/api/auth/me')) {
+      return Promise.resolve({ ok: false, status: 401, json: async () => ({ error: 'Non authentifié' }) });
+    }
+    return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+  });
+}
 
 const TEST_ONLY_PASSWORD = 'test-only-password-123';
 
@@ -82,8 +109,10 @@ const TestComponent = () => {
 describe('AuthContext', () => {
   beforeEach(() => {
     localStorage.clear();
+    authSessionStorage.clear();
     jest.clearAllMocks();
     getQueryClient().clear();
+    mockNoSession();
   });
 
   describe('Initialization', () => {
@@ -101,14 +130,14 @@ describe('AuthContext', () => {
       });
     });
 
-    test('should hydrate from localStorage if auth data exists', async () => {
+    test('should hydrate via /api/auth/me (cookie HttpOnly) if a session exists', async () => {
       const mockAuthData = {
         user: { id: '123', email: 'test@example.com', role: 'user' },
         accessToken: 'mock-access-token',
         refreshToken: 'mock-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      mockSessionRestore(mockAuthData);
 
       render(
         <AuthProvider>
@@ -116,7 +145,10 @@ describe('AuthContext', () => {
         </AuthProvider>,
       );
 
-      expect(screen.getByTestId('session-status')).toHaveTextContent('restoring-session');
+      // Lot L2 : l'hydratation passe par /api/auth/me (async) — plus de lecture synchrone.
+      await waitFor(() => {
+        expect(screen.getByTestId('session-status')).toHaveTextContent('restoring-session');
+      });
 
       await waitFor(() => {
         expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
@@ -143,7 +175,7 @@ describe('AuthContext', () => {
       expect(screen.getByTestId('loading')).toBeInTheDocument();
     });
 
-    test('should clear localStorage with malformed data', async () => {
+    test('should purge a legacy auth_data_v1 localStorage copy (migration L2)', async () => {
       localStorage.setItem('auth_data_v1', 'invalid-json');
 
       render(
@@ -167,7 +199,7 @@ describe('AuthContext', () => {
         refreshToken: 'mock-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      mockSessionRestore(mockAuthData);
       localStorage.setItem('custom_agent_templates', JSON.stringify([{ id: 'template-1' }]));
       localStorage.setItem('workflow-editor-data', JSON.stringify({ workflows: [{ id: 'workflow-1' }] }));
       localStorage.setItem('guest_save_mode', 'local');
@@ -212,14 +244,11 @@ describe('AuthContext', () => {
       jest.spyOn(apiClient, 'post').mockImplementationOnce(() => keysPromise as never);
       jest.spyOn(localLLMProfileService, 'getAllProfiles').mockImplementationOnce(() => profilesPromise as never);
 
-      localStorage.setItem(
-        'auth_data_v1',
-        JSON.stringify({
-          user: { id: '123', email: 'test@example.com', role: 'user' },
-          accessToken: 'stale-access-token',
-          refreshToken: 'mock-refresh-token',
-        }),
-      );
+      mockSessionRestore({
+        user: { id: '123', email: 'test@example.com', role: 'user' },
+        accessToken: 'stale-access-token',
+        refreshToken: 'mock-refresh-token',
+      });
 
       render(
         <AuthProvider>
@@ -265,7 +294,7 @@ describe('AuthContext', () => {
         refreshToken: 'mock-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      mockSessionRestore(mockAuthData);
 
       render(
         <AuthProvider>
@@ -297,7 +326,7 @@ describe('AuthContext', () => {
         refreshToken: 'mock-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      mockSessionRestore(mockAuthData);
 
       render(
         <AuthProvider>

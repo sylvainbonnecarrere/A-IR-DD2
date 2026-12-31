@@ -20,9 +20,10 @@ Object.defineProperty(window, 'localStorage', {
   value: localStorageMock,
 });
 
-describe('authSessionStorage', () => {
+describe('authSessionStorage (lot L2 — holder mémoire, zero-secret navigateur)', () => {
   beforeEach(() => {
     localStorage.clear();
+    authSessionStorage.clear();
     jest.restoreAllMocks();
   });
 
@@ -30,7 +31,7 @@ describe('authSessionStorage', () => {
     expect(authSessionStorage.read()).toEqual({ status: 'missing' });
   });
 
-  test('writes and reads a valid auth payload', () => {
+  test('writes and reads a valid auth payload — JAMAIS en localStorage', () => {
     const payload = {
       user: { id: 'user-1', email: 'test@example.com', role: 'user' as const },
       accessToken: 'access-token',
@@ -39,31 +40,35 @@ describe('authSessionStorage', () => {
 
     authSessionStorage.write(payload);
 
-    expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBe(JSON.stringify(payload));
+    // Lot L2 : aucun secret persisté côté navigateur.
+    expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
     expect(authSessionStorage.read()).toEqual({ status: 'ok', data: payload });
   });
 
-  test('returns invalid when the stored payload cannot be parsed', () => {
+  test('purge une copie legacy localStorage (migration one-shot) et retourne missing', () => {
     localStorage.setItem(AUTH_STORAGE_KEY, '{invalid-json');
 
-    expect(authSessionStorage.read()).toEqual({ status: 'invalid' });
+    expect(authSessionStorage.read()).toEqual({ status: 'missing' });
+    expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
   });
 
-  test('returns invalid when storage access throws', () => {
+  test('tolère un localStorage indisponible (lecture qui throw)', () => {
     const getItemSpy = jest.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
       throw new Error('Storage read error');
     });
 
-    expect(authSessionStorage.read()).toEqual({ status: 'invalid' });
+    expect(authSessionStorage.read()).toEqual({ status: 'missing' });
 
     getItemSpy.mockRestore();
   });
 
-  test('clears the stored auth payload', () => {
+  test('clear vide le holder mémoire et purge la copie legacy', () => {
+    authSessionStorage.write({ user: { id: 'u', email: 'u@test.local', role: 'user' as const }, accessToken: 'a', refreshToken: 'r' });
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ accessToken: 'a', refreshToken: 'r' }));
 
     authSessionStorage.clear();
 
+    expect(authSessionStorage.read()).toEqual({ status: 'missing' });
     expect(localStorage.getItem(AUTH_STORAGE_KEY)).toBeNull();
   });
 });

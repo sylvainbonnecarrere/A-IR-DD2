@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const REGISTER_BUTTON_RE = /Inscription|Register|Registrieren|Registrarse|Registrar-se|Зареєструватися/i;
 const LOGIN_BUTTON_RE = /Connexion|Sign In|Anmelden|Iniciar Sesión|Fazer Login|Увійти/i;
@@ -8,14 +8,18 @@ const LOGIN_SUBMIT_BUTTON_RE = /Se connecter|Sign In|Anmelden|Iniciar Sesión|Fa
 const PASSWORD = 'Password123';
 const GUEST_MARKER_KEY = 'guest_workflow_v1';
 
-type StoredAuthData = {
-  user: {
-    id: string;
-    email: string;
+// Lot L2 : plus de session en localStorage — les tokens vivent en cookies HttpOnly.
+const BACKEND_COOKIE_URL = 'http://127.0.0.1:3001/';
+
+async function readAuthCookies(page: Page): Promise<{ accessToken: string | null; refreshToken: string | null }> {
+  const cookies = await page.context().cookies(BACKEND_COOKIE_URL);
+  const access = cookies.find((cookie) => cookie.name === 'access_token');
+  const refresh = cookies.find((cookie) => cookie.name === 'refresh_token');
+  return {
+    accessToken: access?.value ?? null,
+    refreshToken: refresh?.value ?? null,
   };
-  accessToken: string;
-  refreshToken: string;
-};
+}
 
 function buildQaEmail(): string {
   const stamp = Date.now();
@@ -51,6 +55,7 @@ test.describe('Live backend/browser smoke', () => {
     const postRegisterState = await page.evaluate(
       ([guestMarkerKey]) => {
         return {
+          // Lot L2 (zero-secret) : aucun token en localStorage après register.
           authData: window.localStorage.getItem('auth_data_v1'),
           guestMarker: window.localStorage.getItem(guestMarkerKey),
         };
@@ -58,8 +63,12 @@ test.describe('Live backend/browser smoke', () => {
       [GUEST_MARKER_KEY],
     );
 
-    expect(postRegisterState.authData).toBeTruthy();
+    expect(postRegisterState.authData).toBeNull();
     expect(postRegisterState.guestMarker).toBeNull();
+
+    const postRegisterCookies = await readAuthCookies(page);
+    expect(postRegisterCookies.accessToken).toBeTruthy();
+    expect(postRegisterCookies.refreshToken).toBeTruthy();
 
     await page.getByRole('button', { name: LOGOUT_BUTTON_RE }).click();
     await expect(page.getByRole('button', { name: LOGIN_BUTTON_RE })).toBeVisible();
@@ -71,22 +80,23 @@ test.describe('Live backend/browser smoke', () => {
 
     await expect(page.getByText(email)).toBeVisible();
 
-    const authData = await page.evaluate(() => {
-      const raw = window.localStorage.getItem('auth_data_v1');
-      return raw ? (JSON.parse(raw) as StoredAuthData) : null;
-    });
+    // Lot L2 : après login, la session est en cookie HttpOnly (jamais en localStorage).
+    const postLoginLocalAuth = await page.evaluate(() => window.localStorage.getItem('auth_data_v1'));
+    expect(postLoginLocalAuth).toBeNull();
 
-    expect(authData).not.toBeNull();
-    expect(authData?.user.email).toBe(email);
+    const authCookies = await readAuthCookies(page);
+    expect(authCookies.accessToken).toBeTruthy();
+    expect(authCookies.refreshToken).toBeTruthy();
 
+    // Le refresh fonctionne aussi SANS body : le cookie HttpOnly suffit (lot L2).
     const refreshResponse = await request.post('http://127.0.0.1:3001/api/auth/refresh', {
-      data: { refreshToken: authData!.refreshToken },
+      headers: { Cookie: `refresh_token=${authCookies.refreshToken}` },
     });
     expect(refreshResponse.ok()).toBeTruthy();
 
     const workspaceResponse = await request.get('http://127.0.0.1:3001/api/user/workspace', {
       headers: {
-        Authorization: `Bearer ${authData!.accessToken}`,
+        Authorization: `Bearer ${authCookies.accessToken}`,
       },
     });
     expect(workspaceResponse.ok()).toBeTruthy();

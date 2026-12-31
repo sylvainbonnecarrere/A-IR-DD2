@@ -99,16 +99,11 @@ async function activeWorkflowId(request: APIRequestContext, session: Session): P
 }
 
 async function openTimTriggers(page: Page, session: Session): Promise<void> {
-  await page.addInitScript((auth) => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: auth.user,
-        accessToken: auth.token,
-        refreshToken: auth.refreshToken,
-      }),
-    );
-  }, session);
+  // Lot L2 : cookies HttpOnly sur le domaine du backend triggers (plus de localStorage).
+  await page.context().addCookies([
+    { name: 'access_token', value: session.token, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+    { name: 'refresh_token', value: session.refreshToken, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+  ]);
   await page.goto('/');
   await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
   await page
@@ -142,16 +137,11 @@ async function createCronViaSchedulingUi(page: Page, session: Session, name: str
   // Le CRON est créé via la page Scheduling (/tim/scheduling) et sa modale.
   // L'injection auth est OBLIGATOIRE avant goto : sans token, loadUserWorkflows
   // échoue, currentWorkflowId reste null, la page rend l'état invalide.
-  await page.addInitScript((auth) => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: auth.user,
-        accessToken: auth.token,
-        refreshToken: auth.refreshToken,
-      }),
-    );
-  }, session);
+  // Lot L2 : cookies HttpOnly sur le domaine du backend triggers (plus de localStorage).
+  await page.context().addCookies([
+    { name: 'access_token', value: session.token, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+    { name: 'refresh_token', value: session.refreshToken, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+  ]);
   await page.goto('/');
   await page.locator('[aria-label="Tim"], [aria-label="robot_tim_name"]').first().click();
   await page

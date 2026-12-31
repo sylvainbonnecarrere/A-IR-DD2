@@ -1,12 +1,14 @@
 /**
  * @file AuthContext.tsx
- * @description Authentication context provider with localStorage persistence
+ * @description Authentication context provider — lot L2 : persistance par
+ * cookie HttpOnly (jamais de token en localStorage)
  * @domain Design Domain - Authentication
  *
  * ARCHITECTURE:
  * - Custom React Context for authentication state
- * - localStorage persistence (key: auth_data_v1)
- * - Safe hydration on app boot (no blocking)
+ * - Persistance : cookies HttpOnly `access_token` / `refresh_token` posés par le
+ *   backend (Set-Cookie) ; la session de la page vit en mémoire uniquement
+ * - Hydratation au boot : GET /api/auth/me (cookie) — re-login doux sinon
  * - Guest mode fallback (isAuthenticated = false)
  *
  * NON-RÉGRESSION: Guest mode unchanged if user is null
@@ -122,47 +124,49 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   );
 
   /**
-   * Hydrate auth from localStorage on mount
-   * SAFE: Try-catch prevents app crash if localStorage corrupted
+   * Hydrate auth on mount — lot L2 : la session est restaurée depuis le cookie
+   * HttpOnly `access_token` via GET /api/auth/me (aucun token lu en localStorage ;
+   * `authSessionStorage.read()` purge au passage toute copie legacy `auth_data_v1`).
+   * Sans cookie valide → mode guest (re-login doux).
+   * SAFE: Try-catch prevents app crash if the backend is unreachable.
    */
   useEffect(() => {
-    const hydrateFromStorage = () => {
+    let cancelled = false;
+
+    const hydrateFromSession = async () => {
       let nextSessionStatus: AuthSessionStatus = 'ready';
-      let nextError: string | null = null;
+      const nextError: string | null = null;
 
       try {
-        const storedAuth = authSessionStorage.read();
-        if (storedAuth.status === 'ok') {
-          const { user, accessToken, refreshToken }: StoredAuthData = storedAuth.data;
+        // Purge one-shot de la copie legacy localStorage (migration L2).
+        authSessionStorage.read();
 
-          // Validate structure
-          if (user && user.id && user.email && accessToken && refreshToken) {
+        const response = await fetch(`${API_BASE_URL}/api/auth/me`, {
+          method: 'GET',
+          credentials: 'include', // joint le cookie HttpOnly access_token
+        });
+
+        if (response.ok) {
+          const { user: restoredUser, accessToken: restoredToken } = (await response.json()) as {
+            user: User;
+            accessToken: string;
+          };
+          if (restoredUser && restoredUser.id && restoredUser.email && restoredToken) {
             nextSessionStatus = 'restoring-session';
-            if (isMounted) {
-              setUser(user);
-              setAccessToken(accessToken);
-              setRefreshToken(refreshToken);
-              // ⭐ J4.5: Fetch LLM keys on session restore (was missing!)
-              // Note: fetchLLMApiKeys is called via effect below
+            // Holder mémoire uniquement — jamais de stockage navigateur.
+            authSessionStorage.write({ user: restoredUser, accessToken: restoredToken });
+            if (!cancelled && isMounted) {
+              setUser(restoredUser);
+              setAccessToken(restoredToken);
+              // refreshToken inconnu après rechargement : le cookie HttpOnly le porte.
             }
-          } else {
-            // Malformed data - clear
-            authSessionStorage.clear();
-            nextSessionStatus = 'degraded';
-            nextError = 'Session locale invalide. Veuillez vous reconnecter.';
           }
-        } else if (storedAuth.status === 'invalid') {
-          authSessionStorage.clear();
-          nextSessionStatus = 'degraded';
-          nextError = 'Session locale invalide. Veuillez vous reconnecter.';
         }
+        // 401/réseau : pas de session restaurable → mode guest (ready), pas d'erreur bloquante.
       } catch {
-        authSessionStorage.clear();
-        nextSessionStatus = 'degraded';
-        nextError = 'Session locale invalide. Veuillez vous reconnecter.';
+        // Backend injoignable au boot : mode guest silencieux.
       } finally {
-        // Always finish loading (fallback to guest mode)
-        if (isMounted) {
+        if (!cancelled && isMounted) {
           setSessionStatus(nextSessionStatus);
           setError(nextError);
           setIsLoading(false);
@@ -170,7 +174,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
     };
 
-    hydrateFromStorage();
+    void hydrateFromSession();
+    return () => {
+      cancelled = true;
+    };
   }, [isMounted]);
 
   /**
@@ -218,7 +225,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, [clearAuthState]);
 
   /**
-   * Save auth data to localStorage and state
+   * Save auth data — lot L2 : holder MÉMOIRE uniquement (plus de localStorage ;
+   * les cookies HttpOnly ont été posés par le backend via Set-Cookie)
    */
   const saveAuthData = useCallback((userData: User, accessToken: string, refreshToken: string) => {
     const authData: StoredAuthData = { user: userData, accessToken, refreshToken };
@@ -295,7 +303,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
-          credentials: 'omit', // No cookies for now
+          credentials: 'include', // lot L2 : le backend pose les cookies HttpOnly access_token/refresh_token
         });
 
         if (!response.ok) {
@@ -348,6 +356,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }),
+          credentials: 'include', // lot L2 : cookies HttpOnly posés par le backend
         });
 
         if (!response.ok) {
@@ -392,6 +401,19 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * security invariant: logout => zero retention of user-specific data.
    */
   const logout = useCallback(() => {
+    // 0) Lot L2 : demander au backend de supprimer les cookies HttpOnly
+    //    access_token / refresh_token (best-effort, ne bloque pas le logout local).
+    try {
+      void fetch(`${API_BASE_URL}/api/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      }).catch(() => {
+        // Backend injoignable : le wipe local ci-dessous suffit.
+      });
+    } catch {
+      // ignore
+    }
+
     // 1) Defensive: wipe known guest keys and reset in-memory stores
     try {
       wipeGuestData();
@@ -456,14 +478,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    * (Backend endpoint will be added in Phase 2)
    */
   const refreshAccessToken = useCallback(async () => {
-    if (!refreshToken) {
-      throw new Error('No refresh token available');
-    }
-
     setSessionStatus('restoring-session');
 
     try {
-      const newAccessToken = await requestAccessTokenRefresh(refreshToken);
+      // Lot L2 : le cookie HttpOnly `refresh_token` est utilisé côté serveur ;
+      // le refreshToken mémoire n'est passé en body que s'il est connu.
+      const newAccessToken = await requestAccessTokenRefresh(refreshToken ?? undefined);
       const authData: StoredAuthData = {
         user: user as User,
         accessToken: newAccessToken,

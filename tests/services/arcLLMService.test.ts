@@ -7,9 +7,11 @@
 
 import { generateVideo } from '../../services/arcLLMService';
 import { GUEST_SECRET_KEYS, GUEST_STORAGE_KEYS, writeGuestSecret } from '../../utils/guestDataUtils';
+import { authSessionStorage } from '../../utils/authSessionStorage';
 
 describe('arcLLMService — US-SEC-08 (arc_llm_api_key via sessionStorage)', () => {
   beforeEach(() => {
+    authSessionStorage.clear();
     localStorage.clear();
     sessionStorage.clear();
     window.alert = jest.fn();
@@ -53,10 +55,8 @@ describe('arcLLMService — US-SEC-10 (mode authentifié : aucune lecture du sto
 
   it('session auth active (auth_data_v1) : aucune clé lue, même si un secret guest existe encore', async () => {
     // Session authentifiée persistée (même signal que AuthContext).
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({ accessToken: 'test-access-token', refreshToken: 'test-refresh-token', user: { id: 'u1' } }),
-    );
+    // Lot L2 : session authentifiée en mémoire (plus de localStorage).
+    authSessionStorage.write({ accessToken: 'test-access-token', refreshToken: 'test-refresh-token', user: { id: 'u1', email: 'u1@test.local', role: 'user' as const } });
     // Copie résiduelle en sessionStorage + copie legacy en localStorage.
     sessionStorage.setItem(GUEST_SECRET_KEYS.ARC_LLM_API_KEY, 'arc-residual-key-placeholder');
     localStorage.setItem('arc_llm_api_key', 'arc-legacy-key-placeholder');

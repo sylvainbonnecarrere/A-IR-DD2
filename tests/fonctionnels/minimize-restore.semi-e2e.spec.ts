@@ -40,16 +40,6 @@ const agentInstances = prototypes.map((prototype, index) => {
 });
 
 test('minimize, move and restore avoids overlap with another node', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
-        accessToken: 'token',
-        refreshToken: 'refresh',
-      }),
-    );
-  });
   const fulfill = (route: Route, body: unknown) =>
     route.fulfill({
       status: 200,
@@ -60,6 +50,13 @@ test('minimize, move and restore avoids overlap with another node', async ({ pag
   await page.route('**/api/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      // Lot L2 : session restaurée depuis le cookie HttpOnly (mock : session factice).
+      return fulfill(route, {
+        user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
+        accessToken: 'token',
+      });
+    }
     if (pathname === '/api/user/workspace' && method === 'GET') {
       return fulfill(route, {
         workflow: {

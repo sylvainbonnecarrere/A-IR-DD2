@@ -75,20 +75,17 @@ const fulfillJson = (route: Route, status: number, body: unknown) =>
   });
 
 async function installMocks(page: Page) {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
-        accessToken: 'token',
-        refreshToken: 'refresh',
-      }),
-    );
-  });
 
   await page.route('**/api/**', async (route) => {
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      // Lot L2 : session restaurée depuis le cookie HttpOnly (mock : session factice).
+      return fulfillJson(route, 200, {
+        user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
+        accessToken: 'token',
+      });
+    }
     if (pathname === '/api/user/workspace' && method === 'GET') return fulfillJson(route, 200, workspacePayload);
     if (pathname === '/api/workflows' && method === 'GET') {
       return fulfillJson(route, 200, {

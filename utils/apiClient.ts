@@ -33,6 +33,9 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
 const axiosInstance: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000, // 10 seconds
+  // Lot L2 : les cookies HttpOnly (access_token/refresh_token) sont joints aux
+  // requêtes — le backend les accepte en fallback du header Bearer.
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
