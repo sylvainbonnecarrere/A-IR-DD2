@@ -157,9 +157,12 @@ router.get('/:provider', requireAuth, async (req: Request, res: Response) => {
  * {
  *   provider: string,
  *   enabled: boolean,
- *   apiKey: string (en clair, sera chiffrée),
- *   capabilities: object
+ *   capabilities: object,
+ *   localEndpoint: string (providers locaux)
  * }
+ *
+ * L1-3a : `apiKey` est REFUSÉ (422 API_KEY_REFUSED_USE_CREDENTIALS_ENDPOINT) —
+ * chemin canonique = POST /api/llm/credentials (vault write-only).
  *
  * Response:
  * {
@@ -178,6 +181,17 @@ router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: R
     // US-J9-11 : `capabilities` est volontairement non destructuré/utilisé — le champ
     // reste accepté par le schéma (rétrocompat) mais n'est plus écrit en base.
     const { provider, apiKey, localEndpoint, enabled } = req.body;
+
+    // L1-3a (chantier sécurité 2026-12-31) : `apiKey` est REFUSÉ sur cette route,
+    // clé réelle OU valeur masquée — chemin canonique = POST /api/llm/credentials
+    // (vault write-only, CredentialVaultService = seul déchiffreur). Le front J8
+    // poste déjà SANS apiKey (write-only via /credentials) : aucun impact client.
+    if (apiKey !== undefined) {
+      return res.status(422).json({
+        error: 'apiKey refusé sur /api/llm-configs — utiliser POST /api/llm/credentials (vault write-only)',
+        code: 'API_KEY_REFUSED_USE_CREDENTIALS_ENDPOINT',
+      });
+    }
 
     // Check for masked values (user didn't change the field)
     // US-SEC-10 : '•' (repli legacy) ou '…' (maskedHint) = valeur masquée, jamais une clé

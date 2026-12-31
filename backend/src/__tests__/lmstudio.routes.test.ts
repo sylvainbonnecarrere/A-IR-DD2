@@ -3,6 +3,16 @@ import request from 'supertest';
 import lmstudioRoutes from '../routes/lmstudio.routes';
 import * as lmstudioProxyService from '../services/lmstudioProxy.service';
 
+// L1-3b : la route utilise desormais requireAuth — mocké en pass-through
+// (utilisateur factice) pour les tests de proxy. Le 401 sans token (middleware
+// RÉEL) est couvert par `local-endpoints-auth.test.ts` (sans mock).
+jest.mock('../middleware/auth.middleware', () => ({
+  requireAuth: (req: { user?: unknown }, _res: unknown, next: () => void) => {
+    req.user = { id: 'test-user' };
+    next();
+  },
+}));
+
 describe('LMStudio routes streaming handshake', () => {
   const app = express();
   app.use(express.json());

@@ -4,7 +4,7 @@
  * de `backend/.env.example` pour les variables J10-RUNTIME.
  *
  * Règles :
- *   1. PARITÉ : chaque variable `J10_*` lue par le backend
+ *   1. PARITÉ : chaque variable `J10_*` (et `LOCAL_ENDPOINTS_REQUIRE_AUTH`, lot L1-3b) lue par le backend
  *      (`process.env.J10_X` / `env.J10_X` sous `backend/src`, hors tests) doit
  *      être documentée dans `backend/.env.example` (commentaire admis) ;
  *   2. ZÉRO SECRET : aucune ligne non commentée de `.env.example` ne doit
@@ -30,8 +30,8 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SCAN_DIR = 'backend/src';
 const ENV_EXAMPLE = 'backend/.env.example';
 
-/** Variables J10 lues via `process.env.J10_X` ou `env.J10_X` (accès direct). */
-const ENV_ACCESS_RE = /(?:process\.env|env)\.J10_[A-Z][A-Z0-9_]*/g;
+/** Variables J10_* (et LOCAL_ENDPOINTS_REQUIRE_AUTH, lot L1-3b) lues par le code backend (accès direct). */
+const ENV_ACCESS_RE = /(?:process\.env|env)\.(?:J10_[A-Z][A-Z0-9_]*|LOCAL_ENDPOINTS_REQUIRE_AUTH)/g;
 
 /** Valeurs ressemblant à un secret, interdites hors commentaires. */
 const SECRET_PATTERNS = [

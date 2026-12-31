@@ -11,9 +11,10 @@
  *   et n'est jamais renvoyé ;
  * - aucune route de test/fixture n'est montée ici (les fichiers de test sont
  *   exclus des patterns par le hook anti-secret) ;
- * - routes hors périmètre de ce scan : `/api/health`, `/api/lmstudio/*` et
- *   `/api/local-llm/*` (proxy locaux loopback sans credential utilisateur —
- *   garde-fous US-SEC-06), routes runtime/sandbox (hors surface credentials).
+ * - routes hors périmètre de ce scan : `/api/health`, routes runtime/sandbox
+ *   (hors surface credentials) ; `/api/lmstudio/*` et `/api/local-llm/*` sont
+ *   des routes endpoints locaux loopback — depuis L1-3b (2026-12-31) elles sont
+ *   en **requireAuth** et couvertes par `local-endpoints-auth.test.ts` (401).
  *
  * Clés factices (canaries) uniquement.
  */
@@ -210,10 +211,16 @@ describe('Suite anti-leak HTTP (US-SEC-09)', () => {
       'POST /api/llm/credentials (canary sk-…) → 201',
       request(app).post('/api/llm/credentials').set(auth).send({ provider: 'anthropic', apiKey: CANARY_SK }).expect(201),
     );
-    // second canary via l'ancienne route llm-configs (chiffrée aussi)
+    // second canary via le vault (chemin canonique — la config Gemini existe
+    // pour les captures GET/DELETE /api/llm-configs/Gemini plus bas).
     await capture(
-      'POST /api/llm-configs (canary AIza…) → 200',
-      request(app).post('/api/llm-configs').set(auth).send({ provider: 'Gemini', enabled: true, apiKey: CANARY_AIZA }).expect(200),
+      'POST /api/llm/credentials (canary AIza… gemini → 201)',
+      request(app).post('/api/llm/credentials').set(auth).send({ provider: 'gemini', apiKey: CANARY_AIZA }).expect(201),
+    );
+    // L1-3a : l'ancienne route llm-configs REFUSE apiKey (422, jamais échoée).
+    await capture(
+      'POST /api/llm-configs (canary AIza… → 422 refusé, jamais échoé)',
+      request(app).post('/api/llm-configs').set(auth).send({ provider: 'Gemini', enabled: true, apiKey: CANARY_AIZA }).expect(422),
     );
 
     // 3. routes credentials read/test/delete
