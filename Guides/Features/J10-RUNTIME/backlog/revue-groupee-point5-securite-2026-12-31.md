@@ -61,3 +61,24 @@
 ## 4. Issue attendue de la revue groupée
 
 Un avis écrit @02/@03/@10 (conforme / écarts) qui alimentera le **verdict de déblocage §4.3** soumis à l'arbitrage @09 (`verdict-deblocage-4-3-2026-12-31.md`). La condition §4.3 ne sera levée définitivement qu'après revue groupée + QA staging DoD §8.
+
+## 5. Avis reçus (revue groupée effectuée 2026-12-31) + arbitrages @09
+
+| Avis | Commentaire PR #212 | Verdict |
+|---|---|---|
+| @02-sécurité (owner) | #issuecomment-8266829850 | ÉCARTS — 1 écart factuel bloquant (L4 « validé staging » faux) ; lots code conformes |
+| @10-securite-audit | #issuecomment-8267075184 | ÉCARTS — L4 + L2 (`/me` confusion identité/token) + H6(c) (preuves multi-chemins non prouvées, nœuds isolés exécutables) + doc obsolète |
+| @03-backend | #issuecomment-8267077361 | ÉCARTS — L2 `/me` (probe reproductible Bearer A + cookie B → user A + token B) + H6(c) (mêmes preuves) + L4 confirmé |
+| @09 (arbitrage) | #issuecomment-8266665704 + réponse #issuecomment-8267686534 + clôture ci-dessous | voir ci-dessous |
+
+### Écarts actés et leur traitement (@09, 2026-12-31)
+
+1. **Écart L4 (preuve)** — corrigé dans cette PR (`12ad248`) : `732fb8d8` = self-test **local**, L4 non exécuté sur staging. Reste dans la **garde n°2** : install + `--check` sur l'hôte staging Linux avec @04, preuve `CHECK OK` exit 0 à joindre.
+2. **Écart L2 — `/api/auth/me` peut retourner user et token de deux identités** (`auth.routes.ts:223-238`, extracteur Bearer-avant-cookie `auth.middleware.ts:28-30`) → **lot correctif R1** (chantier point 5-bis) : `/me` doit dériver user + accessToken de la **même** identité (refus si Bearer et cookie présents et distincts), tests Bearer A/cookie B et Bearer invalide/cookie valide ; aligner durée JWT défaut (24 h) vs cookie (1 h) ; `authReadRateLimiter` avant `requireAuth` sur `/me` ; purge legacy `llmConfigs` dans `user_settings_guest` ; décision 400 vs 422 pour `apiKey` non-string ; cleanup branches legacy `setApiKey`. Revue @02 + verdict @09, PR dédiée. La formulation « zero-secret absolu » est **affaiblie en « zero-secret navigateur renforcé (cookies HttpOnly + mémoire) ; les JWT restent lisibles par le JS tant que les corps de réponse les portent »** — évolution cookie-only = chantier séparé.
+3. **Écart H6(c) — preuves de non-affaiblissement multi-chemins non prouvées** → **lot correctif R2** : étendre les tests aux vrais chemins (`POST /releases`, `POST .../deployments/activate` avec `releaseId` où brouillon ≠ release, `UpdateWorkflowUseCase.execute({isActive:true})`) avec comparaison des verdicts ; **arbitrage @09 : C2 retiré** — le scope H6(c) = C1 (nœud V2 présent sur le canvas), car l'orchestrateur exécute les nœuds isolés (probe @03 : `executeNode` appelé 1× sur nœud sans arêtes) donc « hors scope = non exécutable » est faux ; seules les instances orphelines en DB restent hors scope. Amendement de la proposition H6(c) acté → revue @02 obligatoire. + propagation `issues` dans le chemin legacy `workflowService.ts:256-263` (réserve H6(b)). Revue @02 + verdict @09, PR dédiée.
+4. **Doc obsolète** `docs/fonctionnalites/securite-utilisateur.md` (JWT localStorage / CSP Report-Only / optionalAuth) — corrigée dans cette PR ; mentions legacy `optionalAuth` du TODO harmonisées.
+5. **Garde n°2 complétée** (avis @10 §2-4) : CSP bloquante prouvée sur le **document HTML servi en prod** (serving `frontend-dist` ou reverse-proxy), `webSocketService.ts:117` rendu same-origin/`API_BASE_URL` (bloquant QA prod connect-src), `backend/deploy/systemd/backend.env.example` complété (`LOCAL_ENDPOINTS_REQUIRE_AUTH`, `FRONTEND_URL`) + env réel aligné, puis QA staging DoD §8 complète.
+
+### Clôture de la garde n°1 (@09)
+
+La garde n°1 (revue groupée @02/@03/@10) est **clôturée comme « revue effectuée, écarts actés »** — pas « conforme » : 3 avis postés, écarts L2/H6(c) planifiés en lots R1/R2 (point 5-bis), écart L4 corrigé dans le dossier et relégué en garde n°2. **La condition §4.3 n'est PAS levée définitivement** : levée uniquement après (a) merge + revue @02 + verdict @09 des lots R1 et R2, (b) clôture de la garde n°2 (QA staging DoD §8 incluant install L4 + `--check` staging + `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod). **Aucune US COM/MCP n'ouvre avant.** Cadrage COM/MCP 3 phases validé mais bloqué en Phase 0. Point 6 use-cases triggers = seul bloqueur de J11-MEDIAS (inchangé).
