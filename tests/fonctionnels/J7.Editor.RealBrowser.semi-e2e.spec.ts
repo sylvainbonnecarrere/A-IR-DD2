@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
 import type { ToolTransitionRecord } from '../../types/function.types';
 
 const workflowId = '64f000000000000000000001';
@@ -620,7 +621,7 @@ async function fulfillJson(route: Route, status: number, body: unknown) {
     contentType: 'application/json',
     body: JSON.stringify(body),
     headers: {
-      'access-control-allow-origin': '*',
+      ...corsHeadersFor(route),
     },
   });
 }
@@ -658,6 +659,7 @@ async function installApiMocks(page: Page): Promise<MockApiState> {
   const isLegacyFunctionId = (toolId: string) => tools.some((tool) => tool.legacyFunctionId === toolId);
 
   await page.route('**/api/**', async (route) => {
+    if (await handleCorsPreflight(route)) return; // Lot L2 : preflight CORS credentialed
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;

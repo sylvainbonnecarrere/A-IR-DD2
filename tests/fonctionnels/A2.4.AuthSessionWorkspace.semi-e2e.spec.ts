@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
 
 const workflowId = '64f00000000000000000a240';
 const now = '2026-04-27T12:00:00.000Z';
@@ -108,7 +109,7 @@ async function fulfillJson(route: Route, response: RouteResponse) {
     contentType: 'application/json',
     body: JSON.stringify(response.body),
     headers: {
-      'access-control-allow-origin': '*',
+      ...corsHeadersFor(route),
     },
   });
 }
@@ -147,6 +148,7 @@ async function installAuthWorkspaceMocks(page: Page, state: MockScenarioState, a
   const workspacePayload = createWorkspacePayload(agentName);
 
   await page.route('**/api/**', async (route) => {
+    if (await handleCorsPreflight(route)) return; // Lot L2 : preflight CORS credentialed
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;

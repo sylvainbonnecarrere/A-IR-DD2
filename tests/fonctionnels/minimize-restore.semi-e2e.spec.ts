@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Route } from '@playwright/test';
+import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
 
 const workflowId = '64f000000000000000000001';
 const now = '2026-03-29T12:00:00.000Z';
@@ -45,9 +46,10 @@ test('minimize, move and restore avoids overlap with another node', async ({ pag
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(body),
-      headers: { 'access-control-allow-origin': '*' },
+      headers: { ...corsHeadersFor(route) },
     });
   await page.route('**/api/**', async (route) => {
+    if (await handleCorsPreflight(route)) return; // Lot L2 : preflight CORS credentialed
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
     if (pathname === '/api/auth/me' && method === 'GET') {

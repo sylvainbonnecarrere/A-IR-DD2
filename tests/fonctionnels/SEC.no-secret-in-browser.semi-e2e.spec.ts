@@ -22,6 +22,7 @@
  * Canary factice uniquement (fichier de test exclu du hook anti-secret).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
 
 const CANARY = `sk-canary${'C'.repeat(28)}`;
 const CANARY_ARC = `xai-canary${'A'.repeat(24)}`;
@@ -77,6 +78,7 @@ const SSE_BODY = [
 /** Monte les mocks `/api/**` + enregistre tout le trafic API. */
 function installApiMocks(page: Page, traffic: TrafficLog, tokens: { accessToken: string; refreshToken: string }) {
   return page.route('**/api/**', async (route) => {
+    if (await handleCorsPreflight(route)) return; // Lot L2 : preflight CORS credentialed
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
@@ -101,7 +103,7 @@ function installApiMocks(page: Page, traffic: TrafficLog, tokens: { accessToken:
         status,
         contentType,
         body: text,
-        headers: { 'access-control-allow-origin': '*', ...headers },
+        headers: { ...corsHeadersFor(route), ...headers } as Record<string, string>,
       });
     };
 

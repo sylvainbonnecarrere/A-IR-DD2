@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { createHash } from 'crypto';
 import { readFile } from 'fs/promises';
 
@@ -620,9 +620,19 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
     expect((activateLocal.body as { code: string }).code).toBe('LOCAL_MODEL_NOT_ALLOWED');
   });
 
-  test('6. Auth : 401 sans token sur toutes les routes J10, 403 cross-user', async ({ request }: { request: APIRequestContext }) => {
+  test('6. Auth : 401 sans token sur toutes les routes J10, 403 cross-user', async ({
+    request,
+    context,
+  }: {
+    request: APIRequestContext;
+    context: BrowserContext;
+  }) => {
     const owner = await registerUser(request);
     const stranger = await registerUser(request);
+    // Lot L2 : /api/auth/register pose les cookies HttpOnly dans le jar partagé au
+    // contexte — sans purge, la boucle « sans token » serait authentifiée (403 au
+    // lieu de 401). Purge avant les appels non authentifiés.
+    await context.clearCookies();
     const workflowId = await createWorkflow(request, owner, 'WF E2E auth');
 
     const created = await createRun(request, owner, workflowId, {
