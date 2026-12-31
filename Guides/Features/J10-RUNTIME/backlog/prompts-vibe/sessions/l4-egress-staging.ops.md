@@ -41,4 +41,6 @@ Preuve que le script lui-même est valide (self-test pur bash, sans root — lan
 bash backend/docker/gateway-egress-setup.sh --self-test   # attendu : self-test OK (...), exit 0
 ```
 
+**Exécuté 2026-12-31 (Git Bash, racine repo) : `self-test OK (airdd2-egress-allowed, AIRDD2-EGRESS, AIRDD2-EGRESS-V6, docker0)`, exit 0** — script validé, invariants de sécurité présents (drops privées, DNS épinglés, ipset, DROP final, aucun ACCEPT).
+
 **Conclusion** : L4 s'exécute UNIQUEMENT sur l'hôte staging Linux réel (docker0 + root + ipset) avec les 2 commandes sudo de la §1. En local Docker Desktop : rien à installer, rien à faire.
