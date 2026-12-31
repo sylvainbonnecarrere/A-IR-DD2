@@ -26,3 +26,19 @@ sudo backend/docker/gateway-egress-setup.sh --check  # 2. vérifie (exit 0 atten
 ## 3. Hors scope
 
 Prod (Gate 3 ops prod séparé : Mongo ≥ 7.0, worker dédié, healthcheck < 15 min), tout changement de code.
+
+## 4. Test local Docker Desktop / WSL2 (2026-12-31, @09) — Option A NON APPLICABLE en local
+
+Constat : `docker version` → serveur `linux 29.10.1` via contexte `desktop-linux` (npipe) ; `wsl -l -v` → `docker-desktop` Running (WSL2) ;
+`wsl -d docker-desktop -u root sh -c 'command -v iptables ip6tables ipset; ip link show docker0'` → aucun binaire trouvé + `ip: can't find device 'docker0'`.
+La VM docker-desktop (LinuxKit) n'a ni pont `docker0` ni `iptables`/`ipset` : la barrière noyau Option A ne peut pas s'y installer — cas prévu par le runbook §2 (Option B fallback si l'hôte ne permet pas iptables).
+
+Sécurité locale reste garantie par fail-closed : le gateway (processus Windows) ne trouve pas `ipset` → `ok:false` → tout run `restricted` est lancé en `--network=none` (aucun egress). Aucun trou.
+
+Preuve que le script lui-même est valide (self-test pur bash, sans root — lancer dans Git Bash à la racine du repo) :
+
+```bash
+bash backend/docker/gateway-egress-setup.sh --self-test   # attendu : self-test OK (...), exit 0
+```
+
+**Conclusion** : L4 s'exécute UNIQUEMENT sur l'hôte staging Linux réel (docker0 + root + ipset) avec les 2 commandes sudo de la §1. En local Docker Desktop : rien à installer, rien à faire.
