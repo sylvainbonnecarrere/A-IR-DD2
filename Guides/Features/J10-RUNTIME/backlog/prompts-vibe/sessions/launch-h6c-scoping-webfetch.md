@@ -19,7 +19,7 @@ Ouvre **Vibe Desktop sur `..\worktree-sec-h6c`** → nouvelle session.
 
 > Lot **H6(c) UNIQUEMENT** — branche `vibe/sec-h6c-2026-12-31`, base main `f7c8900`. Contexte : H6(a,b) livrés et mergés (#207) — `Web Fetch Tool` non attribuée par défaut sans `webSearchParams` (fallback prototype uniquement) + 422 `WEB_FETCH_GUARDRAILS_MISSING` actionnable en UI (`J10WebFetchGuardrailsError`). Voir `insight-56-sec-h6.md` + `recommandations-sec-h6-2026-12-31.md`.
 >
-> **Prompt dédié à suivre : `Guides/Features/J10-RUNTIME/backlog/prompts-vibe/us-j10-sec-h6c-scoping-webfetch.prompt.md`** (phase 1 = proposition + revue @02 bloquante, phase 2 = implémentation après validation). Référentiels : prompt maître `us-j10-sec-l1-l4-h6-chantier-securite.prompt.md` (§0 lot H6 point c) + `launch-point5-securite-l1-l4-h6.md` (ligne 2b + arbitrages).
+> Référentiels : prompt maître `us-j10-sec-l1-l4-h6-chantier-securite.prompt.md` (§0 lot H6 point c) + `launch-point5-securite-l1-l4-h6.md` (ligne 2b).
 >
 > **Mission H6(c) :** scoping du garde-fou `validateWebFetchGuardrails` (`backend/src/validators/workflow-validator.ts`, règle US-J9-05) aux agents/instances utilisant **réellement** l'outil `web_fetch` dans le graphe V2 du workflow (et non plus à toute instance portant la capability) — à condition que cela ne permette aucune régression de fuite (garde-fou publication/activation doit rester effectif pour les vrais utilisateurs de web_fetch).
 >
