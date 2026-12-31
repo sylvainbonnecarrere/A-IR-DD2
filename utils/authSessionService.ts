@@ -50,17 +50,13 @@ export const readStoredAuthDataForSession = (): StoredAuthData | null => {
  * `refreshToken` reste accepté en fallback (body) pour les appels hors navigateur.
  */
 export const requestAccessTokenRefresh = async (refreshToken?: string): Promise<string> => {
-  const { data } = await axios.post<{ accessToken: string }>(
-    `${API_BASE_URL}${REFRESH_ENDPOINT}`,
-    refreshToken ? { refreshToken } : {},
-    {
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      timeout: 10000,
-      withCredentials: true, // lot L2 : joint le cookie HttpOnly refresh_token
+  const { data } = await axios.post<{ accessToken: string }>(`${API_BASE_URL}${REFRESH_ENDPOINT}`, refreshToken ? { refreshToken } : {}, {
+    headers: {
+      'Content-Type': 'application/json',
     },
-  );
+    timeout: 10000,
+    withCredentials: true, // lot L2 : joint le cookie HttpOnly refresh_token
+  });
 
   if (!data?.accessToken) {
     throw new Error('Refresh response is missing accessToken');

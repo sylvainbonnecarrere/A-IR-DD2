@@ -223,9 +223,7 @@ router.get('/me', requireAuth, (req, res) => {
   const user = req.user as InstanceType<typeof User>;
   const cookieToken = req.cookies?.[ACCESS_TOKEN_COOKIE];
   const accessToken =
-    cookieToken && cookieToken.length > 0
-      ? cookieToken
-      : generateAccessToken({ sub: user.id, email: user.email, role: user.role });
+    cookieToken && cookieToken.length > 0 ? cookieToken : generateAccessToken({ sub: user.id, email: user.email, role: user.role });
 
   res.json({
     user: {
