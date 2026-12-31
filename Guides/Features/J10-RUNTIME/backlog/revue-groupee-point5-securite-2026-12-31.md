@@ -34,8 +34,9 @@
 - Scoping du garde-fou web_fetch au graphe V2 câblé (nœuds V2 présents ET câblés par arêtes V2 valides) — proposition validée @02 avant code (#issuecomment-8260894027).
 - **Vérifier** : fail-safe par construction (paramètre optionnel, défaut strict), **test croisé** double chemin (même état graphe → même verdict), scope recalculé à chaque appel (jamais de cache), couche runtime fail-closed + snapshots figés (non-affaiblissement).
 
-### L4 — ops egress staging (hors PR code) — validé @09
-- Self-test OK sur staging Linux : `airdrd2-egress-allowed` / `AIRDD2-EGRESS` / `AIRDD2-EGRESS-V6` / `docker0` (preuve `732fb8d8`).
+### L4 — ops egress staging (hors PR code) — ⚠️ NON soldé (écart factuel signalé @02 #issuecomment-8266829850, corrigé ici)
+- self-test **local** OK (Git Bash, machine Windows, 2026-12-31 — preuve `732fb8d8`) : `airdd2-egress-allowed` / `AIRDD2-EGRESS` / `AIRDD2-EGRESS-V6` / `docker0`.
+- **install + `--check` sur l’hôte staging Linux : À FAIRE** (@04 ops, garde n°2) — L4 n’a pas été exécuté sur staging (ni setup, ni `--check`, ni restart gateway) ; preuve staging = sortie `--check` → `CHECK OK` (exit 0).
 - **Reste** : `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod avant redémarrage (note @02 #205).
 
 ### Dette deps — PR #206 `7630978` (contexte chantier)

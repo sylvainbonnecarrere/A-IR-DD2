@@ -1,7 +1,7 @@
 # Plan QA staging DoD §8 — chantier point 5 sécurité — 2026-12-31
 
 **Statut :** à planifier avec **@09** (+ @04 pour L4 ops, @02 pour les points sécurité).
-**Contexte :** tous les lots code sont mergés (L1 #205, H6(a,b) #207, L3 #208, L2 #209, L3b #210, H6(c) #211) ; L4 egress validé sur staging. Cette QA est la **garde n°2** du verdict de déblocage §4.3 (`verdict-deblocage-4-3-2026-12-31.md`).
+**Contexte :** tous les lots code sont mergés (L1 #205, H6(a,b) #207, L3 #208, L2 #209, L3b #210, H6(c) #211) ; L4 **non exécuté sur staging** (self-test **local** OK (Git Bash, machine Windows, 2026-12-31 — preuve `732fb8d8`)) — son replay est la §4 de ce plan (garde n°2). Cette QA est la **garde n°2** du verdict de déblocage §4.3 (`verdict-deblocage-4-3-2026-12-31.md`).
 
 > **Principe issu de l'insight-59 §4** : les E2E backend (supertest) et les semi-E2E sur dev server (CSP Report-Only) **ne peuvent pas** attraper une régression CSP bloquante — le seul filet réel = **QA staging en CSP bloquante**. Tout changement de directive connect-src doit intégrer cette QA dans son DoD.
 
@@ -35,7 +35,7 @@ Lister dans le code **tous les endpoints réseau du front** avec leurs URLs effe
 
 ## 4. L4 egress staging (ops @04)
 
-- Rejouer les self-tests sur l'hôte staging Linux : `airdrd2-egress-allowed` / `AIRDD2-EGRESS` / `AIRDD2-EGRESS-V6` / `docker0` (preuve de référence `732fb8d8`).
+- Exécuter l'install sur l'hôte staging Linux : `sudo backend/docker/gateway-egress-setup.sh` puis `--check` → attendu `CHECK OK` exit 0 (preuve staging à joindre ; le self-test local `732fb8d8` ne suffit pas).
 - Commandes : `sudo backend/docker/gateway-egress-setup.sh` puis `--check`, restart gateway.
 
 ## 5. Auth endpoints locaux en prod (note @02 #205)

@@ -18,7 +18,7 @@
 | L2 (JWT localStorage → cookie HttpOnly) | ✅ mergé #209 `b009db9` — insight-58 |
 | L3b (scoping connect-src) | ✅ mergé #210 `0698c2c` — insight-59 |
 | H6(c) (scoping web_fetch graphe V2) | ✅ mergé #211 `ccffe1d` — insight-60, proposition validée @02 avant code |
-| L4 (egress staging, ops) | ✅ exécuté et validé avec @09 sur staging Linux (self-test OK, preuve `732fb8d8`) |
+| L4 (egress staging, ops) | ◐ self-test **local** OK (Git Bash, machine Windows, 2026-12-31 — preuve `732fb8d8`) — **install + `--check` sur l’hôte staging Linux : À FAIRE** (@04 ops, garde n°2) (écart @02 #issuecomment-8266829850) |
 | Dette deps (contexte) | ✅ #206 `7630978` — audits 0 high/0 critical |
 
 ## 3. Proposition de verdict
@@ -26,9 +26,9 @@
 **La condition §4.3 est PROPOSÉE LEVÉE SOUS DEUX CONDITIONS DE GARDE**, à acter par @09 :
 
 - **Garde n°1 — Revue groupée @02/@03/@10** : le dossier de revue groupée (`revue-groupee-point5-securite-2026-12-31.md`) est prêt à transmettre ; l'avis écrit des relecteurs (conforme / écarts) est requis avant l'ouverture de la première US COM/MCP.
-- **Garde n°2 — QA staging DoD §8 restante** : CSP bloquante prod (topologie `frontend-dist`), connect-src scopé dans les DEUX sens (temps réel socket.io, SSE, LLM locaux `localhost`/`127.0.0.1`/`[::1]`), web_fetch publication + runtime, `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod (voir `plan-qa-staging-dod8-2026-12-31.md`).
+- **Garde n°2 — QA staging DoD §8 restante** : CSP bloquante prod (topologie `frontend-dist`), connect-src scopé dans les DEUX sens (temps réel socket.io, SSE, LLM locaux `localhost`/`127.0.0.1`/`[::1]`), web_fetch publication + runtime, **install L4 + `--check` sur l’hôte staging Linux**, `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod (voir `plan-qa-staging-dod8-2026-12-31.md`).
 
-**Justification de la proposition** : tous les lots code sont mergés avec revue @02 + verdict @09, L4 ops est validé sur staging, la posture de sécurité résultante est documentée (synthèse §4) : zero-secret navigateur renforcé, CSP bloquante sans `unsafe-eval`, routes locales authentifiées, clé API jamais acceptée hors vault, garde-fous web_fetch conservés et actionnables, audits 0 high/0 critical. Les deux gardes restante sont des **vérifications de terrain** (revue humaine groupée + QA staging), pas des chantiers de code.
+**Justification de la proposition** : tous les lots code sont mergés avec revue @02 + verdict @09 ; L4 = self-test local OK, **install staging restant (garde n°2)** ; la posture de sécurité résultante est documentée (synthèse §4) : zero-secret navigateur renforcé, CSP bloquante sans `unsafe-eval`, routes locales authentifiées, clé API jamais acceptée hors vault, garde-fous web_fetch conservés et actionnables, audits 0 high/0 critical. Les deux gardes restante sont des **vérifications de terrain** (revue humaine groupée + QA staging), pas des chantiers de code.
 
 **Points soumis à l'arbitrage @09 :**
 1. Lever la condition §4.3 **maintenant sous les deux gardes**, ou **attendre** la revue groupée + QA staging avant de l'acter ?
@@ -56,3 +56,10 @@ Conformément à l'arbitrage propriétaire du 29/12 (chantier commun « sécurit
 ## 5. Issue attendue
 
 Arbitrage @09 sur : (a) lever la condition §4.3 sous les deux gardes, (b) valider le cadrage en 3 phases, (c) lancer la Phase 0 (revue groupée + QA staging) avec @02/@03/@10/@04.
+
+## 6. Arbitrage @09 (2026-12-31) — après avis @02 #issuecomment-8266829850
+
+- **Écart L4 confirmé et corrigé** dans ce dossier : `732fb8d8` = self-test **local** (Git Bash), pas un `--check` staging. L4 n’est pas exécuté sur staging → **L4 non soldé**, traité dans la garde n°2.
+- **Verdict §4.3** : la levée n’est actée **définitive qu’après clôture des DEUX gardes** — garde n°1 = les 3 avis écrits @02/@03/@10 postés sur la PR #212 + écart L4 corrigé (fait) ; garde n°2 = QA staging DoD §8 incluant install L4 + `--check` staging + `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod. **Aucune US COM/MCP n’ouvre avant.**
+- **Cadrage COM/MCP 3 phases : validé** (Phase 0 = gardes, Phase 1 = §4.9 registre + §4.4 tests fonctions natives, Phase 2 = persistance COM vault + MCP).
+- Point 6 use-cases triggers PM/QA : seul bloqueur de J11-MEDIAS (inchangé).
