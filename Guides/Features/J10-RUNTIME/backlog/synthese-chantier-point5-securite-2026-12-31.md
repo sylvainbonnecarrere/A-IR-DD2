@@ -1,6 +1,6 @@
 # Synthèse chantier point 5 sécurité (L1–L4/H6) — 2026-12-31
 
-Rédigée par @09 après merge des lots L1 (#205), H6(a,b) (#207), L3 (#208), L2 (#209) — main `b009db9`.
+Rédigée par @09 après merge des lots L1 (#205), H6(a,b) (#207), L3 (#208), L2 (#209), L3b (#210 `0698c2c`), H6(c) (#211 `ccffe1d`) — main `0698c2c`.
 
 ## 1. Lots livrés et mergés
 
@@ -26,8 +26,8 @@ Dette deps : #206 `7630978` (ws 8.23.4, 2 advisories high du 2026-12-31) — aud
 
 ## 3. Ce qui reste avant le point 6 (use-cases triggers PM/QA)
 
-1. **L3b** scoping `connect-src` — en cours ; amendement @02 endossé par @09 (directive cible `"'self'", ws/wss://localhost|127.0.0.1:*, http://localhost|127.0.0.1|http://[::1]:*`, gate CI anti-schéma-nu `ws:`/`wss:`, QA staging filet).
-2. **H6(c)** scoping web_fetch — **revue @02 bloquante avant tout code**.
+1. ~~**L3b** scoping `connect-src`~~ ✅ **soldé : PR #210 mergée `0698c2c`** — directive actée @09 + amendement @02 (`'self'` + ws/wss loopback + `http://[::1]:*`), gate CI `guard-csp-connect-src.mjs` + self-test, verdict @09 #issuecomment-8262316895 ; **QA staging DoD §8 restant** (CSP bloquante déployée, filet réel).
+2. ~~**H6(c)** scoping web_fetch~~ ✅ **soldé : PR #211 mergée `ccffe1d`** — proposition validée @02 avant code (#issuecomment-8260894027), scope C1+C2 graphe V2 câblé, param optionnel fail-safe, test croisé double chemin, verdict @09 #issuecomment-8261995980.
 3. **L4** egress staging — ops @04, 2 commandes sudo (`gateway-egress-setup.sh` + `--check`), hors PR code ; + `LOCAL_ENDPOINTS_REQUIRE_AUTH=true` en prod avant redémarrage (note @02 #205).
 4. **Vigilances tracées non bloquantes** : serving `frontend-dist` en prod (QA staging DoD §8 pour que la CSP bloquante s'applique au document servi) ; violation CSP eval au startup en dev (Report-Only) ; `webSocketService.ts:117` hardcodé `http://localhost:3001` → à rendre same-origin/`API_BASE_URL` en prod (suivi séparé, hors L3b).
 5. **Fin de chantier** : revue groupée @02/@03/@10 + synthèse écrite → débloque le chantier COM/MCP (condition non négociable §4.3/§4.4/§4.9).
