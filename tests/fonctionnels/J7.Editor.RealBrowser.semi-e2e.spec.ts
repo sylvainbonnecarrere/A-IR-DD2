@@ -1012,6 +1012,13 @@ async function openPhilFunctionsPage(page: Page) {
 let apiState: MockApiState;
 
 test.beforeEach(async ({ page }) => {
+  // DEBUG-L3-TMP : capture console/pageerror/réseau pour diagnostic CI (à retirer).
+  page.on('console', (msg) => console.log(`DEBUG-BROWSER console[${msg.type()}]: ${msg.text()}`));
+  page.on('pageerror', (err) => console.log(`DEBUG-BROWSER pageerror: ${err.message}`));
+  page.on('requestfailed', (req) => console.log(`DEBUG-BROWSER requestfailed: ${req.url()} ${req.failure()?.errorText}`));
+  page.on('response', (res) => {
+    if (res.status() >= 400) console.log(`DEBUG-BROWSER HTTP ${res.status()}: ${res.url()}`);
+  });
   await bootstrapAuthenticatedSession(page);
   apiState = await installApiMocks(page);
   await mockMonacoCdnFromLocalDisk(page);
