@@ -131,6 +131,12 @@ export default defineConfig(() => {
       proxy: { '/api': { target: 'http://localhost:3001', changeOrigin: true } },
     },
     plugins: [react(), cspReportOnlyPlugin()],
+    optimizeDeps: {
+      // L3 (chantier sécurité point 5) : Monaco ESM ne doit PAS être pre-bundlé par
+      // esbuild — le pre-bundle casse le chargement des workers en dev (incident #148,
+      // voir Guides/Features/J10-RUNTIME/erreurs/2026-12-18-semi-e2e-monaco-cdn-flake.md).
+      exclude: ['monaco-editor'],
+    },
     // JAMAIS de secret ici (voir US-SEC-01 / J8-SEC) : un `define` de
     // `process.env.*_KEY` grave la valeur en clair dans le bundle `dist/`.
     // Les clés fournisseurs ne passent plus par le build : saisie via le

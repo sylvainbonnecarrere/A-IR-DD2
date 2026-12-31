@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { ToolTransitionRecord } from '../../types/function.types';
 
@@ -627,20 +626,23 @@ async function fulfillJson(route: Route, status: number, body: unknown) {
 }
 
 /**
- * Déterminisme CI (incident 2026-12-18, PR #147) : `@monaco-editor/react` charge Monaco par
- * défaut depuis `https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs`. Si l'egress CDN
- * du runner est lent/bloqué, `.monaco-editor` dépasse le `expect.timeout` (30 s, retries 0) et
- * le test échoue SANS aucun changement de code (constaté : run 50284146105 OK → run 50287824644
- * KO sur spec:1016, delta entre heads = 1 fichier backend). On sert ici les MÊMES octets
- * (build AMD `min/vs` du package `monaco-editor` installé) depuis le disque local : le
- * loader AMD chargera loader.js + editor.main.js en same-origin mocké, rapide et déterministe.
- * Aucun changement de code applicatif : en dev/prod réel le CDN reste utilisé (CSP Report-Only
- * autorise script-src 'self' uniquement en rapport ; passage same-origin prévu avec US-SEC).
+ * L3 (chantier sécurité point 5, arbitrage @09 2026-12-31) : Monaco doit être bundlé
+ * ESM local (`services/monacoSetup.ts` → `loader.config({ monaco })`) — JAMAIS le
+ * loader AMD CDN jsdelivr (`new Function`/`self.eval`, seul eval du graphe runtime,
+ * voir erreurs/2026-12-18-qa-ux-atelier-tim-csp.md §0).
+ *
+ * Toute requête vers le CDN jsdelivr = régression du bundle ESM → le test ÉCHOUE
+ * explicitement (503) au lieu de servir l'AMD depuis node_modules (comportement #149
+ * qui MASQUait ce cas : le loader AMD chargeait depuis le route mocké et `.monaco-editor`
+ * apparaissait malgré une régression du chargement produit).
  */
 async function mockMonacoCdnFromLocalDisk(page: Page): Promise<void> {
   await page.route('https://cdn.jsdelivr.net/npm/monaco-editor@*/min/vs/**', (route: Route) => {
-    const rel = new URL(route.request().url()).pathname.replace(/^\/npm\/monaco-editor@[^/]+\/min\/vs\//, '');
-    route.fulfill({ path: path.join(process.cwd(), 'node_modules', 'monaco-editor', 'min', 'vs', rel) });
+    void route.fulfill({
+      status: 503,
+      contentType: 'text/plain',
+      body: 'CDN Monaco interdit (L3) : bundle ESM local requis, aucune requête jsdelivr attendue.',
+    });
   });
 }
 
