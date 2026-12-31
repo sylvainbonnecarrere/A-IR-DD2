@@ -53,8 +53,14 @@ vulnerable malgré des ranges dependants permissifs.
 - jest front complet : **188 suites / 1358 tests verts** (dont
   `tests/unitaires/webSocketService.auth-error.test.ts` et les tests temps
   réel runs/monitoring/triggers).
-- jest backend complet (`--runInBand --forceExit`, commande CI) : voir CI —
-  suites routes runs/triggers/monitoring/websocket incluses.
+- jest backend temps réel/websocket ciblé (`--runInBand --forceExit`, pattern
+  websocket|socket|realtime|runs|triggers|monitoring|runtime-status) :
+  **7 suites / 90 tests verts**.
+- jest backend complet local (236 fichiers, `--runInBand`) : suite longue —
+  progression observee sans echec lie aux deps ; les **2 echecs rencontres sont
+  environnemental Windows** (`EPERM: fs.symlink`, tests de rejet de symlinks
+  artifactResolver + j10-runWorkspace — la CI Linux les passe). La suite
+  complete backend fait foi en **CI Linux** (job `backend-tests-mongo`).
 - tsc : root `tsconfig.json` + `tsconfig.test.json` + backend `tsconfig.json`
   : **clean**.
 - Builds : backend `npm run build` (tsc) **OK**, front `npm run build`
