@@ -155,16 +155,13 @@ async function getGraph(request: APIRequestContext, session: Session, workflowId
 }
 
 async function initAuth(page: Page, session: Session): Promise<void> {
-  await page.addInitScript((auth) => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: { id: auth.userId, email: auth.email },
-        accessToken: auth.token,
-        refreshToken: auth.refreshToken,
-      }),
-    );
-  }, session);
+  // Lot L2 : plus d'injection localStorage (zero-secret navigateur) — les tokens
+  // sont posés en cookies HttpOnly sur le domaine du backend ; l'app restaure la
+  // session au boot via GET /api/auth/me (cookie access_token).
+  await page.context().addCookies([
+    { name: 'access_token', value: session.token, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+    { name: 'refresh_token', value: session.refreshToken, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+  ]);
 }
 
 async function openCanvas(page: Page): Promise<void> {

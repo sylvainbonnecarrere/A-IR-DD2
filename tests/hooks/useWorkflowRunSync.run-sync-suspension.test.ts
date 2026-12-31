@@ -9,7 +9,7 @@ import { act, renderHook } from '@testing-library/react';
 import { isRunSyncSuspended, useWorkflowRunSync } from '../../hooks/useWorkflowRuntimeState';
 import WorkflowRunService from '../../services/workflowRunService';
 import { AUTH_SESSION_DEGRADED_EVENT, AUTH_SESSION_REFRESHED_EVENT } from '../../utils/authSessionService';
-import { AUTH_STORAGE_KEY } from '../../utils/authSessionStorage';
+import { authSessionStorage } from '../../utils/authSessionStorage';
 
 jest.mock('../../services/workflowRunService', () => ({
   __esModule: true,
@@ -41,7 +41,8 @@ jest.mock('../../stores/useRuntimeStore', () => ({
 const listMock = WorkflowRunService.listWorkflowRuns as jest.Mock;
 
 const setSession = () => {
-  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: { email: 'a@b.c' }, accessToken: 'tok', refreshToken: 'rt' }));
+  // Lot L2 : session en mémoire (plus de localStorage).
+  authSessionStorage.write({ user: { id: 'u1', email: 'a@b.c', role: 'user' as const }, accessToken: 'tok', refreshToken: 'rt' });
 };
 
 const emitDegraded = (reason = 'refresh_failed') => {
@@ -57,6 +58,7 @@ let warnSpy: jest.SpyInstance;
 beforeEach(() => {
   jest.useFakeTimers();
   localStorage.clear();
+  authSessionStorage.clear();
   listMock.mockClear();
   listMock.mockResolvedValue({ items: [] });
   setRunSnapshot.mockClear();

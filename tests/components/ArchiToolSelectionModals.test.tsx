@@ -5,6 +5,7 @@ import { AgentConfigurationModal } from '../../components/modals/AgentConfigurat
 import { LLMCapability, LLMProvider, RobotId, type LLMConfig } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
 import type { UserFunction } from '../../types/function.types';
+import { authSessionStorage } from '../../utils/authSessionStorage';
 
 let runtimeStoreState: Record<string, unknown>;
 let functionStoreState: { functions: UserFunction[] };
@@ -201,7 +202,13 @@ const mockCatalogFetch = () => {
 // QA 2026-12-08 : session factice pour que fetchModelCatalog ne bascule pas en repli invité
 // (le catalogue /api/llm/models est requireAuth ; sans session = catalogue vide, 0 requête).
 beforeEach(() => {
-  localStorage.setItem('auth_data_v1', JSON.stringify({ user: { id: 'u-test' }, accessToken: 'test-token', refreshToken: 'rt' }));
+  // Lot L2 : session factice en mémoire (plus de localStorage).
+  authSessionStorage.clear();
+  authSessionStorage.write({
+    user: { id: 'u-test', email: 'u-test@test.local', role: 'user' as const },
+    accessToken: 'test-token',
+    refreshToken: 'rt',
+  });
 });
 
 describe('Archi tool selection modals', () => {

@@ -22,6 +22,7 @@
  * Canary factice uniquement (fichier de test exclu du hook anti-secret).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
 
 const CANARY = `sk-canary${'C'.repeat(28)}`;
 const CANARY_ARC = `xai-canary${'A'.repeat(24)}`;
@@ -52,7 +53,7 @@ interface CapturedRequest {
 interface CapturedResponse {
   url: string;
   status: number;
-  headers: Record<string, string>;
+  headers: Record<string, string | string[]>;
   body: string;
 }
 
@@ -77,6 +78,7 @@ const SSE_BODY = [
 /** Monte les mocks `/api/**` + enregistre tout le trafic API. */
 function installApiMocks(page: Page, traffic: TrafficLog, tokens: { accessToken: string; refreshToken: string }) {
   return page.route('**/api/**', async (route) => {
+    if (await handleCorsPreflight(route)) return; // Lot L2 : preflight CORS credentialed
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
@@ -89,26 +91,47 @@ function installApiMocks(page: Page, traffic: TrafficLog, tokens: { accessToken:
       postData: req.postData(),
     });
 
-    const respond = async (status: number, body: unknown, contentType = 'application/json', headers: Record<string, string> = {}) => {
+    const respond = async (
+      status: number,
+      body: unknown,
+      contentType = 'application/json',
+      headers: Record<string, string | string[]> = {},
+    ) => {
       const text = contentType === 'text/event-stream' ? (body as string) : JSON.stringify(body);
       traffic.responses.push({ url: req.url(), status, headers: { 'content-type': contentType, ...headers }, body: text });
       await route.fulfill({
         status,
         contentType,
         body: text,
-        headers: { 'access-control-allow-origin': '*', ...headers },
+        headers: { ...corsHeadersFor(route), ...headers } as Record<string, string>,
       });
     };
 
+    if (path === '/api/auth/me' && method === 'GET') {
+      // Lot L2 : restauration via cookie HttpOnly — sans cookie, 401 (mode guest).
+      return respond(401, { error: 'Non authentifié' });
+    }
     if (path === '/api/auth/login' && method === 'POST') {
-      return respond(200, {
-        user: { id: 'user-sec09', email: 'sec09@test.local', role: 'user' },
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-      });
+      return respond(
+        200,
+        {
+          user: { id: 'user-sec09', email: 'sec09@test.local', role: 'user' },
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+        },
+        'application/json',
+        {
+          'set-cookie': [
+            `access_token=${tokens.accessToken}; Path=/; HttpOnly; SameSite=Lax`,
+            `refresh_token=${tokens.refreshToken}; Path=/; HttpOnly; SameSite=Lax`,
+          ],
+        },
+      );
     }
     if (path === '/api/auth/refresh' && method === 'POST') {
-      return respond(200, { accessToken: `${tokens.accessToken}-refreshed` });
+      return respond(200, { accessToken: `${tokens.accessToken}-refreshed` }, 'application/json', {
+        'set-cookie': `access_token=${tokens.accessToken}-refreshed; Path=/; HttpOnly; SameSite=Lax`,
+      });
     }
     if (path === '/api/auth/logout' && method === 'POST') {
       return respond(200, { message: 'ok' });

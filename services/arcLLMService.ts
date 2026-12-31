@@ -128,7 +128,8 @@ class ArcLLMValidator {
  */
 class MockApiKeyManager {
   static hasSelectedApiKey(): boolean {
-    // US-SEC-10 : en mode authentifié (session `auth_data_v1` présente),
+    // US-SEC-10 : en mode authentifié (session présente en mémoire — lot L2 :
+    // cookies HttpOnly, plus de `auth_data_v1` en localStorage),
     // AUCUNE clé n'est lue du stockage navigateur — la credential Arc-LLM
     // passe par le vault comme les autres providers cloud (POST /api/llm/credentials,
     // write-only), jamais de lecture côté client.

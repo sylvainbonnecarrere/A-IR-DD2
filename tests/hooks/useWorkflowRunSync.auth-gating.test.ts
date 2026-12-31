@@ -7,7 +7,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 
 import { useWorkflowRunSync } from '../../hooks/useWorkflowRuntimeState';
 import WorkflowRunService from '../../services/workflowRunService';
-import { AUTH_STORAGE_KEY } from '../../utils/authSessionStorage';
+import { authSessionStorage } from '../../utils/authSessionStorage';
 
 jest.mock('../../services/workflowRunService', () => ({
   __esModule: true,
@@ -38,14 +38,16 @@ beforeEach(() => {
 });
 
 describe('useWorkflowRunSync — gating session (QA 2026-12-03)', () => {
-  it('sans auth_data_v1 (guest) : aucun appel à /api/runs', async () => {
+  it('sans session (guest) : aucun appel à /api/runs', async () => {
+    authSessionStorage.clear();
     renderHook(() => useWorkflowRunSync('wf-1'));
     await new Promise((r) => setTimeout(r, 50));
     expect(listMock).not.toHaveBeenCalled();
   });
 
-  it('avec session stockée : GET /api/runs appelé', async () => {
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ user: { email: 'a@b.c' }, accessToken: 'tok', refreshToken: 'rt' }));
+  it('avec session en mémoire : GET /api/runs appelé', async () => {
+    // Lot L2 : session en mémoire (holder authSessionStorage).
+    authSessionStorage.write({ user: { id: 'u1', email: 'u1@test.local', role: 'user' as const }, accessToken: 'tok', refreshToken: 'rt' });
     renderHook(() => useWorkflowRunSync('wf-1'));
     await waitFor(() => expect(listMock).toHaveBeenCalled());
     expect(listMock.mock.calls[0][0]).toBe('wf-1');

@@ -23,6 +23,10 @@ export default defineConfig({
     // et ne bascule jamais silencieusement sur le port 4000 de vite.config.ts.
     command: 'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort',
     url: 'http://127.0.0.1:4173',
+    // Lot L2 : cookies HttpOnly SameSite=Lax — l'API doit être same-site que la page
+    // (127.0.0.1:4173 -> 127.0.0.1:3001), sinon le navigateur n'envoie pas le cookie
+    // sur les fetch credentialed cross-site (localhost vs 127.0.0.1 = sites différents).
+    env: { ...process.env, VITE_API_URL: 'http://127.0.0.1:3001' },
     reuseExistingServer: true,
     timeout: 120_000,
   },

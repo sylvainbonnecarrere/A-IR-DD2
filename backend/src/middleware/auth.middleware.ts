@@ -5,6 +5,7 @@ import { Strategy as JwtStrategy, ExtractJwt } from 'passport-jwt';
 import mongoose from 'mongoose';
 import { User, IUser } from '../models/User.model';
 import config from '../config/environment';
+import { ACCESS_TOKEN_COOKIE } from '../utils/cookies';
 
 // Étendre Request d'Express pour inclure user
 declare global {
@@ -18,11 +19,16 @@ declare global {
 /**
  * Configuration Passport JWT Strategy
  * Vérifie le token JWT dans le header Authorization: Bearer <token>
+ * OU dans le cookie HttpOnly `access_token` (lot L2 — le navigateur joint le
+ * cookie automatiquement ; le header Bearer reste supporté pour les clients API).
  */
 passport.use(
   new JwtStrategy(
     {
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+        (req) => req.cookies?.[ACCESS_TOKEN_COOKIE] ?? null,
+      ]),
       // Validation is enforced centrally during server bootstrap.
       secretOrKey: config.jwt.secret || '__missing_jwt_secret__',
     },

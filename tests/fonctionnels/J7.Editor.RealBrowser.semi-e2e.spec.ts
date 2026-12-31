@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
 import type { ToolTransitionRecord } from '../../types/function.types';
 
 const workflowId = '64f000000000000000000001';
@@ -620,7 +621,7 @@ async function fulfillJson(route: Route, status: number, body: unknown) {
     contentType: 'application/json',
     body: JSON.stringify(body),
     headers: {
-      'access-control-allow-origin': '*',
+      ...corsHeadersFor(route),
     },
   });
 }
@@ -658,11 +659,19 @@ async function installApiMocks(page: Page): Promise<MockApiState> {
   const isLegacyFunctionId = (toolId: string) => tools.some((tool) => tool.legacyFunctionId === toolId);
 
   await page.route('**/api/**', async (route) => {
+    if (await handleCorsPreflight(route)) return; // Lot L2 : preflight CORS credentialed
     const request = route.request();
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
 
+    if (path === '/api/auth/me' && method === 'GET') {
+      // Lot L2 : restauration de session depuis le cookie HttpOnly (mock : session factice).
+      return fulfillJson(route, 200, {
+        user: { id: 'user-j7-editor', email: 'j7-editor@test.local', role: 'user' },
+        accessToken: 'semi-e2e-access-token',
+      });
+    }
     if (path === '/api/llm/get-all-api-keys' && method === 'POST') {
       return fulfillJson(route, 410, { code: 'CREDENTIALS_ENDPOINT_REMOVED' });
     }
@@ -985,20 +994,14 @@ async function installApiMocks(page: Page): Promise<MockApiState> {
 }
 
 async function bootstrapAuthenticatedSession(page: Page) {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: {
-          id: 'user-j7-editor',
-          email: 'j7-editor@test.local',
-          role: 'user',
-        },
-        accessToken: 'semi-e2e-access-token',
-        refreshToken: 'semi-e2e-refresh-token',
-      }),
-    );
-  });
+  // Lot L2 : session factice restaurée via GET /api/auth/me (mock ci-dessous) —
+  // aucun token en localStorage.
+  // Lot L2 : cookie sur 127.0.0.1:3001 = same-site que la page de test (VITE_API_URL=127.0.0.1:3001 en semi-E2E),
+  // sinon le navigateur n’envoie pas le cookie SameSite=Lax sur les fetch credentialed cross-site.
+  await page.context().addCookies([
+    { name: 'access_token', value: 'semi-e2e-access-token', url: 'http://127.0.0.1:3001/', httpOnly: true, sameSite: 'Lax' },
+    { name: 'refresh_token', value: 'semi-e2e-refresh-token', url: 'http://127.0.0.1:3001/', httpOnly: true, sameSite: 'Lax' },
+  ]);
 }
 
 async function openPhilFunctionsPage(page: Page) {

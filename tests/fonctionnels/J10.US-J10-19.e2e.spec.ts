@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, request as playwrightRequest, type APIRequestContext, type Page } from '@playwright/test';
 import { createHash } from 'crypto';
 import { readFile } from 'fs/promises';
 
@@ -309,11 +309,11 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
 
     // E2E navigateur : le transcript est lisible DEPUIS le navigateur (CORS
     // dev autorise 127.0.0.1) — la page sert de contexte d'appel réel.
-    await page.addInitScript((auth) => localStorage.setItem('auth_data_v1', JSON.stringify(auth)), {
-      user: { id: session.userId, email: session.email },
-      accessToken: session.token,
-      refreshToken: session.refreshToken,
-    });
+    // Lot L2 : cookies HttpOnly (plus de localStorage).
+    await page.context().addCookies([
+      { name: 'access_token', value: session.token, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+      { name: 'refresh_token', value: session.refreshToken, url: `${BACKEND}/`, httpOnly: true, sameSite: 'Lax' },
+    ]);
     await page.goto('/');
     // US-J10-23 / C5 : la liste des runs s'affiche via le dropdown « Historique »
     // (clic sur « Ouvrir le panneau Historique »).
@@ -623,6 +623,10 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
   test('6. Auth : 401 sans token sur toutes les routes J10, 403 cross-user', async ({ request }: { request: APIRequestContext }) => {
     const owner = await registerUser(request);
     const stranger = await registerUser(request);
+    // Lot L2 : /api/auth/register pose les cookies HttpOnly dans le jar du `request` —
+    // la boucle « sans token » doit partir d'un contexte neuf sans cookie (sinon
+    // authentifié via cookie -> 403 au lieu de 401).
+    const anon = await playwrightRequest.newContext({ baseURL: BACKEND });
     const workflowId = await createWorkflow(request, owner, 'WF E2E auth');
 
     const created = await createRun(request, owner, workflowId, {
@@ -650,12 +654,12 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
       ['GET', `/api/j10/workflows/${workflowId}/deployments`, undefined],
     ];
     for (const [method, path, body] of unauthenticated) {
-      const res = await api(request, method, path, body === undefined ? {} : { body });
+      const res = await api(anon, method, path, body === undefined ? {} : { body });
       expect(res.status).toBe(401);
     }
 
     // 403 cross-user : le token de `stranger` n'accède pas aux ressources de `owner`.
-    const crossGetRun = await api(request, 'GET', `/api/j10/runs/${runId}`, { token: stranger.token });
+    const crossGetRun = await api(anon, 'GET', `/api/j10/runs/${runId}`, { token: stranger.token });
     expect(crossGetRun.status).toBe(403);
     expect((crossGetRun.body as { code: string }).code).toBe('RUN_FORBIDDEN');
 
@@ -669,7 +673,8 @@ test.describe('US-J10-19 — Batterie E2E phase 3 (backend réel + Mongo + worke
     const crossDeployments = await api(request, 'GET', `/api/j10/workflows/${workflowId}/deployments`, { token: stranger.token });
     expect(crossDeployments.status).toBe(403);
 
-    const crossRelease = await api(request, 'POST', `/api/j10/workflows/${workflowId}/releases`, { token: stranger.token, body: {} });
+    const crossRelease = await api(anon, 'POST', `/api/j10/workflows/${workflowId}/releases`, { token: stranger.token, body: {} });
     expect(crossRelease.status).toBe(403);
+    await anon.dispose();
   });
 });

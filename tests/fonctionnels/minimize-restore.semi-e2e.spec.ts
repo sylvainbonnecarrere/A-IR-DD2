@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Route } from '@playwright/test';
+import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
 
 const workflowId = '64f000000000000000000001';
 const now = '2026-03-29T12:00:00.000Z';
@@ -40,26 +41,24 @@ const agentInstances = prototypes.map((prototype, index) => {
 });
 
 test('minimize, move and restore avoids overlap with another node', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'auth_data_v1',
-      JSON.stringify({
-        user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
-        accessToken: 'token',
-        refreshToken: 'refresh',
-      }),
-    );
-  });
   const fulfill = (route: Route, body: unknown) =>
     route.fulfill({
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify(body),
-      headers: { 'access-control-allow-origin': '*' },
+      headers: { ...corsHeadersFor(route) },
     });
   await page.route('**/api/**', async (route) => {
+    if (await handleCorsPreflight(route)) return; // Lot L2 : preflight CORS credentialed
     const { pathname } = new URL(route.request().url());
     const method = route.request().method();
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      // Lot L2 : session restaurée depuis le cookie HttpOnly (mock : session factice).
+      return fulfill(route, {
+        user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
+        accessToken: 'token',
+      });
+    }
     if (pathname === '/api/user/workspace' && method === 'GET') {
       return fulfill(route, {
         workflow: {

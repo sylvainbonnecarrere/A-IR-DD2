@@ -33,6 +33,9 @@ Object.defineProperty(window, 'localStorage', {
 });
 
 describe('apiClient Interceptors', () => {
+  // Lot L2 : jest.resetModules() isole le holder mémoire — on récupère l'instance
+  // fraîche du module authSessionStorage après le re-import de apiClient.
+  let authSessionStorage: typeof import('../../utils/authSessionStorage').authSessionStorage;
   let apiClient: AxiosInstance;
   let instanceMock: MockAdapter;
   let transportMock: MockAdapter;
@@ -49,6 +52,8 @@ describe('apiClient Interceptors', () => {
 
     const apiClientModule = await import('../../utils/apiClient');
     const axiosModule = await import('axios');
+    authSessionStorage = (await import('../../utils/authSessionStorage')).authSessionStorage;
+    authSessionStorage.clear();
     apiClient = apiClientModule.default.getInstance();
     instanceMock = new MockAdapter(apiClient);
     transportMock = new MockAdapter(axiosModule.default);
@@ -64,12 +69,13 @@ describe('apiClient Interceptors', () => {
   describe('Request Interceptor', () => {
     test('should attach Bearer token when auth data exists', async () => {
       const mockAuthData = {
-        user: { id: '123', email: 'test@example.com', role: 'user' },
+        user: { id: '123', email: 'test@example.com', role: 'user' as const },
         accessToken: 'test-access-token-12345',
         refreshToken: 'test-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      // Lot L2 : session en mémoire (plus de localStorage).
+      authSessionStorage.write(mockAuthData);
 
       instanceMock.onGet('/api/test').reply(200, { success: true });
 
@@ -87,9 +93,11 @@ describe('apiClient Interceptors', () => {
       expect(instanceMock.history.get[0].headers.Authorization).toBeUndefined();
     });
 
-    test('should degrade corrupted localStorage gracefully', async () => {
+    test('should purge a corrupted legacy localStorage copy gracefully (L2)', async () => {
+      // Lot L2 : une copie legacy localStorage est purgée (zero-secret), la requête
+      // part en guest (pas de header Authorization), sans erreur.
       localStorage.setItem('auth_data_v1', 'invalid-json');
-      const dispatchSpy = jest.spyOn(window, 'dispatchEvent');
+      authSessionStorage.clear();
 
       instanceMock.onGet('/api/test').reply(200, { success: true });
 
@@ -97,21 +105,20 @@ describe('apiClient Interceptors', () => {
       await apiClient.get('/api/test');
 
       expect(instanceMock.history.get[0].headers.Authorization).toBeUndefined();
-      expect(dispatchSpy).toHaveBeenCalledWith(expect.objectContaining({ type: 'auth:session-degraded' }));
-
-      dispatchSpy.mockRestore();
+      expect(localStorage.getItem('auth_data_v1')).toBeNull();
     });
   });
 
   describe('Response Interceptor', () => {
     test('should refresh token and retry request after 401', async () => {
       const mockAuthData = {
-        user: { id: '123', email: 'test@example.com', role: 'user' },
+        user: { id: '123', email: 'test@example.com', role: 'user' as const },
         accessToken: 'expired-token',
         refreshToken: 'test-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      // Lot L2 : session en mémoire (plus de localStorage).
+      authSessionStorage.write(mockAuthData);
       const dispatchSpy = jest.spyOn(window, 'dispatchEvent');
 
       instanceMock.onGet('/api/protected').replyOnce(401, { error: 'Unauthorized' });
@@ -125,9 +132,9 @@ describe('apiClient Interceptors', () => {
       expect(transportMock.history.post).toHaveLength(1);
       expect(instanceMock.history.get).toHaveLength(2);
       expect(instanceMock.history.get[1].headers.Authorization).toBe('Bearer fresh-access-token');
-      expect(JSON.parse(localStorage.getItem('auth_data_v1') || '{}')).toMatchObject({
-        accessToken: 'fresh-access-token',
-        refreshToken: 'test-refresh-token',
+      expect(authSessionStorage.read()).toMatchObject({
+        status: 'ok',
+        data: { accessToken: 'fresh-access-token', refreshToken: 'test-refresh-token' },
       });
       expect(dispatchSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -140,12 +147,13 @@ describe('apiClient Interceptors', () => {
 
     test('should perform a single refresh when multiple requests fail with 401 concurrently', async () => {
       const mockAuthData = {
-        user: { id: '123', email: 'test@example.com', role: 'user' },
+        user: { id: '123', email: 'test@example.com', role: 'user' as const },
         accessToken: 'expired-token',
         refreshToken: 'test-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      // Lot L2 : session en mémoire (plus de localStorage).
+      authSessionStorage.write(mockAuthData);
       const dispatchSpy = jest.spyOn(window, 'dispatchEvent');
 
       instanceMock.onGet('/api/protected-a').replyOnce(401, { error: 'Unauthorized' });
@@ -162,9 +170,9 @@ describe('apiClient Interceptors', () => {
       expect(responseB.data).toEqual({ data: 'b-ok' });
       expect(transportMock.history.post).toHaveLength(1);
       expect(instanceMock.history.get).toHaveLength(4);
-      expect(JSON.parse(localStorage.getItem('auth_data_v1') || '{}')).toMatchObject({
-        accessToken: 'fresh-access-token',
-        refreshToken: 'test-refresh-token',
+      expect(authSessionStorage.read()).toMatchObject({
+        status: 'ok',
+        data: { accessToken: 'fresh-access-token', refreshToken: 'test-refresh-token' },
       });
       expect(dispatchSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -177,12 +185,13 @@ describe('apiClient Interceptors', () => {
 
     test('should degrade session when refresh fails', async () => {
       const mockAuthData = {
-        user: { id: '123', email: 'test@example.com', role: 'user' },
+        user: { id: '123', email: 'test@example.com', role: 'user' as const },
         accessToken: 'expired-token',
         refreshToken: 'invalid-refresh-token',
       };
 
-      localStorage.setItem('auth_data_v1', JSON.stringify(mockAuthData));
+      // Lot L2 : session en mémoire (plus de localStorage).
+      authSessionStorage.write(mockAuthData);
       const dispatchSpy = jest.spyOn(window, 'dispatchEvent');
 
       instanceMock.onGet('/api/protected').reply(401, { error: 'Unauthorized' });
@@ -192,7 +201,9 @@ describe('apiClient Interceptors', () => {
         response: expect.objectContaining({ status: 401 }),
       });
 
+      // Lot L2 : plus de persistance localStorage ; la copie legacy est purgée et le holder vidé.
       expect(localStorage.getItem('auth_data_v1')).toBeNull();
+      expect(authSessionStorage.read().status).toBe('missing');
       expect(dispatchSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'auth:session-degraded',
@@ -206,7 +217,7 @@ describe('apiClient Interceptors', () => {
       localStorage.setItem(
         'auth_data_v1',
         JSON.stringify({
-          user: { id: '123', email: 'test@example.com', role: 'user' },
+          user: { id: '123', email: 'test@example.com', role: 'user' as const },
           accessToken: 'expired-token',
         }),
       );

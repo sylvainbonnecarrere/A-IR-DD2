@@ -33,6 +33,9 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
 const axiosInstance: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
   timeout: 10000, // 10 seconds
+  // Lot L2 : les cookies HttpOnly (access_token/refresh_token) sont joints aux
+  // requêtes — le backend les accepte en fallback du header Bearer.
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -89,7 +92,10 @@ axiosInstance.interceptors.response.use(
       const originalRequest = error.config as RetryableRequestConfig | undefined;
       const storedAuthData = readStoredAuthDataForSession();
 
-      if (originalRequest && !originalRequest._retry && originalRequest.url !== REFRESH_ENDPOINT && storedAuthData?.refreshToken) {
+      // Lot L2 : après un rechargement, le refreshToken n'est plus en mémoire (cookie HttpOnly) —
+      // la condition porte sur accessToken (session restaurée) ; le backend lit le refresh token
+      // dans le cookie quand le body est vide (requestAccessTokenRefresh(undefined) + withCredentials).
+      if (originalRequest && !originalRequest._retry && originalRequest.url !== REFRESH_ENDPOINT && storedAuthData?.accessToken) {
         originalRequest._retry = true;
 
         try {
