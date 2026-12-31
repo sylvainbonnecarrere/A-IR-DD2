@@ -24,8 +24,26 @@ export type J10ErrorKind = 'backend-down' | 'guest' | 'unauthorized' | 'forbidde
 
 // US-J10-26 : `details` porte la liste des issues de snapshot lisibles quand le
 // backend répond 422 RUN_GRAPH_INVALID / RELEASE_GRAPH_INVALID / GRAPH_CYCLE.
+
+/** H6(b) : issue de garde-fou web_fetch renvoyée en 422 `WEB_FETCH_GUARDRAILS_MISSING`
+ * (rendu actionnable dans l'UI : instanceId + instanceName + champs manquants). */
+export interface J10WebFetchGuardrailIssue {
+  code?: string;
+  message?: string;
+  details?: { instanceId?: string; instanceName?: string; missing?: string[] };
+}
+
 export type J10Result<T> =
-  { ok: true; data: T } | { ok: false; kind: J10ErrorKind; status?: number; code?: string; message?: string; details?: string[] };
+  | { ok: true; data: T }
+  | {
+      ok: false;
+      kind: J10ErrorKind;
+      status?: number;
+      code?: string;
+      message?: string;
+      details?: string[];
+      issues?: J10WebFetchGuardrailIssue[];
+    };
 
 export interface J10RunSummary {
   runId: string;
@@ -266,7 +284,7 @@ export interface ListRunsParams {
   cursor?: string;
 }
 
-function isAxiosError(error: unknown): error is AxiosError<{ code?: string; error?: string; details?: unknown }> {
+function isAxiosError(error: unknown): error is AxiosError<{ code?: string; error?: string; details?: unknown; issues?: unknown }> {
   return typeof error === 'object' && error !== null && (error as AxiosError).isAxiosError === true;
 }
 
@@ -278,11 +296,18 @@ function toErrorResult(error: unknown): J10Result<never> {
     // US-J10-26 : extraire `details` (issues de snapshot) des réponses 422.
     const rawDetails = error.response?.data?.details;
     const details = Array.isArray(rawDetails) ? rawDetails.filter((d): d is string => typeof d === 'string') : undefined;
-    if (status === 401) return { ok: false, kind: 'unauthorized', status, code, message, ...(details ? { details } : {}) };
-    if (status === 403) return { ok: false, kind: 'forbidden', status, code, message, ...(details ? { details } : {}) };
-    if (status === 404) return { ok: false, kind: 'not-found', status, code, message, ...(details ? { details } : {}) };
-    if (status === 409) return { ok: false, kind: 'conflict', status, code, message, ...(details ? { details } : {}) };
-    return { ok: false, kind: 'error', status, code, message, ...(details ? { details } : {}) };
+    // H6(b) : extraire `issues` (garde-fous web_fetch) des réponses 422
+    // WEB_FETCH_GUARDRAILS_MISSING pour un rendu actionnable dans l'UI.
+    const rawIssues = error.response?.data?.issues;
+    const issues = Array.isArray(rawIssues)
+      ? rawIssues.filter((issue): issue is J10WebFetchGuardrailIssue => typeof issue === 'object' && issue !== null)
+      : undefined;
+    const extra = { ...(details ? { details } : {}), ...(issues ? { issues } : {}) };
+    if (status === 401) return { ok: false, kind: 'unauthorized', status, code, message, ...extra };
+    if (status === 403) return { ok: false, kind: 'forbidden', status, code, message, ...extra };
+    if (status === 404) return { ok: false, kind: 'not-found', status, code, message, ...extra };
+    if (status === 409) return { ok: false, kind: 'conflict', status, code, message, ...extra };
+    return { ok: false, kind: 'error', status, code, message, ...extra };
   }
   return { ok: false, kind: 'error', message: error instanceof Error ? error.message : String(error) };
 }
@@ -436,7 +461,14 @@ export const j10RuntimeService = {
     const result = await get<{ runId: string; artifacts: unknown }>(`/api/j10/runs/${runId}/artifacts`);
     if (!result.ok) {
       const failure = result as Extract<typeof result, { ok: false }>;
-      return { ok: false, kind: failure.kind, status: failure.status, code: failure.code, message: failure.message };
+      return {
+        ok: false,
+        kind: failure.kind,
+        status: failure.status,
+        code: failure.code,
+        message: failure.message,
+        ...(failure.issues ? { issues: failure.issues } : {}),
+      };
     }
     const artifacts = parseArtifacts(result.data.artifacts);
     if (!artifacts) return { ok: false, kind: 'error', code: 'INVALID_ARTIFACT_CONTRACT' };
@@ -455,7 +487,14 @@ export const j10RuntimeService = {
     );
     if (!result.ok) {
       const failure = result as Extract<typeof result, { ok: false }>;
-      return { ok: false, kind: failure.kind, status: failure.status, code: failure.code, message: failure.message };
+      return {
+        ok: false,
+        kind: failure.kind,
+        status: failure.status,
+        code: failure.code,
+        message: failure.message,
+        ...(failure.issues ? { issues: failure.issues } : {}),
+      };
     }
     const artifacts = parseArtifacts(result.data.artifacts);
     if (!artifacts) return { ok: false, kind: 'error', code: 'INVALID_ARTIFACT_CONTRACT' };
@@ -472,7 +511,14 @@ export const j10RuntimeService = {
     );
     if (!result.ok) {
       const failure = result as Extract<typeof result, { ok: false }>;
-      return { ok: false, kind: failure.kind, status: failure.status, code: failure.code, message: failure.message };
+      return {
+        ok: false,
+        kind: failure.kind,
+        status: failure.status,
+        code: failure.code,
+        message: failure.message,
+        ...(failure.issues ? { issues: failure.issues } : {}),
+      };
     }
     const artifact = parseArtifact(result.data.artifact);
     const workspace = parseArtifact(result.data.workspace);

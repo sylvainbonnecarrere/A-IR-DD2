@@ -223,7 +223,7 @@ async function findOwnedWorkflow(workflowId: string, userId: string) {
  * Retourne true si OK ; sinon envoie la réponse 422 et retourne false.
  */
 async function assertWebFetchGuardrails(workflowId: string, userId: string, res: Response): Promise<boolean> {
-  const instances = await AgentInstance.find({ workflowId, userId }).select('capabilities webSearchParams').lean();
+  const instances = await AgentInstance.find({ workflowId, userId }).select('name capabilities webSearchParams').lean();
   const issues = validateWebFetchGuardrails(instances);
   if (issues.length > 0) {
     logger.warn('[J10DeploymentsRoute] garde-fous web_fetch manquants — release/activation refusée', {

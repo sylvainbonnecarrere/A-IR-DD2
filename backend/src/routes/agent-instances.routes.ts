@@ -26,6 +26,7 @@ import {
 } from '../types/persistence';
 import { DEFAULT_RECOVERY_POLICY, RecoveryPolicySchema, normalizeRecoveryPolicy } from '../domain/execution/recoveryPolicy.contract';
 import { AgentInstanceDeletionPolicyService } from '../services/agentInstanceDeletionPolicy.service';
+import { excludeWebFetchToolWithoutGuardrails } from '../validators/workflow-validator';
 
 // Type pour les paramètres de route hérités (via mergeParams)
 interface WorkflowParams {
@@ -373,9 +374,11 @@ router.post(
       const frontendCapabilities = configuration_json?.capabilities || [];
       const prototypeCapabilities = Array.isArray(prototype.capabilities) ? prototype.capabilities : [];
       const capabilitiesToUse = frontendCapabilities.length > 0 ? frontendCapabilities : prototypeCapabilities;
+      // H6(a) : true quand les capabilities sont attribuées par DÉFAUT (fallback prototype)
+      const usesPrototypeCapabilityFallback = frontendCapabilities.length === 0;
 
       // Ensure Chat is always present
-      const finalCapabilities = Array.isArray(capabilitiesToUse)
+      let finalCapabilities = Array.isArray(capabilitiesToUse)
         ? Array.from(new Set(['Chat', ...capabilitiesToUse])) // Dedupe and ensure Chat
         : ['Chat'];
 
@@ -397,6 +400,15 @@ router.post(
         configuration_json?.webSearchParams !== undefined
           ? parseWebSearchParams(configuration_json.webSearchParams)
           : prototype.webSearchParams || undefined;
+
+      // H6(a) : ne pas attribuer par DÉFAUT la capability 'Web Fetch Tool' sans garde-fous
+      // configurés (webSearchParams.allowed_domains + max_uses) — une instance créée par
+      // fallback prototype ne démarre pas dans l'état bloquant 422 de publication.
+      // Un choix EXPLICITE du frontend (capabilities envoyées) est respecté : le 422
+      // WEB_FETCH_GUARDRAILS_MISSING sera actionnable dans l'UI (H6(b)). Garde-fou non affaibli.
+      if (usesPrototypeCapabilityFallback) {
+        finalCapabilities = excludeWebFetchToolWithoutGuardrails(finalCapabilities, finalWebSearchParams);
+      }
       // ⭐ LOCAL LLM: Resolve localLLMProfileId (frontend takes precedence over prototype)
       const finalLocalLLMProfileId = configuration_json?.localLLMProfileId ?? prototype.localLLMProfileId ?? null;
 

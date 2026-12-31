@@ -14,8 +14,9 @@ import React, { useCallback, useState } from 'react';
 
 import { useCanvasViewStore, isCanvasReadOnly } from '../../stores/useCanvasViewStore';
 import { useDesignStore } from '../../stores/useDesignStore';
-import { j10RuntimeService } from '../../services/j10RuntimeService';
+import { j10RuntimeService, type J10WebFetchGuardrailIssue } from '../../services/j10RuntimeService';
 import { useLocalization } from '../../hooks/useLocalization';
+import { J10WebFetchGuardrailsError, WEB_FETCH_GUARDRAILS_MISSING_CODE } from './J10WebFetchGuardrailsError';
 
 export const J10PublishReleaseControls: React.FC = () => {
   const { t } = useLocalization();
@@ -23,11 +24,18 @@ export const J10PublishReleaseControls: React.FC = () => {
   const workflowId = useDesignStore((state) => state.currentWorkflowId);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  // H6(b) : échec 422 WEB_FETCH_GUARDRAILS_MISSING typé — rendu actionnable (explication + lien config).
+  const [guardrailFailure, setGuardrailFailure] = useState<{
+    code?: string;
+    message?: string;
+    issues?: J10WebFetchGuardrailIssue[];
+  } | null>(null);
 
   const publish = useCallback(async () => {
     if (!workflowId || busy) return;
     setBusy(true);
     setMessage(null);
+    setGuardrailFailure(null);
     try {
       const result = await j10RuntimeService.createRelease(workflowId, {});
       if (result.ok) {
@@ -41,7 +49,11 @@ export const J10PublishReleaseControls: React.FC = () => {
         });
       } else {
         const failure = result as Extract<typeof result, { ok: false }>;
-        setMessage({ kind: 'error', text: failure.message || t('j10_deploy_error') });
+        if (failure.code === WEB_FETCH_GUARDRAILS_MISSING_CODE) {
+          setGuardrailFailure({ code: failure.code, message: failure.message, issues: failure.issues });
+        } else {
+          setMessage({ kind: 'error', text: failure.message || t('j10_deploy_error') });
+        }
       }
     } finally {
       setBusy(false);
@@ -72,6 +84,14 @@ export const J10PublishReleaseControls: React.FC = () => {
         >
           {message.text}
         </span>
+      )}
+      {guardrailFailure && (
+        <J10WebFetchGuardrailsError
+          code={guardrailFailure.code}
+          message={guardrailFailure.message}
+          issues={guardrailFailure.issues}
+          testId="j10-publish-guardrails-error"
+        />
       )}
     </div>
   );

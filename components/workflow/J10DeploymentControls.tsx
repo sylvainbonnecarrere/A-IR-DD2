@@ -19,9 +19,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useDesignStore } from '../../stores/useDesignStore';
-import { j10RuntimeService, type J10DeploymentState, type J10ReleaseSummary } from '../../services/j10RuntimeService';
+import {
+  j10RuntimeService,
+  type J10DeploymentState,
+  type J10ReleaseSummary,
+  type J10WebFetchGuardrailIssue,
+} from '../../services/j10RuntimeService';
 import { isValidJ10WorkflowId } from '../../services/j10RuntimeService';
 import { useLocalization } from '../../hooks/useLocalization';
+import { J10WebFetchGuardrailsError, WEB_FETCH_GUARDRAILS_MISSING_CODE } from './J10WebFetchGuardrailsError';
 
 /** Projection UI (pas un contrat de stockage) : Manuel | À compléter | Prêt | Actif | En pause/erreur. */
 export type DeploymentUiState = 'manuel' | 'a_completer' | 'pret' | 'actif' | 'pause_erreur';
@@ -49,6 +55,12 @@ export const J10DeploymentControls: React.FC = () => {
   const [selectedReleaseId, setSelectedReleaseId] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
+  // H6(b) : échec 422 WEB_FETCH_GUARDRAILS_MISSING typé — rendu actionnable (explication + lien config).
+  const [guardrailFailure, setGuardrailFailure] = useState<{
+    code?: string;
+    message?: string;
+    issues?: J10WebFetchGuardrailIssue[];
+  } | null>(null);
 
   const validId = isValidJ10WorkflowId(workflowId);
 
@@ -71,17 +83,23 @@ export const J10DeploymentControls: React.FC = () => {
   }, [refresh]);
 
   const run = useCallback(
-    async (action: () => Promise<{ ok: boolean; message?: string; code?: string }>) => {
+    async (action: () => Promise<{ ok: boolean; message?: string; code?: string; issues?: J10WebFetchGuardrailIssue[] }>) => {
       if (!validId || busy) return;
       setBusy(true);
       setMessage(null);
+      setGuardrailFailure(null);
       try {
         const result = await action();
-        setMessage(
-          result.ok
-            ? { kind: 'ok', text: result.message || t('j10_deploy_action_ok') }
-            : { kind: 'error', text: result.message || t('j10_deploy_error') },
-        );
+        if (!result.ok && result.code === WEB_FETCH_GUARDRAILS_MISSING_CODE) {
+          // H6(b) : 422 garde-fous web_fetch — rendu actionnable dédié (pas de message générique).
+          setGuardrailFailure({ code: result.code, message: result.message, issues: result.issues });
+        } else {
+          setMessage(
+            result.ok
+              ? { kind: 'ok', text: result.message || t('j10_deploy_action_ok') }
+              : { kind: 'error', text: result.message || t('j10_deploy_error') },
+          );
+        }
         await refresh();
       } finally {
         setBusy(false);
@@ -99,6 +117,7 @@ export const J10DeploymentControls: React.FC = () => {
           ok: false,
           message: failure.code === 'RUNTIME_NOT_WIRED' ? t('j10_deploy_runtime_not_wired') : failure.message || t('j10_deploy_error'),
           code: failure.code,
+          issues: failure.issues,
         };
       }
       const version = result.data.release?.version;
@@ -249,6 +268,14 @@ export const J10DeploymentControls: React.FC = () => {
         >
           {message.text}
         </span>
+      )}
+      {guardrailFailure && (
+        <J10WebFetchGuardrailsError
+          code={guardrailFailure.code}
+          message={guardrailFailure.message}
+          issues={guardrailFailure.issues}
+          testId="j10-deployment-guardrails-error"
+        />
       )}
     </div>
   );
