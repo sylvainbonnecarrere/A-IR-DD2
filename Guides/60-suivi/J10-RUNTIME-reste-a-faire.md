@@ -105,7 +105,7 @@ concis (scan entropie = faux positifs possibles).
 
 ## Priorisation @09 — 2026-12-30 (post gates Jalon 1→5 validées, main `5d5993f`)
 
-- ~~**🔴 BLOQUANT (QA 2026-12-30, avant le point 5 et avant J5/J6)**~~ **RÉSOLU par PR #203 (2026-12-31)** — chantier TIM : chantier TIM `us-j10-qa-tim-nodes-independance-ux.prompt.md` — indépendance trigger/node (bug critique : supprimer le node carte supprime le prototype), modale nom d'instance, page Scheduling (Déployé sur la carte : N / Armés : N / statut lifecycle en header), dimensions node (largeur+typo = agents, hauteur = moitié), header noir pleine largeur + plein écran, Tester masqué sur cron + toasts arm/test. À lancer AVANT `us-j10-sec-l1-l4-h6-chantier-securite.prompt.md`. Livré : 6 points (insight-53, recommandations-qa-tim-nodes-2026-12-31.md) — **point 5 sécurité L1-L4/H6 DÉBLOQUÉ**.
+- ~~**🔴 BLOQUANT (QA 2026-12-30, avant le point 5 et avant J5/J6)**~~ **RÉSOLU — PR #203 mergée `60e338c` (2026-12-31)** — chantier TIM : chantier TIM `us-j10-qa-tim-nodes-independance-ux.prompt.md` — indépendance trigger/node (bug critique : supprimer le node carte supprime le prototype), modale nom d'instance, page Scheduling (Déployé sur la carte : N / Armés : N / statut lifecycle en header), dimensions node (largeur+typo = agents, hauteur = moitié), header noir pleine largeur + plein écran, Tester masqué sur cron + toasts arm/test. À lancer AVANT `us-j10-sec-l1-l4-h6-chantier-securite.prompt.md`. Livré : 6 points (insight-53, recommandations-qa-tim-nodes-2026-12-31.md) — **point 5 sécurité L1-L4/H6 DÉBLOQUÉ**.
 
 Ordre proposé pour la suite :
 
