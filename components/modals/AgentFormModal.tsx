@@ -574,7 +574,11 @@ export const AgentFormModal = ({
       const apiUrl = `${API_BASE_URL}/api/local-llm/detect-capabilities?endpoint=${encodeURIComponent(profile.endpoint)}`;
       const response = await fetch(apiUrl, {
         method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
+        // L1-3b (@09) : routes endpoints locaux en requireAuth — joindre le token quand dispo
+        headers: {
+          'Content-Type': 'application/json',
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
         signal: AbortSignal.timeout(15000),
       });
       const result = await response.json();
