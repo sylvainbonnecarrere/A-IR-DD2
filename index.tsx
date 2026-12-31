@@ -1,3 +1,6 @@
+// L3 (chantier sécurité point 5) : Monaco ESM bundlé AVANT tout montage d'editeur
+// (loader.config + workers) — importé en premier pour s'exécuter avant le graphe App.
+import './services/monacoSetup';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';

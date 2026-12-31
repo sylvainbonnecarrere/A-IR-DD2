@@ -135,20 +135,26 @@ app.use(
   helmet({
     contentSecurityPolicy: {
       useDefaults: true,
-      reportOnly: true,
+      // L3 (chantier sécurité point 5, arbitrage @09 2026-12-31) : CSP **bloquante en
+      // PROD uniquement** (`NODE_ENV=production`) — dev/test/preview restent en
+      // Report-Only (HMR / react-refresh, header posé par le plugin vite).
+      // Jamais 'unsafe-eval' ; Monaco est bundlé ESM (services/monacoSetup.ts), plus
+      // de loader AMD CDN (`new Function`/`eval` — erreurs/2026-12-18-qa-ux-atelier-tim-csp.md §0).
+      reportOnly: process.env.NODE_ENV !== 'production',
       directives: {
         defaultSrc: ["'self'"],
         // QA 2026-12-03 : scripts inline autorisés par hash (importmap index.html +
         // preamble react-refresh en dev) — pas de 'unsafe-inline'.
-        scriptSrc: ["'self'", "'wasm-unsafe-eval'", '', ...SCRIPT_INLINE_HASHES],
-        scriptSrcElem: ["'self'", "'wasm-unsafe-eval'", '', ...SCRIPT_INLINE_HASHES],
-        styleSrc: ["'self'", "'unsafe-inline'", ''],
+        scriptSrc: ["'self'", "'wasm-unsafe-eval'", ...SCRIPT_INLINE_HASHES],
+        scriptSrcElem: ["'self'", "'wasm-unsafe-eval'", ...SCRIPT_INLINE_HASHES],
+        styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'blob:'],
         mediaSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
         // API backend (dev cross-origin localhost:3001), WebSocket, modèles locaux
-        // (loopback uniquement, sans clé — règle US-SEC-06), CDN importmap.
-        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*', ''],
+        // (loopback uniquement, sans clé — règle US-SEC-06). L3b (lot séparé) :
+        // scoping de `ws:`/`wss:` broad — hors scope de ce lot (arbitrage @09).
+        connectSrc: ["'self'", 'ws:', 'wss:', 'http://localhost:*', 'http://127.0.0.1:*'],
         workerSrc: ["'self'", 'blob:'],
         childSrc: ['blob:'],
         frameSrc: ['blob:'],
