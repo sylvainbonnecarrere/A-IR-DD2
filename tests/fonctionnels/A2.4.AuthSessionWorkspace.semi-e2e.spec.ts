@@ -138,9 +138,11 @@ async function bootstrapGuestSession(page: Page, withGuestWorkflow = false) {
 async function bootstrapAuthenticatedSession(page: Page, state: MockScenarioState) {
   // Lot L2 : la session est restaurée via le cookie HttpOnly access_token
   // (GET /api/auth/me mocké ci-dessous) — aucun token en localStorage.
+  // Lot L2 : cookie sur 127.0.0.1:3001 = same-site que la page de test (VITE_API_URL=127.0.0.1:3001 en semi-E2E),
+  // sinon le navigateur n’envoie pas le cookie SameSite=Lax sur les fetch credentialed cross-site.
   await page.context().addCookies([
-    { name: 'access_token', value: state.loginAccessToken, url: 'http://localhost:3001/', httpOnly: true, sameSite: 'Lax' },
-    { name: 'refresh_token', value: state.refreshToken, url: 'http://localhost:3001/', httpOnly: true, sameSite: 'Lax' },
+    { name: 'access_token', value: state.loginAccessToken, url: 'http://127.0.0.1:3001/', httpOnly: true, sameSite: 'Lax' },
+    { name: 'refresh_token', value: state.refreshToken, url: 'http://127.0.0.1:3001/', httpOnly: true, sameSite: 'Lax' },
   ]);
 }
 

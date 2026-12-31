@@ -996,9 +996,11 @@ async function installApiMocks(page: Page): Promise<MockApiState> {
 async function bootstrapAuthenticatedSession(page: Page) {
   // Lot L2 : session factice restaurée via GET /api/auth/me (mock ci-dessous) —
   // aucun token en localStorage.
+  // Lot L2 : cookie sur 127.0.0.1:3001 = same-site que la page de test (VITE_API_URL=127.0.0.1:3001 en semi-E2E),
+  // sinon le navigateur n’envoie pas le cookie SameSite=Lax sur les fetch credentialed cross-site.
   await page.context().addCookies([
-    { name: 'access_token', value: 'semi-e2e-access-token', url: 'http://localhost:3001/', httpOnly: true, sameSite: 'Lax' },
-    { name: 'refresh_token', value: 'semi-e2e-refresh-token', url: 'http://localhost:3001/', httpOnly: true, sameSite: 'Lax' },
+    { name: 'access_token', value: 'semi-e2e-access-token', url: 'http://127.0.0.1:3001/', httpOnly: true, sameSite: 'Lax' },
+    { name: 'refresh_token', value: 'semi-e2e-refresh-token', url: 'http://127.0.0.1:3001/', httpOnly: true, sameSite: 'Lax' },
   ]);
 }
 
