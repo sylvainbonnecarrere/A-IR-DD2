@@ -228,6 +228,31 @@ jobs:
             exit 1
           fi
 
+  csp-connect-src:
+    name: CSP connect-src (L3b — schémas ws/wss scopés loopback, aucun schéma nu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Gate L3b (chantier point 5, directive actée @09 + amendement @02 2026-12-31) :
+      # la directive helmet connectSrc de server.ts (CSP bloquante prod) ne doit contenir
+      # AUCUN schéma nu ws:/wss:/http:/https: (canal d'exfiltration any-host), aucune
+      # entrée hors allowlist actée, et toutes les entrées actées présentes (sources
+      # ws/wss loopback requis par le socket.io codé en dur ws://localhost:3001 +
+      # http://[::1]:* pour les LLM locaux). Self-test : hits contrôlés bloqués.
+      - name: Gate — connectSrc scopé loopback (server.ts)
+        run: node scripts/ci/guard-csp-connect-src.mjs
+
+      - name: Self-test du gate (hit contrôlé -> exit 1 attendu)
+        run: |
+          if node scripts/ci/guard-csp-connect-src.mjs --self-test; then
+            echo "self-test FAILED: le hit contrôlé n'a pas été bloqué" >&2
+            exit 1
+          fi
+
   model-descriptor-mirror:
     name: Model Descriptor Mirror (J9-LLM US-J9-02, insight-09 §2)
     runs-on: ubuntu-latest
