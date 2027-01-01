@@ -12,3 +12,12 @@
 
 ### 3. Toujours prouver le bypass par un test, pas par lecture
 - Chaque alerte de contournement de garde-fou doit venir avec un test qui le reproduirait (ici : duplicate nodes + instance supprimée → 422 attendu).
+
+### 4. Ne jamais exclure un nœud du scope d'un garde-fou sur la seule base de son isolement
+- Preuve @03 : `graphRunOrchestrator.ts:240` — `edges.length === 0` → nœud prêt → exécuté. Hypothèse H6(c) initiale (C2 « câblé ») était un faux négatif de sécurité ; R2 a inversé en C1 seul. Toute exclusion de scope doit être prouvée par probe d'exécution, pas supposée.
+
+### 5. Un check de sécurité « fail-closed » ne doit jamais être désactivable silencieusement par un param optionnel
+- `existingInstanceIds?` optionnel = fail-open par défaut quand absent (critique @02 #218). Règle : rendre le param requis (TS) dès qu'un seul appelant existe ; réserver l'optionnel fail-safe aux cas où l'absence signifie réellement « valider tout » (insight-60).
+
+### 6. Un 422 doit nommer l'action faisable
+- Instance supprimée après publication : « configurer webSearchParams » est impossible → code dédié `WEB_FETCH_INSTANCE_UNRESOLVED` + message « republier une release depuis le graphe courant », rendu dédié côté front.

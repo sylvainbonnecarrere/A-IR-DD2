@@ -11,7 +11,7 @@ import { IWorkflowNodeV2, WorkflowNodeV2 } from '../models/WorkflowNodeV2.model'
 export const WEB_FETCH_TOOL_CAPABILITY = 'Web Fetch Tool';
 
 export type WorkflowValidationIssueCode =
-  'MISSING_AGENT_INSTANCE' | 'BROKEN_EDGE_REFERENCE' | 'CYCLE_DETECTED' | 'WEB_FETCH_GUARDRAILS_MISSING';
+  'MISSING_AGENT_INSTANCE' | 'BROKEN_EDGE_REFERENCE' | 'CYCLE_DETECTED' | 'WEB_FETCH_GUARDRAILS_MISSING' | 'WEB_FETCH_INSTANCE_UNRESOLVED';
 
 export interface WorkflowValidationIssue {
   code: WorkflowValidationIssueCode;
@@ -143,7 +143,8 @@ export interface WebFetchGuardrailReleaseScope {
 export function scopeWebFetchGuardrailInstanceIdsFromSnapshot(
   snapshotNodes: ReadonlyArray<WebFetchGuardrailSnapshotNode>,
   nodes: WebFetchGuardrailNode[],
-  existingInstanceIds?: ReadonlySet<string>,
+  // R3 + critique @02 #218 : param REQUIS — optionnel = fail-open silencieux quand absent.
+  existingInstanceIds: ReadonlySet<string>,
 ): WebFetchGuardrailReleaseScope {
   const instanceIdByNodeId = new Map<string, string>();
   for (const node of nodes) {
@@ -169,7 +170,7 @@ export function scopeWebFetchGuardrailInstanceIdsFromSnapshot(
       snapshotCapabilitiesByInstanceId.set(instanceId, [...merged]);
       // Lot R3 : instance supprimée de la base après publication -> le nœud du
       // snapshot déclarant web_fetch reste fail-closed (422), jamais ignoré.
-      if (hasWebFetch && existingInstanceIds && !existingInstanceIds.has(instanceId)) {
+      if (hasWebFetch && !existingInstanceIds.has(instanceId)) {
         unresolvedWebFetchNodeIds.push(nodeId);
       }
       continue;

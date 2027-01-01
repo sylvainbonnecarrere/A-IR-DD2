@@ -256,7 +256,11 @@ describe('H6(c) R2 — scope C1 seul (PR #213) + validateWebFetchGuardrails scop
       { _id: 'node-isolated', nodeType: 'agent', instanceId: 'inst-isolated' },
       { _id: 'node-trigger', nodeType: 'trigger' },
     ];
-    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, currentNodes);
+    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(
+      snapshotNodes,
+      currentNodes,
+      new Set(['inst-wired', 'inst-isolated']),
+    );
     expect(inScopeInstanceIds.has('inst-wired')).toBe(true);
     expect(inScopeInstanceIds.has('inst-isolated')).toBe(true);
     expect(unresolvedWebFetchNodeIds).toEqual(['node-deleted']); // fail-closed
@@ -264,7 +268,7 @@ describe('H6(c) R2 — scope C1 seul (PR #213) + validateWebFetchGuardrails scop
 
   it('scope depuis le snapshot : nœud non résolu SANS capability web_fetch = pas d issue fail-closed', () => {
     const snapshotNodes = [{ nodeId: 'node-gone', kind: 'agent', capabilities: ['web_search'] }];
-    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, []);
+    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, [], new Set());
     expect(inScopeInstanceIds.size).toBe(0);
     expect(unresolvedWebFetchNodeIds).toEqual([]);
   });
@@ -302,9 +306,9 @@ describe('H6(c) R2 — scope C1 seul (PR #213) + validateWebFetchGuardrails scop
     expect(unresolvedWebFetchNodeIds).toEqual(['node-wired']); // mais l'instance n'existe plus → 422 fail-closed
   });
 
-  it('R3 : sans existingInstanceIds (appelant legacy) le comportement fail-closed sur nœud supprimé reste inchangé', () => {
+  it('R3 + critique @02 #218 : existingInstanceIds est REQUIS (TS) — un appel sans set est un fail-open impossible ; set vide = tout nœud web_fetch non résolu est fail-closed', () => {
     const snapshotNodes = [{ nodeId: 'node-gone', kind: 'agent', capabilities: [WEB_FETCH_TOOL_CAPABILITY] }];
-    const { unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, []);
+    const { unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, [], new Set());
     expect(unresolvedWebFetchNodeIds).toEqual(['node-gone']);
   });
 });

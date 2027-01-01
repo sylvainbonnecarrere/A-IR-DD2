@@ -261,13 +261,15 @@ async function assertWebFetchGuardrails(
     // Fail-closed : nœud agent web_fetch du snapshot dont l'instance n'est plus
     // résolvable dans le brouillon courant (nœud supprimé après publication).
     for (const nodeId of releaseScope.unresolvedWebFetchNodeIds) {
+      // R3 + critique @02 UX : instance supprimée après publication — « configurer
+      // webSearchParams » est impossible ; message dédié actionnable « republier ».
       issues = [
         ...issues,
         {
-          code: 'WEB_FETCH_GUARDRAILS_MISSING' as const,
+          code: 'WEB_FETCH_INSTANCE_UNRESOLVED' as const,
           message:
-            "L'agent de la release utilise l'outil web_fetch : les garde-fous allowed_domains + max_uses sont obligatoires (webSearchParams) avant activation.",
-          details: { nodeId, missing: ['allowed_domains', 'max_uses'] },
+            "L'agent de la release utilise web_fetch mais son instance n'existe plus : republiez une release depuis le graphe courant (le snapshot est figé).",
+          details: { nodeId, reason: 'instance_deleted_or_unresolved' },
         },
       ];
     }
