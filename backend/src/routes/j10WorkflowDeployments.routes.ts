@@ -251,7 +251,8 @@ async function assertWebFetchGuardrails(
   if (releaseSnapshot) {
     // Scope sur le SNAPSHOT de la release : les capabilities effectives viennent du
     // snapshot (graphe réellement activé), les webSearchParams de l'instance courante.
-    const releaseScope = scopeWebFetchGuardrailInstanceIdsFromSnapshot(releaseSnapshot.nodes, nodes);
+    const existingInstanceIds = new Set(instances.map((instance) => String(instance._id)));
+    const releaseScope = scopeWebFetchGuardrailInstanceIdsFromSnapshot(releaseSnapshot.nodes, nodes, existingInstanceIds);
     const effectiveInstances = instances.map((instance) => {
       const snapshotCapabilities = releaseScope.snapshotCapabilitiesByInstanceId.get(String(instance._id));
       return snapshotCapabilities ? { ...instance, capabilities: snapshotCapabilities } : instance;
