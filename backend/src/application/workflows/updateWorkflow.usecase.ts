@@ -18,7 +18,10 @@ export class UpdateWorkflowUseCase {
   constructor(
     private readonly workflowRepository: IWorkflowRepository,
     private readonly userRepository: IUserRepository,
-    private readonly workflowValidator?: WorkflowValidator,
+    // H6(c) R2 (PR #213, amendement validé @02) : validateur REQUIS — le chemin
+    // `isActive: true` applique toujours la validation d'activation (garde-fous
+    // web_fetch inclus), jamais un contournement par use case sans validateur.
+    private readonly workflowValidator: WorkflowValidator,
   ) {}
 
   async execute(input: UpdateWorkflowInput): Promise<IWorkflow | null> {
@@ -28,10 +31,8 @@ export class UpdateWorkflowUseCase {
     }
 
     if (input.updates.isActive === true) {
-      if (this.workflowValidator) {
-        await this.workflowValidator.selfHealStaleAgentReferences(input.workflowId, input.userId);
-        this.workflowValidator.assertCanActivate(await this.workflowValidator.validateActivation(input.workflowId, input.userId));
-      }
+      await this.workflowValidator.selfHealStaleAgentReferences(input.workflowId, input.userId);
+      this.workflowValidator.assertCanActivate(await this.workflowValidator.validateActivation(input.workflowId, input.userId));
 
       await this.workflowRepository.deactivateOthers(input.userId, input.workflowId);
       await this.userRepository.setLastActiveWorkflow(input.userId, input.workflowId);

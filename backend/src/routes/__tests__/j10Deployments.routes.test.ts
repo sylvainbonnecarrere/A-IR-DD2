@@ -31,7 +31,10 @@ import {
   type ReleaseSnapshot,
   type WorkflowRelease as WorkflowReleaseContract,
 } from '../../domain/workflow/workflowRelease.contract';
-import { WorkflowValidator } from '../../validators/workflow-validator';
+import { WorkflowValidationError, WorkflowValidator } from '../../validators/workflow-validator';
+import { UpdateWorkflowUseCase } from '../../application/workflows/updateWorkflow.usecase';
+import { WorkflowRepository } from '../../repositories/WorkflowRepository';
+import { UserRepository } from '../../repositories/UserRepository';
 
 import '../../middleware/auth.middleware';
 import { User } from '../../models/User.model';
@@ -847,9 +850,10 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
   });
 
   // H6(c) — scoping du garde-fou web_fetch au graphe V2 câblé (C1 présente + C2 câblée).
-  // Précisions @02 : scope recalculé à chaque appel, arêtes V2 uniquement, et le MÊME
-  // verdict de scope sur les chemins releases/activate ET UpdateWorkflowUseCase.
-  describe('H6(c) — scoping du garde-fou web_fetch au graphe V2 câblé', () => {
+  // R2 (PR #213, amendement validé @02 #issuecomment-8268466192) : scope = C1 seul
+  // (nœud agent V2 présent, câblé OU isolé — les nœuds isolés s'exécutent) + preuves
+  // multi-chemins RÉELLES (4 chemins appelés, mêmes verdicts sur même graphe).
+  describe('H6(c) R2 — scope C1 + preuves multi-chemins réelles', () => {
     async function seedWebFetchInstance(withGuardrails = false) {
       const instance = await seedAgentInstance(WORKFLOW_ID, ownerId);
       await AgentInstance.updateOne(
@@ -874,67 +878,222 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
       }); // AUCUNE arête
     }
 
-    it('instance orpheline (aucun nœud) sans garde-fous → pas de 422 WEB_FETCH_GUARDRAILS_MISSING', async () => {
-      await seedWorkflow();
-      await seedValidGraph(); // graphe câblé valide, instance sans capability web_fetch
-      await seedWebFetchInstance(); // capability web_fetch SANS garde-fous, AUCUN nœud
-      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
-      expect(res.body.code).not.toBe('WEB_FETCH_GUARDRAILS_MISSING');
-      expect(res.body.issues ?? []).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: 'WEB_FETCH_GUARDRAILS_MISSING' })]),
-      );
-    });
-
-    it('nœud isolé (aucune arête) sans garde-fous → pas de 422 WEB_FETCH_GUARDRAILS_MISSING', async () => {
-      await seedWorkflow();
-      await seedValidGraph();
-      const isolatedInstance = await seedWebFetchInstance();
-      await seedIsolatedAgentNode(isolatedInstance._id);
-      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
-      expect(res.body.code).not.toBe('WEB_FETCH_GUARDRAILS_MISSING');
-      expect(res.body.issues ?? []).not.toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: 'WEB_FETCH_GUARDRAILS_MISSING' })]),
-      );
-    });
-
-    it('nœud câblé + nœud isolé web_fetch sans garde-fous → 422 ne vise QUE le câblé', async () => {
-      await seedWorkflow();
-      const { instance: wiredInstance } = await seedValidGraph();
-      await AgentInstance.updateOne({ _id: wiredInstance._id }, { $set: { capabilities: ['Web Fetch Tool'] } });
-      const isolatedInstance = await seedWebFetchInstance();
-      await seedIsolatedAgentNode(isolatedInstance._id);
-      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
-      expect(res.status).toBe(422);
-      expect(res.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
-      const guardrailIssues = (res.body.issues as Array<{ code: string; details?: { instanceId?: string } }>).filter(
-        (issue) => issue.code === 'WEB_FETCH_GUARDRAILS_MISSING',
-      );
-      expect(guardrailIssues).toHaveLength(1);
-      expect(guardrailIssues[0].details?.instanceId).toBe(wiredInstance._id.toString());
-    });
-
-    it('croisé : releases et validateActivation (chemin UpdateWorkflowUseCase) produisant le MÊME verdict de scope', async () => {
-      await seedWorkflow();
-      const { instance: wiredInstance } = await seedValidGraph();
-      await AgentInstance.updateOne({ _id: wiredInstance._id }, { $set: { capabilities: ['Web Fetch Tool'] } });
-      const isolatedInstance = await seedWebFetchInstance();
-      await seedIsolatedAgentNode(isolatedInstance._id);
-
-      const res = await request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
-      expect(res.status).toBe(422);
-      const routeIds = (res.body.issues as Array<{ code: string; details?: { instanceId?: string } }>)
-        .filter((issue) => issue.code === 'WEB_FETCH_GUARDRAILS_MISSING')
-        .map((issue) => issue.details?.instanceId)
-        .sort();
-
-      const validation = await new WorkflowValidator().validateActivation(WORKFLOW_ID, ownerId);
-      const validatorIds = validation.issues
+    const guardrailIssueIds = (body: { issues?: Array<{ code: string; details?: { instanceId?: string } }> }) =>
+      (body.issues ?? [])
         .filter((issue) => issue.code === 'WEB_FETCH_GUARDRAILS_MISSING')
         .map((issue) => String(issue.details?.instanceId))
         .sort();
 
-      expect(validatorIds).toEqual(routeIds);
-      expect(validatorIds).toEqual([wiredInstance._id.toString()]);
+    const postReleases = () =>
+      request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/releases`).set('Authorization', `Bearer ${token}`).send({});
+    const postActivate = (body: Record<string, unknown>) =>
+      request(app).post(`/api/j10/workflows/${WORKFLOW_ID}/deployments/activate`).set('Authorization', `Bearer ${token}`).send(body);
+
+    it('instance orpheline (aucun nœud) sans garde-fous → pas de 422 WEB_FETCH_GUARDRAILS_MISSING', async () => {
+      await seedWorkflow();
+      await seedValidGraph(); // graphe câblé valide, instance sans capability web_fetch
+      await seedWebFetchInstance(); // capability web_fetch SANS garde-fous, AUCUN nœud
+      const res = await postReleases();
+      expect(res.body.code).not.toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      expect(res.body.issues ?? []).not.toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'WEB_FETCH_GUARDRAILS_MISSING' })]),
+      );
+    });
+
+    it("R2/C1 — nœud ISOLÉ (aucune arête) sans garde-fous → 422 AUSSI (les isolés s'exécutent)", async () => {
+      await seedWorkflow();
+      await seedValidGraph();
+      const isolatedInstance = await seedWebFetchInstance();
+      await seedIsolatedAgentNode(isolatedInstance._id);
+      const res = await postReleases();
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      const issues = (res.body.issues as Array<{ code: string; details?: { instanceId?: string } }>).filter(
+        (issue) => issue.code === 'WEB_FETCH_GUARDRAILS_MISSING',
+      );
+      expect(issues).toHaveLength(1);
+      expect(issues[0].details?.instanceId).toBe(isolatedInstance._id.toString());
+    });
+
+    it('R2/C1 — câblé + isolé sans garde-fous → 422 vise les DEUX instances en scope', async () => {
+      await seedWorkflow();
+      const { instance: wiredInstance } = await seedValidGraph();
+      await AgentInstance.updateOne({ _id: wiredInstance._id }, { $set: { capabilities: ['Web Fetch Tool'] } });
+      const isolatedInstance = await seedWebFetchInstance();
+      await seedIsolatedAgentNode(isolatedInstance._id);
+      const res = await postReleases();
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      expect(guardrailIssueIds(res.body)).toEqual([isolatedInstance._id.toString(), wiredInstance._id.toString()].sort());
+    });
+
+    it('multi-chemins RÉELS — mêmes verdicts 422 sur même graphe (releases / activate / activate+releaseId / use case isActive)', async () => {
+      await seedWorkflow();
+      const { instance: wiredInstance, agentNode } = await seedValidGraph();
+      await AgentInstance.updateOne({ _id: wiredInstance._id }, { $set: { capabilities: ['Web Fetch Tool'] } });
+      const isolatedInstance = await seedWebFetchInstance();
+      const isoNode = await seedIsolatedAgentNode(isolatedInstance._id);
+      const expectedIds = [wiredInstance._id.toString(), isolatedInstance._id.toString()].sort();
+
+      // Chemin 1 : POST /releases (état courant)
+      const r1 = await postReleases();
+      expect(r1.status).toBe(422);
+      expect(r1.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      expect(guardrailIssueIds(r1.body)).toEqual(expectedIds);
+
+      // Chemin 2 : POST .../deployments/activate SANS releaseId (état courant, avant création de release)
+      const r2 = await postActivate({});
+      expect(r2.status).toBe(422);
+      expect(r2.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      expect(guardrailIssueIds(r2.body)).toEqual(expectedIds);
+
+      // Chemin 3 : POST .../deployments/activate AVEC releaseId (scope sur le SNAPSHOT de la release)
+      const baseSnapshot = snapshotWithLlm('openai', 'gpt-5');
+      const release = makeRelease(1, {
+        snapshot: {
+          ...baseSnapshot,
+          nodes: [
+            { ...baseSnapshot.nodes[0], nodeId: agentNode.id, capabilities: ['Web Fetch Tool'] },
+            {
+              nodeId: isoNode._id.toHexString(),
+              kind: 'agent',
+              prototypeId: PROTOTYPE_ID,
+              prototypeVersion: 'v1',
+              llm: { provider: 'openai', model: 'gpt-5' },
+              capabilities: ['Web Fetch Tool'],
+              tools: [],
+              config: {},
+            },
+          ],
+        },
+      });
+      await store.createRelease(release);
+      const r3 = await postActivate({ releaseId: release.releaseId });
+      expect(r3.status).toBe(422);
+      expect(r3.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      expect(guardrailIssueIds(r3.body)).toEqual(expectedIds);
+
+      // Chemin 4 : UpdateWorkflowUseCase.execute({ isActive: true }) — vrai use case, vrais repositories
+      const useCase = new UpdateWorkflowUseCase(new WorkflowRepository(), new UserRepository(), new WorkflowValidator());
+      let caught: unknown;
+      try {
+        await useCase.execute({ workflowId: WORKFLOW_ID, userId: ownerId, updates: { isActive: true } });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(WorkflowValidationError);
+      const usecaseIds = (((caught as WorkflowValidationError).issues ?? []) as Array<{ code: string; details?: { instanceId?: string } }>)
+        .filter((issue) => issue.code === 'WEB_FETCH_GUARDRAILS_MISSING')
+        .map((issue) => String(issue.details?.instanceId))
+        .sort();
+      expect(usecaseIds).toEqual(expectedIds);
+    });
+
+    it('multi-chemins RÉELS — mêmes verdicts (succès) quand garde-fous configurés', async () => {
+      await seedWorkflow();
+      const { instance: wiredInstance } = await seedValidGraph();
+      await AgentInstance.updateOne(
+        { _id: wiredInstance._id },
+        { $set: { capabilities: ['Web Fetch Tool'], webSearchParams: { allowed_domains: ['example.com'], max_uses: 3 } } },
+      );
+
+      // Chemin 1 : POST /releases → 201
+      const r1 = await postReleases();
+      expect(r1.status).toBe(201);
+      expect(r1.body.code).not.toBe('WEB_FETCH_GUARDRAILS_MISSING');
+
+      // Chemin 3 : activate AVEC releaseId (la release publiée en chemin 1) → 200
+      const r3 = await postActivate({ releaseId: r1.body.release.releaseId });
+      expect(r3.status).toBe(200);
+      expect(r3.body.deployment.activeReleaseId).toBe(r1.body.release.releaseId);
+
+      // Chemin 4 : use case isActive:true → résout (garde-fous OK)
+      const useCase = new UpdateWorkflowUseCase(new WorkflowRepository(), new UserRepository(), new WorkflowValidator());
+      const updated = await useCase.execute({ workflowId: WORKFLOW_ID, userId: ownerId, updates: { isActive: true } });
+      expect(updated).not.toBeNull();
+
+      // Chemin 2 : activate SANS releaseId sur un graphe identique (workflow frais) → 200
+      const wf2 = new mongoose.Types.ObjectId().toHexString();
+      await Workflow.create({
+        _id: new mongoose.Types.ObjectId(wf2),
+        userId: new mongoose.Types.ObjectId(ownerId),
+        name: 'wf2',
+        isActive: false,
+        isDefault: false,
+        canvasState: { zoom: 1, panX: 0, panY: 0 },
+        isDirty: false,
+        draftRevision: 'draft-v1',
+      });
+      const inst2 = await seedAgentInstance(wf2, ownerId);
+      const node2 = await WorkflowNodeV2.create({
+        workflowId: new mongoose.Types.ObjectId(wf2),
+        ownerId: new mongoose.Types.ObjectId(ownerId),
+        nodeType: 'agent',
+        instanceId: inst2._id,
+        position: { x: 0, y: 0 },
+      });
+      const trig2 = await WorkflowNodeV2.create({
+        workflowId: new mongoose.Types.ObjectId(wf2),
+        ownerId: new mongoose.Types.ObjectId(ownerId),
+        nodeType: 'trigger',
+        position: { x: 200, y: 0 },
+        nodeData: { triggerKey: 'cron:daily-report', schedule: '0 8 * * *' },
+      });
+      await WorkflowEdge.create({
+        workflowId: new mongoose.Types.ObjectId(wf2),
+        userId: new mongoose.Types.ObjectId(ownerId),
+        sourceNodeId: node2._id,
+        targetNodeId: trig2._id,
+      });
+      await AgentInstance.updateOne(
+        { _id: inst2._id },
+        { $set: { capabilities: ['Web Fetch Tool'], webSearchParams: { allowed_domains: ['example.com'], max_uses: 3 } } },
+      );
+      const r2 = await request(app).post(`/api/j10/workflows/${wf2}/deployments/activate`).set('Authorization', `Bearer ${token}`).send({});
+      expect(r2.status).toBe(200);
+      expect(r2.body.code).not.toBe('WEB_FETCH_GUARDRAILS_MISSING');
+    });
+
+    it('R2 — activate avec releaseId dont la release manque de garde-fous (brouillon OK) → 422, jamais validé sur le brouillon', async () => {
+      await seedWorkflow();
+      const { instance: wiredInstance, agentNode } = await seedValidGraph();
+      // Brouillon OK : garde-fous configurés sur l'instance courante
+      await AgentInstance.updateOne(
+        { _id: wiredInstance._id },
+        { $set: { capabilities: ['Web Fetch Tool'], webSearchParams: { allowed_domains: ['example.com'], max_uses: 3 } } },
+      );
+      // Release publiée AVANT : son snapshot fige un nœud agent web_fetch (capability dans
+      // le snapshot) — le brouillon courant est volontairement modifié ensuite.
+      const baseSnapshot = snapshotWithLlm('openai', 'gpt-5');
+      const release = makeRelease(1, {
+        snapshot: {
+          ...baseSnapshot,
+          nodes: [{ ...baseSnapshot.nodes[0], nodeId: agentNode.id, capabilities: ['Web Fetch Tool'] }],
+        },
+      });
+      await store.createRelease(release);
+      // Brouillon modifié après publication : nœud agent retiré du canvas (brouillon « OK »)
+      await WorkflowNodeV2.deleteOne({ _id: agentNode._id });
+      // et garde-fous retirés de l'instance (la release, elle, manque de garde-fous)
+      await AgentInstance.updateOne({ _id: wiredInstance._id }, { $unset: { webSearchParams: '' } });
+
+      // Chemin état courant : plus de nœud agent → pas de 422 (instance orpheline, hors scope C1)
+      const r1 = await postReleases();
+      expect(r1.body.code).not.toBe('WEB_FETCH_GUARDRAILS_MISSING');
+
+      // Chemin activate sans releaseId : créé depuis le brouillon courant → pas de 422 garde-fous
+      const r2 = await postActivate({});
+      expect(r2.body.code).not.toBe('WEB_FETCH_GUARDRAILS_MISSING');
+
+      // Chemin activate AVEC releaseId : scope sur le snapshot de la release → 422 fail-closed
+      // (nœud web_fetch du snapshot dont l'instance n'est plus résolvable dans le brouillon)
+      const r3 = await postActivate({ releaseId: release.releaseId });
+      expect(r3.status).toBe(422);
+      expect(r3.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      const issues = (r3.body.issues as Array<{ code: string; details?: { nodeId?: string; instanceId?: string } }>).filter(
+        (issue) => issue.code === 'WEB_FETCH_GUARDRAILS_MISSING',
+      );
+      expect(issues.length).toBeGreaterThan(0);
     });
   });
 
