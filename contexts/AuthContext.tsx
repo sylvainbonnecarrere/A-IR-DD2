@@ -158,14 +158,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           // Le backend répond déjà 401 AUTH_CREDENTIAL_MISMATCH dans ce cas ;
           // ce garde-fou client couvre toute réponse incohérente (ne stocke rien).
           const tokenSub = restoredToken ? decodeJwtSub(restoredToken) : null;
-          if (
-            restoredUser &&
-            restoredUser.id &&
-            restoredUser.email &&
-            restoredToken &&
-            tokenSub !== null &&
-            tokenSub === restoredUser.id
-          ) {
+          if (restoredUser && restoredUser.id && restoredUser.email && restoredToken && tokenSub !== null && tokenSub === restoredUser.id) {
             nextSessionStatus = 'restoring-session';
             // Holder mémoire uniquement — jamais de stockage navigateur.
             authSessionStorage.write({ user: restoredUser, accessToken: restoredToken });

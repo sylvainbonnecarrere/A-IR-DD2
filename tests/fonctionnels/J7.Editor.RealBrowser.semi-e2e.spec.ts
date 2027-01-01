@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
+import { corsHeadersFor, fakeAccessTokenFor, handleCorsPreflight } from './semiE2eCors';
 import type { ToolTransitionRecord } from '../../types/function.types';
 
 const workflowId = '64f000000000000000000001';
@@ -669,7 +669,8 @@ async function installApiMocks(page: Page): Promise<MockApiState> {
       // Lot L2 : restauration de session depuis le cookie HttpOnly (mock : session factice).
       return fulfillJson(route, 200, {
         user: { id: 'user-j7-editor', email: 'j7-editor@test.local', role: 'user' },
-        accessToken: 'semi-e2e-access-token',
+        // Lot R1 : couple cohérent sub === user.id
+        accessToken: fakeAccessTokenFor('user-j7-editor'),
       });
     }
     if (path === '/api/llm/get-all-api-keys' && method === 'POST') {

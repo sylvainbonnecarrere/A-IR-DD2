@@ -84,10 +84,7 @@ describe('Lot R1 — GET /api/auth/me : même identité user + accessToken', () 
   it('cookie seul → 200 cohérent : user.id === sub(accessToken renvoyé)', async () => {
     const b = await createUserFixture('cookie-only');
 
-    const res = await request(app)
-      .get('/api/auth/me')
-      .set('Cookie', `${ACCESS_TOKEN_COOKIE}=${b.accessToken}`)
-      .expect(200);
+    const res = await request(app).get('/api/auth/me').set('Cookie', `${ACCESS_TOKEN_COOKIE}=${b.accessToken}`).expect(200);
 
     expect(res.body.user.id).toBe(b.user.id);
     const decoded = jwt.decode(res.body.accessToken) as { sub: string };
@@ -98,10 +95,7 @@ describe('Lot R1 — GET /api/auth/me : même identité user + accessToken', () 
   it('Bearer seul → 200 et accessToken renvoyé = le Bearer (même credential)', async () => {
     const a = await createUserFixture('bearer-only');
 
-    const res = await request(app)
-      .get('/api/auth/me')
-      .set('Authorization', `Bearer ${a.accessToken}`)
-      .expect(200);
+    const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${a.accessToken}`).expect(200);
 
     expect(res.body.user.id).toBe(a.user.id);
     expect(res.body.accessToken).toBe(a.accessToken);

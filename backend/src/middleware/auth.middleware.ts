@@ -55,8 +55,7 @@ passport.use(
 export const requireAuth = passport.authenticate('jwt', { session: false });
 
 /** Extrait le token Bearer de la requête (sans vérification de signature). */
-export const extractBearerToken = (req: Request): string | null =>
-  ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+export const extractBearerToken = (req: Request): string | null => ExtractJwt.fromAuthHeaderAsBearerToken()(req);
 
 /**
  * Lot R1 (chantier point 5-bis, correctif L2) : si la requête porte SIMULTANÉMENT
@@ -74,7 +73,7 @@ export const requireConsistentCredentials = (req: Request, res: Response, next: 
     if (typeof bearerSub === 'string' && typeof cookieSub === 'string' && bearerSub !== cookieSub) {
       logger.warn('[Auth] AUTH_CREDENTIAL_MISMATCH (Bearer vs cookie)', { bearerSub, cookieSub });
       return res.status(401).json({
-        error: "Le header Bearer et le cookie portent des identités différentes",
+        error: 'Le header Bearer et le cookie portent des identités différentes',
         code: 'AUTH_CREDENTIAL_MISMATCH',
       });
     }

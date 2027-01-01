@@ -32,3 +32,11 @@ export async function handleCorsPreflight(route: Route): Promise<boolean> {
   });
   return true;
 }
+
+// Lot R1 (point 5-bis) : JWT factice NON signé avec sub = userId.
+// Le front vérifie au restore (GET /api/auth/me) que sub(accessToken) === user.id ;
+// les mocks /me doivent donc renvoyer un vrai JWT décodable, pas une chaîne opaque.
+export function fakeAccessTokenFor(userId: string): string {
+  const b64 = (value: unknown): string => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: userId, role: 'user', iat: 0, exp: 4_000_000_000 })}.fake-signature`;
+}
