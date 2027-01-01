@@ -233,7 +233,11 @@ describe('H6(c) R2 — scope C1 seul (PR #213) + validateWebFetchGuardrails scop
   it('validateWebFetchGuardrails scopé : garde-fous configurés sur les nœuds présents = publication OK', () => {
     const instances = [
       { _id: 'inst-wired', capabilities: [WEB_FETCH_TOOL_CAPABILITY], webSearchParams: { allowed_domains: ['example.com'], max_uses: 2 } },
-      { _id: 'inst-isolated', capabilities: [WEB_FETCH_TOOL_CAPABILITY], webSearchParams: { allowed_domains: ['example.com'], max_uses: 2 } },
+      {
+        _id: 'inst-isolated',
+        capabilities: [WEB_FETCH_TOOL_CAPABILITY],
+        webSearchParams: { allowed_domains: ['example.com'], max_uses: 2 },
+      },
       { _id: 'inst-orphan', capabilities: [WEB_FETCH_TOOL_CAPABILITY] },
     ];
     const scope = scopeWebFetchGuardrailInstanceIds(instances, nodes);

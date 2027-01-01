@@ -79,7 +79,11 @@ describe('UpdateWorkflowUseCase', () => {
   it('R2 — isActive:true avec garde-fous web_fetch manquants → assertCanActivate lève, aucune écriture', async () => {
     const useCase = new UpdateWorkflowUseCase(workflowRepository, userRepository, workflowValidator);
     const guardrailIssues = [
-      { code: 'WEB_FETCH_GUARDRAILS_MISSING', message: 'garde-fous manquants', details: { instanceId: 'inst-1', instanceName: 'Agent web' } },
+      {
+        code: 'WEB_FETCH_GUARDRAILS_MISSING',
+        message: 'garde-fous manquants',
+        details: { instanceId: 'inst-1', instanceName: 'Agent web' },
+      },
     ];
     workflowRepository.findOwnedById.mockResolvedValue({ _id: 'wf-1' } as unknown as IWorkflow);
     workflowValidator.validateActivation.mockResolvedValue({ valid: false, issues: guardrailIssues as never });

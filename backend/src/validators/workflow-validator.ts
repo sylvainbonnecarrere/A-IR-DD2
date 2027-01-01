@@ -105,10 +105,7 @@ export interface WebFetchGuardrailSnapshotNode {
  * Fonction pure. Renvoie l'ensemble des ids d'instances en scope.
  */
 
-export function scopeWebFetchGuardrailInstanceIds(
-  instances: WebFetchGuardrailInstance[],
-  nodes: WebFetchGuardrailNode[],
-): Set<string> {
+export function scopeWebFetchGuardrailInstanceIds(instances: WebFetchGuardrailInstance[], nodes: WebFetchGuardrailNode[]): Set<string> {
   // C1 : instanceId -> nœuds agents qui la référencent (présence seule, arêtes ignorées)
   const agentInstanceIds = new Set<string>();
   for (const node of nodes) {

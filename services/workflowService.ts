@@ -85,7 +85,7 @@ export const getWorkflowApiErrorStatus = (error: unknown): number | undefined =>
 /** Extrait les issues métier (422) d'une erreur levée par `_fetchFromAPI` — H6(b)/R2 : 422 actionnable partout. */
 export const getWorkflowApiErrorIssues = (error: unknown): unknown[] | undefined =>
   typeof error === 'object' && error !== null && 'issues' in error && Array.isArray((error as { issues?: unknown }).issues)
-    ? ((error as { issues: unknown[] }).issues)
+    ? (error as { issues: unknown[] }).issues
     : undefined;
 
 /** Convertit le payload graphe V2 (serveur) en V2WorkflowNode (React Flow). */
