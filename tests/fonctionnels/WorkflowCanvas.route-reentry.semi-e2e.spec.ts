@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
+import { corsHeadersFor, fakeAccessTokenFor, handleCorsPreflight } from './semiE2eCors';
 
 const workflowId = '64f000000000000000000001';
 const now = '2026-03-29T12:00:00.000Z';
@@ -84,7 +84,8 @@ async function installMocks(page: Page) {
       // Lot L2 : session restaurée depuis le cookie HttpOnly (mock : session factice).
       return fulfillJson(route, 200, {
         user: { id: 'user-reentry', email: 'reentry@test.local', role: 'user' },
-        accessToken: 'token',
+        // Lot R1 : couple cohérent sub === user.id
+        accessToken: fakeAccessTokenFor('user-reentry'),
       });
     }
     if (pathname === '/api/user/workspace' && method === 'GET') return fulfillJson(route, 200, workspacePayload);

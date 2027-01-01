@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
+import { corsHeadersFor, fakeAccessTokenFor, handleCorsPreflight } from './semiE2eCors';
 
 const workflowId = '64f00000000000000000a240';
 const now = '2026-04-27T12:00:00.000Z';
@@ -166,7 +166,8 @@ async function installAuthWorkspaceMocks(page: Page, state: MockScenarioState, a
           status: 200,
           body: {
             user: { id: state.userId, email: state.userEmail, role: 'user' },
-            accessToken: state.loginAccessToken,
+            // Lot R1 : couple cohérent — sub(accessToken) === user.id (garde-fou restore)
+            accessToken: fakeAccessTokenFor(state.userId),
           },
         });
       }
