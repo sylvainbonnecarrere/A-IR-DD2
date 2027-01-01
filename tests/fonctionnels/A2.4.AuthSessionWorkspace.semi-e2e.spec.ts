@@ -393,16 +393,19 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
   });
 
   test('refresh token sur requete protegee ne fait jamais disparaitre le noeud du workflow', async ({ page }) => {
+    const userId = 'user-a24-refresh';
+    // Lot R1 : le token de session doit être un JWT décodable (garde-fou restore : sub === user.id)
+    const staleToken = fakeAccessTokenFor(userId);
     const state: MockScenarioState = {
       workspaceRequests: 0,
       workflowRequests: 0,
       refreshRequests: 0,
       latestAccessToken: null,
-      loginAccessToken: 'stale-workflow-token',
+      loginAccessToken: staleToken,
       refreshToken: 'refresh-token-a24',
-      userId: 'user-a24-refresh',
+      userId,
       userEmail: 'a24-refresh@test.local',
-      failWorkflowOnceForToken: 'stale-workflow-token',
+      failWorkflowOnceForToken: staleToken,
       workspaceRefreshToken: 'refreshed-workflow-token',
       refreshDelayMs: 700,
     };
