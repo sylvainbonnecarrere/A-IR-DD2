@@ -32,6 +32,7 @@ import {
   ReleaseTimeoutsSchema,
   SnapshotOriginSchema,
   buildWorkflowRelease,
+  type ReleaseSnapshot,
   type SnapshotOrigin,
   type WorkflowRelease as WorkflowReleaseContract,
 } from '../domain/workflow/workflowRelease.contract';
@@ -50,7 +51,7 @@ import { resolveLifecycleState, type WorkflowLifecycleState } from '../domain/wo
 
 import { WorkflowRun } from '../models/WorkflowRun.model';
 import { WorkflowNodeV2 } from '../models/WorkflowNodeV2.model';
-import { WorkflowEdge } from '../models/WorkflowEdge.model';
+// H6(c) R2 : WorkflowEdge n'est plus lu ici — le scope C1 ne dépend plus des arêtes.
 import type { IWorkflowDeploymentAudit } from '../models/WorkflowDeploymentAudit.model';
 import { computeDraftGraphRevision } from '../services/j10/releaseSnapshotBuilder';
 
@@ -58,7 +59,11 @@ import { isJ10EffectHandlersWired } from '../services/j10/effectHandlersWiring';
 
 import { logger } from '../services/logger';
 
-import { scopeWebFetchGuardrailInstanceIds, validateWebFetchGuardrails } from '../validators/workflow-validator';
+import {
+  scopeWebFetchGuardrailInstanceIds,
+  scopeWebFetchGuardrailInstanceIdsFromSnapshot,
+  validateWebFetchGuardrails,
+} from '../validators/workflow-validator';
 
 /**
  * Routes J10-RUNTIME Phase 4 (US-J10-07) — releases immuables + activation
@@ -222,18 +227,53 @@ async function findOwnedWorkflow(workflowId: string, userId: string) {
  * publication/activation J10. La sélection `POST /api/workflows/:id/select` ne
  * valide plus le graphe (isActive = sélection UI, décision EZIM) : le 422
  * `WEB_FETCH_GUARDRAILS_MISSING` vit désormais sur ce chemin (releases + activate).
- * H6(c) : scope au graphe V2 câblé — seules les instances référencées par un nœud
- * agent V2 câblé (arête V2 valide) sont validées ; scope recalculé à CHAQUE appel
- * sur l'état courant (jamais de cache), arêtes V2 uniquement (graphe canonique).
+ * H6(c) R2 (PR #213, amendement validé @02) : scope = **C1 seul** — seules les
+ * instances référencées par ≥1 nœud agent V2 **présent** sont validées (les nœuds
+ * isolés s'exécutent : `graphRunOrchestrator` `edges.length === 0` → prêt).
+ * - sans `releaseSnapshot` : scope sur l'état courant, recalculé à CHAQUE appel
+ *   (jamais de cache) ;
+ * - avec `releaseSnapshot` (activate avec `releaseId`) : scope sur le **snapshot de
+ *   la release chargée**, jamais sur le brouillon courant ; un nœud agent web_fetch
+ *   du snapshot dont l'instance n'est plus résolvable = fail-closed (issue 422).
  * Retourne true si OK ; sinon envoie la réponse 422 et retourne false.
  */
-async function assertWebFetchGuardrails(workflowId: string, userId: string, res: Response): Promise<boolean> {
-  const [instances, nodes, edges] = await Promise.all([
+async function assertWebFetchGuardrails(
+  workflowId: string,
+  userId: string,
+  res: Response,
+  releaseSnapshot?: Pick<ReleaseSnapshot, 'nodes'>,
+): Promise<boolean> {
+  const [instances, nodes] = await Promise.all([
     AgentInstance.find({ workflowId, userId }).select('name capabilities webSearchParams').lean(),
     WorkflowNodeV2.find({ workflowId, ownerId: userId }).select('_id nodeType instanceId').lean(),
-    WorkflowEdge.find({ workflowId, userId }).select('sourceNodeId targetNodeId').lean(),
   ]);
-  const issues = validateWebFetchGuardrails(instances, scopeWebFetchGuardrailInstanceIds(instances, nodes, edges));
+  let issues: ReturnType<typeof validateWebFetchGuardrails>;
+  if (releaseSnapshot) {
+    // Scope sur le SNAPSHOT de la release : les capabilities effectives viennent du
+    // snapshot (graphe réellement activé), les webSearchParams de l'instance courante.
+    const releaseScope = scopeWebFetchGuardrailInstanceIdsFromSnapshot(releaseSnapshot.nodes, nodes);
+    const effectiveInstances = instances.map((instance) => {
+      const snapshotCapabilities = releaseScope.snapshotCapabilitiesByInstanceId.get(String(instance._id));
+      return snapshotCapabilities ? { ...instance, capabilities: snapshotCapabilities } : instance;
+    });
+    issues = validateWebFetchGuardrails(effectiveInstances, releaseScope.inScopeInstanceIds);
+    // Fail-closed : nœud agent web_fetch du snapshot dont l'instance n'est plus
+    // résolvable dans le brouillon courant (nœud supprimé après publication).
+    for (const nodeId of releaseScope.unresolvedWebFetchNodeIds) {
+      issues = [
+        ...issues,
+        {
+          code: 'WEB_FETCH_GUARDRAILS_MISSING' as const,
+          message:
+            "L'agent de la release utilise l'outil web_fetch : les garde-fous allowed_domains + max_uses sont obligatoires (webSearchParams) avant activation.",
+          details: { nodeId, missing: ['allowed_domains', 'max_uses'] },
+        },
+      ];
+    }
+  } else {
+    // Scope sur l'état courant (recalculé à chaque appel, jamais de cache).
+    issues = validateWebFetchGuardrails(instances, scopeWebFetchGuardrailInstanceIds(instances, nodes));
+  }
   if (issues.length > 0) {
     logger.warn('[J10DeploymentsRoute] garde-fous web_fetch manquants — release/activation refusée', {
       workflowId,
@@ -699,29 +739,15 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           : res.status(403).json({ error: 'Workflow appartenant à un autre utilisateur', code: 'WORKFLOW_FORBIDDEN' });
       }
 
-      // QA 2026-12-18 (US-J9-05) : garde-fous web_fetch bloquants à l'activation,
-      // AVANT la garde RUNTIME_NOT_WIRED (doit échouer même en process stub).
-      if (!(await assertWebFetchGuardrails(workflowId, String(user.id), res))) {
-        return;
-      }
-
-      // US-EZIM-G1-02 : releaseId optionnel — sinon création depuis le brouillon courant.
-      // Invariant « état inchangé » si la garde runtime échoue : la vérification du
-      // câblage PRÉCÈDE la création de release (aucune écriture avant la garde).
-      if (!bodyResult.data.releaseId && !isRuntimeWired()) {
-        logger.warn('[J10DeploymentsRoute] activation refusée — runtime non câblé', { workflowId });
-        return res.status(422).json({
-          error:
-            "Activation refusée : aucun runtime réel câblé dans ce process (J10_EFFECT_HANDLERS non 'wired') — aucun déploiement ne peut tourner sans vrais handlers d'effets",
-          code: 'RUNTIME_NOT_WIRED',
-        });
-      }
       let release: WorkflowReleaseContract;
       let createdRelease: WorkflowReleaseContract | null = null;
       // US-J10-E01 : déploiement portant l'état `publishing` (WF-06), le cas
       // échéant — nécessaire pour réinitialiser l'état en cas d'échec.
       let publishingDeployment: WorkflowDeploymentContract | null = null;
       if (bodyResult.data.releaseId) {
+        // H6(c) R2 (PR #213, écart n°2 revue PR #212) : avec `releaseId`, la release
+        // est chargée AVANT la garde web_fetch — le scope est calculé sur le SNAPSHOT
+        // de la release chargée, jamais sur le brouillon courant.
         const releaseDoc = await WorkflowRelease.findOne({
           releaseId: new mongoose.Types.ObjectId(bodyResult.data.releaseId),
           workflowId: new mongoose.Types.ObjectId(workflowId),
@@ -730,7 +756,30 @@ export function createJ10WorkflowDeploymentsRouter(deps: J10WorkflowDeploymentsR
           return res.status(404).json({ error: 'Release introuvable pour ce workflow', code: 'RELEASE_NOT_FOUND' });
         }
         release = toReleaseContract(releaseDoc);
+        // QA 2026-12-18 (US-J9-05) + H6(c) R2 : garde-fous web_fetch bloquants à
+        // l'activation — scope sur le snapshot de la release quand releaseId fourni.
+        if (!(await assertWebFetchGuardrails(workflowId, String(user.id), res, release.snapshot))) {
+          return;
+        }
       } else {
+        // QA 2026-12-18 (US-J9-05) : garde-fous web_fetch bloquants à l'activation,
+        // AVANT la garde RUNTIME_NOT_WIRED (doit échouer même en process stub) —
+        // scope sur l'état courant, recalculé à chaque appel (jamais de cache).
+        if (!(await assertWebFetchGuardrails(workflowId, String(user.id), res))) {
+          return;
+        }
+
+        // US-EZIM-G1-02 : releaseId absent = création depuis le brouillon courant.
+        // Invariant « état inchangé » si la garde runtime échoue : la vérification du
+        // câblage PRÉCÈDE la création de release (aucune écriture avant la garde).
+        if (!isRuntimeWired()) {
+          logger.warn('[J10DeploymentsRoute] activation refusée — runtime non câblé', { workflowId });
+          return res.status(422).json({
+            error:
+              "Activation refusée : aucun runtime réel câblé dans ce process (J10_EFFECT_HANDLERS non 'wired') — aucun déploiement ne peut tourner sans vrais handlers d'effets",
+            code: 'RUNTIME_NOT_WIRED',
+          });
+        }
         // Contrôle de concurrence optimiste sur le brouillon (comme PUT /draft).
         if (bodyResult.data.expectedRevision) {
           const currentRevision = await computeDraftGraphRevision(workflowId);

@@ -64,10 +64,12 @@ interface V2GraphEdgePayload {
   clientEdgeId?: string;
 }
 
-/** Erreur HTTP structurée (statut + code métier) levée par `_fetchFromAPI`. */
+/** Erreur HTTP structurée (statut + code métier + issues) levée par `_fetchFromAPI`. */
 export interface WorkflowApiError extends Error {
   status?: number;
   code?: string;
+  /** H6(b)/R2 : issues métier du 422 (ex. WEB_FETCH_GUARDRAILS_MISSING) — propagées pour un message actionnable. */
+  issues?: unknown[];
 }
 
 /** Extrait le code métier (`code`) d'une erreur levée par `_fetchFromAPI`. */
@@ -78,6 +80,12 @@ export const getWorkflowApiErrorCode = (error: unknown): string | undefined =>
 export const getWorkflowApiErrorStatus = (error: unknown): number | undefined =>
   typeof error === 'object' && error !== null && 'status' in error
     ? ((error as { status?: unknown }).status as number | undefined)
+    : undefined;
+
+/** Extrait les issues métier (422) d'une erreur levée par `_fetchFromAPI` — H6(b)/R2 : 422 actionnable partout. */
+export const getWorkflowApiErrorIssues = (error: unknown): unknown[] | undefined =>
+  typeof error === 'object' && error !== null && 'issues' in error && Array.isArray((error as { issues?: unknown }).issues)
+    ? (error as { issues: unknown[] }).issues
     : undefined;
 
 /** Convertit le payload graphe V2 (serveur) en V2WorkflowNode (React Flow). */
@@ -260,6 +268,11 @@ export const WorkflowService = {
       const error = new Error(errorBody.error || `API request failed: ${response.status}`) as WorkflowApiError;
       error.status = response.status;
       error.code = typeof errorBody.code === 'string' ? errorBody.code : undefined;
+      // H6(b)/R2 (PR #213) : propage les issues du 422 (ex. WEB_FETCH_GUARDRAILS_MISSING
+      // avec instanceName) — la réserve H6(b) « issues perdues » est corrigée.
+      if (Array.isArray(errorBody.issues)) {
+        error.issues = errorBody.issues;
+      }
       throw error;
     }
 

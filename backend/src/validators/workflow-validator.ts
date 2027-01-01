@@ -85,57 +85,87 @@ export interface WebFetchGuardrailNode {
   instanceId?: unknown;
 }
 
-/** Forme minimale d'une arête pour le scoping H6(c) — V2 canonique uniquement. */
-export interface WebFetchGuardrailEdge {
-  sourceNodeId?: unknown;
-  targetNodeId?: unknown;
+/** Forme minimale d'un nœud de snapshot de release pour le scoping H6(c) R2. */
+
+export interface WebFetchGuardrailSnapshotNode {
+  nodeId?: unknown;
+  kind?: unknown;
+  capabilities?: unknown;
 }
 
 /**
- * H6(c) : scope du garde-fou web_fetch au graphe V2.
- * Une instance est « en scope » ssi :
- * - C1 : référencée par au moins un nœud agent V2 du workflow ;
- * - C2 : ce nœud est câblé — au moins une arête V2 valide (`sourceNodeId`/`targetNodeId`
- *   référençant des nœuds existants du workflow) où le nœud est source ou cible.
- * Arêtes legacy (`sourceInstanceId`/`targetInstanceId` sans nœud V2) et arêtes vers des
- * nœuds absents : exclues — graphe V2 canonique (cohérent avec `releaseSnapshotBuilder`).
+ * H6(c) R2 (amendement validé @02, PR #213) : scope du garde-fou web_fetch = **C1 seul**.
+ * Une instance est « en scope » ssi référencée par au moins un nœud agent V2 **présent**
+ * du workflow (`nodeType: 'agent'`, `instanceId`). Les arêtes ne participent PAS au
+ * critère : les nœuds isolés sont conservés dans les snapshots (`isolatedNodesPolicy`
+ * défaut 'warn') et exécutés par l'orchestrateur (`edges.length === 0` → prêt,
+ * `graphRunOrchestrator.ts`), donc « isolé = non exécutable » est faux — C2 était un
+ * faux négatif de sécurité (arbitrage @09, écart n°2 avis @03 PR #212).
+ * Seules les instances orphelines en DB (aucun nœud) restent hors scope.
  * Fonction pure. Renvoie l'ensemble des ids d'instances en scope.
  */
-export function scopeWebFetchGuardrailInstanceIds(
-  instances: WebFetchGuardrailInstance[],
-  nodes: WebFetchGuardrailNode[],
-  edges: WebFetchGuardrailEdge[],
-): Set<string> {
-  const nodeIds = new Set(nodes.map((node) => String(node._id)));
 
-  // C1 : instanceId -> nœuds agents qui la référencent
-  const agentNodesByInstance = new Map<string, WebFetchGuardrailNode[]>();
+export function scopeWebFetchGuardrailInstanceIds(instances: WebFetchGuardrailInstance[], nodes: WebFetchGuardrailNode[]): Set<string> {
+  // C1 : instanceId -> nœuds agents qui la référencent (présence seule, arêtes ignorées)
+  const agentInstanceIds = new Set<string>();
   for (const node of nodes) {
     if (node.nodeType !== 'agent' || node.instanceId == null) continue;
-    const key = String(node.instanceId);
-    const list = agentNodesByInstance.get(key) ?? [];
-    list.push(node);
-    agentNodesByInstance.set(key, list);
-  }
-
-  // C2 : nœuds câblés par au moins une arête V2 valide
-  const wiredNodeIds = new Set<string>();
-  for (const edge of edges) {
-    if (edge.sourceNodeId == null || edge.targetNodeId == null) continue; // legacy/incomplet : exclu
-    const source = String(edge.sourceNodeId);
-    const target = String(edge.targetNodeId);
-    if (!nodeIds.has(source) || !nodeIds.has(target)) continue; // arête vers nœud absent : invalide
-    wiredNodeIds.add(source);
-    wiredNodeIds.add(target);
+    agentInstanceIds.add(String(node.instanceId));
   }
 
   const inScope = new Set<string>();
   for (const instance of instances) {
-    const id = String(instance._id);
-    const agentNodes = agentNodesByInstance.get(id) ?? [];
-    if (agentNodes.some((node) => wiredNodeIds.has(String(node._id)))) inScope.add(id);
+    if (agentInstanceIds.has(String(instance._id))) inScope.add(String(instance._id));
   }
   return inScope;
+}
+
+/**
+ * H6(c) R2 : scope du garde-fou web_fetch calculé sur le **snapshot d'une release**
+ * (chemin `activate` avec `releaseId`) — jamais sur le brouillon courant.
+ * Le snapshot fige les nœuds (`nodeId`) mais pas les `instanceId` : ils sont résolus
+ * via les nœuds V2 courants (le `nodeId` du snapshot = `_id` du `WorkflowNodeV2`).
+ * **Fail-closed** : un nœud agent du snapshot déclarant la capability 'Web Fetch Tool'
+ * dont l'instance n'est plus résolvable (nœud supprimé du brouillon après publication)
+ * est rapporté dans `unresolvedWebFetchNodeIds` → l'appelant émet une issue 422.
+ * Fonction pure.
+ */
+
+export interface WebFetchGuardrailReleaseScope {
+  inScopeInstanceIds: Set<string>;
+  /** Capabilities EFFECTIVES du snapshot par instanceId résolue — le graphe réellement
+   * activé est le snapshot de la release (immuable), pas le brouillon courant. */
+  snapshotCapabilitiesByInstanceId: Map<string, unknown[]>;
+  /** Nœuds agent web_fetch du snapshot dont l'instance n'est plus résolvable — fail-closed. */
+  unresolvedWebFetchNodeIds: string[];
+}
+
+export function scopeWebFetchGuardrailInstanceIdsFromSnapshot(
+  snapshotNodes: ReadonlyArray<WebFetchGuardrailSnapshotNode>,
+  nodes: WebFetchGuardrailNode[],
+): WebFetchGuardrailReleaseScope {
+  const instanceIdByNodeId = new Map<string, string>();
+  for (const node of nodes) {
+    if (node.nodeType !== 'agent' || node.instanceId == null || node._id == null) continue;
+    instanceIdByNodeId.set(String(node._id), String(node.instanceId));
+  }
+
+  const inScopeInstanceIds = new Set<string>();
+  const snapshotCapabilitiesByInstanceId = new Map<string, unknown[]>();
+  const unresolvedWebFetchNodeIds: string[] = [];
+  for (const snapshotNode of snapshotNodes) {
+    if ((snapshotNode.kind ?? 'agent') !== 'agent' || snapshotNode.nodeId == null) continue;
+    const nodeId = String(snapshotNode.nodeId);
+    const capabilities = Array.isArray(snapshotNode.capabilities) ? (snapshotNode.capabilities as unknown[]) : [];
+    const instanceId = instanceIdByNodeId.get(nodeId);
+    if (instanceId !== undefined) {
+      inScopeInstanceIds.add(instanceId);
+      snapshotCapabilitiesByInstanceId.set(instanceId, capabilities);
+      continue;
+    }
+    if (capabilities.includes(WEB_FETCH_TOOL_CAPABILITY)) unresolvedWebFetchNodeIds.push(nodeId);
+  }
+  return { inScopeInstanceIds, snapshotCapabilitiesByInstanceId, unresolvedWebFetchNodeIds };
 }
 
 /**
@@ -143,8 +173,8 @@ export function scopeWebFetchGuardrailInstanceIds(
  * Toute instance d'agent dont les capabilities déclarent l'outil natif
  * `web_fetch` (`Web Fetch Tool`) doit avoir des garde-fous configurés :
  * `webSearchParams.allowed_domains` non vide ET `webSearchParams.max_uses >= 1`.
- * H6(c) : `inScopeInstanceIds` optionnel — si fourni, seules les instances du scope
- * (graphe V2 câblé, `scopeWebFetchGuardrailInstanceIds`) sont validées ; si ABSENT,
+ * H6(c) R2 : `inScopeInstanceIds` optionnel — si fourni, seules les instances du scope
+ * (graphe V2 présent, C1 — `scopeWebFetchGuardrailInstanceIds`) sont validées ; si ABSENT,
  * comportement strict actuel (toutes les instances) — fail-safe pour tout appelant.
  * Fonction pure — testée unitairement ; branchée sur `validateActivation`
  * (bloquant avant les runs autonomes J10).
@@ -156,7 +186,7 @@ export function validateWebFetchGuardrails(
   const issues: WorkflowValidationIssue[] = [];
 
   for (const instance of instances) {
-    // H6(c) : scoping au graphe V2 câblé — hors scope = ignorée (faux positifs supprimés).
+    // H6(c) R2 : scoping au graphe V2 présent (C1) — hors scope = ignorée (orphelins DB).
     if (inScopeInstanceIds && !inScopeInstanceIds.has(String(instance._id))) continue;
     const capabilities = Array.isArray(instance.capabilities) ? (instance.capabilities as unknown[]) : [];
     if (!capabilities.includes(WEB_FETCH_TOOL_CAPABILITY)) continue;
@@ -232,9 +262,10 @@ export class WorkflowValidator {
     // US-J9-05 + H6(c) : garde-fous web_fetch bloquants à l'activation/publication —
     // un workflow publié avec l'outil web_fetch sans `allowed_domains` ni
     // `max_uses` configurés est refusé (bloquant avant les runs autonomes J10).
-    // Scope H6(c) : seules les instances du graphe V2 câblé sont validées
-    // (nodes/edges déjà chargés ci-dessus — état courant, recalculé à chaque appel).
-    const guardrailIssues = validateWebFetchGuardrails(instances, scopeWebFetchGuardrailInstanceIds(instances, nodes, edges));
+    // Scope H6(c) = C1 : seules les instances référencées par ≥1 nœud agent V2 présent
+    // sont validées (nœuds isolés inclus — ils s'exécutent) ; nodes déjà chargés
+    // ci-dessus — état courant, recalculé à chaque appel, jamais de cache.
+    const guardrailIssues = validateWebFetchGuardrails(instances, scopeWebFetchGuardrailInstanceIds(instances, nodes));
 
     return {
       valid: graphResult.valid && guardrailIssues.length === 0,
