@@ -223,6 +223,54 @@ export const authReadRateLimiter = rateLimit({
   },
 });
 
+/**
+ * Lot R1 (point 5-bis, alerte revue sécurité #214) : limiteurs SÉPARÉS pour
+ * `GET /api/auth/me` et `POST /api/auth/logout` — un quota partagé permettait
+ * à un flood sur /me d'empêcher le logout (cookies de session non supprimés).
+ * /me reste AVANT requireAuth (401 anonymes comptés), clés distinctes.
+ */
+function createAuthReadLimiter(scope: 'me' | 'logout') {
+  return rateLimit({
+    windowMs: 60 * 1000,
+    max: process.env.NODE_ENV === 'test' ? 300 : 60,
+    keyGenerator: (req) => {
+      const user = req.user as IUser | undefined;
+      if (user?.id) return `auth-${scope}:${user.id}`;
+      return req.ip ? ipKeyGenerator(req.ip) : `auth-${scope}:unknown`;
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+      const user = req.user as IUser | undefined;
+      logger.warn(`[Auth ${scope}] Rate limit exceeded`, { userId: user?.id ?? null });
+      res.set('Retry-After', '60');
+      res.status(429).json({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+    },
+  });
+}
+export const authMeRateLimiter = createAuthReadLimiter('me');
+export const authLogoutRateLimiter = createAuthReadLimiter('logout');
+
+/**
+ * Lot R1 : limiteur de mutation DÉDIÉ à `POST /api/llm-configs` (ne partage pas
+ * le quota de `/api/llm/credentials`).
+ */
+export const llmConfigsMutationRateLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: process.env.NODE_ENV === 'test' ? 300 : 60,
+  keyGenerator: (req) => {
+    const user = req.user as IUser | undefined;
+    if (user?.id) return `llm-configs-mutation:${user.id}`;
+    return req.ip ? ipKeyGenerator(req.ip) : 'llm-configs-mutation:unknown';
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.set('Retry-After', '60');
+    res.status(429).json({ error: 'Too many requests', code: 'RATE_LIMITED', retryAfter: '60 seconds' });
+  },
+});
+
 export function createJ10TriggerTestRateLimiter(max = process.env.NODE_ENV === 'test' ? 100 : 10): RateLimitRequestHandler {
   return rateLimit({
     windowMs: 60 * 1000,

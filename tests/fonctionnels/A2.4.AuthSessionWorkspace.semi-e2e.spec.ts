@@ -24,6 +24,7 @@ type MockScenarioState = {
   requireFreshWorkspaceToken?: boolean;
   workspaceRefreshToken?: string;
   refreshDelayMs?: number;
+  workflowBearers?: string[];
 };
 
 function createWorkspacePayload(agentName: string) {
@@ -243,6 +244,7 @@ async function installAuthWorkspaceMocks(page: Page, state: MockScenarioState, a
 
     if (path === '/api/workflows' && method === 'GET') {
       state.workflowRequests += 1;
+      (state.workflowBearers ??= []).push(bearerToken ?? '');
 
       if (state.failWorkflowOnceForToken && bearerToken === state.failWorkflowOnceForToken) {
         state.failWorkflowOnceForToken = undefined;
@@ -408,6 +410,7 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
       failWorkflowOnceForToken: staleToken,
       workspaceRefreshToken: 'refreshed-workflow-token',
       refreshDelayMs: 700,
+      workflowBearers: [],
     };
     const agentName = 'Agent Refresh Stable';
 
@@ -425,6 +428,8 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
 
     await expect(page.getByText(agentName, { exact: true }).first()).toBeVisible();
     expect(state.refreshRequests).toBe(1);
+    // Lot R1 (alerte revue sécurité #214) : le retry après 401 doit porter le JWT rafraîchi
+    expect(state.workflowBearers?.at(-1)).toBe(state.workspaceRefreshToken);
   });
 
   test('reprise apres veille via focus rehydrate le workspace sans perte visuelle ni confusion de source', async ({ page }) => {

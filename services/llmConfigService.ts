@@ -70,19 +70,32 @@ function saveLocalConfigs(configs: ILLMConfigUI[]): void {
 // ============================================================================
 
 async function apiRequest<T = unknown>(endpoint: string, method: 'GET' | 'POST' | 'DELETE', token: string, body?: unknown): Promise<T> {
-  const options: RequestInit = {
-    method,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
+  const call = (bearer: string): Promise<Response> => {
+    const options: RequestInit = {
+      method,
+      credentials: 'include', // cookies HttpOnly (lot L2) aussi envoyés
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearer}`,
+      },
+    };
+    if (body) {
+      options.body = JSON.stringify(body);
+    }
+    return fetch(`${getBackendUrl()}${endpoint}`, options);
   };
 
-  if (body) {
-    options.body = JSON.stringify(body);
+  let response = await call(token);
+  if (response.status === 401) {
+    // Lot R1 (alerte revue sécurité #214) : token expiré -> refresh une fois via le
+    // refresh token HttpOnly, puis retry avec le nouveau JWT (même pattern que
+    // l'intercepteur apiClient).
+    const { refreshStoredSessionAccessToken } = await import('../utils/authSessionService');
+    const freshToken = await refreshStoredSessionAccessToken();
+    if (freshToken) {
+      response = await call(freshToken);
+    }
   }
-
-  const response = await fetch(`${getBackendUrl()}${endpoint}`, options);
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));

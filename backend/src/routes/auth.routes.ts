@@ -5,7 +5,7 @@ import { User } from '../models/User.model';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { setAuthCookies, clearAuthCookies, ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../utils/cookies';
 import { requireAuth, requireConsistentCredentials, extractBearerToken } from '../middleware/auth.middleware';
-import { authReadRateLimiter } from '../middleware/rateLimiter';
+import { authMeRateLimiter, authLogoutRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validation.middleware';
 import { WorkflowSelfHealingService } from '../services/workflowSelfHealing.service';
 
@@ -222,7 +222,7 @@ router.post('/refresh', validateRequest(refreshSchema), async (req, res) => {
  */
 // Lot R1 (point 5-bis) : le limiteur passe AVANT requireAuth — les 401 anonymes
 // sur /me sont aussi comptabilisés (CodeQL missing-rate-limiting + anti-énumération).
-router.get('/me', authReadRateLimiter, requireAuth, requireConsistentCredentials, (req, res) => {
+router.get('/me', authMeRateLimiter, requireAuth, requireConsistentCredentials, (req, res) => {
   const user = req.user as InstanceType<typeof User>;
   // Lot R1 : le accessToken renvoyé est TOUJOURS celui de la credential qui a
   // authentifié la requête (Bearer prioritaire — s'il est présent et valide,
@@ -252,7 +252,7 @@ router.get('/me', authReadRateLimiter, requireAuth, requireConsistentCredentials
  * Déconnexion : le serveur supprime les cookies HttpOnly (lot L2) ; le client
  * n'a plus aucun token à supprimer côté stockage navigateur.
  */
-router.post('/logout', authReadRateLimiter, (req, res) => {
+router.post('/logout', authLogoutRateLimiter, (req, res) => {
   // lot L2 : rate-limited (CodeQL missing-rate-limiting)
   clearAuthCookies(res);
   logger.debug('👋 [Auth] User logged out');

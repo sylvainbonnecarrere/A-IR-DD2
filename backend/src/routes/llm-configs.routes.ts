@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { LLMConfig } from '../models/LLMConfig.model';
 // NOTE J4.4: UserSettings import REMOVED - llmConfigs field no longer exists
 import { requireAuth } from '../middleware/auth.middleware';
-import { llmCredentialsRateLimiter } from '../middleware/rateLimiter';
+import { llmConfigsMutationRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validation.middleware';
 import { isLocalProvider } from '../utils/providerUtils';
 import type { IUser } from '../models/User.model';
@@ -195,7 +195,7 @@ const rejectNonStringApiKey = (req: Request, res: Response, next: NextFunction) 
 router.post(
   '/',
   requireAuth,
-  llmCredentialsRateLimiter,
+  llmConfigsMutationRateLimiter,
   rejectNonStringApiKey,
   validateRequest(upsertConfigSchema),
   async (req: Request, res: Response) => {
