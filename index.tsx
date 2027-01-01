@@ -1,6 +1,11 @@
 // L3 (chantier sécurité point 5) : Monaco ESM bundlé AVANT tout montage d'editeur
 // (loader.config + workers) — importé en premier pour s'exécuter avant le graphe App.
 import './services/monacoSetup';
+import { purgeLegacyGuestLlmConfigs } from './utils/SettingsStorage';
+
+// Lot R1 (alerte sécurité #214) : purge legacy des configs LLM guest au démarrage,
+// y compris non authentifié — aucune clé API ne doit persister en localStorage.
+purgeLegacyGuestLlmConfigs();
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
