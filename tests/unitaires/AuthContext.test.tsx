@@ -47,6 +47,13 @@ function mockNoSession() {
 
 const TEST_ONLY_PASSWORD = 'test-only-password-123';
 
+// Lot R1 : construit un JWT factice (payload décodable, signature non vérifiée
+// côté front — seule la cohérence user.id === sub(accessToken) est testée).
+function fakeJwt(sub: string): string {
+  const payload = btoa(JSON.stringify({ sub })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return `aaa.${payload}.ccc`;
+}
+
 jest.mock('../../utils/apiClient', () => ({
   __esModule: true,
   default: {
@@ -133,7 +140,7 @@ describe('AuthContext', () => {
     test('should hydrate via /api/auth/me (cookie HttpOnly) if a session exists', async () => {
       const mockAuthData = {
         user: { id: '123', email: 'test@example.com', role: 'user' },
-        accessToken: 'mock-access-token',
+        accessToken: fakeJwt('123'),
         refreshToken: 'mock-refresh-token',
       };
 
@@ -155,6 +162,48 @@ describe('AuthContext', () => {
         expect(screen.getByTestId('user-email')).toHaveTextContent('test@example.com');
         expect(screen.getByTestId('session-status')).toHaveTextContent('ready');
       });
+    });
+
+    test('lot R1 — should REJECT a mixed couple /me (user.id !== sub(accessToken)) and stay guest', async () => {
+      mockSessionRestore({
+        user: { id: '123', email: 'test@example.com', role: 'user' },
+        accessToken: fakeJwt('999'), // sub ≠ user.id → couple mixte
+        refreshToken: 'mock-refresh-token',
+      });
+
+      render(
+        <AuthProvider>
+          <TestComponent />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('loading')).toHaveTextContent('ready');
+      });
+      // Aucun stockage du couple incohérent : repli mode guest, pas d'erreur bloquante.
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('guest');
+      expect(screen.getByTestId('user-email')).toHaveTextContent('no-user');
+      expect(authSessionStorage.read().status).toBe('missing');
+    });
+
+    test('lot R1 — should REJECT /me when the accessToken is not a decodable JWT', async () => {
+      mockSessionRestore({
+        user: { id: '123', email: 'test@example.com', role: 'user' },
+        accessToken: 'not-a-jwt',
+        refreshToken: 'mock-refresh-token',
+      });
+
+      render(
+        <AuthProvider>
+          <TestComponent />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('loading')).toHaveTextContent('ready');
+      });
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('guest');
+      expect(authSessionStorage.read().status).toBe('missing');
     });
   });
 
@@ -195,7 +244,7 @@ describe('AuthContext', () => {
     test('should clear auth data on logout', async () => {
       const mockAuthData = {
         user: { id: '123', email: 'test@example.com', role: 'user' },
-        accessToken: 'mock-access-token',
+        accessToken: fakeJwt('123'),
         refreshToken: 'mock-refresh-token',
       };
 
@@ -246,7 +295,7 @@ describe('AuthContext', () => {
 
       mockSessionRestore({
         user: { id: '123', email: 'test@example.com', role: 'user' },
-        accessToken: 'stale-access-token',
+        accessToken: fakeJwt('123'),
         refreshToken: 'mock-refresh-token',
       });
 
@@ -290,7 +339,7 @@ describe('AuthContext', () => {
     test('should logout when auth:logout event is dispatched', async () => {
       const mockAuthData = {
         user: { id: '123', email: 'test@example.com', role: 'user' },
-        accessToken: 'mock-access-token',
+        accessToken: fakeJwt('123'),
         refreshToken: 'mock-refresh-token',
       };
 
@@ -322,7 +371,7 @@ describe('AuthContext', () => {
     test('should mark session as degraded when auth:session-degraded event is dispatched', async () => {
       const mockAuthData = {
         user: { id: '123', email: 'test@example.com', role: 'user' },
-        accessToken: 'mock-access-token',
+        accessToken: fakeJwt('123'),
         refreshToken: 'mock-refresh-token',
       };
 

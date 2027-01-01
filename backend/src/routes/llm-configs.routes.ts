@@ -1,5 +1,5 @@
 import { logger } from '../services/logger';
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { LLMConfig } from '../models/LLMConfig.model';
 // NOTE J4.4: UserSettings import REMOVED - llmConfigs field no longer exists
@@ -174,7 +174,23 @@ router.get('/:provider', requireAuth, async (req: Request, res: Response) => {
  *   updatedAt: Date
  * }
  */
-router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: Request, res: Response) => {
+/**
+ * Lot R1 (point 5-bis) : `apiKey` présent mais NON-string → 422 dédié
+ * `API_KEY_INVALID_TYPE`, AVANT toute écriture et avant le 400 zod générique
+ * (le schéma zod reste `z.string().optional()` — contrat/hash de schéma stable).
+ */
+const rejectNonStringApiKey = (req: Request, res: Response, next: NextFunction) => {
+  const apiKey: unknown = req.body?.apiKey;
+  if (apiKey !== undefined && typeof apiKey !== 'string') {
+    return res.status(422).json({
+      error: "apiKey doit être une chaîne de caractères",
+      code: 'API_KEY_INVALID_TYPE',
+    });
+  }
+  next();
+};
+
+router.post('/', requireAuth, rejectNonStringApiKey, validateRequest(upsertConfigSchema), async (req: Request, res: Response) => {
   try {
     const user = req.user as IUser;
     const userId = user.id || user._id;

@@ -496,6 +496,7 @@ export default {
   login_password_label: 'Passwort',
   login_error_required_fields: 'Email und Passwort erforderlich',
   login_error_message: 'Anmeldefehler',
+  auth_error_credential_mismatch: 'Inkonsistente Anmeldedaten (Bearer vs Cookie) — bitte neu anmelden',
   login_button_text: 'Anmelden',
   login_button_loading: 'Wird angemeldet...',
   login_footer_text: 'Noch kein Konto?',

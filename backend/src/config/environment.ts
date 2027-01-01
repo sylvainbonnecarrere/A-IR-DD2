@@ -56,7 +56,10 @@ export const config = {
   // Security - Secrets (Dependency Injection pattern)
   jwt: {
     secret: readCanonicalEnv('JWT_SECRET'),
-    expiration: readCanonicalEnv('JWT_EXPIRATION', ['JWT_EXPIRY']) || '24h',
+    // Lot R1 (point 5-bis) : défaut aligné sur la durée de vie du cookie
+    // access_token (1h, utils/cookies.ts) et sur `.env.example` — 24h créait un
+    // écart JWT vs cookie. Refresh 7j inchangé.
+    expiration: readCanonicalEnv('JWT_EXPIRATION', ['JWT_EXPIRY']) || '1h',
     refreshSecret: readCanonicalEnv('REFRESH_TOKEN_SECRET', ['JWT_REFRESH_SECRET']),
     refreshExpiration: process.env.REFRESH_TOKEN_EXPIRATION || '7d',
   },

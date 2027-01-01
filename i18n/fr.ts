@@ -757,6 +757,7 @@ export default {
   login_password_label: 'Mot de passe',
   login_error_required_fields: 'Email et mot de passe requis',
   login_error_message: 'Erreur de connexion',
+  auth_error_credential_mismatch: 'Identifiants incohérents (Bearer vs cookie) — veuillez vous reconnecter',
   login_button_text: 'Se connecter',
   login_button_loading: 'Connexion en cours...',
   login_footer_text: 'Pas encore inscrit?',

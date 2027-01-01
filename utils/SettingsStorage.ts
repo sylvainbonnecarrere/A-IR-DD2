@@ -61,8 +61,20 @@ class GuestSettingsStorage implements ISettingsStorage {
       }
 
       const parsed = JSON.parse(stored);
+      // Lot R1 (point 5-bis) : purge ONE-SHOT legacy des `llmConfigs` dans
+      // `user_settings_guest` (migration J4.4 — plus aucune config LLM, donc
+      // aucune clé API, ne doit persister en localStorage guest). Même pattern
+      // que la purge `auth_data_v1` (utils/authSessionStorage.ts).
+      if (parsed && typeof parsed === 'object' && 'llmConfigs' in parsed) {
+        delete parsed.llmConfigs;
+        try {
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(parsed));
+        } catch {
+          // localStorage indisponible : la purge mémoire suffit pour ce chargement.
+        }
+      }
       return {
-        llmConfigs: parsed.llmConfigs && typeof parsed.llmConfigs === 'object' ? parsed.llmConfigs : {},
+        llmConfigs: {},
         preferences: {
           language: parsed.preferences?.language || 'fr',
           theme: parsed.preferences?.theme || 'dark',
