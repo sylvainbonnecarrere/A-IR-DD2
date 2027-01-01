@@ -40,6 +40,7 @@ export default {
   j10_webfetch_guardrails_missing: 'Faltan salvaguardas de web_fetch — publicación/activación denegada',
   j10_webfetch_guardrails_agent: '{agent} — salvaguardas faltantes: {missing}',
   j10_webfetch_configure_guardrails: 'Configurar salvaguardas web',
+  j10_webfetch_instance_unresolved: 'La instancia del agente web_fetch ya no existe — vuelva a publicar una release desde el grafo actual',
   j10_pilotage_inactive: 'Automatización inactiva',
   j10_pilotage_active: 'Automatización activa ({hash})',
   j10_pilotage_emergency_stop: 'Parada de emergencia activa',
