@@ -42,3 +42,12 @@
 - La restauration de session est devenue **asynchrone** (`/api/auth/me` au boot) : les composants qui partent avant la fin de l'hydratation voient le mode guest — l'UI existante gate déjà sur `isLoading`/`sessionStatus`.
 - `sameSite: 'lax'` + `credentials: 'include'` couvrent dev (front/back en localhost) et prod (même origine via FRONTEND_URL) ; le header Bearer reste le mécanisme primaire côté front, le cookie est la persistance.
 - Lot suivant : **L4** (pare-feu egress staging, purement ops) — handoff `us-j10-sec-l4-egress-staging.prompt.md`.
+
+## 4. Lot R1 (point 5-bis, 2026-12-31) — `/api/auth/me` même identité + alignements
+
+- **Problème prouvé** (probe @03 #8267077361) : extracteur Bearer-avant-cookie + `/me` renvoyant le token du cookie → `user` du Bearer A + `accessToken` du cookie B (confusion identité/token).
+- **Fix backend** : middleware `requireConsistentCredentials` (`auth.middleware.ts`) — Bearer + cookie présents avec `sub` différents → **401 `AUTH_CREDENTIAL_MISMATCH`** ; `/me` renvoie désormais **le token de la credential qui a authentifié** (Bearer si présent, sinon cookie). Bearer invalide + cookie valide → 401 (inchangé, documenté).
+- **Alignements** : `JWT_EXPIRATION` défaut `24h` → `1h` (cohérent cookie 1h + `.env.example`) ; `authReadRateLimiter` déplacé **avant** `requireAuth` sur `GET /api/auth/me` (les 401 anonymes passent par le limiter) ; `apiKey` non-string sur `POST /api/llm-configs` → **422 `API_KEY_INVALID_TYPE`** (avant écriture, avant le 400 zod générique, schéma zod inchangé).
+- **Front** : `AuthContext` refuse un couple `/me` incohérent (`user.id !== sub(accessToken)`, `utils/jwtDecode.ts`) → repli guest, rien de stocké ; purge one-shot legacy `llmConfigs` dans `user_settings_guest` (`SettingsStorage.ts`).
+- **Formulation zero-secret** : « zero-secret navigateur renforcé » — les JWT restent lisibles par le JS via les corps de réponse tant que le contrat les porte (les cookies HttpOnly restent la persistance).
+- **Tests** : `backend/src/__tests__/sec-r1-auth-me-same-identity.test.ts` (9 tests : mismatch 401, Bearer invalide + cookie valide 401, cookie seul 200 cohérent `user.id === sub`, Bearer seul, même identité, 401 via limiter, 422 type/refusé/absent) ; front `tests/unitaires/SettingsStorage.r1-purge.test.ts` + 2 tests couple mixte dans `AuthContext.test.tsx`. Non-régression : suites auth #209 (50 tests) PASS, tsc front+back clean. Insight-61.

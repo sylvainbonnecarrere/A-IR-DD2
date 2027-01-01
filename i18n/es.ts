@@ -496,6 +496,7 @@ export default {
   login_password_label: 'Contraseña',
   login_error_required_fields: 'Correo electrónico y contraseña requeridos',
   login_error_message: 'Error de inicio de sesión',
+  auth_error_credential_mismatch: 'Credenciales incoherentes (Bearer vs cookie) — vuelva a iniciar sesión',
   login_button_text: 'Iniciar Sesión',
   login_button_loading: 'Iniciando sesión...',
   login_footer_text: '¿Aún no tienes cuenta?',

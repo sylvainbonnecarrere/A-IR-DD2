@@ -493,6 +493,7 @@ export default {
   login_password_label: 'Senha',
   login_error_required_fields: 'Email e senha são obrigatórios',
   login_error_message: 'Erro ao entrar',
+  auth_error_credential_mismatch: 'Credenciais inconsistentes (Bearer vs cookie) — faça login novamente',
   login_button_text: 'Entrar',
   login_button_loading: 'Entrando...',
   login_footer_text: 'Ainda não tem uma conta?',
