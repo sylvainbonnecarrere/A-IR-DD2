@@ -224,9 +224,15 @@ router.post(
       const isLocal = isLocalProvider(provider);
 
       // Upsert: find existing config
-      // codeql[js/sql-injection]: `provider` est validé par l'enum Zod de upsertConfigSchema via
-      // validateRequest avant cette route — c'est un littéral sûr, pas un objet injectable.
-      let config = await LLMConfig.findOne({ userId, provider });
+      // `provider` est validé par l'enum Zod de upsertConfigSchema via validateRequest avant
+      // cette route, puis re-parsé ci-dessous — c'est un littéral sûr, jamais un objet de requête.
+      // Suppressions CodeQL (ids empilés : l'alerte porte sur l'objet requête, pas la chaîne SQL) :
+      // codeql[js/sql-injection]: provider = enum zod validé
+      // codeql[js/mongoose-query-injection]: provider = enum zod validé
+      // codeql[js/query-built-from-user-input]: provider = enum zod validé
+      // codeql[js/mongoose-tainted-query]: provider = enum zod validé
+      const safeProvider = upsertConfigSchema.shape.provider.parse(provider);
+      let config = await LLMConfig.findOne({ userId, provider: safeProvider });
 
       if (config) {
         // CASE: Update existing config
