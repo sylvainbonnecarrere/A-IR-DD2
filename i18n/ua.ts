@@ -662,6 +662,7 @@ export default {
   login_password_label: 'Пароль',
   login_error_required_fields: "Email та пароль обов'язкові",
   login_error_message: 'Помилка входу',
+  auth_error_credential_mismatch: 'Несумісні облікові дані (Bearer vs cookie) — увійдіть повторно',
   login_button_text: 'Вхід',
   login_button_loading: 'Вхід...',
   login_footer_text: 'Нема облікового запису?',

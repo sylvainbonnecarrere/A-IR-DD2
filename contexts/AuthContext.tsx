@@ -25,6 +25,8 @@ import { useLocalizationStore } from '../stores/useLocalizationStore';
 import { useFunctionStore } from '../stores/useFunctionStore';
 import { INITIAL_RUNTIME_LLM_CONFIGS } from '../services/runtimeConfigRepository';
 import { authSessionStorage } from '../utils/authSessionStorage';
+
+import { decodeJwtSub } from '../utils/jwtDecode';
 import { AUTH_SESSION_DEGRADED_EVENT, AUTH_SESSION_REFRESHED_EVENT, requestAccessTokenRefresh } from '../utils/authSessionService';
 import {
   loadAuthenticatedRuntimeBootstrap,
@@ -151,7 +153,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             user: User;
             accessToken: string;
           };
-          if (restoredUser && restoredUser.id && restoredUser.email && restoredToken) {
+          // Lot R1 (point 5-bis) : rejeter un couple mixte — user et accessToken
+          // doivent provenir de la MÊME credential (user.id === sub(accessToken)).
+          // Le backend répond déjà 401 AUTH_CREDENTIAL_MISMATCH dans ce cas ;
+          // ce garde-fou client couvre toute réponse incohérente (ne stocke rien).
+          const tokenSub = restoredToken ? decodeJwtSub(restoredToken) : null;
+          if (restoredUser && restoredUser.id && restoredUser.email && restoredToken && tokenSub !== null && tokenSub === restoredUser.id) {
             nextSessionStatus = 'restoring-session';
             // Holder mémoire uniquement — jamais de stockage navigateur.
             authSessionStorage.write({ user: restoredUser, accessToken: restoredToken });

@@ -1,9 +1,10 @@
 import { logger } from '../services/logger';
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { LLMConfig } from '../models/LLMConfig.model';
 // NOTE J4.4: UserSettings import REMOVED - llmConfigs field no longer exists
 import { requireAuth } from '../middleware/auth.middleware';
+import { llmConfigsMutationRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validation.middleware';
 import { isLocalProvider } from '../utils/providerUtils';
 import type { IUser } from '../models/User.model';
@@ -174,108 +175,138 @@ router.get('/:provider', requireAuth, async (req: Request, res: Response) => {
  *   updatedAt: Date
  * }
  */
-router.post('/', requireAuth, validateRequest(upsertConfigSchema), async (req: Request, res: Response) => {
-  try {
-    const user = req.user as IUser;
-    const userId = user.id || user._id;
-    // US-J9-11 : `capabilities` est volontairement non destructuré/utilisé — le champ
-    // reste accepté par le schéma (rétrocompat) mais n'est plus écrit en base.
-    const { provider, apiKey, localEndpoint, enabled } = req.body;
-
-    // L1-3a (chantier sécurité 2026-12-31) : `apiKey` est REFUSÉ sur cette route,
-    // clé réelle OU valeur masquée — chemin canonique = POST /api/llm/credentials
-    // (vault write-only, CredentialVaultService = seul déchiffreur). Le front J8
-    // poste déjà SANS apiKey (write-only via /credentials) : aucun impact client.
-    if (apiKey !== undefined) {
-      return res.status(422).json({
-        error: 'apiKey refusé sur /api/llm-configs — utiliser POST /api/llm/credentials (vault write-only)',
-        code: 'API_KEY_REFUSED_USE_CREDENTIALS_ENDPOINT',
-      });
-    }
-
-    // Check for masked values (user didn't change the field)
-    // US-SEC-10 : '•' (repli legacy) ou '…' (maskedHint) = valeur masquée, jamais une clé
-    const isMaskedKey = apiKey && (apiKey.includes('•') || apiKey.includes('…'));
-    const isMaskedEndpoint = localEndpoint && localEndpoint.includes('•');
-    const isLocal = isLocalProvider(provider);
-
-    // Upsert: find existing config
-    // codeql[js/sql-injection]: `provider` est validé par l'enum Zod de upsertConfigSchema via
-    // validateRequest avant cette route — c'est un littéral sûr, pas un objet injectable.
-    let config = await LLMConfig.findOne({ userId, provider });
-
-    if (config) {
-      // CASE: Update existing config
-      config.enabled = enabled;
-      // US-J9-11 : `capabilities` laissé tel quel en base (non lu, non écrasé)
-
-      if (isLocal) {
-        // QA 2026-12-03 : un champ ABSENT (undefined) ne doit JAMAIS écraser la valeur
-        // stockée — le front J8 envoie la clé write-only via /api/llm/credentials et
-        // poste ici SANS apiKey : un setLocalEndpoint('') / setApiKey('') effaçait la
-        // credential vault (hasApiKey repassait à false, provider « non activé »).
-        if (localEndpoint !== undefined && !isMaskedEndpoint) {
-          config.setLocalEndpoint(localEndpoint || '');
-          logger.debug(`[LLMConfig] Updated local endpoint for user ${userId}, provider ${provider}`);
-        }
-      } else {
-        if (apiKey !== undefined && !isMaskedKey) {
-          config.setApiKey(apiKey);
-          logger.debug(`[LLMConfig] Updated API key for user ${userId}, provider ${provider}`);
-        }
-      }
-
-      await config.save();
-    } else {
-      // Create new config - masked values not allowed
-      if ((isLocal && isMaskedEndpoint) || (!isLocal && isMaskedKey)) {
-        return res.status(400).json({ error: 'Cannot create config with masked/empty value' });
-      }
-
-      config = new LLMConfig({
-        userId,
-        provider,
-        enabled,
-        // US-J9-11 : pas de `capabilities` depuis le body (default {} du schéma)
-      });
-
-      if (isLocal) {
-        config.setLocalEndpoint(localEndpoint || '');
-      } else {
-        config.setApiKey(apiKey || '');
-      }
-      await config.save();
-      logger.debug(`[LLMConfig] Created ${isLocal ? 'local' : 'cloud'} config for user ${userId}, provider ${provider}`);
-    }
-
-    // Build response (mask API key but NOT endpoint - it's public)
-    // US-SEC-10 : indice masqué stocké à l'écriture, jamais de déchiffrement.
-    const maskedApiKey = config.apiKeyMaskedHint ?? (config.apiKeyEncrypted ? '•'.repeat(20) : '');
-
-    res.json({
-      id: config._id.toString(),
-      provider: config.provider,
-      enabled: config.enabled,
-      apiKey: maskedApiKey,
-      localEndpoint: config.localEndpoint || '',
-      capabilities: config.capabilities,
-      hasApiKey: config.hasApiKey(),
-      hasLocalEndpoint: config.hasLocalEndpoint(),
-      isLocalProvider: isLocal,
-      createdAt: config.createdAt,
-      updatedAt: config.updatedAt,
+/**
+ * Lot R1 (point 5-bis) : `apiKey` présent mais NON-string → 422 dédié
+ * `API_KEY_INVALID_TYPE`, AVANT toute écriture et avant le 400 zod générique
+ * (le schéma zod reste `z.string().optional()` — contrat/hash de schéma stable).
+ */
+const rejectNonStringApiKey = (req: Request, res: Response, next: NextFunction) => {
+  const apiKey: unknown = req.body?.apiKey;
+  if (apiKey !== undefined && typeof apiKey !== 'string') {
+    return res.status(422).json({
+      error: 'apiKey doit être une chaîne de caractères',
+      code: 'API_KEY_INVALID_TYPE',
     });
-  } catch (error) {
-    logger.error('[LLMConfig] POST error:', error);
-
-    // Unique constraint error
-    if (isDuplicateKeyError(error)) {
-      return res.status(409).json({ error: 'Config already exists for this provider' });
-    }
-
-    res.status(500).json({ error: 'Error saving LLM config' });
   }
-});
+  next();
+};
+
+// Lot R1 : limiteur de mutation (CodeQL missing-rate-limiting new-in-PR)
+router.post(
+  '/',
+  requireAuth,
+  llmConfigsMutationRateLimiter,
+  rejectNonStringApiKey,
+  validateRequest(upsertConfigSchema),
+  async (req: Request, res: Response) => {
+    try {
+      const user = req.user as IUser;
+      const userId = user.id || user._id;
+      // US-J9-11 : `capabilities` est volontairement non destructuré/utilisé — le champ
+      // reste accepté par le schéma (rétrocompat) mais n'est plus écrit en base.
+      const { provider, apiKey, localEndpoint, enabled } = req.body;
+
+      // L1-3a (chantier sécurité 2026-12-31) : `apiKey` est REFUSÉ sur cette route,
+      // clé réelle OU valeur masquée — chemin canonique = POST /api/llm/credentials
+      // (vault write-only, CredentialVaultService = seul déchiffreur). Le front J8
+      // poste déjà SANS apiKey (write-only via /credentials) : aucun impact client.
+      if (apiKey !== undefined) {
+        return res.status(422).json({
+          error: 'apiKey refusé sur /api/llm-configs — utiliser POST /api/llm/credentials (vault write-only)',
+          code: 'API_KEY_REFUSED_USE_CREDENTIALS_ENDPOINT',
+        });
+      }
+
+      // Check for masked values (user didn't change the field)
+      // US-SEC-10 : '•' (repli legacy) ou '…' (maskedHint) = valeur masquée, jamais une clé
+      const isMaskedKey = apiKey && (apiKey.includes('•') || apiKey.includes('…'));
+      const isMaskedEndpoint = localEndpoint && localEndpoint.includes('•');
+      const isLocal = isLocalProvider(provider);
+
+      // Upsert: find existing config
+      // `provider` est validé par l'enum Zod de upsertConfigSchema via validateRequest avant
+      // cette route, puis re-parsé ci-dessous — c'est un littéral sûr, jamais un objet de requête.
+      // Suppressions CodeQL (ids empilés : l'alerte porte sur l'objet requête, pas la chaîne SQL) :
+      // codeql[js/sql-injection]: provider = enum zod validé
+      // codeql[js/mongoose-query-injection]: provider = enum zod validé
+      // codeql[js/query-built-from-user-input]: provider = enum zod validé
+      // codeql[js/mongoose-tainted-query]: provider = enum zod validé
+      const safeProvider = upsertConfigSchema.shape.provider.parse(provider);
+      let config = await LLMConfig.findOne({ userId, provider: safeProvider });
+
+      if (config) {
+        // CASE: Update existing config
+        config.enabled = enabled;
+        // US-J9-11 : `capabilities` laissé tel quel en base (non lu, non écrasé)
+
+        if (isLocal) {
+          // QA 2026-12-03 : un champ ABSENT (undefined) ne doit JAMAIS écraser la valeur
+          // stockée — le front J8 envoie la clé write-only via /api/llm/credentials et
+          // poste ici SANS apiKey : un setLocalEndpoint('') / setApiKey('') effaçait la
+          // credential vault (hasApiKey repassait à false, provider « non activé »).
+          if (localEndpoint !== undefined && !isMaskedEndpoint) {
+            config.setLocalEndpoint(localEndpoint || '');
+            logger.debug(`[LLMConfig] Updated local endpoint for user ${userId}, provider ${provider}`);
+          }
+        } else {
+          if (apiKey !== undefined && !isMaskedKey) {
+            config.setApiKey(apiKey);
+            logger.debug(`[LLMConfig] Updated API key for user ${userId}, provider ${provider}`);
+          }
+        }
+
+        await config.save();
+      } else {
+        // Create new config - masked values not allowed
+        if ((isLocal && isMaskedEndpoint) || (!isLocal && isMaskedKey)) {
+          return res.status(400).json({ error: 'Cannot create config with masked/empty value' });
+        }
+
+        config = new LLMConfig({
+          userId,
+          provider,
+          enabled,
+          // US-J9-11 : pas de `capabilities` depuis le body (default {} du schéma)
+        });
+
+        if (isLocal) {
+          config.setLocalEndpoint(localEndpoint || '');
+        } else {
+          config.setApiKey(apiKey || '');
+        }
+        await config.save();
+        logger.debug(`[LLMConfig] Created ${isLocal ? 'local' : 'cloud'} config for user ${userId}, provider ${provider}`);
+      }
+
+      // Build response (mask API key but NOT endpoint - it's public)
+      // US-SEC-10 : indice masqué stocké à l'écriture, jamais de déchiffrement.
+      const maskedApiKey = config.apiKeyMaskedHint ?? (config.apiKeyEncrypted ? '•'.repeat(20) : '');
+
+      res.json({
+        id: config._id.toString(),
+        provider: config.provider,
+        enabled: config.enabled,
+        apiKey: maskedApiKey,
+        localEndpoint: config.localEndpoint || '',
+        capabilities: config.capabilities,
+        hasApiKey: config.hasApiKey(),
+        hasLocalEndpoint: config.hasLocalEndpoint(),
+        isLocalProvider: isLocal,
+        createdAt: config.createdAt,
+        updatedAt: config.updatedAt,
+      });
+    } catch (error) {
+      logger.error('[LLMConfig] POST error:', error);
+
+      // Unique constraint error
+      if (isDuplicateKeyError(error)) {
+        return res.status(409).json({ error: 'Config already exists for this provider' });
+      }
+
+      res.status(500).json({ error: 'Error saving LLM config' });
+    }
+  },
+);
 
 /**
  * DELETE /api/llm-configs/:provider

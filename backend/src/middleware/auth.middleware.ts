@@ -2,6 +2,8 @@ import { logger } from '../services/logger';
 import { Request, Response, NextFunction } from 'express';
 import passport from 'passport';
 import { Strategy as JwtStrategy, ExtractJwt } from 'passport-jwt';
+
+import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { User, IUser } from '../models/User.model';
 import config from '../config/environment';
@@ -51,6 +53,33 @@ passport.use(
  * Injecte req.user avec les données utilisateur
  */
 export const requireAuth = passport.authenticate('jwt', { session: false });
+
+/** Extrait le token Bearer de la requête (sans vérification de signature). */
+export const extractBearerToken = (req: Request): string | null => ExtractJwt.fromAuthHeaderAsBearerToken()(req);
+
+/**
+ * Lot R1 (chantier point 5-bis, correctif L2) : si la requête porte SIMULTANÉMENT
+ * un header Bearer et un cookie `access_token` avec des identités (`sub`) différentes,
+ * répondre 401 `AUTH_CREDENTIAL_MISMATCH` — jamais de mélange identité/token.
+ * (Bearer invalide + cookie valide → 401 classique : l'extracteur Bearer est
+ * prioritaire et `requireAuth` a déjà répondu avant ce middleware.)
+ */
+export const requireConsistentCredentials = (req: Request, res: Response, next: NextFunction) => {
+  const bearerToken = extractBearerToken(req);
+  const cookieToken = req.cookies?.[ACCESS_TOKEN_COOKIE];
+  if (bearerToken && cookieToken) {
+    const bearerSub = (jwt.decode(bearerToken) as { sub?: unknown } | null)?.sub;
+    const cookieSub = (jwt.decode(cookieToken) as { sub?: unknown } | null)?.sub;
+    if (typeof bearerSub === 'string' && typeof cookieSub === 'string' && bearerSub !== cookieSub) {
+      logger.warn('[Auth] AUTH_CREDENTIAL_MISMATCH (Bearer vs cookie)', { bearerSub, cookieSub });
+      return res.status(401).json({
+        error: 'Le header Bearer et le cookie portent des identités différentes',
+        code: 'AUTH_CREDENTIAL_MISMATCH',
+      });
+    }
+  }
+  next();
+};
 
 /**
  * Middleware: Authentification optionnelle

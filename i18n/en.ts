@@ -708,6 +708,7 @@ export default {
   login_password_label: 'Password',
   login_error_required_fields: 'Email and password are required',
   login_error_message: 'Sign in error',
+  auth_error_credential_mismatch: 'Inconsistent credentials (Bearer vs cookie) — please sign in again',
   login_button_text: 'Sign In',
   login_button_loading: 'Signing in...',
   login_footer_text: "Don't have an account?",

@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { User } from '../models/User.model';
 import { generateAccessToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt';
 import { setAuthCookies, clearAuthCookies, ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../utils/cookies';
-import { requireAuth } from '../middleware/auth.middleware';
-import { authReadRateLimiter } from '../middleware/rateLimiter';
+import { requireAuth, requireConsistentCredentials, extractBearerToken } from '../middleware/auth.middleware';
+import { authMeRateLimiter, authLogoutRateLimiter } from '../middleware/rateLimiter';
 import { validateRequest } from '../middleware/validation.middleware';
 import { WorkflowSelfHealingService } from '../services/workflowSelfHealing.service';
 
@@ -220,12 +220,20 @@ router.post('/refresh', validateRequest(refreshSchema), async (req, res) => {
  * access token frais pour les appels API en Bearer (mémoire uniquement côté
  * front — jamais persisté dans un stockage navigateur).
  */
-router.get('/me', requireAuth, authReadRateLimiter, (req, res) => {
-  // lot L2 : rate-limited (CodeQL missing-rate-limiting)
+// Lot R1 (point 5-bis) : le limiteur passe AVANT requireAuth — les 401 anonymes
+// sur /me sont aussi comptabilisés (CodeQL missing-rate-limiting + anti-énumération).
+router.get('/me', authMeRateLimiter, requireAuth, requireConsistentCredentials, (req, res) => {
   const user = req.user as InstanceType<typeof User>;
+  // Lot R1 : le accessToken renvoyé est TOUJOURS celui de la credential qui a
+  // authentifié la requête (Bearer prioritaire — s'il est présent et valide,
+  // c'est lui qui a passé requireAuth ; sinon c'est le cookie). Jamais de mélange
+  // user(Bearer A) + accessToken(cookie B) : requireConsistentCredentials a déjà
+  // répondu 401 AUTH_CREDENTIAL_MISMATCH sinon.
+  const bearerToken = extractBearerToken(req);
   const cookieToken = req.cookies?.[ACCESS_TOKEN_COOKIE];
   const accessToken =
-    cookieToken && cookieToken.length > 0 ? cookieToken : generateAccessToken({ sub: user.id, email: user.email, role: user.role });
+    bearerToken ??
+    (cookieToken && cookieToken.length > 0 ? cookieToken : generateAccessToken({ sub: user.id, email: user.email, role: user.role }));
 
   res.json({
     user: {
@@ -244,7 +252,7 @@ router.get('/me', requireAuth, authReadRateLimiter, (req, res) => {
  * Déconnexion : le serveur supprime les cookies HttpOnly (lot L2) ; le client
  * n'a plus aucun token à supprimer côté stockage navigateur.
  */
-router.post('/logout', authReadRateLimiter, (req, res) => {
+router.post('/logout', authLogoutRateLimiter, (req, res) => {
   // lot L2 : rate-limited (CodeQL missing-rate-limiting)
   clearAuthCookies(res);
   logger.debug('👋 [Auth] User logged out');

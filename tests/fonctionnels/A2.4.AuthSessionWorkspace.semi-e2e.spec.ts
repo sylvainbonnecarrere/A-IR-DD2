@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { corsHeadersFor, handleCorsPreflight } from './semiE2eCors';
+import { corsHeadersFor, fakeAccessTokenFor, handleCorsPreflight } from './semiE2eCors';
 
 const workflowId = '64f00000000000000000a240';
 const now = '2026-04-27T12:00:00.000Z';
@@ -24,6 +24,7 @@ type MockScenarioState = {
   requireFreshWorkspaceToken?: boolean;
   workspaceRefreshToken?: string;
   refreshDelayMs?: number;
+  workflowBearers?: string[];
 };
 
 function createWorkspacePayload(agentName: string) {
@@ -166,7 +167,8 @@ async function installAuthWorkspaceMocks(page: Page, state: MockScenarioState, a
           status: 200,
           body: {
             user: { id: state.userId, email: state.userEmail, role: 'user' },
-            accessToken: state.loginAccessToken,
+            // Lot R1 : couple cohérent — sub(accessToken) === user.id (garde-fou restore)
+            accessToken: fakeAccessTokenFor(state.userId),
           },
         });
       }
@@ -242,6 +244,7 @@ async function installAuthWorkspaceMocks(page: Page, state: MockScenarioState, a
 
     if (path === '/api/workflows' && method === 'GET') {
       state.workflowRequests += 1;
+      (state.workflowBearers ??= []).push(bearerToken ?? '');
 
       if (state.failWorkflowOnceForToken && bearerToken === state.failWorkflowOnceForToken) {
         state.failWorkflowOnceForToken = undefined;
@@ -392,18 +395,22 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
   });
 
   test('refresh token sur requete protegee ne fait jamais disparaitre le noeud du workflow', async ({ page }) => {
+    const userId = 'user-a24-refresh';
+    // Lot R1 : le token de session doit être un JWT décodable (garde-fou restore : sub === user.id)
+    const staleToken = fakeAccessTokenFor(userId);
     const state: MockScenarioState = {
       workspaceRequests: 0,
       workflowRequests: 0,
       refreshRequests: 0,
       latestAccessToken: null,
-      loginAccessToken: 'stale-workflow-token',
+      loginAccessToken: staleToken,
       refreshToken: 'refresh-token-a24',
-      userId: 'user-a24-refresh',
+      userId,
       userEmail: 'a24-refresh@test.local',
-      failWorkflowOnceForToken: 'stale-workflow-token',
+      failWorkflowOnceForToken: staleToken,
       workspaceRefreshToken: 'refreshed-workflow-token',
       refreshDelayMs: 700,
+      workflowBearers: [],
     };
     const agentName = 'Agent Refresh Stable';
 
@@ -421,6 +428,8 @@ test.describe('A2.4 semi-E2E navigateur réel — session workspace stable', () 
 
     await expect(page.getByText(agentName, { exact: true }).first()).toBeVisible();
     expect(state.refreshRequests).toBe(1);
+    // Lot R1 (alerte revue sécurité #214) : le retry après 401 doit porter le JWT rafraîchi
+    expect(state.workflowBearers?.at(-1)).toBe(state.workspaceRefreshToken);
   });
 
   test('reprise apres veille via focus rehydrate le workspace sans perte visuelle ni confusion de source', async ({ page }) => {

@@ -61,8 +61,20 @@ class GuestSettingsStorage implements ISettingsStorage {
       }
 
       const parsed = JSON.parse(stored);
+      // Lot R1 (point 5-bis) : purge ONE-SHOT legacy des `llmConfigs` dans
+      // `user_settings_guest` (migration J4.4 — plus aucune config LLM, donc
+      // aucune clé API, ne doit persister en localStorage guest). Même pattern
+      // que la purge `auth_data_v1` (utils/authSessionStorage.ts).
+      if (parsed && typeof parsed === 'object' && 'llmConfigs' in parsed) {
+        delete parsed.llmConfigs;
+        try {
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(parsed));
+        } catch {
+          // localStorage indisponible : la purge mémoire suffit pour ce chargement.
+        }
+      }
       return {
-        llmConfigs: parsed.llmConfigs && typeof parsed.llmConfigs === 'object' ? parsed.llmConfigs : {},
+        llmConfigs: {},
         preferences: {
           language: parsed.preferences?.language || 'fr',
           theme: parsed.preferences?.theme || 'dark',
@@ -78,11 +90,10 @@ class GuestSettingsStorage implements ISettingsStorage {
   async saveSettings(data: Partial<UserSettingsData>): Promise<UserSettingsData> {
     try {
       const current = await this.getSettings();
+      // Lot R1 (alerte revue sécurité #214) : on ne persiste PLUS jamais `llmConfigs`
+      // en localStorage guest — seules les préférences et la date sont écrites.
       const updated: UserSettingsData = {
-        llmConfigs: {
-          ...(current.llmConfigs || {}),
-          ...(data.llmConfigs || {}),
-        },
+        llmConfigs: {},
         preferences: {
           ...current.preferences,
           ...data.preferences,
@@ -90,7 +101,8 @@ class GuestSettingsStorage implements ISettingsStorage {
         updatedAt: new Date(),
       };
 
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(updated));
+      const { llmConfigs: _neverPersisted, ...persisted } = updated;
+      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(persisted));
       return updated;
     } catch (error) {
       console.error('[GuestSettingsStorage] Error saving settings:', error);
@@ -195,6 +207,26 @@ export function getSettingsStorage(auth: AuthContextType | null): ISettingsStora
   }
 
   return new GuestSettingsStorage();
+}
+
+/**
+ * Lot R1 (alerte revue sécurité #214) : purge one-shot des `llmConfigs` legacy dans
+ * `user_settings_guest`, exécutée AU DÉMARRAGE de l'app — donc aussi en mode invité
+ * (aucune config LLM / clé API ne doit persister en localStorage, même avant login).
+ * Idempotent, jamais bloquant.
+ */
+export function purgeLegacyGuestLlmConfigs(): void {
+  try {
+    const stored = localStorage.getItem('user_settings_guest');
+    if (!stored) return;
+    const parsed = JSON.parse(stored);
+    if (parsed && typeof parsed === 'object' && 'llmConfigs' in parsed) {
+      delete parsed.llmConfigs;
+      localStorage.setItem('user_settings_guest', JSON.stringify(parsed));
+    }
+  } catch {
+    // localStorage indisponible ou JSON invalide : rien à purger, jamais bloquant.
+  }
 }
 
 /**
