@@ -256,7 +256,11 @@ describe('H6(c) R2 — scope C1 seul (PR #213) + validateWebFetchGuardrails scop
       { _id: 'node-isolated', nodeType: 'agent', instanceId: 'inst-isolated' },
       { _id: 'node-trigger', nodeType: 'trigger' },
     ];
-    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, currentNodes);
+    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(
+      snapshotNodes,
+      currentNodes,
+      new Set(['inst-wired', 'inst-isolated']),
+    );
     expect(inScopeInstanceIds.has('inst-wired')).toBe(true);
     expect(inScopeInstanceIds.has('inst-isolated')).toBe(true);
     expect(unresolvedWebFetchNodeIds).toEqual(['node-deleted']); // fail-closed
@@ -264,8 +268,47 @@ describe('H6(c) R2 — scope C1 seul (PR #213) + validateWebFetchGuardrails scop
 
   it('scope depuis le snapshot : nœud non résolu SANS capability web_fetch = pas d issue fail-closed', () => {
     const snapshotNodes = [{ nodeId: 'node-gone', kind: 'agent', capabilities: ['web_search'] }];
-    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, []);
+    const { inScopeInstanceIds, unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, [], new Set());
     expect(inScopeInstanceIds.size).toBe(0);
     expect(unresolvedWebFetchNodeIds).toEqual([]);
+  });
+
+  it('R3 (alerte #213) : nœuds dupliqués sur la MÊME instance — capabilities fusionnées (union), jamais écrasées', () => {
+    const snapshotNodes = [
+      { nodeId: 'node-a', kind: 'agent', capabilities: [] }, // traité en dernier côté écrasement avant R3
+      { nodeId: 'node-b', kind: 'agent', capabilities: [WEB_FETCH_TOOL_CAPABILITY] },
+    ];
+    const currentNodes = [
+      { _id: 'node-a', nodeType: 'agent', instanceId: 'inst-same' },
+      { _id: 'node-b', nodeType: 'agent', instanceId: 'inst-same' },
+    ];
+    const existing = new Set(['inst-same']);
+    const { snapshotCapabilitiesByInstanceId, inScopeInstanceIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(
+      snapshotNodes,
+      currentNodes,
+      existing,
+    );
+    expect(inScopeInstanceIds.has('inst-same')).toBe(true);
+    // union : web_fetch présent même si le 1er nœud (vide) était posé après
+    expect(snapshotCapabilitiesByInstanceId.get('inst-same')).toContain(WEB_FETCH_TOOL_CAPABILITY);
+  });
+
+  it('R3 (alerte #213) : instance SUPPRIMÉE de la base mais nœud web_fetch toujours dans le snapshot → fail-closed (unresolved)', () => {
+    const snapshotNodes = [{ nodeId: 'node-wired', kind: 'agent', capabilities: [WEB_FETCH_TOOL_CAPABILITY] }];
+    const currentNodes = [{ _id: 'node-wired', nodeType: 'agent', instanceId: 'inst-deleted' }];
+    const existing = new Set<string>(); // inst-deleted supprimée de AgentInstance
+    const { unresolvedWebFetchNodeIds, inScopeInstanceIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(
+      snapshotNodes,
+      currentNodes,
+      existing,
+    );
+    expect(inScopeInstanceIds.has('inst-deleted')).toBe(true); // le nœud existe encore côté graphe
+    expect(unresolvedWebFetchNodeIds).toEqual(['node-wired']); // mais l'instance n'existe plus → 422 fail-closed
+  });
+
+  it('R3 + critique @02 #218 : existingInstanceIds est REQUIS (TS) — un appel sans set est un fail-open impossible ; set vide = tout nœud web_fetch non résolu est fail-closed', () => {
+    const snapshotNodes = [{ nodeId: 'node-gone', kind: 'agent', capabilities: [WEB_FETCH_TOOL_CAPABILITY] }];
+    const { unresolvedWebFetchNodeIds } = scopeWebFetchGuardrailInstanceIdsFromSnapshot(snapshotNodes, [], new Set());
+    expect(unresolvedWebFetchNodeIds).toEqual(['node-gone']);
   });
 });

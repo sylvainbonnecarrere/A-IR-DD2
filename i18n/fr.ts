@@ -40,6 +40,7 @@ export default {
   j10_webfetch_guardrails_missing: 'Garde-fous web_fetch manquants — publication/activation refusée',
   j10_webfetch_guardrails_agent: '{agent} — garde-fous manquants : {missing}',
   j10_webfetch_configure_guardrails: 'Configurer les garde-fous web',
+  j10_webfetch_instance_unresolved: "L'instance de l'agent web_fetch n'existe plus — republiez une release depuis le graphe courant",
   j10_pilotage_inactive: 'Automatisation inactive',
   j10_pilotage_active: 'Automatisation active ({hash})',
   j10_pilotage_emergency_stop: "Arrêt d'urgence actif",

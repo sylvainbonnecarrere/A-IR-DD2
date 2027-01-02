@@ -11,7 +11,7 @@ import { IWorkflowNodeV2, WorkflowNodeV2 } from '../models/WorkflowNodeV2.model'
 export const WEB_FETCH_TOOL_CAPABILITY = 'Web Fetch Tool';
 
 export type WorkflowValidationIssueCode =
-  'MISSING_AGENT_INSTANCE' | 'BROKEN_EDGE_REFERENCE' | 'CYCLE_DETECTED' | 'WEB_FETCH_GUARDRAILS_MISSING';
+  'MISSING_AGENT_INSTANCE' | 'BROKEN_EDGE_REFERENCE' | 'CYCLE_DETECTED' | 'WEB_FETCH_GUARDRAILS_MISSING' | 'WEB_FETCH_INSTANCE_UNRESOLVED';
 
 export interface WorkflowValidationIssue {
   code: WorkflowValidationIssueCode;
@@ -143,6 +143,8 @@ export interface WebFetchGuardrailReleaseScope {
 export function scopeWebFetchGuardrailInstanceIdsFromSnapshot(
   snapshotNodes: ReadonlyArray<WebFetchGuardrailSnapshotNode>,
   nodes: WebFetchGuardrailNode[],
+  // R3 + critique @02 #218 : param REQUIS — optionnel = fail-open silencieux quand absent.
+  existingInstanceIds: ReadonlySet<string>,
 ): WebFetchGuardrailReleaseScope {
   const instanceIdByNodeId = new Map<string, string>();
   for (const node of nodes) {
@@ -158,12 +160,22 @@ export function scopeWebFetchGuardrailInstanceIdsFromSnapshot(
     const nodeId = String(snapshotNode.nodeId);
     const capabilities = Array.isArray(snapshotNode.capabilities) ? (snapshotNode.capabilities as unknown[]) : [];
     const instanceId = instanceIdByNodeId.get(nodeId);
+    const hasWebFetch = capabilities.includes(WEB_FETCH_TOOL_CAPABILITY);
     if (instanceId !== undefined) {
       inScopeInstanceIds.add(instanceId);
-      snapshotCapabilitiesByInstanceId.set(instanceId, capabilities);
+      // Lot R3 (alerte revue sécurité #213) : nœuds dupliqués résolvant la MÊME
+      // instance — on fusionne (union) les capabilities, jamais d'écrasement :
+      // un seul nœud web_fetch suffit à soumettre l'instance au garde-fou.
+      const merged = new Set([...(snapshotCapabilitiesByInstanceId.get(instanceId) ?? []), ...capabilities]);
+      snapshotCapabilitiesByInstanceId.set(instanceId, [...merged]);
+      // Lot R3 : instance supprimée de la base après publication -> le nœud du
+      // snapshot déclarant web_fetch reste fail-closed (422), jamais ignoré.
+      if (hasWebFetch && !existingInstanceIds.has(instanceId)) {
+        unresolvedWebFetchNodeIds.push(nodeId);
+      }
       continue;
     }
-    if (capabilities.includes(WEB_FETCH_TOOL_CAPABILITY)) unresolvedWebFetchNodeIds.push(nodeId);
+    if (hasWebFetch) unresolvedWebFetchNodeIds.push(nodeId);
   }
   return { inScopeInstanceIds, snapshotCapabilitiesByInstanceId, unresolvedWebFetchNodeIds };
 }

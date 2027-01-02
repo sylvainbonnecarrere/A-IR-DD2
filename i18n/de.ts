@@ -40,6 +40,7 @@ export default {
   j10_webfetch_guardrails_missing: 'Fehlende web_fetch-Schutzmaßnahmen — Veröffentlichung/Aktivierung abgelehnt',
   j10_webfetch_guardrails_agent: '{agent} — fehlende Schutzmaßnahmen: {missing}',
   j10_webfetch_configure_guardrails: 'Web-Schutzmaßnahmen konfigurieren',
+  j10_webfetch_instance_unresolved: 'web_fetch-Agent-Instanz existiert nicht mehr — Release aus dem aktuellen Graphen neu veröffentlichen',
   j10_pilotage_inactive: 'Automatisierung inaktiv',
   j10_pilotage_active: 'Automatisierung aktiv ({hash})',
   j10_pilotage_emergency_stop: 'Notfallstop aktiv',

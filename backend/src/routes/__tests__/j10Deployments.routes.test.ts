@@ -1090,8 +1090,12 @@ describe('US-J10-07 — Routes releases + deployments (Phase 4)', () => {
       const r3 = await postActivate({ releaseId: release.releaseId });
       expect(r3.status).toBe(422);
       expect(r3.body.code).toBe('WEB_FETCH_GUARDRAILS_MISSING');
+      // R3 (critique @02 #8293434911, commit d56aa8a) : le nœud web_fetch du snapshot n'est
+      // plus résolvable dans le brouillon courant (nœud supprimé après publication) → code
+      // dédié actionnable WEB_FETCH_INSTANCE_UNRESOLVED (« republier »), pas le bloc
+      // webSearchParams impossible à satisfaire sur un snapshot figé.
       const issues = (r3.body.issues as Array<{ code: string; details?: { nodeId?: string; instanceId?: string } }>).filter(
-        (issue) => issue.code === 'WEB_FETCH_GUARDRAILS_MISSING',
+        (issue) => issue.code === 'WEB_FETCH_INSTANCE_UNRESOLVED',
       );
       expect(issues.length).toBeGreaterThan(0);
     });

@@ -40,6 +40,7 @@ export default {
   j10_webfetch_guardrails_missing: 'Missing web_fetch guardrails — publication/activation refused',
   j10_webfetch_guardrails_agent: '{agent} — missing guardrails: {missing}',
   j10_webfetch_configure_guardrails: 'Configure web guardrails',
+  j10_webfetch_instance_unresolved: 'web_fetch agent instance no longer exists — republish a release from the current graph',
   j10_pilotage_inactive: 'Automation inactive',
   j10_pilotage_active: 'Automation active ({hash})',
   j10_pilotage_emergency_stop: 'Emergency stop active',

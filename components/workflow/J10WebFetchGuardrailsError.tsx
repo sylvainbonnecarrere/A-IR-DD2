@@ -32,6 +32,7 @@ export interface J10WebFetchGuardrailsErrorProps {
 }
 
 export const WEB_FETCH_GUARDRAILS_MISSING_CODE = 'WEB_FETCH_GUARDRAILS_MISSING';
+export const WEB_FETCH_INSTANCE_UNRESOLVED_CODE = 'WEB_FETCH_INSTANCE_UNRESOLVED';
 
 export const J10WebFetchGuardrailsError: React.FC<J10WebFetchGuardrailsErrorProps> = ({
   code,
@@ -81,6 +82,14 @@ export const J10WebFetchGuardrailsError: React.FC<J10WebFetchGuardrailsErrorProp
         <ul className="mt-1 list-disc pl-4 space-y-0.5 max-h-32 overflow-y-auto">
           {guardrailIssues.map((issue, index) => {
             const details = issue.details;
+            if (issue.code === WEB_FETCH_INSTANCE_UNRESOLVED_CODE) {
+              // R3 : instance supprimée après publication — message actionnable « republier », pas le bloc webSearchParams
+              return (
+                <li key={index}>
+                  <strong>{t('j10_webfetch_instance_unresolved', issue.message || 'Instance non résolue — republier la release')}</strong>
+                </li>
+              );
+            }
             const agentLabel = details?.instanceName || details?.instanceId || `#${index + 1}`;
             const missing = Array.isArray(details?.missing) ? details!.missing!.join(' + ') : '';
             const resolvable = resolveInstance(details?.instanceId);
